@@ -25,7 +25,7 @@ class FeaturesLocaleManagerTest {
     void readsTheServerFeaturesSectionOfTheCoreLocale() {
         FeaturesLocaleManager manager = new FeaturesLocaleManager(new LocaleManager());
 
-        assertEquals("§aTeleported to §fAlice§a.",
+        assertEquals("<green>Teleported to <white>Alice<green>.",
                 manager.getMessage("staff_mode.random_teleport.teleported", Collections.singletonMap("player", "Alice")));
     }
 
@@ -35,7 +35,7 @@ class FeaturesLocaleManagerTest {
 
         FeaturesLocaleManager manager = FeaturesLocaleManager.forDataFolder(dataFolder, LOGGER);
 
-        assertEquals("§aDu wurdest aufgetaut.", manager.getMessage("freeze.unfrozen"));
+        assertEquals("<green>Du wurdest aufgetaut.", manager.getMessage("freeze.unfrozen"));
     }
 
     @Test
@@ -43,13 +43,13 @@ class FeaturesLocaleManagerTest {
         write("config.yml", "locale: \"en_US\"");
         write("locale/en_US.yml", "server_features:", "  freeze:", "    unfrozen: \"&bYou may move again.\"");
         FeaturesLocaleManager manager = FeaturesLocaleManager.forDataFolder(dataFolder, LOGGER);
-        assertEquals("§bYou may move again.", manager.getMessage("freeze.unfrozen"));
-        assertEquals("§cTarget is no longer online.", manager.getMessage("staff_mode.teleport.target_offline"));
+        assertEquals("<aqua>You may move again.", manager.getMessage("freeze.unfrozen"));
+        assertEquals("<red>Target is no longer online.", manager.getMessage("staff_mode.teleport.target_offline"));
 
         write("locale/en_US.yml", "server_features:", "  freeze:", "    unfrozen: \"&eFree.\"");
         manager.reload();
 
-        assertEquals("§eFree.", manager.getMessage("freeze.unfrozen"));
+        assertEquals("<yellow>Free.", manager.getMessage("freeze.unfrozen"));
     }
 
     @Test
@@ -60,7 +60,7 @@ class FeaturesLocaleManagerTest {
         write("config.yml", "locale: \"de_DE\"");
         manager.reload();
 
-        assertEquals("§aDu wurdest aufgetaut.", manager.getMessage("freeze.unfrozen"));
+        assertEquals("<green>Du wurdest aufgetaut.", manager.getMessage("freeze.unfrozen"));
     }
 
     @Test
@@ -71,7 +71,7 @@ class FeaturesLocaleManagerTest {
 
         core.loadFromFile(dataFolder.resolve("override.yml"));
 
-        assertEquals("§eFree.", manager.getMessage("freeze.unfrozen"));
+        assertEquals("<yellow>Free.", manager.getMessage("freeze.unfrozen"));
     }
 
     @Test
@@ -84,6 +84,6 @@ class FeaturesLocaleManagerTest {
     private void write(String file, String... lines) throws IOException {
         Path target = dataFolder.resolve(file);
         Files.createDirectories(target.getParent());
-        Files.write(target, String.join("\n", lines).getBytes(StandardCharsets.UTF_8));
+        Files.writeString(target, String.join("\n", lines));
     }
 }

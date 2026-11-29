@@ -7,11 +7,7 @@ import gg.modl.minecraft.features.FeatureScheduler;
 import gg.modl.minecraft.features.link.CoreLink;
 import gg.modl.minecraft.features.locale.FeaturesLocaleManager;
 import lombok.RequiredArgsConstructor;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
-import org.bukkit.command.ConsoleCommandSender;
-import org.bukkit.command.RemoteConsoleCommandSender;
+import org.bukkit.command.*;
 
 import java.util.Locale;
 

@@ -7,8 +7,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 
 @RequiredArgsConstructor
-final class LegacyLoginValidation implements Listener {
-    private final LoginAdmission admission;
+public class LegacyLoginValidation implements Listener {
+    protected final LoginAdmission admission;
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerLogin(AsyncPlayerPreLoginEvent event) {

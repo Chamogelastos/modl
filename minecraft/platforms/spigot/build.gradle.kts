@@ -20,7 +20,8 @@ dependencies {
     compileOnly(libs.intave.access)
     compileOnly(project(":minecraft:platforms:vulcan-api-stub"))
 
-    compileOnly(libs.adventure.api)
+    implementation(libs.adventure.api)
+    implementation(libs.adventure.minimessage)
 
     implementation(project(":minecraft:core"))
     implementation(project(":minecraft:api"))

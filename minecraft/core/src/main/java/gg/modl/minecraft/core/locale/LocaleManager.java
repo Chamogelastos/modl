@@ -164,8 +164,8 @@ public class LocaleManager {
 
     private String colorize(String message) {
         MessageRenderer miniMessage = renderer;
-        if (miniMessage != null && miniMessage.isMiniMessage(message)) return miniMessage.renderToLegacy(message);
-        return LegacyTextRenderer.colorize(message);
+        if (miniMessage != null) return miniMessage.renderToLegacy(message);
+        return MinimessageRenderer.colorize(message);
     }
 
     public String reasonOrDefault(@Nullable String reason) {
