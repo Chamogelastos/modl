@@ -41,12 +41,12 @@ class FeaturesLocaleManagerTest {
     @Test
     void anOverrideFileReplacesOneMessageAndReloadsWithIt() throws IOException {
         write("config.yml", "locale: \"en_US\"");
-        write("locale/en_US.yml", "server_features:", "  freeze:", "    unfrozen: \"&bYou may move again.\"");
+        write("locale/en_US.yml", "server_features:", "  freeze:", "    unfrozen: \"<aqua>You may move again.\"");
         FeaturesLocaleManager manager = FeaturesLocaleManager.forDataFolder(dataFolder, LOGGER);
         assertEquals("<aqua>You may move again.", manager.getMessage("freeze.unfrozen"));
         assertEquals("<red>Target is no longer online.", manager.getMessage("staff_mode.teleport.target_offline"));
 
-        write("locale/en_US.yml", "server_features:", "  freeze:", "    unfrozen: \"&eFree.\"");
+        write("locale/en_US.yml", "server_features:", "  freeze:", "    unfrozen: \"<yellow>Free.\"");
         manager.reload();
 
         assertEquals("<yellow>Free.", manager.getMessage("freeze.unfrozen"));
@@ -67,7 +67,7 @@ class FeaturesLocaleManagerTest {
     void theStandaloneFeaturesReadTheCoreLocaleSoACoreReloadReachesThem() throws IOException {
         LocaleManager core = new LocaleManager();
         FeaturesLocaleManager manager = new FeaturesLocaleManager(core);
-        write("override.yml", "server_features:", "  freeze:", "    unfrozen: \"&eFree.\"");
+        write("override.yml", "server_features:", "  freeze:", "    unfrozen: \"<yellow>Free.\"");
 
         core.loadFromFile(dataFolder.resolve("override.yml"));
 

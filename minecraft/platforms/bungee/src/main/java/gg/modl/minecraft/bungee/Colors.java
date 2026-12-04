@@ -53,6 +53,7 @@ final class Colors {
     private static final Pattern TAG =
             Pattern.compile("<(?:#([0-9a-fA-F]{6})|([a-z_]+))>", Pattern.CASE_INSENSITIVE);
 
+    @SuppressWarnings("all")
     public static String convert(String miniMessage) {
         Matcher matcher = TAG.matcher(miniMessage);
         StringBuffer out = new StringBuffer();

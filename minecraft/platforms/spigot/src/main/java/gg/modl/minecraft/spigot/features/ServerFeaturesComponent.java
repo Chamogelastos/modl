@@ -17,6 +17,7 @@ import gg.modl.minecraft.features.moderation.LocalModerationOps;
 import gg.modl.minecraft.features.reporter.AutoReporter;
 import gg.modl.minecraft.features.reporter.ModlBackendReplayUploader;
 import gg.modl.minecraft.features.reporter.hook.AntiCheatHook;
+import gg.modl.minecraft.spigot.SpigotPlugin;
 import gg.modl.minecraft.spigot.features.command.ModlServerCommand;
 import gg.modl.minecraft.spigot.features.command.ProxyCmdCommand;
 import gg.modl.minecraft.spigot.features.handler.FreezeHandler;
@@ -232,11 +233,15 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     @Override
     @SuppressWarnings("all")
     protected void registerServerCommand(FeaturesLocaleManager localeManager) {
-        try {
-            Class<?> registrarModlClass = Class.forName("gg.modl.minecraft.paper.features.command.RegistrarModl");
-            registrarModlClass.getMethod("registerProxyCmd", Plugin.class, FeaturesReloadPresenter.class)
-                    .invoke(null, plugin, new FeaturesReloadPresenter(localeManager, this::reload));
-        } catch (Exception e) {
+        if (SpigotPlugin.IS_PAPER) {
+            try {
+                Class<?> registrarModlClass = Class.forName("gg.modl.minecraft.paper.features.command.RegistrarModl");
+                registrarModlClass.getMethod("registerModlServer", Plugin.class, FeaturesReloadPresenter.class)
+                        .invoke(null, plugin, new FeaturesReloadPresenter(localeManager, this::reload));
+            } catch (Exception e) {
+                SpigotPlugin.paperIsButStilReflectionException(pluginLogger, e);
+            }
+        } else {
             PluginCommand command = plugin.getCommand("modlserver");
             if (command == null) {
                 pluginLogger.warning("[server-features] /modlserver is missing from plugin.yml, reload command unavailable");
@@ -252,11 +257,15 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     @Override
     @SuppressWarnings("all")
     protected void registerProxyCommand(CoreLink coreLink, FeaturesLocaleManager localeManager) {
-        try {
-            Class<?> registrarModlClass = Class.forName("gg.modl.minecraft.paper.features.command.RegistrarModl");
-            registrarModlClass.getMethod("registerProxyCmd", Plugin.class, FeaturesLocaleManager.class, PluginLogger.class, FeatureScheduler.class, CoreLink.class)
-                    .invoke(null, plugin, localeManager, pluginLogger, context.getScheduler(), coreLink);
-        } catch (Exception e) {
+        if (SpigotPlugin.IS_PAPER) {
+            try {
+                Class<?> registrarModlClass = Class.forName("gg.modl.minecraft.paper.features.command.RegistrarModl");
+                registrarModlClass.getMethod("registerProxyCmd", Plugin.class, FeaturesLocaleManager.class, PluginLogger.class, FeatureScheduler.class, CoreLink.class)
+                        .invoke(null, plugin, localeManager, pluginLogger, context.getScheduler(), coreLink);
+            } catch (Exception e) {
+                SpigotPlugin.paperIsButStilReflectionException(pluginLogger, e);
+            }
+        } else {
             PluginCommand command = plugin.getCommand("proxycmd");
             if (command == null) {
                 pluginLogger.warning("[server-features] /proxycmd is missing from plugin.yml, proxy command unavailable");

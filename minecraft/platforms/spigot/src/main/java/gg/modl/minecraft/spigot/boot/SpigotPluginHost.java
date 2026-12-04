@@ -56,7 +56,8 @@ public final class SpigotPluginHost implements PluginHost {
             try {
                 Constructor<?> constructor = Class.forName("gg.modl.minecraft.paper.boot.PaperLoginGateListener").getConstructor(LoginGate.class);
                 loginGateListener = (SpigotLoginGateListener) constructor.newInstance(gate);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                SpigotPlugin.paperIsButStilReflectionException(logger, e);
             }
         }
         plugin.getServer().getPluginManager().registerEvents(loginGateListener, plugin);

@@ -29,13 +29,15 @@ public final class MinimessageRenderer {
 
     public static String colorize(String text) {
         if (text == null || text.isEmpty()) return text;
-        text = text.replace("&", "§");
 
         text = apply(text, COLORS);
         text = apply(text, FORMATS_CONCISE);
 
         Pattern pattern = Pattern.compile(Pattern.quote(String.valueOf(SECTION)) + "#([0-9a-fA-F]{6})");
         text = pattern.matcher(text).replaceAll("<#$1>");
+
+        Pattern pattern1 = Pattern.compile(Pattern.quote("&") + "#([0-9a-fA-F]{6})");
+        text = pattern1.matcher(text).replaceAll("<#$1>");
 
         return text;
     }

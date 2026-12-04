@@ -60,21 +60,14 @@ public class ProxyCmdCommand {
     }
 
     private String reply(MemberActionOutcome outcome, String commandLine) {
-        switch (outcome) {
-            case ACCEPTED:
-                return localeManager.getMessage("command.proxycmd.sent", Map.of("command", commandLine));
-            case DENIED:
-                return localeManager.getMessage("command.proxycmd.refused", Map.of("command", commandLine));
-            case NOT_PERMITTED:
-                return localeManager.getMessage("command.proxycmd.disabled");
-            case NO_CORE:
-                return localeManager.getMessage("command.proxycmd.no_answer");
-            case RATE_LIMITED:
-                return localeManager.getMessage("command.proxycmd.rate_limited");
-            case INVALID:
-                return localeManager.getMessage("command.proxycmd.invalid", Map.of("command", commandLine));
-        }
-        throw new IllegalArgumentException("Unknown member action outcome " + outcome);
+        return switch (outcome) {
+            case ACCEPTED -> localeManager.getMessage("command.proxycmd.sent", Map.of("command", commandLine));
+            case DENIED -> localeManager.getMessage("command.proxycmd.refused", Map.of("command", commandLine));
+            case NOT_PERMITTED -> localeManager.getMessage("command.proxycmd.disabled");
+            case NO_CORE -> localeManager.getMessage("command.proxycmd.no_answer");
+            case RATE_LIMITED -> localeManager.getMessage("command.proxycmd.rate_limited");
+            case INVALID -> localeManager.getMessage("command.proxycmd.invalid", Map.of("command", commandLine));
+        };
     }
 
     static String rootOf(String commandLine) {

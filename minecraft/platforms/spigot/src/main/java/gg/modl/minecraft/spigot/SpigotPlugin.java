@@ -52,15 +52,24 @@ public class SpigotPlugin extends JavaPlugin {
     private ProxyForwarding proxyForwarding = ProxyForwarding.NONE;
     private @Nullable PluginLifecycle lifecycle;
 
-    public static boolean IS_PAPER;
+    public static final boolean IS_PAPER = isPaper();
 
-    static {
+    private static boolean isPaper() {
         try {
             Class.forName("io.papermc.paper.ServerBuildInfo");
-            IS_PAPER = true;
+            return true;
         } catch (Exception e) {
-            IS_PAPER = false;
+            return false;
         }
+    }
+
+    public static void paperIsButStilReflectionException(PluginLogger pluginLogger, Exception e) throws RuntimeException {
+        pluginLogger.severe("We believe your server is running paper, but we couldn't reflect some classes for some reason. Full exception:");
+        StackTraceElement[] traceElements = e.getStackTrace();
+        for (StackTraceElement traceElement : traceElements) {
+            pluginLogger.severe(traceElement.toString());
+        }
+        throw new RuntimeException("The plugiin may not work correctly, so disabling...");
     }
 
     @Override
@@ -107,18 +116,25 @@ public class SpigotPlugin extends JavaPlugin {
                 pluginLogger);
 
         SpigotPlatform platform;
-        try {
-            Constructor<?> paperConst = Class.forName("gg.modl.minecraft.paper.PaperPlatform").getConstructor(JavaPlugin.class, Logger.class, File.class, String.class, ProxyForwarding.class);
-            paperConst.setAccessible(true);
-            platform = (SpigotPlatform) paperConst.newInstance(this, getLogger(), getDataFolder(), featuresConfig.serverNameOrDefault(), proxyForwarding);
-        } catch (Exception e) {
+        if (IS_PAPER) {
+            try {
+                Constructor<?> paperConst = Class.forName("gg.modl.minecraft.paper.PaperPlatform").getConstructor(JavaPlugin.class, Logger.class, File.class, String.class, ProxyForwarding.class);
+                paperConst.setAccessible(true);
+                platform = (SpigotPlatform) paperConst.newInstance(this, getLogger(), getDataFolder(), featuresConfig.serverNameOrDefault(), proxyForwarding);
+            } catch (Exception e) {
+                paperIsButStilReflectionException(pluginLogger, e);
+                platform = null;
+            }
+        } else {
             platform = new SpigotPlatform(this, getLogger(), getDataFolder(), featuresConfig.serverNameOrDefault(), proxyForwarding);
         }
 
-        PluginLoader loader = PluginLoader.create(platform, getDataFolder().toPath(), new ChatMessageCache(),
-                availability, driverLibraries, getConfig().getBoolean("debug", false),
-                getConfig().getBoolean("server.query_mojang", false));
-        preparedCore = new PreparedCore(loader, platform, featuresConfig);
+        if (platform != null) {
+            PluginLoader loader = PluginLoader.create(platform, getDataFolder().toPath(), new ChatMessageCache(),
+                    availability, driverLibraries, getConfig().getBoolean("debug", false),
+                    getConfig().getBoolean("server.query_mojang", false));
+            preparedCore = new PreparedCore(loader, platform, featuresConfig);
+        }
     }
 
     private void connectCore(BackendSession session) {

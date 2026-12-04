@@ -11,6 +11,7 @@ public class LegacyLoginValidation extends gg.modl.minecraft.spigot.LegacyLoginV
         super(admission);
     }
 
+    @Override
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerLogin(AsyncPlayerPreLoginEvent event) {
         LoginDenial denial = admission.admit(event.getUniqueId(), event.getName(),

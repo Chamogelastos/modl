@@ -15,6 +15,7 @@ public final class PaperLoginGateListener extends SpigotLoginGateListener {
         this.gate = gate;
     }
 
+    @Override
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onAsyncPlayerPreLogin(AsyncPlayerPreLoginEvent event) {
         if (gate.isOpen()) return;

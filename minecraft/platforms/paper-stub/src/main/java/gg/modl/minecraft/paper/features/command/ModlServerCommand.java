@@ -20,11 +20,12 @@ public class ModlServerCommand {
                     ctx.getSource().getSender().sendRichMessage(presenter.usage());
                     return Command.SINGLE_SUCCESS;
                 })
-                .then(Commands.literal("reload"))
-                .executes(ctx -> {
-                    presenter.reload(mes -> ctx.getSource().getSender().sendRichMessage(mes));
-                    return Command.SINGLE_SUCCESS;
-                })
+                .then(Commands.literal("reload")
+                        .executes(ctx -> {
+                            presenter.reload(mes -> ctx.getSource().getSender().sendRichMessage(mes));
+                            return Command.SINGLE_SUCCESS;
+                        })
+                )
                 .build();
     }
 }

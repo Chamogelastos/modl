@@ -48,7 +48,7 @@ spigot-legacy-snakeyaml = "1.15"
 spigot-legacy-netty = "4.0.23.Final"
 legacy-bungeecord-guava = "18.0"
 legacy-velocity-guava = "25.1-jre"
-legacy-adventure = "4.7.0"
+legacy-adventure = "4.26.1"
 legacy-examination = "1.1.0"
 
 [libraries]

@@ -20,8 +20,8 @@ dependencies {
     compileOnly(libs.intave.access)
     compileOnly(project(":minecraft:platforms:vulcan-api-stub"))
 
-    implementation(libs.adventure.api)
-    implementation(libs.adventure.minimessage)
+    compileOnly(libs.adventure.api)
+    compileOnly(libs.adventure.minimessage)
 
     implementation(project(":minecraft:core"))
     implementation(project(":minecraft:api"))
@@ -52,8 +52,9 @@ dependencies {
     testImplementation(libs.lamp.bukkit)
     testImplementation(libs.spigot.api)
     testImplementation(libs.packetevents.spigot)
-    testImplementation(libs.adventure.text.serializer.legacy)
+    testImplementation(libs.adventure.minimessage)
     testRuntimeOnly(project(":minecraft:platforms:spigot-sv"))
+    testImplementation(project(":minecraft:platforms:paper-stub"))
 }
 
 tasks.processResources {

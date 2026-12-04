@@ -116,6 +116,8 @@ public class SpigotPlatform implements Platform {
     @Override
     public Lamp<BukkitCommandActor> buildLamp(Consumer<Lamp.Builder<? extends CommandActor>> configurator) {
         Lamp.Builder<BukkitCommandActor> builder = BukkitLamp.builder(createLampConfig());
+        builder.defaultErrorSender((s, n) -> s.sender().sendMessage(Colors.get(n)));
+        builder.defaultErrorSender((s, n) -> s.sender().sendMessage(Colors.get(n)));
         configurator.accept(builder);
         return builder.build();
     }

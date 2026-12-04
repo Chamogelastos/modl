@@ -52,6 +52,7 @@ public final class Colors {
     private Colors() {
     }
 
+    @SuppressWarnings("all")
     public static String convert(String miniMessage) {
         Matcher matcher = TAG.matcher(miniMessage);
         StringBuffer out = new StringBuffer();

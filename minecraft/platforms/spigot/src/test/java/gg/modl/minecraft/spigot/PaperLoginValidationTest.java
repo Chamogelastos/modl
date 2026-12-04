@@ -6,12 +6,11 @@ import gg.modl.minecraft.core.login.LoginPipeline;
 import gg.modl.minecraft.core.login.LoginService;
 import gg.modl.minecraft.core.login.PreLoginOutcome;
 import gg.modl.minecraft.core.util.PluginLogger;
+import gg.modl.minecraft.paper.Colors;
 import io.papermc.paper.connection.PlayerConfigurationConnection;
 import io.papermc.paper.connection.PlayerLoginConnection;
 import io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Server;
 import org.bukkit.event.EventPriority;
 import org.bukkit.plugin.EventExecutor;
@@ -59,7 +58,7 @@ class PaperLoginValidationTest {
 
         validation.validate(event);
 
-        assertEquals(MiniMessage.miniMessage().deserialize(BANNED), event.getKickMessage());
+        assertEquals(Colors.get(BANNED), event.getKickMessage());
     }
 
     @Test
@@ -92,7 +91,7 @@ class PaperLoginValidationTest {
 
         validation.validate(event);
 
-        assertEquals(legacy(UNCHECKED), event.getKickMessage());
+        assertEquals(parse(UNCHECKED), event.getKickMessage());
     }
 
     @Test
@@ -101,7 +100,7 @@ class PaperLoginValidationTest {
 
         validation.validate(event);
 
-        assertEquals(legacy(UNVERIFIABLE), event.getKickMessage());
+        assertEquals(parse(UNVERIFIABLE), event.getKickMessage());
     }
 
     @Test
@@ -110,7 +109,7 @@ class PaperLoginValidationTest {
 
         validation.validate(event);
 
-        assertEquals(legacy(UNVERIFIABLE), event.getKickMessage());
+        assertEquals(parse(UNVERIFIABLE), event.getKickMessage());
     }
 
     @Test
@@ -135,7 +134,7 @@ class PaperLoginValidationTest {
 
         validation.validate(event);
 
-        assertEquals(legacy(UNVERIFIABLE), event.getKickMessage());
+        assertEquals(parse(UNVERIFIABLE), event.getKickMessage());
     }
 
     @Test
@@ -153,7 +152,7 @@ class PaperLoginValidationTest {
                 eq(EventPriority.HIGHEST), executor.capture(), same(plugin));
         executor.getValue().execute(validation, event);
 
-        assertEquals(legacy(UNVERIFIABLE), event.getKickMessage());
+        assertEquals(parse(UNVERIFIABLE), event.getKickMessage());
     }
 
     private static PlayerConnectionValidateLoginEvent loginPhase(PlayerProfile profile, Component refusal) {
@@ -169,7 +168,7 @@ class PaperLoginValidationTest {
         return profile;
     }
 
-    private static Component legacy(String text) {
-        return LegacyComponentSerializer.legacySection().deserialize(text);
+    private static Component parse(String text) {
+        return Colors.get(text);
     }
 }

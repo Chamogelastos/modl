@@ -19,6 +19,7 @@ import gg.modl.minecraft.core.util.PluginLogger;
 import gg.modl.minecraft.core.util.StringUtil;
 import lombok.Setter;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -136,8 +137,8 @@ public class VelocityPlatform implements Platform {
                 .build();
         lampConfig = config;
         Lamp.Builder<VelocityCommandActor> builder = VelocityLamp.builder(config)
-                .defaultMessageSender((i, o) -> i.source().sendRichMessage(o))
-                .defaultErrorSender((i, o) -> i.source().sendRichMessage(o));
+                .defaultMessageSender((i, o) -> i.source().sendMessage(Colors.get(o)))
+                .defaultErrorSender((i, o) -> i.source().sendMessage(Colors.get(o).color(NamedTextColor.RED)));
         configurator.accept(builder);
         return builder.build();
     }
