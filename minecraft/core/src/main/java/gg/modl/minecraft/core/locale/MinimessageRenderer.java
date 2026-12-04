@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.locale;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class MinimessageRenderer {
@@ -16,6 +17,8 @@ public final class MinimessageRenderer {
             {"n", "<u>"}, {"m", "<st>"}, {"k", "<obf>"}, {"o", "<i>"}, {"l", "<b>"}, {"r", "<r>"}
     };
 
+    private static final Pattern AMPERSAND_CODE = Pattern.compile("&([0-9a-fk-or])", Pattern.CASE_INSENSITIVE);
+
     private MinimessageRenderer() {
     }
 
@@ -30,6 +33,7 @@ public final class MinimessageRenderer {
     public static String colorize(String text) {
         if (text == null || text.isEmpty()) return text;
 
+        text = toSectionCodes(text);
         text = apply(text, COLORS);
         text = apply(text, FORMATS_CONCISE);
 
@@ -40,5 +44,17 @@ public final class MinimessageRenderer {
         text = pattern1.matcher(text).replaceAll("<#$1>");
 
         return text;
+    }
+
+    @SuppressWarnings("JdkObsolete")
+    private static String toSectionCodes(String text) {
+        Matcher matcher = AMPERSAND_CODE.matcher(text);
+        StringBuffer result = new StringBuffer();
+        while (matcher.find()) {
+            String replacement = String.valueOf(SECTION) + Character.toLowerCase(matcher.group(1).charAt(0));
+            matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(result);
+        return result.toString();
     }
 }

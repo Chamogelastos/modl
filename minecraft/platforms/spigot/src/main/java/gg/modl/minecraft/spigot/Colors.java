@@ -47,7 +47,7 @@ public final class Colors {
     }
 
     private static final Pattern TAG =
-            Pattern.compile("<(?:#([0-9a-fA-F]{6})|([a-z_]+))>", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("<(/?)(?:#([0-9a-fA-F]{6})|([a-z_]+))>", Pattern.CASE_INSENSITIVE);
 
     private Colors() {
     }
@@ -59,13 +59,14 @@ public final class Colors {
 
         while (matcher.find()) {
             String replacement = null;
+            boolean closing = !matcher.group(1).isEmpty();
 
-            if (matcher.group(1) != null) {
-                replacement = '§' + "#" + matcher.group(1);
+            if (matcher.group(2) != null) {
+                replacement = closing ? "" : toLegacyHex(matcher.group(2));
             } else {
-                Character code = CODES.get(matcher.group(2).toLowerCase(Locale.US));
+                Character code = CODES.get(matcher.group(3).toLowerCase(Locale.US));
                 if (code != null) {
-                    replacement = String.valueOf('§') + code;
+                    replacement = closing ? "" : String.valueOf('§') + code;
                 }
             }
 
@@ -78,6 +79,14 @@ public final class Colors {
         matcher.appendTail(out);
 
         return out.toString();
+    }
+
+    private static String toLegacyHex(String hex) {
+        StringBuilder legacy = new StringBuilder(14).append('§').append('x');
+        for (int i = 0; i < hex.length(); i++) {
+            legacy.append('§').append(hex.charAt(i));
+        }
+        return legacy.toString();
     }
 
     public static String get(String text) {

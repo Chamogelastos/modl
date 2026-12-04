@@ -1,6 +1,5 @@
 package gg.modl.minecraft.velocity;
 
-import dev.simplix.cirrus.text.LegacyColorCodes;
 import gg.modl.minecraft.core.locale.MinimessageRenderer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -12,6 +11,6 @@ public final class Colors {
     }
 
     public static Component get(String text) {
-        return MM.deserialize(LegacyColorCodes.translateAmpersandCodes(MinimessageRenderer.colorize(text)));
+        return MM.deserialize(MinimessageRenderer.colorize(text));
     }
 }
