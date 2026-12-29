@@ -2,6 +2,7 @@ package gg.modl.minecraft.core.network.link;
 
 import gg.modl.minecraft.core.Platform;
 import gg.modl.minecraft.core.PluginServices;
+import gg.modl.minecraft.core.feature.FeatureSettingsChannel;
 import gg.modl.minecraft.core.network.ActionOrigin;
 import gg.modl.minecraft.core.network.MemberAction;
 import gg.modl.minecraft.core.network.MemberActionExecutor;
@@ -13,24 +14,28 @@ import gg.modl.minecraft.core.network.SwitchableNetworkAvailability;
 import gg.modl.minecraft.core.realtime.ConnectionListener;
 import gg.modl.minecraft.core.realtime.RealtimeConnection;
 import gg.modl.minecraft.core.realtime.TerminationReason;
-import gg.modl.minecraft.core.service.sync.SyncService;
+import gg.modl.minecraft.core.sync.SyncService;
 import gg.modl.minecraft.core.util.PluginLogger;
 import gg.modl.minecraft.core.util.Scheduling;
+import gg.modl.minecraft.core.voice.VoiceMuteRoster;
 import gg.modl.proto.modl.v1.MemberActionRequest;
+import gg.modl.proto.modl.v1.NetworkResendRequest;
 import gg.modl.proto.modl.v1.NetworkRosterEvent;
 import gg.modl.proto.modl.v1.RealtimeEnvelope;
 import gg.modl.proto.modl.v1.RealtimeEnvelope.PayloadCase;
+import gg.modl.proto.modl.v1.Topic;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 
 public final class NetworkCoreLink implements ModerationStateSink, ConnectionListener {
     private static final String THREAD_NAME = "modl-network";
@@ -40,23 +45,36 @@ public final class NetworkCoreLink implements ModerationStateSink, ConnectionLis
     private final ModerationPublisher publisher;
     private final SwitchableNetworkAvailability availability;
     private final Platform platform;
+    private final FeatureSettingsChannel featureSettings;
     private final ProxyServerNames serverNames;
     private final NetworkRoster roster = new NetworkRoster();
     private final ScheduledExecutorService scheduler;
     private final HostedPlayersReporter hostedPlayers;
     private final ProxyServersReporter proxyServers;
+    private final VoiceRosterPublisher voiceRoster;
+    private final ModerationStateSender moderationState;
     private final PluginLogger logger;
+    private final BooleanSupplier replaysEnabled;
+    private final BooleanSupplier voiceEvidence;
+    private final RecentPlacements placements;
     private volatile @Nullable NetworkReplayService replayService;
-    private volatile @Nullable ModerationSnapshot latest;
+    private volatile @Nullable NetworkVoiceCaptureService voiceCaptures;
 
     @Builder
     private NetworkCoreLink(RealtimeConnection connection, MemberActionExecutor executor, ModerationPublisher publisher,
-                            SwitchableNetworkAvailability availability, Platform platform, PluginLogger logger) {
+                            SwitchableNetworkAvailability availability, Platform platform,
+                            FeatureSettingsChannel featureSettings, BooleanSupplier replaysEnabled,
+                            VoiceMuteRoster voiceMutes, BooleanSupplier voiceEvidence, LongSupplier voiceWindowMillis,
+                            PluginLogger logger) {
         this.connection = connection;
+        this.replaysEnabled = replaysEnabled;
+        this.voiceEvidence = voiceEvidence;
+        this.placements = new RecentPlacements(voiceWindowMillis);
         this.executor = executor;
         this.publisher = publisher;
         this.availability = availability;
         this.platform = platform;
+        this.featureSettings = featureSettings;
         this.logger = logger;
         this.serverNames = new ProxyServerNames(platform::proxyBackends, logger);
         ScheduledThreadPoolExecutor networkThread = new ScheduledThreadPoolExecutor(1, task -> {
@@ -66,21 +84,26 @@ public final class NetworkCoreLink implements ModerationStateSink, ConnectionLis
         });
         networkThread.setRemoveOnCancelPolicy(true);
         this.scheduler = networkThread;
-        this.hostedPlayers = new HostedPlayersReporter(this::onlinePlayers, connection::send, logger);
+        this.hostedPlayers = new HostedPlayersReporter(this::onlinePlayers, connection::send, logger,
+                System::currentTimeMillis, placements);
         this.proxyServers = new ProxyServersReporter(platform::proxyBackends, connection::send, logger);
-        connection.register(PayloadCase.MEMBER_ACTION, envelope -> onMemberAction(envelope.getMemberAction()));
-        connection.register(PayloadCase.NETWORK_ROSTER, envelope -> onRoster(envelope.getNetworkRoster()));
-        connection.register(PayloadCase.REPLAY_CAPTURE_RESULT, envelope -> {
-            NetworkReplayService replays = replayService;
-            if (replays != null) replays.onResult(envelope.getReplayCaptureResult());
-        });
-        connection.addListener(this);
+        this.voiceRoster = new VoiceRosterPublisher(voiceMutes, connection::send,
+                () -> connection.accepts(Topic.TOPIC_NETWORK_VOICE), System::currentTimeMillis, logger);
+        this.moderationState = new ModerationStateSender(connection::send,
+                () -> connection.accepts(Topic.TOPIC_NETWORK_MODERATION_PAGES), logger);
     }
 
     public Runnable install(SyncService syncService, PluginServices services) {
-        NetworkReplayService replays = new NetworkReplayService(platform, roster, connection::send, scheduler);
+        Runnable detach = attach();
+        NetworkReplayService replays = new NetworkReplayService(platform, roster, connection::send, replaysEnabled,
+                scheduler, logger);
         replayService = replays;
         services.setReplayService(replays);
+        NetworkVoiceCaptureService voice = new NetworkVoiceCaptureService(roster, placements, connection::send,
+                voiceEvidence, () -> connection.accepts(Topic.TOPIC_NETWORK_VOICE), scheduler, System::currentTimeMillis,
+                logger);
+        voiceCaptures = voice;
+        services.setVoiceCaptureService(voice);
         syncService.setStatWipeExecutor(new NetworkStatWipeExecutor(roster, connection::send));
         Runnable stopUsingRoster = availability.use(roster);
         publisher.addSink(this);
@@ -88,41 +111,67 @@ public final class NetworkCoreLink implements ModerationStateSink, ConnectionLis
                 HostedPlayersReporter.FLUSH_INTERVAL_MILLIS, TimeUnit.MILLISECONDS, logger);
         Scheduling.withFixedDelay(scheduler, proxyServers::check, ProxyServersReporter.CHECK_INTERVAL_SECONDS,
                 ProxyServersReporter.CHECK_INTERVAL_SECONDS, TimeUnit.SECONDS, logger);
+        Scheduling.withFixedDelay(scheduler, voiceRoster::tick, VoiceRosterPublisher.COALESCE_MILLIS,
+                VoiceRosterPublisher.COALESCE_MILLIS, TimeUnit.MILLISECONDS, logger);
         return () -> {
             publisher.removeSink(this);
             stopUsingRoster.run();
             syncService.setStatWipeExecutor(null);
             services.setReplayService(null);
-            scheduler.shutdownNow();
+            services.setVoiceCaptureService(null);
+            detach.run();
             replays.disconnected();
+            voice.disconnected();
         };
+    }
+
+    Runnable attach() {
+        connection.register(PayloadCase.MEMBER_ACTION, envelope -> onMemberAction(envelope.getMemberAction()));
+        connection.register(PayloadCase.NETWORK_ROSTER, envelope -> onRoster(envelope.getNetworkRoster()));
+        connection.register(PayloadCase.REPLAY_CAPTURE_RESULT, envelope -> {
+            NetworkReplayService replays = replayService;
+            if (replays != null) replays.onResult(envelope.getReplayCaptureResult());
+        });
+        connection.register(PayloadCase.VOICE_CAPTURE_RESULT, envelope -> {
+            NetworkVoiceCaptureService voice = voiceCaptures;
+            if (voice != null) voice.onResult(envelope.getVoiceCaptureResult());
+        });
+        connection.register(PayloadCase.VOICE_OFFER_ANSWER, envelope -> {
+            NetworkVoiceCaptureService voice = voiceCaptures;
+            if (voice != null) voice.onOfferAnswer(envelope.getVoiceOfferAnswer());
+        });
+        connection.register(PayloadCase.VOICE_BUFFER_ANSWER, envelope -> {
+            NetworkVoiceCaptureService voice = voiceCaptures;
+            if (voice != null) voice.onBufferAnswer(envelope.getVoiceBufferAnswer());
+        });
+        connection.register(PayloadCase.NETWORK_RESEND, envelope -> onResend(envelope.getNetworkResend()));
+        connection.addListener(this);
+        return scheduler::shutdownNow;
     }
 
     @Override
     public void publish(ModerationSnapshot snapshot) {
-        latest = snapshot;
-        sendModeration(snapshot);
+        moderationState.publish(snapshot);
     }
 
     @Override
     public void onConnected(boolean first) {
-        ModerationSnapshot snapshot = latest;
-        if (snapshot != null) sendModeration(snapshot);
+        moderationState.resend();
         submit(hostedPlayers::connected);
         submit(proxyServers::connected);
+        submit(voiceRoster::connected);
     }
 
     @Override
     public void onDisconnected() {
         submit(hostedPlayers::disconnected);
         submit(proxyServers::disconnected);
+        submit(voiceRoster::disconnected);
         roster.clear();
         NetworkReplayService replays = replayService;
         if (replays != null) replays.disconnected();
-    }
-
-    @Override
-    public void onResyncAdvised() {
+        NetworkVoiceCaptureService voice = voiceCaptures;
+        if (voice != null) voice.disconnected();
     }
 
     @Override
@@ -145,20 +194,26 @@ public final class NetworkCoreLink implements ModerationStateSink, ConnectionLis
         serverNames.warnOnceAboutUnknown(roster.memberNames());
     }
 
+    private void onResend(NetworkResendRequest request) {
+        if (request.getHostedPlayers()) submit(hostedPlayers::resend);
+        if (request.getModerationState()) submit(moderationState::resend);
+        if (request.getVoiceMuteRoster()) submit(voiceRoster::resend);
+        submit(featureSettings::resendStatus);
+    }
+
     NetworkRoster roster() {
         return roster;
     }
 
-    private void sendModeration(ModerationSnapshot snapshot) {
-        connection.send(RealtimeEnvelope.newBuilder()
-                .setModerationState(ModerationStateProtos.toProto(snapshot))
-                .build());
+    private Map<UUID, String> onlinePlayers() {
+        Map<UUID, String> online = new HashMap<>();
+        platform.getOnlinePlayers().forEach(player -> online.put(player.getUuid(), placementOf(player.getUuid())));
+        return online;
     }
 
-    private Collection<UUID> onlinePlayers() {
-        List<UUID> online = new ArrayList<>();
-        platform.getOnlinePlayers().forEach(player -> online.add(player.getUuid()));
-        return online;
+    private String placementOf(UUID player) {
+        String server = platform.getPlayerServer(player);
+        return server == null ? "" : server;
     }
 
     private void submit(Runnable task) {

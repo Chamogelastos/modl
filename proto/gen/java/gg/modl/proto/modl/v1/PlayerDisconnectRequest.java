@@ -29,7 +29,6 @@ private static final long serialVersionUID = 0L;
   }
   private PlayerDisconnectRequest() {
     minecraftUuid_ = "";
-    serverInstanceId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -55,7 +54,7 @@ private static final long serialVersionUID = 0L;
   @SuppressWarnings("serial")
   private volatile java.lang.Object minecraftUuid_ = "";
   /**
-   * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid"];</code>
+   * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid", (.buf.validate.field) = { ... }</code>
    * @return The minecraftUuid.
    */
   @java.lang.Override
@@ -72,7 +71,7 @@ private static final long serialVersionUID = 0L;
     }
   }
   /**
-   * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid"];</code>
+   * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid", (.buf.validate.field) = { ... }</code>
    * @return The bytes for minecraftUuid.
    */
   @java.lang.Override
@@ -90,62 +89,23 @@ private static final long serialVersionUID = 0L;
     }
   }
 
-  public static final int SESSION_DURATION_MS_FIELD_NUMBER = 2;
-  private long sessionDurationMs_ = 0L;
+  public static final int SESSION_STARTED_AT_FIELD_NUMBER = 4;
+  private long sessionStartedAt_ = 0L;
   /**
-   * <code>int64 session_duration_ms = 2 [json_name = "sessionDurationMs"];</code>
-   * @return The sessionDurationMs.
+   * <code>optional int64 session_started_at = 4 [json_name = "sessionStartedAt", (.buf.validate.field) = { ... }</code>
+   * @return Whether the sessionStartedAt field is set.
    */
   @java.lang.Override
-  public long getSessionDurationMs() {
-    return sessionDurationMs_;
-  }
-
-  public static final int SERVER_INSTANCE_ID_FIELD_NUMBER = 3;
-  @SuppressWarnings("serial")
-  private volatile java.lang.Object serverInstanceId_ = "";
-  /**
-   * <code>optional string server_instance_id = 3 [json_name = "serverInstanceId"];</code>
-   * @return Whether the serverInstanceId field is set.
-   */
-  @java.lang.Override
-  public boolean hasServerInstanceId() {
+  public boolean hasSessionStartedAt() {
     return ((bitField0_ & 0x00000001) != 0);
   }
   /**
-   * <code>optional string server_instance_id = 3 [json_name = "serverInstanceId"];</code>
-   * @return The serverInstanceId.
+   * <code>optional int64 session_started_at = 4 [json_name = "sessionStartedAt", (.buf.validate.field) = { ... }</code>
+   * @return The sessionStartedAt.
    */
   @java.lang.Override
-  public java.lang.String getServerInstanceId() {
-    java.lang.Object ref = serverInstanceId_;
-    if (ref instanceof java.lang.String) {
-      return (java.lang.String) ref;
-    } else {
-      com.google.protobuf.ByteString bs = 
-          (com.google.protobuf.ByteString) ref;
-      java.lang.String s = bs.toStringUtf8();
-      serverInstanceId_ = s;
-      return s;
-    }
-  }
-  /**
-   * <code>optional string server_instance_id = 3 [json_name = "serverInstanceId"];</code>
-   * @return The bytes for serverInstanceId.
-   */
-  @java.lang.Override
-  public com.google.protobuf.ByteString
-      getServerInstanceIdBytes() {
-    java.lang.Object ref = serverInstanceId_;
-    if (ref instanceof java.lang.String) {
-      com.google.protobuf.ByteString b = 
-          com.google.protobuf.ByteString.copyFromUtf8(
-              (java.lang.String) ref);
-      serverInstanceId_ = b;
-      return b;
-    } else {
-      return (com.google.protobuf.ByteString) ref;
-    }
+  public long getSessionStartedAt() {
+    return sessionStartedAt_;
   }
 
   private byte memoizedIsInitialized = -1;
@@ -165,11 +125,8 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(minecraftUuid_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 1, minecraftUuid_);
     }
-    if (sessionDurationMs_ != 0L) {
-      output.writeInt64(2, sessionDurationMs_);
-    }
     if (((bitField0_ & 0x00000001) != 0)) {
-      com.google.protobuf.GeneratedMessage.writeString(output, 3, serverInstanceId_);
+      output.writeInt64(4, sessionStartedAt_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -178,12 +135,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(minecraftUuid_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(1, minecraftUuid_);
     }
-    if (sessionDurationMs_ != 0L) {
-      size += com.google.protobuf.CodedOutputStream
-        .computeInt64Size(2, sessionDurationMs_);
-    }
     if (((bitField0_ & 0x00000001) != 0)) {
-      size += com.google.protobuf.GeneratedMessage.computeStringSize(3, serverInstanceId_);
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt64Size(4, sessionStartedAt_);
     }
     return size;
   }
@@ -211,12 +165,10 @@ private static final long serialVersionUID = 0L;
 
     if (!getMinecraftUuid()
         .equals(other.getMinecraftUuid())) return false;
-    if (getSessionDurationMs()
-        != other.getSessionDurationMs()) return false;
-    if (hasServerInstanceId() != other.hasServerInstanceId()) return false;
-    if (hasServerInstanceId()) {
-      if (!getServerInstanceId()
-          .equals(other.getServerInstanceId())) return false;
+    if (hasSessionStartedAt() != other.hasSessionStartedAt()) return false;
+    if (hasSessionStartedAt()) {
+      if (getSessionStartedAt()
+          != other.getSessionStartedAt()) return false;
     }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
@@ -231,12 +183,10 @@ private static final long serialVersionUID = 0L;
     hash = (19 * hash) + getDescriptor().hashCode();
     hash = (37 * hash) + MINECRAFT_UUID_FIELD_NUMBER;
     hash = (53 * hash) + getMinecraftUuid().hashCode();
-    hash = (37 * hash) + SESSION_DURATION_MS_FIELD_NUMBER;
-    hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
-        getSessionDurationMs());
-    if (hasServerInstanceId()) {
-      hash = (37 * hash) + SERVER_INSTANCE_ID_FIELD_NUMBER;
-      hash = (53 * hash) + getServerInstanceId().hashCode();
+    if (hasSessionStartedAt()) {
+      hash = (37 * hash) + SESSION_STARTED_AT_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
+          getSessionStartedAt());
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -370,8 +320,7 @@ private static final long serialVersionUID = 0L;
       super.clear();
       bitField0_ = 0;
       minecraftUuid_ = "";
-      sessionDurationMs_ = 0L;
-      serverInstanceId_ = "";
+      sessionStartedAt_ = 0L;
       return this;
     }
 
@@ -408,12 +357,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000001) != 0)) {
         result.minecraftUuid_ = minecraftUuid_;
       }
-      if (((from_bitField0_ & 0x00000002) != 0)) {
-        result.sessionDurationMs_ = sessionDurationMs_;
-      }
       int to_bitField0_ = 0;
-      if (((from_bitField0_ & 0x00000004) != 0)) {
-        result.serverInstanceId_ = serverInstanceId_;
+      if (((from_bitField0_ & 0x00000002) != 0)) {
+        result.sessionStartedAt_ = sessionStartedAt_;
         to_bitField0_ |= 0x00000001;
       }
       result.bitField0_ |= to_bitField0_;
@@ -436,13 +382,8 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00000001;
         onChanged();
       }
-      if (other.getSessionDurationMs() != 0L) {
-        setSessionDurationMs(other.getSessionDurationMs());
-      }
-      if (other.hasServerInstanceId()) {
-        serverInstanceId_ = other.serverInstanceId_;
-        bitField0_ |= 0x00000004;
-        onChanged();
+      if (other.hasSessionStartedAt()) {
+        setSessionStartedAt(other.getSessionStartedAt());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -473,16 +414,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000001;
               break;
             } // case 10
-            case 16: {
-              sessionDurationMs_ = input.readInt64();
+            case 32: {
+              sessionStartedAt_ = input.readInt64();
               bitField0_ |= 0x00000002;
               break;
-            } // case 16
-            case 26: {
-              serverInstanceId_ = input.readStringRequireUtf8();
-              bitField0_ |= 0x00000004;
-              break;
-            } // case 26
+            } // case 32
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -502,7 +438,7 @@ private static final long serialVersionUID = 0L;
 
     private java.lang.Object minecraftUuid_ = "";
     /**
-     * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid"];</code>
+     * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid", (.buf.validate.field) = { ... }</code>
      * @return The minecraftUuid.
      */
     public java.lang.String getMinecraftUuid() {
@@ -518,7 +454,7 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
-     * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid"];</code>
+     * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid", (.buf.validate.field) = { ... }</code>
      * @return The bytes for minecraftUuid.
      */
     public com.google.protobuf.ByteString
@@ -535,7 +471,7 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
-     * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid"];</code>
+     * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid", (.buf.validate.field) = { ... }</code>
      * @param value The minecraftUuid to set.
      * @return This builder for chaining.
      */
@@ -548,7 +484,7 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid"];</code>
+     * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid", (.buf.validate.field) = { ... }</code>
      * @return This builder for chaining.
      */
     public Builder clearMinecraftUuid() {
@@ -558,7 +494,7 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid"];</code>
+     * <code>string minecraft_uuid = 1 [json_name = "minecraftUuid", (.buf.validate.field) = { ... }</code>
      * @param value The bytes for minecraftUuid to set.
      * @return This builder for chaining.
      */
@@ -572,113 +508,42 @@ private static final long serialVersionUID = 0L;
       return this;
     }
 
-    private long sessionDurationMs_ ;
+    private long sessionStartedAt_ ;
     /**
-     * <code>int64 session_duration_ms = 2 [json_name = "sessionDurationMs"];</code>
-     * @return The sessionDurationMs.
+     * <code>optional int64 session_started_at = 4 [json_name = "sessionStartedAt", (.buf.validate.field) = { ... }</code>
+     * @return Whether the sessionStartedAt field is set.
      */
     @java.lang.Override
-    public long getSessionDurationMs() {
-      return sessionDurationMs_;
+    public boolean hasSessionStartedAt() {
+      return ((bitField0_ & 0x00000002) != 0);
     }
     /**
-     * <code>int64 session_duration_ms = 2 [json_name = "sessionDurationMs"];</code>
-     * @param value The sessionDurationMs to set.
+     * <code>optional int64 session_started_at = 4 [json_name = "sessionStartedAt", (.buf.validate.field) = { ... }</code>
+     * @return The sessionStartedAt.
+     */
+    @java.lang.Override
+    public long getSessionStartedAt() {
+      return sessionStartedAt_;
+    }
+    /**
+     * <code>optional int64 session_started_at = 4 [json_name = "sessionStartedAt", (.buf.validate.field) = { ... }</code>
+     * @param value The sessionStartedAt to set.
      * @return This builder for chaining.
      */
-    public Builder setSessionDurationMs(long value) {
+    public Builder setSessionStartedAt(long value) {
 
-      sessionDurationMs_ = value;
+      sessionStartedAt_ = value;
       bitField0_ |= 0x00000002;
       onChanged();
       return this;
     }
     /**
-     * <code>int64 session_duration_ms = 2 [json_name = "sessionDurationMs"];</code>
+     * <code>optional int64 session_started_at = 4 [json_name = "sessionStartedAt", (.buf.validate.field) = { ... }</code>
      * @return This builder for chaining.
      */
-    public Builder clearSessionDurationMs() {
+    public Builder clearSessionStartedAt() {
       bitField0_ = (bitField0_ & ~0x00000002);
-      sessionDurationMs_ = 0L;
-      onChanged();
-      return this;
-    }
-
-    private java.lang.Object serverInstanceId_ = "";
-    /**
-     * <code>optional string server_instance_id = 3 [json_name = "serverInstanceId"];</code>
-     * @return Whether the serverInstanceId field is set.
-     */
-    public boolean hasServerInstanceId() {
-      return ((bitField0_ & 0x00000004) != 0);
-    }
-    /**
-     * <code>optional string server_instance_id = 3 [json_name = "serverInstanceId"];</code>
-     * @return The serverInstanceId.
-     */
-    public java.lang.String getServerInstanceId() {
-      java.lang.Object ref = serverInstanceId_;
-      if (!(ref instanceof java.lang.String)) {
-        com.google.protobuf.ByteString bs =
-            (com.google.protobuf.ByteString) ref;
-        java.lang.String s = bs.toStringUtf8();
-        serverInstanceId_ = s;
-        return s;
-      } else {
-        return (java.lang.String) ref;
-      }
-    }
-    /**
-     * <code>optional string server_instance_id = 3 [json_name = "serverInstanceId"];</code>
-     * @return The bytes for serverInstanceId.
-     */
-    public com.google.protobuf.ByteString
-        getServerInstanceIdBytes() {
-      java.lang.Object ref = serverInstanceId_;
-      if (ref instanceof String) {
-        com.google.protobuf.ByteString b = 
-            com.google.protobuf.ByteString.copyFromUtf8(
-                (java.lang.String) ref);
-        serverInstanceId_ = b;
-        return b;
-      } else {
-        return (com.google.protobuf.ByteString) ref;
-      }
-    }
-    /**
-     * <code>optional string server_instance_id = 3 [json_name = "serverInstanceId"];</code>
-     * @param value The serverInstanceId to set.
-     * @return This builder for chaining.
-     */
-    public Builder setServerInstanceId(
-        java.lang.String value) {
-      java.util.Objects.requireNonNull(value);
-      serverInstanceId_ = value;
-      bitField0_ |= 0x00000004;
-      onChanged();
-      return this;
-    }
-    /**
-     * <code>optional string server_instance_id = 3 [json_name = "serverInstanceId"];</code>
-     * @return This builder for chaining.
-     */
-    public Builder clearServerInstanceId() {
-      serverInstanceId_ = getDefaultInstance().getServerInstanceId();
-      bitField0_ = (bitField0_ & ~0x00000004);
-      onChanged();
-      return this;
-    }
-    /**
-     * <code>optional string server_instance_id = 3 [json_name = "serverInstanceId"];</code>
-     * @param value The bytes for serverInstanceId to set.
-     * @return This builder for chaining.
-     */
-    public Builder setServerInstanceIdBytes(
-        com.google.protobuf.ByteString value) {
-      java.util.Objects.requireNonNull(value);
-      checkByteStringIsUtf8(value);
-      serverInstanceId_ = value;
-      bitField0_ |= 0x00000004;
+      sessionStartedAt_ = 0L;
       onChanged();
       return this;
     }

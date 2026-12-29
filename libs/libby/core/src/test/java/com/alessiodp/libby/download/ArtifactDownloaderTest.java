@@ -10,15 +10,19 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -26,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ArtifactDownloaderTest {
@@ -33,6 +38,10 @@ class ArtifactDownloaderTest {
     private static final byte[] CONTENT = "library classes".getBytes(StandardCharsets.UTF_8);
     private static final int SERVICE_UNAVAILABLE = 503;
     private static final int FOUND = 302;
+    private static final int LARGE_CONTENT_LENGTH = 200 * 1024;
+    private static final int TRUNCATED_LENGTH = 50 * 1024;
+    private static final int SHORT_TIMEOUT_MILLIS = 100;
+    private static final Duration ONE_STANDARD_TIMEOUT = Duration.ofMillis(ArtifactDownloader.TIMEOUT_MILLIS);
 
     @TempDir
     Path directory;
@@ -72,7 +81,7 @@ class ArtifactDownloaderTest {
         byte[] previous = "previous".getBytes(StandardCharsets.UTF_8);
         Files.write(target, previous);
 
-        IOException failure = assertThrows(IOException.class, () -> downloader.download("org.example:lib:1.0",
+        IntegrityException failure = assertThrows(IntegrityException.class, () -> downloader.download("org.example:lib:1.0",
                 urls(ARTIFACT_PATH), sha256("other".getBytes(StandardCharsets.UTF_8)), CONTENT.length, target,
                 TransferListener.NONE));
 
@@ -84,7 +93,32 @@ class ArtifactDownloaderTest {
     }
 
     @Test
-    void stopsReadingADownloadThatIsLargerThanExpected() {
+    void refusesADownloadThatAnnouncesMoreThanExpectedWithoutRetrying() {
+        Path target = directory.resolve("lib-1.0.jar");
+
+        IntegrityException failure = assertThrows(IntegrityException.class, () -> downloader.download("org.example:lib:1.0",
+                urls(ARTIFACT_PATH), sha256(CONTENT), CONTENT.length - 1, target, TransferListener.NONE));
+
+        assertTrue(failure.getMessage().contains("larger than its expected " + (CONTENT.length - 1) + " bytes (it announces "
+                + CONTENT.length + ")"), failure.getMessage());
+        assertFalse(Files.exists(target));
+        assertEquals(1, server.requests(ARTIFACT_PATH));
+    }
+
+    @Test
+    void acceptsADownloadBelowAnExpectedSizeThatIsOnlyALimit() throws Exception {
+        Path target = directory.resolve("lib-1.0.jar");
+
+        downloader.download("org.example:lib:1.0", urls(ARTIFACT_PATH), null, CONTENT.length * 4L, target,
+                TransferListener.NONE);
+
+        assertArrayEquals(CONTENT, Files.readAllBytes(target));
+        assertEquals(1, server.requests(ARTIFACT_PATH));
+    }
+
+    @Test
+    void stopsReadingADownloadWithoutALengthThatIsLargerThanExpected() {
+        server.serveWithoutLength(ARTIFACT_PATH, CONTENT);
         Path target = directory.resolve("lib-1.0.jar");
 
         IOException failure = assertThrows(IOException.class, () -> downloader.download("org.example:lib:1.0",
@@ -93,6 +127,53 @@ class ArtifactDownloaderTest {
         assertTrue(failure.getMessage().contains("larger than its expected"), failure.getMessage());
         assertFalse(Files.exists(target));
         assertEquals(1, server.requests(ARTIFACT_PATH));
+    }
+
+    @Test
+    void retriesADownloadThatEndsEarly() throws Exception {
+        byte[] content = largeContent();
+        Path target = directory.resolve("lib-1.0.jar");
+        try (TruncatingServer truncating = TruncatingServer.start(content, 1, TRUNCATED_LENGTH)) {
+            downloader.download("org.example:lib:1.0", Collections.singletonList(truncating.url(ARTIFACT_PATH)),
+                    sha256(content), content.length, target, TransferListener.NONE);
+
+            assertEquals(2, truncating.requests());
+        }
+
+        assertArrayEquals(content, Files.readAllBytes(target));
+        assertFalse(warnings.contains("*** INVALID CHECKSUM ***"));
+    }
+
+    @Test
+    void retriesADownloadOfUnknownSizeThatEndsBeforeItsAnnouncedLength() throws Exception {
+        byte[] content = largeContent();
+        Path target = directory.resolve("lib-1.0.jar");
+        try (TruncatingServer truncating = TruncatingServer.start(content, 1, TRUNCATED_LENGTH)) {
+            downloader.download("org.example:lib:1.0", Collections.singletonList(truncating.url(ARTIFACT_PATH)),
+                    sha256(content), ArtifactDownloader.UNKNOWN_SIZE, target, TransferListener.NONE);
+
+            assertEquals(2, truncating.requests());
+        }
+
+        assertArrayEquals(content, Files.readAllBytes(target));
+        assertFalse(warnings.contains("*** INVALID CHECKSUM ***"));
+    }
+
+    @Test
+    void reportsADownloadThatKeepsEndingEarlyAsANetworkFailure() throws Exception {
+        byte[] content = largeContent();
+        Path target = directory.resolve("lib-1.0.jar");
+        try (TruncatingServer truncating = TruncatingServer.start(content, 3, TRUNCATED_LENGTH)) {
+            assertThrows(IOException.class, () -> downloader.download("org.example:lib:1.0",
+                    Collections.singletonList(truncating.url(ARTIFACT_PATH)), sha256(content), content.length, target,
+                    TransferListener.NONE));
+
+            assertEquals(3, truncating.requests());
+        }
+
+        assertFalse(Files.exists(target));
+        assertFalse(warnings.contains("*** INVALID CHECKSUM ***"));
+        assertEquals(Collections.<Path>emptyList(), filesIn(directory));
     }
 
     @Test
@@ -178,6 +259,34 @@ class ArtifactDownloaderTest {
     }
 
     @Test
+    void givesUpOnAServerThatNeverAnswersWithinTheConfiguredTimeout() throws Exception {
+        ArtifactDownloader impatient = new ArtifactDownloader(new Logger(new RecordingAdapter()), RetryPolicy.of(2, 0),
+                SHORT_TIMEOUT_MILLIS);
+        Path target = directory.resolve("lib-1.0.jar");
+        try (ServerSocket silent = new ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"))) {
+            String url = "http://127.0.0.1:" + silent.getLocalPort() + ARTIFACT_PATH;
+
+            assertTimeout(ONE_STANDARD_TIMEOUT, () -> {
+                assertThrows(IOException.class, () -> impatient.download("org.example:lib:1.0", Collections.singletonList(url),
+                        sha256(CONTENT), CONTENT.length, target, TransferListener.NONE));
+            });
+        }
+
+        assertFalse(Files.exists(target));
+    }
+
+    @Test
+    void aServerHasFiveSecondsToAnswerUnlessToldOtherwise() {
+        assertEquals(5_000, ArtifactDownloader.TIMEOUT_MILLIS);
+    }
+
+    @Test
+    void refusesATimeoutThatWouldWaitForever() {
+        assertThrows(IllegalArgumentException.class, () -> new ArtifactDownloader(new Logger(new RecordingAdapter()),
+                RetryPolicy.DEFAULT, 0));
+    }
+
+    @Test
     void stopsWhenTheDownloadingThreadIsInterrupted() throws Exception {
         Path target = directory.resolve("lib-1.0.jar");
         Thread.currentThread().interrupt();
@@ -199,6 +308,12 @@ class ArtifactDownloaderTest {
         try (Stream<Path> files = Files.list(directory)) {
             return files.sorted().collect(Collectors.toList());
         }
+    }
+
+    private static byte[] largeContent() {
+        byte[] content = new byte[LARGE_CONTENT_LENGTH];
+        new Random(LARGE_CONTENT_LENGTH).nextBytes(content);
+        return content;
     }
 
     private static byte[] sha256(byte[] content) throws NoSuchAlgorithmException {

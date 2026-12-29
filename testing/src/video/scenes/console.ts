@@ -1,4 +1,4 @@
-import type { LogLine } from "../../lib/logs";
+import type { LogLine } from "../../lib/console/logs";
 import { THEME } from "../studio/theme";
 import { escapeHtml, REVEAL_SCRIPT, sceneHtml, windowFrame } from "./document";
 
@@ -31,16 +31,6 @@ export function consoleLine(raw: string, pick: ConsolePick): ConsoleLine {
   return { meta: match?.[1] ?? "", text, highlight, name: pick.name ?? null };
 }
 
-export function consoleRange(lines: readonly LogLine[], from: RegExp, to: RegExp, names: readonly ConsolePick[]): ConsoleLine[] {
-  const start = lines.findIndex((line) => from.test(line.text));
-  const end = lines.findIndex((line, index) => index >= start && to.test(line.text));
-  if (start === -1 || end === -1) throw new Error(`no console lines run from ${from.toString()} to ${to.toString()}`);
-  return lines
-    .slice(start, end + 1)
-    .filter((line) => line.text.trim() !== "")
-    .map((line) => consoleLine(line.text, names.find((pick) => pick.pattern.test(line.text)) ?? { pattern: /./ }));
-}
-
 export function pickConsoleLines(lines: readonly LogLine[], picks: readonly ConsolePick[]): ConsoleLine[] {
   const found = picks.map((pick) => {
     const index = lines.findIndex((line) => pick.pattern.test(line.text));
@@ -59,17 +49,18 @@ mark{background:none;color:inherit;border:1px solid transparent;border-radius:4p
 mark.on{color:${THEME.accent};border-color:${THEME.accent}}
 `;
 
-function lineHtml(line: ConsoleLine): string {
-  const text = line.highlight === null ? escapeHtml(line.text) : escapeHtml(line.text).replace(escapeHtml(line.highlight), () => `<mark>${escapeHtml(line.highlight ?? "")}</mark>`);
+export function consoleLineHtml(line: ConsoleLine, attributes: string): string {
+  const highlight = line.highlight;
+  const text = highlight === null ? escapeHtml(line.text) : escapeHtml(line.text).replace(escapeHtml(highlight), () => `<mark>${escapeHtml(highlight)}</mark>`);
   const meta = line.meta === "" ? "" : `<span class="meta">${escapeHtml(line.meta)}</span> `;
   const indent = line.meta === "" ? 0 : line.meta.length + 1;
-  return `<div class="line reveal" style="padding-left:${indent}ch;text-indent:-${indent}ch">${meta}${text}</div>`;
+  return `<div ${attributes} style="padding-left:${String(indent)}ch;text-indent:-${String(indent)}ch">${meta}${text}</div>`;
 }
 
 export function consoleScene(title: string, lines: readonly ConsoleLine[]): string {
   return sceneHtml({
     style: STYLE,
-    body: windowFrame(title, `<div class="console">${lines.map(lineHtml).join("")}</div>`),
+    body: windowFrame(title, `<div class="console">${lines.map((line) => consoleLineHtml(line, 'class="line reveal"')).join("")}</div>`),
     script: REVEAL_SCRIPT,
   });
 }

@@ -2,13 +2,13 @@ package gg.modl.backend.support.sql;
 
 import gg.modl.backend.database.ChildRows;
 import gg.modl.backend.database.DataDirectoryProperties;
-import gg.modl.backend.database.ExpiringRowsConfiguration;
+import gg.modl.backend.database.expiry.ExpiringRowsConfiguration;
 import gg.modl.backend.database.InsertIfAbsent;
 import gg.modl.backend.database.JsonColumns;
 import gg.modl.backend.database.Sequencer;
-import gg.modl.backend.database.TransactionalUnitOfWork;
+import gg.modl.backend.database.unit.TransactionalUnitOfWork;
 import gg.modl.backend.database.Upserts;
-import gg.modl.backend.database.WriteAttemptHook;
+import gg.modl.backend.database.unit.WriteAttemptHook;
 import gg.modl.backend.database.sql.ConnectionTracker;
 import gg.modl.backend.database.sql.DataSourceConfiguration;
 import gg.modl.backend.database.DatabaseDialect;
@@ -18,6 +18,7 @@ import gg.modl.backend.database.sql.JooqConfiguration;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
 import gg.modl.backend.database.sql.UnitOfWorkConfiguration;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import gg.modl.backend.infrastructure.scheduling.BulkWorkPause;
 import gg.modl.backend.infrastructure.scheduling.InstanceReadiness;
 import gg.modl.backend.infrastructure.scheduling.ScheduledDatabaseJobs;
 import gg.modl.backend.support.MutableClock;
@@ -51,8 +52,16 @@ public final class SqlTestDatabase implements AutoCloseable {
     }
 
     public static SqlTestDatabase start(DialectTarget target, Path dataDirectory, WriteAttemptHook attemptHook) {
-        SqlDatabaseProperties ownDatabase = SchemaTemplate.migratedCopy(target);
-        return start(target, dataDirectory, ownDatabase, attemptHook, () -> TestDialects.drop(target, ownDatabase));
+        return startOwning(target, dataDirectory, SchemaTemplate.migratedCopy(target, dataDirectory), attemptHook);
+    }
+
+    public static SqlTestDatabase startUnmigrated(DialectTarget target, Path dataDirectory) {
+        return startOwning(target, dataDirectory, TestDialects.freshDatabase(target), WriteAttemptHook.NONE);
+    }
+
+    private static SqlTestDatabase startOwning(DialectTarget target, Path dataDirectory, SqlDatabaseProperties database,
+                                               WriteAttemptHook attemptHook) {
+        return start(target, dataDirectory, database, attemptHook, () -> TestDialects.drop(target, database));
     }
 
     public static SqlTestDatabase start(DialectTarget target, Path dataDirectory, SqlDatabaseProperties database,
@@ -70,6 +79,7 @@ public final class SqlTestDatabase implements AutoCloseable {
         context.registerBean(Clock.class, () -> clock);
         context.registerBean(WriteAttemptHook.class, () -> attemptHook);
         context.registerBean(InstanceReadiness.class, () -> COMMITTED);
+        context.registerBean(BulkWorkPause.class, () -> BulkWorkPause.NEVER);
         context.register(DataSourceConfiguration.class, FlywayConfiguration.class, JooqConfiguration.class,
             UnitOfWorkConfiguration.class, ExpiringRowsConfiguration.class, ScheduledDatabaseJobs.class);
         context.refresh();

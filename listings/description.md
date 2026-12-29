@@ -4,15 +4,15 @@ Punishments, reports, tickets, appeals, alt detection, replays, and AI chat revi
 
 modl is a complete moderation and support system for Minecraft servers. It is free, open source under AGPL-3.0, and entirely yours: the panel runs inside your server or proxy (or on its own with Docker), stores everything in your own database, and needs no account or outside service. Your players and staff only ever see your server's name, logo, and domain.
 
-It runs on **Paper, Folia, Spigot, Velocity, and BungeeCord**, from 1.8.8 to the latest release, with the same features everywhere.
+It runs on **Paper, Folia, Spigot, Velocity, and BungeeCord**, from 1.8.8 to the latest release, and on **Fabric**, **NeoForge**, and **Forge** dedicated servers as a server-side mod (Fabric 1.20.1 to 26.4, NeoForge 1.21.1 to 26.4, Forge 1.20.1). The mods have no replays; menus on Fabric need a PacketEvents build for its Minecraft version ([Fabric](https://github.com/modl-gg/modl/wiki/Fabric)), and NeoForge and Forge have no menus. The panel needs Java 21, so servers on 1.8 to 1.16 use a panel on their proxy or on a separate host.
 
-[Source code](https://github.com/modl-gg/modl) | [Documentation](https://github.com/modl-gg/modl/wiki) | [Downloads](https://github.com/modl-gg/modl/releases) | [Discord](https://modl.gg/discord) | [Locale file](https://github.com/modl-gg/modl/blob/main/minecraft/core/src/main/resources/locale/en_US.yml) | [Config file](https://github.com/modl-gg/modl/blob/main/minecraft/core/src/main/resources/config.yml)
+[Source code](https://github.com/modl-gg/modl) | [Documentation](https://github.com/modl-gg/modl/wiki) | [Downloads](https://github.com/modl-gg/modl/releases) | [Discord](https://modl.gg/discord) | [Locale file](https://github.com/modl-gg/modl/blob/main/minecraft/core/src/main/resources/gg/modl/minecraft/core/locale/en_US.yml) | [Config file](https://github.com/modl-gg/modl/blob/main/minecraft/core/src/main/resources/config.yml)
 
 ![Player windows in the panel](https://raw.githubusercontent.com/modl-gg/modl/main/listings/images/panel-player.png)
 
 ## Getting started
 
-1. Put [PacketEvents](https://modrinth.com/plugin/packetevents) and the modl jar in `plugins/` and start the server.
+1. Put [PacketEvents](https://modrinth.com/plugin/packetevents) and the modl jar in `plugins/` and start the server. On Fabric, NeoForge, or Forge, put the modl mod jar for your loader in `mods/` instead (with [Fabric API](https://modrinth.com/mod/fabric-api) on Fabric).
 2. Open the setup address printed in the console and follow the setup wizard.
 3. On a network, install modl on the proxy; the proxy's backend servers are listed in the panel with a one-click key for each.
 
@@ -41,7 +41,7 @@ Built to sanction players fairly and consistently while keeping moderator discre
 
 ### Reports and tickets
 
-- In-game `/report`, `/chatreport`, and `/hackreport` that attach the **chat log** or a **replay** of the reported player
+- In-game `/report`, `/chatreport`, and `/hackreport` that attach the **chat log**, a **replay**, or a **voice clip** of the reported player
 - Ticket forms for support, staff applications, bug reports, and anything else you define
 - Labels, assignees, quick replies, internal staff notes, and Discord webhooks
 - A public page where players follow their ticket or appeal, with email updates when mail is set up
@@ -55,14 +55,32 @@ Built to sanction players fairly and consistently while keeping moderator discre
 ### Replays
 
 - Record a player on request or with a report, then watch it in a **3D viewer in the browser**
-- Punish straight from the replay
+- Open the replay from the report, then punish from the same ticket
 
 ![Watching a replay in the panel](https://raw.githubusercontent.com/modl-gg/modl/main/listings/images/panel-replay.webp)
 
+### Voice chat
+
+- Chat mutes also mute players in **Simple Voice Chat** and **Plasmo Voice**, on one server or a whole network, and each punishment type covers chat, voice, or both
+- Reports can save a **voice clip** of what the reporter heard, played in the browser with one lane per speaker
+- Clips transcribed by the provider you pick or by a server on your own network
+- Players are told before anything is recorded, clips expire on their own, and a player's voice data can be exported or deleted
+
+Voice clips and transcription are off until you turn them on.
+
+### Live moderation
+
+- **Chat rules** that block, warn, or flag a message before it is delivered: term lists, patterns, spam, links, and IP addresses
+- Optional screening by a moderation service or your own model, and AI review of what it flags
+- Findings land on tickets for staff to apply or dismiss, and an outcome can mute on its own only after your staff has decided at least 50 of its findings and almost always agreed
+- Voice chat checked as it is spoken, for watched players or everyone
+
+Live moderation is off until you turn it on.
+
 ### AI moderation
 
-- Chat reports reviewed by the AI provider you choose (OpenAI, Anthropic, Google Gemini, or any OpenAI-compatible endpoint), with your own key
-- Automatic action only within the limits you set, with hourly and daily budgets
+- Chat and voice reports reviewed by the AI provider you choose (OpenAI, Anthropic, Google Gemini, or any OpenAI-compatible endpoint), with your own key
+- Automatic action only within the limits you set, with hourly and daily budgets, and no offender points until staff confirm it
 
 ### Alt detection
 
@@ -84,7 +102,7 @@ Built to sanction players fairly and consistently while keeping moderator discre
 - Dashboard, player profiles with full history, audit log, and analytics
 - Roles with fine-grained permissions, staff invitations, two-factor authentication, and passkeys
 - Sign in with an emailed code, a password, a passkey, or a one-time link from in game
-- A public homepage and knowledgebase with your theme, fonts and custom CSS
+- A public homepage and knowledgebase with your theme, fonts, and custom CSS
 - Available in 11 languages
 
 ![The panel dashboard](https://raw.githubusercontent.com/modl-gg/modl/main/listings/images/panel-dashboard.png)
@@ -105,3 +123,4 @@ Built to sanction players fairly and consistently while keeping moderator discre
 
 - Java 21 and 2 GB of memory on the server or proxy that runs the panel (servers behind a proxy run on any Java their Minecraft version needs)
 - [PacketEvents](https://modrinth.com/plugin/packetevents) on every Paper, Folia, and Spigot server
+- [Fabric API](https://modrinth.com/mod/fabric-api) on every Fabric server

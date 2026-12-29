@@ -5,7 +5,7 @@ import gg.modl.minecraft.core.imports.source.PunishmentKind;
 import gg.modl.minecraft.core.imports.source.Removal;
 import gg.modl.minecraft.core.imports.source.SourcePlayer;
 import gg.modl.minecraft.core.imports.source.SourcePunishment;
-import gg.modl.minecraft.core.util.Constants;
+import gg.modl.minecraft.core.punishment.Constants;
 import org.jspecify.annotations.Nullable;
 
 import java.io.BufferedWriter;
@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -34,10 +35,15 @@ final class ImportExportWriter implements AutoCloseable {
 
     ImportExportWriter(String sourceId, Path target, long maxBytes, int plannedPlayers, Instant importedAt,
                        String warningText) throws IOException {
+        this(sourceId, Files.newOutputStream(target), maxBytes, plannedPlayers, importedAt, warningText);
+    }
+
+    ImportExportWriter(String sourceId, OutputStream target, long maxBytes, int plannedPlayers, Instant importedAt,
+                       String warningText) throws IOException {
         this.sourceId = sourceId;
         this.warningText = warningText;
         this.importedAt = importedAt.toString();
-        this.output = new BoundedOutput(Files.newOutputStream(target), maxBytes);
+        this.output = new BoundedOutput(target, maxBytes);
         this.writer = new BufferedWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8));
         this.json = new JsonWriter(writer);
         try {
@@ -47,7 +53,11 @@ final class ImportExportWriter implements AutoCloseable {
             json.endObject();
             json.name("players").beginArray();
         } catch (IOException failure) {
-            writer.close();
+            try {
+                close();
+            } catch (IOException closing) {
+                failure.addSuppressed(closing);
+            }
             throw failure;
         }
     }
@@ -78,10 +88,12 @@ final class ImportExportWriter implements AutoCloseable {
     private void writeUsernames(List<SourcePlayer.Username> usernames) throws IOException {
         json.name("usernames").beginArray();
         for (SourcePlayer.Username username : usernames) {
-            json.beginObject();
-            json.name("username").value(username.getName());
-            json.name("date").value(iso(username.getSeenAt()));
-            json.endObject();
+            for (String date : dates(username.getFirstSeenAt(), username.getLastSeenAt())) {
+                json.beginObject();
+                json.name("username").value(username.getName());
+                json.name("date").value(date);
+                json.endObject();
+            }
         }
         json.endArray();
     }
@@ -89,17 +101,21 @@ final class ImportExportWriter implements AutoCloseable {
     private void writeAddresses(List<SourcePlayer.Address> addresses) throws IOException {
         json.name("ipList").beginArray();
         for (SourcePlayer.Address address : addresses) {
-            List<Long> logins = new ArrayList<>(address.getLogins());
-            Collections.sort(logins);
             json.beginObject();
             json.name("ipAddress").value(address.getIp());
-            if (!logins.isEmpty()) json.name("firstLogin").value(iso(logins.get(0)));
+            json.name("firstLogin").value(iso(address.getFirstSeenAt()));
+            json.name("lastLogin").value(iso(address.getLastSeenAt()));
+            json.name("loginCount").value(address.getSightings());
             json.name("logins").beginArray();
-            for (long login : logins) json.value(iso(login));
+            for (String date : dates(address.getFirstSeenAt(), address.getLastSeenAt())) json.value(date);
             json.endArray();
             json.endObject();
         }
         json.endArray();
+    }
+
+    private static List<String> dates(long first, long last) {
+        return first == last ? Collections.singletonList(iso(first)) : Arrays.asList(iso(first), iso(last));
     }
 
     private void writeNote(SourcePunishment note) throws IOException {
@@ -134,15 +150,7 @@ final class ImportExportWriter implements AutoCloseable {
         String issuer = punishment.getIssuerName();
         if (issuer != null) json.name("issuerName").value(issuer);
         json.name("duration").value(punishment.getDuration());
-        json.name("notes").beginArray();
-        if (reason != null) {
-            json.beginObject();
-            json.name("text").value(reason);
-            if (issuer != null) json.name("issuerName").value(issuer);
-            json.name("date").value(issued);
-            json.endObject();
-        }
-        json.endArray();
+        json.name("notes").beginArray().endArray();
         writeRemoval(punishment.getRemoval(), punishment.getIssuedAt());
         writeData(punishment, widened);
         json.endObject();
@@ -184,7 +192,11 @@ final class ImportExportWriter implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
-        writer.close();
+        try {
+            writer.close();
+        } finally {
+            output.close();
+        }
     }
 
     private static String textOr(@Nullable String value, String fallback) {

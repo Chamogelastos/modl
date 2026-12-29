@@ -3,9 +3,8 @@ package gg.modl.minecraft.features.reporter;
 import gg.modl.minecraft.core.util.Futures;
 import gg.modl.minecraft.features.config.ServerFeaturesConfig;
 import gg.modl.minecraft.features.reporter.detection.DetectionSource;
-import gg.modl.minecraft.features.reporter.detection.ViolationRecord;
 import gg.modl.minecraft.features.reporter.detection.ViolationTracker;
-import gg.modl.minecraft.core.service.ReplayService;
+import gg.modl.minecraft.core.replay.ReplayService;
 import gg.modl.minecraft.core.util.PluginLogger;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
@@ -14,9 +13,9 @@ import org.jspecify.annotations.Nullable;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 public class AutoReporter {
@@ -30,20 +29,13 @@ public class AutoReporter {
     private final ViolationTracker violationTracker;
     private final Supplier<String> serverName;
     private final Supplier<String> displayedAnticheatName;
+    private final LongSupplier clock;
 
     @Setter private volatile @Nullable ReplayService replayService;
 
-    private final ConcurrentHashMap<UUID, Long> reportCooldowns = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, Boolean> reportsInFlight = new ConcurrentHashMap<>();
-    private final AtomicBoolean loggedMissingCreator = new AtomicBoolean(false);
+    private final ConcurrentHashMap<UUID, ReportState> reportStates = new ConcurrentHashMap<>();
 
     public void checkAndReport(UUID uuid, String playerName, DetectionSource source, String checkName) {
-        if (ticketCreator == null) {
-            if (loggedMissingCreator.compareAndSet(false, true)) {
-                logger.warning("[anticheat] Auto-report skipped: no TicketCreator configured for this platform/mode");
-            }
-            return;
-        }
         ReplayService replays = replayService;
         if (replays != null) replays.recordOnSuspicion(uuid);
         int vl = violationTracker.getViolationCount(uuid, source, checkName);
@@ -56,43 +48,45 @@ public class AutoReporter {
         }
 
         if (vl < threshold) return;
-        if (isOnCooldown(uuid, playerName)) return;
         if (!tryStartReport(uuid, playerName)) return;
 
         submitReport(uuid, playerName, source, checkName, vl);
     }
 
-    private boolean isOnCooldown(UUID uuid, String playerName) {
-        Long lastReport = reportCooldowns.get(uuid);
-        if (lastReport == null) return false;
-
-        long now = System.currentTimeMillis();
+    private boolean tryStartReport(UUID uuid, String playerName) {
+        long now = clock.getAsLong();
         long cooldownMs = config.getReportCooldown() * MILLIS_PER_SECOND;
-        long elapsed = now - lastReport;
-
-        if (elapsed >= cooldownMs) return false;
-
-        if (config.isDebug()) {
-            long remainingSeconds = (cooldownMs - elapsed) / MILLIS_PER_SECOND;
-            logger.info("[DEBUG] Report blocked by cooldown for " + playerName
-                    + " (" + remainingSeconds + "s remaining)");
+        AtomicReference<ReportState> observed = new AtomicReference<>(ReportState.IDLE);
+        reportStates.compute(uuid, (ignored, state) -> {
+            ReportState current = state == null ? ReportState.IDLE : state;
+            observed.set(current);
+            return current.admits(now, cooldownMs) ? current.started() : state;
+        });
+        ReportState seen = observed.get();
+        if (seen.admits(now, cooldownMs)) {
+            reportStates.values().removeIf(state -> state.isOver(now, cooldownMs));
+            return true;
         }
-        return true;
+        if (config.isDebug()) logBlockedReport(playerName, seen, now, cooldownMs);
+        return false;
     }
 
-    private boolean tryStartReport(UUID uuid, String playerName) {
-        boolean alreadyInFlight = reportsInFlight.putIfAbsent(uuid, Boolean.TRUE) != null;
-        if (alreadyInFlight && config.isDebug()) {
+    private void logBlockedReport(String playerName, ReportState state, long now, long cooldownMs) {
+        if (state.isInFlight()) {
             logger.info("[DEBUG] Report blocked by pending submission for " + playerName);
+            return;
         }
-        return !alreadyInFlight;
+        long remainingSeconds = state.remainingWait(now, cooldownMs) / MILLIS_PER_SECOND;
+        logger.info("[DEBUG] Report blocked by the cooldown or an earlier failure for " + playerName
+                + " (" + remainingSeconds + "s remaining)");
     }
 
     private void submitReport(UUID uuid, String playerName, DetectionSource source, String checkName, int vl) {
         String anticheatName = displayedAnticheatName.get();
         String uuidStr = uuid.toString();
-        String subject = "[" + anticheatName + "] " + checkName + " - " + playerName + " (VL: " + vl + ")";
-        String description = buildDescription(uuid, playerName, source, checkName, vl);
+        String subject = AutoReportText.subject(anticheatName, checkName, playerName, vl);
+        String description = AutoReportText.description(playerName, source, checkName, vl,
+                violationTracker.getRecords(uuid));
 
         logger.info("Auto-report triggered for " + playerName
                 + " (" + source.name() + " " + checkName + " VL: " + vl + ")");
@@ -125,45 +119,24 @@ public class AutoReporter {
         }, logger);
     }
 
-    private String buildDescription(UUID uuid, String playerName, DetectionSource source, String checkName, int vl) {
-        String recentViolations = violationTracker.getRecords(uuid).stream()
-                .map(ViolationRecord::toString)
-                .collect(Collectors.joining("\n"));
-        return "**Automated anticheat report.**\n\n" +
-                "**Player:** " + playerName + "\n\n" +
-                "**Trigger:** " + source.name() + " " + checkName + " (VL: " + vl + ")\n\n" +
-                "**Recent violations:**\n```\n" + recentViolations + "\n```";
-    }
-
     private void finalizeTicket(UUID uuid, String uuidStr, String anticheatName,
                                 String subject, String description, String playerName, @Nullable String replayId) {
-        try {
-            ticketCreator.createTicket(TicketRequest.builder()
-                    .creatorUuid(uuidStr)
-                    .creatorName(anticheatName)
-                    .type(TICKET_TYPE)
-                    .subject(subject)
-                    .description(description)
-                    .reportedPlayerUuid(uuidStr)
-                    .reportedPlayerName(playerName)
-                    .priority(TICKET_PRIORITY)
-                    .createdServer(serverName.get())
-                    .replayUrl(replayId)
-                    .build());
-            markReportSubmitted(uuid);
-        } catch (Exception e) {
-            logger.warning("[anticheat] Ticket creation failed for auto-report: " + playerName, e);
-        } finally {
-            reportsInFlight.remove(uuid);
-        }
+        Futures.whenComplete(ticketCreator.createTicket(TicketRequest.builder()
+                .automatedSource(anticheatName)
+                .type(TICKET_TYPE)
+                .subject(subject)
+                .description(description)
+                .reportedPlayerUuid(uuidStr)
+                .reportedPlayerName(playerName)
+                .priority(TICKET_PRIORITY)
+                .createdServer(serverName.get())
+                .replayUrl(replayId)
+                .build()), (ignored, failure) -> finishReport(uuid, failure == null), logger);
     }
 
-    private void markReportSubmitted(UUID uuid) {
-        reportCooldowns.put(uuid, System.currentTimeMillis());
-        violationTracker.resetPlayer(uuid);
-    }
-
-    public void clearCooldown(UUID uuid) {
-        reportCooldowns.remove(uuid);
+    private void finishReport(UUID uuid, boolean created) {
+        if (created) violationTracker.resetPlayer(uuid);
+        long now = clock.getAsLong();
+        reportStates.computeIfPresent(uuid, (ignored, state) -> created ? state.succeeded(now) : state.failed(now));
     }
 }

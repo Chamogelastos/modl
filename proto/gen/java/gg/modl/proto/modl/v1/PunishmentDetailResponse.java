@@ -101,30 +101,6 @@ private static final long serialVersionUID = 0L;
         getIssuerNameBytes();
 
     /**
-     * <code>string issued = 5 [json_name = "issued"];</code>
-     * @return The issued.
-     */
-    java.lang.String getIssued();
-    /**
-     * <code>string issued = 5 [json_name = "issued"];</code>
-     * @return The bytes for issued.
-     */
-    com.google.protobuf.ByteString
-        getIssuedBytes();
-
-    /**
-     * <code>string started = 6 [json_name = "started"];</code>
-     * @return The started.
-     */
-    java.lang.String getStarted();
-    /**
-     * <code>string started = 6 [json_name = "started"];</code>
-     * @return The bytes for started.
-     */
-    com.google.protobuf.ByteString
-        getStartedBytes();
-
-    /**
      * <code>string type = 7 [json_name = "type"];</code>
      * @return The type.
      */
@@ -253,6 +229,169 @@ private static final long serialVersionUID = 0L;
      */
     com.google.protobuf.ByteString
         getAttachedTicketIdsBytes(int index);
+
+    /**
+     * <code>int64 issued_at = 14 [json_name = "issuedAt"];</code>
+     * @return The issuedAt.
+     */
+    long getIssuedAt();
+
+    /**
+     * <code>optional int64 started_at = 15 [json_name = "startedAt"];</code>
+     * @return Whether the startedAt field is set.
+     */
+    boolean hasStartedAt();
+    /**
+     * <code>optional int64 started_at = 15 [json_name = "startedAt"];</code>
+     * @return The startedAt.
+     */
+    long getStartedAt();
+
+    /**
+     * <code>bool active = 16 [json_name = "active"];</code>
+     * @return The active.
+     */
+    boolean getActive();
+
+    /**
+     * <code>optional int64 expires_at = 17 [json_name = "expiresAt"];</code>
+     * @return Whether the expiresAt field is set.
+     */
+    boolean hasExpiresAt();
+    /**
+     * <code>optional int64 expires_at = 17 [json_name = "expiresAt"];</code>
+     * @return The expiresAt.
+     */
+    long getExpiresAt();
+
+    /**
+     * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+     */
+    java.util.List<gg.modl.proto.modl.v1.PunishmentModification> 
+        getModificationEntriesList();
+    /**
+     * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+     */
+    gg.modl.proto.modl.v1.PunishmentModification getModificationEntries(int index);
+    /**
+     * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+     */
+    int getModificationEntriesCount();
+    /**
+     * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+     */
+    java.util.List<? extends gg.modl.proto.modl.v1.PunishmentModificationOrBuilder> 
+        getModificationEntriesOrBuilderList();
+    /**
+     * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+     */
+    gg.modl.proto.modl.v1.PunishmentModificationOrBuilder getModificationEntriesOrBuilder(
+        int index);
+
+    /**
+     * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+     */
+    java.util.List<gg.modl.proto.modl.v1.PunishmentNote> 
+        getNoteEntriesList();
+    /**
+     * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+     */
+    gg.modl.proto.modl.v1.PunishmentNote getNoteEntries(int index);
+    /**
+     * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+     */
+    int getNoteEntriesCount();
+    /**
+     * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+     */
+    java.util.List<? extends gg.modl.proto.modl.v1.PunishmentNoteOrBuilder> 
+        getNoteEntriesOrBuilderList();
+    /**
+     * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+     */
+    gg.modl.proto.modl.v1.PunishmentNoteOrBuilder getNoteEntriesOrBuilder(
+        int index);
+
+    /**
+     * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+     */
+    java.util.List<gg.modl.proto.modl.v1.PunishmentEvidence> 
+        getEvidenceEntriesList();
+    /**
+     * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+     */
+    gg.modl.proto.modl.v1.PunishmentEvidence getEvidenceEntries(int index);
+    /**
+     * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+     */
+    int getEvidenceEntriesCount();
+    /**
+     * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+     */
+    java.util.List<? extends gg.modl.proto.modl.v1.PunishmentEvidenceOrBuilder> 
+        getEvidenceEntriesOrBuilderList();
+    /**
+     * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+     */
+    gg.modl.proto.modl.v1.PunishmentEvidenceOrBuilder getEvidenceEntriesOrBuilder(
+        int index);
+
+    /**
+     * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+     * @return A list containing the channels.
+     */
+    java.util.List<gg.modl.proto.modl.v1.MuteChannel> getChannelsList();
+    /**
+     * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+     * @return The count of channels.
+     */
+    int getChannelsCount();
+    /**
+     * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+     * @param index The index of the element to return.
+     * @return The channels at the given index.
+     */
+    gg.modl.proto.modl.v1.MuteChannel getChannels(int index);
+    /**
+     * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+     * @return A list containing the enum numeric values on the wire for channels.
+     */
+    java.util.List<java.lang.Integer>
+    getChannelsValueList();
+    /**
+     * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+     * @param index The index of the value to return.
+     * @return The enum numeric value on the wire of channels at the given index.
+     */
+    int getChannelsValue(int index);
+
+    /**
+     * <code>optional bool voice_mute = 22 [json_name = "voiceMute"];</code>
+     * @return Whether the voiceMute field is set.
+     */
+    boolean hasVoiceMute();
+    /**
+     * <code>optional bool voice_mute = 22 [json_name = "voiceMute"];</code>
+     * @return The voiceMute.
+     */
+    boolean getVoiceMute();
+
+    /**
+     * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+     * @return Whether the effectiveCategory field is set.
+     */
+    boolean hasEffectiveCategory();
+    /**
+     * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+     * @return The effectiveCategory.
+     */
+    java.lang.String getEffectiveCategory();
+    /**
+     * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+     * @return The bytes for effectiveCategory.
+     */
+    com.google.protobuf.ByteString
+        getEffectiveCategoryBytes();
   }
   /**
    * Protobuf type {@code modl.v1.PunishmentDetailResponse.PunishmentDetailEntry}
@@ -280,14 +419,17 @@ private static final long serialVersionUID = 0L;
       playerUuid_ = "";
       playerName_ = "";
       issuerName_ = "";
-      issued_ = "";
-      started_ = "";
       type_ = "";
       modifications_ = java.util.Collections.emptyList();
       notes_ = java.util.Collections.emptyList();
       evidence_ = java.util.Collections.emptyList();
       attachedTicketIds_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
+      modificationEntries_ = java.util.Collections.emptyList();
+      noteEntries_ = java.util.Collections.emptyList();
+      evidenceEntries_ = java.util.Collections.emptyList();
+      channels_ = emptyIntList();
+      effectiveCategory_ = "";
     }
 
     public static final com.google.protobuf.Descriptors.Descriptor
@@ -459,84 +601,6 @@ private static final long serialVersionUID = 0L;
             com.google.protobuf.ByteString.copyFromUtf8(
                 (java.lang.String) ref);
         issuerName_ = b;
-        return b;
-      } else {
-        return (com.google.protobuf.ByteString) ref;
-      }
-    }
-
-    public static final int ISSUED_FIELD_NUMBER = 5;
-    @SuppressWarnings("serial")
-    private volatile java.lang.Object issued_ = "";
-    /**
-     * <code>string issued = 5 [json_name = "issued"];</code>
-     * @return The issued.
-     */
-    @java.lang.Override
-    public java.lang.String getIssued() {
-      java.lang.Object ref = issued_;
-      if (ref instanceof java.lang.String) {
-        return (java.lang.String) ref;
-      } else {
-        com.google.protobuf.ByteString bs = 
-            (com.google.protobuf.ByteString) ref;
-        java.lang.String s = bs.toStringUtf8();
-        issued_ = s;
-        return s;
-      }
-    }
-    /**
-     * <code>string issued = 5 [json_name = "issued"];</code>
-     * @return The bytes for issued.
-     */
-    @java.lang.Override
-    public com.google.protobuf.ByteString
-        getIssuedBytes() {
-      java.lang.Object ref = issued_;
-      if (ref instanceof java.lang.String) {
-        com.google.protobuf.ByteString b = 
-            com.google.protobuf.ByteString.copyFromUtf8(
-                (java.lang.String) ref);
-        issued_ = b;
-        return b;
-      } else {
-        return (com.google.protobuf.ByteString) ref;
-      }
-    }
-
-    public static final int STARTED_FIELD_NUMBER = 6;
-    @SuppressWarnings("serial")
-    private volatile java.lang.Object started_ = "";
-    /**
-     * <code>string started = 6 [json_name = "started"];</code>
-     * @return The started.
-     */
-    @java.lang.Override
-    public java.lang.String getStarted() {
-      java.lang.Object ref = started_;
-      if (ref instanceof java.lang.String) {
-        return (java.lang.String) ref;
-      } else {
-        com.google.protobuf.ByteString bs = 
-            (com.google.protobuf.ByteString) ref;
-        java.lang.String s = bs.toStringUtf8();
-        started_ = s;
-        return s;
-      }
-    }
-    /**
-     * <code>string started = 6 [json_name = "started"];</code>
-     * @return The bytes for started.
-     */
-    @java.lang.Override
-    public com.google.protobuf.ByteString
-        getStartedBytes() {
-      java.lang.Object ref = started_;
-      if (ref instanceof java.lang.String) {
-        com.google.protobuf.ByteString b = 
-            com.google.protobuf.ByteString.copyFromUtf8(
-                (java.lang.String) ref);
-        started_ = b;
         return b;
       } else {
         return (com.google.protobuf.ByteString) ref;
@@ -779,6 +843,314 @@ private static final long serialVersionUID = 0L;
       return attachedTicketIds_.getByteString(index);
     }
 
+    public static final int ISSUED_AT_FIELD_NUMBER = 14;
+    private long issuedAt_ = 0L;
+    /**
+     * <code>int64 issued_at = 14 [json_name = "issuedAt"];</code>
+     * @return The issuedAt.
+     */
+    @java.lang.Override
+    public long getIssuedAt() {
+      return issuedAt_;
+    }
+
+    public static final int STARTED_AT_FIELD_NUMBER = 15;
+    private long startedAt_ = 0L;
+    /**
+     * <code>optional int64 started_at = 15 [json_name = "startedAt"];</code>
+     * @return Whether the startedAt field is set.
+     */
+    @java.lang.Override
+    public boolean hasStartedAt() {
+      return ((bitField0_ & 0x00000002) != 0);
+    }
+    /**
+     * <code>optional int64 started_at = 15 [json_name = "startedAt"];</code>
+     * @return The startedAt.
+     */
+    @java.lang.Override
+    public long getStartedAt() {
+      return startedAt_;
+    }
+
+    public static final int ACTIVE_FIELD_NUMBER = 16;
+    private boolean active_ = false;
+    /**
+     * <code>bool active = 16 [json_name = "active"];</code>
+     * @return The active.
+     */
+    @java.lang.Override
+    public boolean getActive() {
+      return active_;
+    }
+
+    public static final int EXPIRES_AT_FIELD_NUMBER = 17;
+    private long expiresAt_ = 0L;
+    /**
+     * <code>optional int64 expires_at = 17 [json_name = "expiresAt"];</code>
+     * @return Whether the expiresAt field is set.
+     */
+    @java.lang.Override
+    public boolean hasExpiresAt() {
+      return ((bitField0_ & 0x00000004) != 0);
+    }
+    /**
+     * <code>optional int64 expires_at = 17 [json_name = "expiresAt"];</code>
+     * @return The expiresAt.
+     */
+    @java.lang.Override
+    public long getExpiresAt() {
+      return expiresAt_;
+    }
+
+    public static final int MODIFICATION_ENTRIES_FIELD_NUMBER = 18;
+    @SuppressWarnings("serial")
+    private java.util.List<gg.modl.proto.modl.v1.PunishmentModification> modificationEntries_;
+    /**
+     * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+     */
+    @java.lang.Override
+    public java.util.List<gg.modl.proto.modl.v1.PunishmentModification> getModificationEntriesList() {
+      return modificationEntries_;
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+     */
+    @java.lang.Override
+    public java.util.List<? extends gg.modl.proto.modl.v1.PunishmentModificationOrBuilder> 
+        getModificationEntriesOrBuilderList() {
+      return modificationEntries_;
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+     */
+    @java.lang.Override
+    public int getModificationEntriesCount() {
+      return modificationEntries_.size();
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+     */
+    @java.lang.Override
+    public gg.modl.proto.modl.v1.PunishmentModification getModificationEntries(int index) {
+      return modificationEntries_.get(index);
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+     */
+    @java.lang.Override
+    public gg.modl.proto.modl.v1.PunishmentModificationOrBuilder getModificationEntriesOrBuilder(
+        int index) {
+      return modificationEntries_.get(index);
+    }
+
+    public static final int NOTE_ENTRIES_FIELD_NUMBER = 19;
+    @SuppressWarnings("serial")
+    private java.util.List<gg.modl.proto.modl.v1.PunishmentNote> noteEntries_;
+    /**
+     * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+     */
+    @java.lang.Override
+    public java.util.List<gg.modl.proto.modl.v1.PunishmentNote> getNoteEntriesList() {
+      return noteEntries_;
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+     */
+    @java.lang.Override
+    public java.util.List<? extends gg.modl.proto.modl.v1.PunishmentNoteOrBuilder> 
+        getNoteEntriesOrBuilderList() {
+      return noteEntries_;
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+     */
+    @java.lang.Override
+    public int getNoteEntriesCount() {
+      return noteEntries_.size();
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+     */
+    @java.lang.Override
+    public gg.modl.proto.modl.v1.PunishmentNote getNoteEntries(int index) {
+      return noteEntries_.get(index);
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+     */
+    @java.lang.Override
+    public gg.modl.proto.modl.v1.PunishmentNoteOrBuilder getNoteEntriesOrBuilder(
+        int index) {
+      return noteEntries_.get(index);
+    }
+
+    public static final int EVIDENCE_ENTRIES_FIELD_NUMBER = 20;
+    @SuppressWarnings("serial")
+    private java.util.List<gg.modl.proto.modl.v1.PunishmentEvidence> evidenceEntries_;
+    /**
+     * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+     */
+    @java.lang.Override
+    public java.util.List<gg.modl.proto.modl.v1.PunishmentEvidence> getEvidenceEntriesList() {
+      return evidenceEntries_;
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+     */
+    @java.lang.Override
+    public java.util.List<? extends gg.modl.proto.modl.v1.PunishmentEvidenceOrBuilder> 
+        getEvidenceEntriesOrBuilderList() {
+      return evidenceEntries_;
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+     */
+    @java.lang.Override
+    public int getEvidenceEntriesCount() {
+      return evidenceEntries_.size();
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+     */
+    @java.lang.Override
+    public gg.modl.proto.modl.v1.PunishmentEvidence getEvidenceEntries(int index) {
+      return evidenceEntries_.get(index);
+    }
+    /**
+     * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+     */
+    @java.lang.Override
+    public gg.modl.proto.modl.v1.PunishmentEvidenceOrBuilder getEvidenceEntriesOrBuilder(
+        int index) {
+      return evidenceEntries_.get(index);
+    }
+
+    public static final int CHANNELS_FIELD_NUMBER = 21;
+    @SuppressWarnings("serial")
+    private com.google.protobuf.Internal.IntList channels_ =
+        emptyIntList();
+    private static final     com.google.protobuf.Internal.IntListAdapter.IntConverter<
+        gg.modl.proto.modl.v1.MuteChannel> channels_converter_ =
+            new com.google.protobuf.Internal.IntListAdapter.IntConverter<
+                gg.modl.proto.modl.v1.MuteChannel>() {
+              public gg.modl.proto.modl.v1.MuteChannel convert(int from) {
+                gg.modl.proto.modl.v1.MuteChannel result = gg.modl.proto.modl.v1.MuteChannel.forNumber(from);
+                return result == null ? gg.modl.proto.modl.v1.MuteChannel.UNRECOGNIZED : result;
+              }
+            };
+    /**
+     * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+     * @return A list containing the channels.
+     */
+    @java.lang.Override
+    public java.util.List<gg.modl.proto.modl.v1.MuteChannel> getChannelsList() {
+      return new com.google.protobuf.Internal.IntListAdapter<
+          gg.modl.proto.modl.v1.MuteChannel>(channels_, channels_converter_);
+    }
+    /**
+     * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+     * @return The count of channels.
+     */
+    @java.lang.Override
+    public int getChannelsCount() {
+      return channels_.size();
+    }
+    /**
+     * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+     * @param index The index of the element to return.
+     * @return The channels at the given index.
+     */
+    @java.lang.Override
+    public gg.modl.proto.modl.v1.MuteChannel getChannels(int index) {
+      return channels_converter_.convert(channels_.getInt(index));
+    }
+    /**
+     * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+     * @return A list containing the enum numeric values on the wire for channels.
+     */
+    @java.lang.Override
+    public java.util.List<java.lang.Integer>
+    getChannelsValueList() {
+      return channels_;
+    }
+    /**
+     * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+     * @param index The index of the value to return.
+     * @return The enum numeric value on the wire of channels at the given index.
+     */
+    @java.lang.Override
+    public int getChannelsValue(int index) {
+      return channels_.getInt(index);
+    }
+    private int channelsMemoizedSerializedSize;
+
+    public static final int VOICE_MUTE_FIELD_NUMBER = 22;
+    private boolean voiceMute_ = false;
+    /**
+     * <code>optional bool voice_mute = 22 [json_name = "voiceMute"];</code>
+     * @return Whether the voiceMute field is set.
+     */
+    @java.lang.Override
+    public boolean hasVoiceMute() {
+      return ((bitField0_ & 0x00000008) != 0);
+    }
+    /**
+     * <code>optional bool voice_mute = 22 [json_name = "voiceMute"];</code>
+     * @return The voiceMute.
+     */
+    @java.lang.Override
+    public boolean getVoiceMute() {
+      return voiceMute_;
+    }
+
+    public static final int EFFECTIVE_CATEGORY_FIELD_NUMBER = 23;
+    @SuppressWarnings("serial")
+    private volatile java.lang.Object effectiveCategory_ = "";
+    /**
+     * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+     * @return Whether the effectiveCategory field is set.
+     */
+    @java.lang.Override
+    public boolean hasEffectiveCategory() {
+      return ((bitField0_ & 0x00000010) != 0);
+    }
+    /**
+     * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+     * @return The effectiveCategory.
+     */
+    @java.lang.Override
+    public java.lang.String getEffectiveCategory() {
+      java.lang.Object ref = effectiveCategory_;
+      if (ref instanceof java.lang.String) {
+        return (java.lang.String) ref;
+      } else {
+        com.google.protobuf.ByteString bs = 
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        effectiveCategory_ = s;
+        return s;
+      }
+    }
+    /**
+     * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+     * @return The bytes for effectiveCategory.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getEffectiveCategoryBytes() {
+      java.lang.Object ref = effectiveCategory_;
+      if (ref instanceof java.lang.String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        effectiveCategory_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+
     private byte memoizedIsInitialized = -1;
     @java.lang.Override
     public final boolean isInitialized() {
@@ -793,6 +1165,7 @@ private static final long serialVersionUID = 0L;
     @java.lang.Override
     public void writeTo(com.google.protobuf.CodedOutputStream output)
                         throws java.io.IOException {
+      getSerializedSize();
       if (!com.google.protobuf.GeneratedMessage.isStringEmpty(id_)) {
         com.google.protobuf.GeneratedMessage.writeString(output, 1, id_);
       }
@@ -804,12 +1177,6 @@ private static final long serialVersionUID = 0L;
       }
       if (!com.google.protobuf.GeneratedMessage.isStringEmpty(issuerName_)) {
         com.google.protobuf.GeneratedMessage.writeString(output, 4, issuerName_);
-      }
-      if (!com.google.protobuf.GeneratedMessage.isStringEmpty(issued_)) {
-        com.google.protobuf.GeneratedMessage.writeString(output, 5, issued_);
-      }
-      if (!com.google.protobuf.GeneratedMessage.isStringEmpty(started_)) {
-        com.google.protobuf.GeneratedMessage.writeString(output, 6, started_);
       }
       if (!com.google.protobuf.GeneratedMessage.isStringEmpty(type_)) {
         com.google.protobuf.GeneratedMessage.writeString(output, 7, type_);
@@ -832,6 +1199,40 @@ private static final long serialVersionUID = 0L;
       for (int i = 0; i < attachedTicketIds_.size(); i++) {
         com.google.protobuf.GeneratedMessage.writeString(output, 13, attachedTicketIds_.getRaw(i));
       }
+      if (issuedAt_ != 0L) {
+        output.writeInt64(14, issuedAt_);
+      }
+      if (((bitField0_ & 0x00000002) != 0)) {
+        output.writeInt64(15, startedAt_);
+      }
+      if (active_ != false) {
+        output.writeBool(16, active_);
+      }
+      if (((bitField0_ & 0x00000004) != 0)) {
+        output.writeInt64(17, expiresAt_);
+      }
+      for (int i = 0; i < modificationEntries_.size(); i++) {
+        output.writeMessage(18, modificationEntries_.get(i));
+      }
+      for (int i = 0; i < noteEntries_.size(); i++) {
+        output.writeMessage(19, noteEntries_.get(i));
+      }
+      for (int i = 0; i < evidenceEntries_.size(); i++) {
+        output.writeMessage(20, evidenceEntries_.get(i));
+      }
+      if (getChannelsList().size() > 0) {
+        output.writeUInt32NoTag(170);
+        output.writeUInt32NoTag(channelsMemoizedSerializedSize);
+      }
+      for (int i = 0; i < channels_.size(); i++) {
+        output.writeEnumNoTag(channels_.getInt(i));
+      }
+      if (((bitField0_ & 0x00000008) != 0)) {
+        output.writeBool(22, voiceMute_);
+      }
+      if (((bitField0_ & 0x00000010) != 0)) {
+        com.google.protobuf.GeneratedMessage.writeString(output, 23, effectiveCategory_);
+      }
       getUnknownFields().writeTo(output);
     }
     private int computeSerializedSize_0() {
@@ -847,12 +1248,6 @@ private static final long serialVersionUID = 0L;
       }
       if (!com.google.protobuf.GeneratedMessage.isStringEmpty(issuerName_)) {
         size += com.google.protobuf.GeneratedMessage.computeStringSize(4, issuerName_);
-      }
-      if (!com.google.protobuf.GeneratedMessage.isStringEmpty(issued_)) {
-        size += com.google.protobuf.GeneratedMessage.computeStringSize(5, issued_);
-      }
-      if (!com.google.protobuf.GeneratedMessage.isStringEmpty(started_)) {
-        size += com.google.protobuf.GeneratedMessage.computeStringSize(6, started_);
       }
       if (!com.google.protobuf.GeneratedMessage.isStringEmpty(type_)) {
         size += com.google.protobuf.GeneratedMessage.computeStringSize(7, type_);
@@ -900,6 +1295,68 @@ private static final long serialVersionUID = 0L;
         size += dataSize;
         size += 1 * getAttachedTicketIdsList().size();
       }
+      if (issuedAt_ != 0L) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeInt64Size(14, issuedAt_);
+      }
+      if (((bitField0_ & 0x00000002) != 0)) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeInt64Size(15, startedAt_);
+      }
+      if (active_ != false) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeBoolSize(16, active_);
+      }
+      if (((bitField0_ & 0x00000004) != 0)) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeInt64Size(17, expiresAt_);
+      }
+
+          {
+            final int count = modificationEntries_.size();
+            for (int i = 0; i < count; i++) {
+              size += com.google.protobuf.CodedOutputStream
+                .computeMessageSizeNoTag(modificationEntries_.get(i));
+            }
+            size += 2 * count;
+          }
+
+          {
+            final int count = noteEntries_.size();
+            for (int i = 0; i < count; i++) {
+              size += com.google.protobuf.CodedOutputStream
+                .computeMessageSizeNoTag(noteEntries_.get(i));
+            }
+            size += 2 * count;
+          }
+
+          {
+            final int count = evidenceEntries_.size();
+            for (int i = 0; i < count; i++) {
+              size += com.google.protobuf.CodedOutputStream
+                .computeMessageSizeNoTag(evidenceEntries_.get(i));
+            }
+            size += 2 * count;
+          }
+      {
+        int dataSize = 0;
+        for (int i = 0; i < channels_.size(); i++) {
+          dataSize += com.google.protobuf.CodedOutputStream
+            .computeEnumSizeNoTag(channels_.getInt(i));
+        }
+        size += dataSize;
+        if (!getChannelsList().isEmpty()) {  size += 2;
+          size += com.google.protobuf.CodedOutputStream
+            .computeUInt32SizeNoTag(dataSize);
+        }channelsMemoizedSerializedSize = dataSize;
+      }
+      if (((bitField0_ & 0x00000008) != 0)) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeBoolSize(22, voiceMute_);
+      }
+      if (((bitField0_ & 0x00000010) != 0)) {
+        size += com.google.protobuf.GeneratedMessage.computeStringSize(23, effectiveCategory_);
+      }
       return size;
     }
     @java.lang.Override
@@ -932,10 +1389,6 @@ private static final long serialVersionUID = 0L;
           .equals(other.getPlayerName())) return false;
       if (!getIssuerName()
           .equals(other.getIssuerName())) return false;
-      if (!getIssued()
-          .equals(other.getIssued())) return false;
-      if (!getStarted()
-          .equals(other.getStarted())) return false;
       if (!getType()
           .equals(other.getType())) return false;
       if (hasData() != other.hasData()) return false;
@@ -953,6 +1406,37 @@ private static final long serialVersionUID = 0L;
           != other.getTypeOrdinal()) return false;
       if (!getAttachedTicketIdsList()
           .equals(other.getAttachedTicketIdsList())) return false;
+      if (getIssuedAt()
+          != other.getIssuedAt()) return false;
+      if (hasStartedAt() != other.hasStartedAt()) return false;
+      if (hasStartedAt()) {
+        if (getStartedAt()
+            != other.getStartedAt()) return false;
+      }
+      if (getActive()
+          != other.getActive()) return false;
+      if (hasExpiresAt() != other.hasExpiresAt()) return false;
+      if (hasExpiresAt()) {
+        if (getExpiresAt()
+            != other.getExpiresAt()) return false;
+      }
+      if (!getModificationEntriesList()
+          .equals(other.getModificationEntriesList())) return false;
+      if (!getNoteEntriesList()
+          .equals(other.getNoteEntriesList())) return false;
+      if (!getEvidenceEntriesList()
+          .equals(other.getEvidenceEntriesList())) return false;
+      if (!channels_.equals(other.channels_)) return false;
+      if (hasVoiceMute() != other.hasVoiceMute()) return false;
+      if (hasVoiceMute()) {
+        if (getVoiceMute()
+            != other.getVoiceMute()) return false;
+      }
+      if (hasEffectiveCategory() != other.hasEffectiveCategory()) return false;
+      if (hasEffectiveCategory()) {
+        if (!getEffectiveCategory()
+            .equals(other.getEffectiveCategory())) return false;
+      }
       if (!getUnknownFields().equals(other.getUnknownFields())) return false;
       return true;
     }
@@ -972,10 +1456,6 @@ private static final long serialVersionUID = 0L;
       hash = (53 * hash) + getPlayerName().hashCode();
       hash = (37 * hash) + ISSUER_NAME_FIELD_NUMBER;
       hash = (53 * hash) + getIssuerName().hashCode();
-      hash = (37 * hash) + ISSUED_FIELD_NUMBER;
-      hash = (53 * hash) + getIssued().hashCode();
-      hash = (37 * hash) + STARTED_FIELD_NUMBER;
-      hash = (53 * hash) + getStarted().hashCode();
       hash = (37 * hash) + TYPE_FIELD_NUMBER;
       hash = (53 * hash) + getType().hashCode();
       if (hasData()) {
@@ -999,6 +1479,47 @@ private static final long serialVersionUID = 0L;
       if (getAttachedTicketIdsCount() > 0) {
         hash = (37 * hash) + ATTACHED_TICKET_IDS_FIELD_NUMBER;
         hash = (53 * hash) + getAttachedTicketIdsList().hashCode();
+      }
+      hash = (37 * hash) + ISSUED_AT_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
+          getIssuedAt());
+      if (hasStartedAt()) {
+        hash = (37 * hash) + STARTED_AT_FIELD_NUMBER;
+        hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
+            getStartedAt());
+      }
+      hash = (37 * hash) + ACTIVE_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+          getActive());
+      if (hasExpiresAt()) {
+        hash = (37 * hash) + EXPIRES_AT_FIELD_NUMBER;
+        hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
+            getExpiresAt());
+      }
+      if (getModificationEntriesCount() > 0) {
+        hash = (37 * hash) + MODIFICATION_ENTRIES_FIELD_NUMBER;
+        hash = (53 * hash) + getModificationEntriesList().hashCode();
+      }
+      if (getNoteEntriesCount() > 0) {
+        hash = (37 * hash) + NOTE_ENTRIES_FIELD_NUMBER;
+        hash = (53 * hash) + getNoteEntriesList().hashCode();
+      }
+      if (getEvidenceEntriesCount() > 0) {
+        hash = (37 * hash) + EVIDENCE_ENTRIES_FIELD_NUMBER;
+        hash = (53 * hash) + getEvidenceEntriesList().hashCode();
+      }
+      if (getChannelsCount() > 0) {
+        hash = (37 * hash) + CHANNELS_FIELD_NUMBER;
+        hash = (53 * hash) + channels_.hashCode();
+      }
+      if (hasVoiceMute()) {
+        hash = (37 * hash) + VOICE_MUTE_FIELD_NUMBER;
+        hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+            getVoiceMute());
+      }
+      if (hasEffectiveCategory()) {
+        hash = (37 * hash) + EFFECTIVE_CATEGORY_FIELD_NUMBER;
+        hash = (53 * hash) + getEffectiveCategory().hashCode();
       }
       hash = (29 * hash) + getUnknownFields().hashCode();
       memoizedHashCode = hash;
@@ -1134,6 +1655,9 @@ private static final long serialVersionUID = 0L;
           internalGetModificationsFieldBuilder();
           internalGetNotesFieldBuilder();
           internalGetEvidenceFieldBuilder();
+          internalGetModificationEntriesFieldBuilder();
+          internalGetNoteEntriesFieldBuilder();
+          internalGetEvidenceEntriesFieldBuilder();
         }
       }
       @java.lang.Override
@@ -1144,8 +1668,6 @@ private static final long serialVersionUID = 0L;
         playerUuid_ = "";
         playerName_ = "";
         issuerName_ = "";
-        issued_ = "";
-        started_ = "";
         type_ = "";
         data_ = null;
         if (dataBuilder_ != null) {
@@ -1158,24 +1680,52 @@ private static final long serialVersionUID = 0L;
           modifications_ = null;
           modificationsBuilder_.clear();
         }
-        bitField0_ = (bitField0_ & ~0x00000100);
+        bitField0_ = (bitField0_ & ~0x00000040);
         if (notesBuilder_ == null) {
           notes_ = java.util.Collections.emptyList();
         } else {
           notes_ = null;
           notesBuilder_.clear();
         }
-        bitField0_ = (bitField0_ & ~0x00000200);
+        bitField0_ = (bitField0_ & ~0x00000080);
         if (evidenceBuilder_ == null) {
           evidence_ = java.util.Collections.emptyList();
         } else {
           evidence_ = null;
           evidenceBuilder_.clear();
         }
-        bitField0_ = (bitField0_ & ~0x00000400);
+        bitField0_ = (bitField0_ & ~0x00000100);
         typeOrdinal_ = 0;
         attachedTicketIds_ =
             com.google.protobuf.LazyStringArrayList.emptyList();
+        issuedAt_ = 0L;
+        startedAt_ = 0L;
+        active_ = false;
+        expiresAt_ = 0L;
+        if (modificationEntriesBuilder_ == null) {
+          modificationEntries_ = java.util.Collections.emptyList();
+        } else {
+          modificationEntries_ = null;
+          modificationEntriesBuilder_.clear();
+        }
+        bitField0_ = (bitField0_ & ~0x00008000);
+        if (noteEntriesBuilder_ == null) {
+          noteEntries_ = java.util.Collections.emptyList();
+        } else {
+          noteEntries_ = null;
+          noteEntriesBuilder_.clear();
+        }
+        bitField0_ = (bitField0_ & ~0x00010000);
+        if (evidenceEntriesBuilder_ == null) {
+          evidenceEntries_ = java.util.Collections.emptyList();
+        } else {
+          evidenceEntries_ = null;
+          evidenceEntriesBuilder_.clear();
+        }
+        bitField0_ = (bitField0_ & ~0x00020000);
+        channels_ = emptyIntList();
+        voiceMute_ = false;
+        effectiveCategory_ = "";
         return this;
       }
 
@@ -1210,31 +1760,58 @@ private static final long serialVersionUID = 0L;
 
       private void buildPartialRepeatedFields(gg.modl.proto.modl.v1.PunishmentDetailResponse.PunishmentDetailEntry result) {
         if (modificationsBuilder_ == null) {
-          if (((bitField0_ & 0x00000100) != 0)) {
+          if (((bitField0_ & 0x00000040) != 0)) {
             modifications_ = java.util.Collections.unmodifiableList(modifications_);
-            bitField0_ = (bitField0_ & ~0x00000100);
+            bitField0_ = (bitField0_ & ~0x00000040);
           }
           result.modifications_ = modifications_;
         } else {
           result.modifications_ = modificationsBuilder_.build();
         }
         if (notesBuilder_ == null) {
-          if (((bitField0_ & 0x00000200) != 0)) {
+          if (((bitField0_ & 0x00000080) != 0)) {
             notes_ = java.util.Collections.unmodifiableList(notes_);
-            bitField0_ = (bitField0_ & ~0x00000200);
+            bitField0_ = (bitField0_ & ~0x00000080);
           }
           result.notes_ = notes_;
         } else {
           result.notes_ = notesBuilder_.build();
         }
         if (evidenceBuilder_ == null) {
-          if (((bitField0_ & 0x00000400) != 0)) {
+          if (((bitField0_ & 0x00000100) != 0)) {
             evidence_ = java.util.Collections.unmodifiableList(evidence_);
-            bitField0_ = (bitField0_ & ~0x00000400);
+            bitField0_ = (bitField0_ & ~0x00000100);
           }
           result.evidence_ = evidence_;
         } else {
           result.evidence_ = evidenceBuilder_.build();
+        }
+        if (modificationEntriesBuilder_ == null) {
+          if (((bitField0_ & 0x00008000) != 0)) {
+            modificationEntries_ = java.util.Collections.unmodifiableList(modificationEntries_);
+            bitField0_ = (bitField0_ & ~0x00008000);
+          }
+          result.modificationEntries_ = modificationEntries_;
+        } else {
+          result.modificationEntries_ = modificationEntriesBuilder_.build();
+        }
+        if (noteEntriesBuilder_ == null) {
+          if (((bitField0_ & 0x00010000) != 0)) {
+            noteEntries_ = java.util.Collections.unmodifiableList(noteEntries_);
+            bitField0_ = (bitField0_ & ~0x00010000);
+          }
+          result.noteEntries_ = noteEntries_;
+        } else {
+          result.noteEntries_ = noteEntriesBuilder_.build();
+        }
+        if (evidenceEntriesBuilder_ == null) {
+          if (((bitField0_ & 0x00020000) != 0)) {
+            evidenceEntries_ = java.util.Collections.unmodifiableList(evidenceEntries_);
+            bitField0_ = (bitField0_ & ~0x00020000);
+          }
+          result.evidenceEntries_ = evidenceEntries_;
+        } else {
+          result.evidenceEntries_ = evidenceEntriesBuilder_.build();
         }
       }
 
@@ -1253,27 +1830,47 @@ private static final long serialVersionUID = 0L;
           result.issuerName_ = issuerName_;
         }
         if (((from_bitField0_ & 0x00000010) != 0)) {
-          result.issued_ = issued_;
-        }
-        if (((from_bitField0_ & 0x00000020) != 0)) {
-          result.started_ = started_;
-        }
-        if (((from_bitField0_ & 0x00000040) != 0)) {
           result.type_ = type_;
         }
         int to_bitField0_ = 0;
-        if (((from_bitField0_ & 0x00000080) != 0)) {
+        if (((from_bitField0_ & 0x00000020) != 0)) {
           result.data_ = dataBuilder_ == null
               ? data_
               : dataBuilder_.build();
           to_bitField0_ |= 0x00000001;
         }
-        if (((from_bitField0_ & 0x00000800) != 0)) {
+        if (((from_bitField0_ & 0x00000200) != 0)) {
           result.typeOrdinal_ = typeOrdinal_;
         }
-        if (((from_bitField0_ & 0x00001000) != 0)) {
+        if (((from_bitField0_ & 0x00000400) != 0)) {
           attachedTicketIds_.makeImmutable();
           result.attachedTicketIds_ = attachedTicketIds_;
+        }
+        if (((from_bitField0_ & 0x00000800) != 0)) {
+          result.issuedAt_ = issuedAt_;
+        }
+        if (((from_bitField0_ & 0x00001000) != 0)) {
+          result.startedAt_ = startedAt_;
+          to_bitField0_ |= 0x00000002;
+        }
+        if (((from_bitField0_ & 0x00002000) != 0)) {
+          result.active_ = active_;
+        }
+        if (((from_bitField0_ & 0x00004000) != 0)) {
+          result.expiresAt_ = expiresAt_;
+          to_bitField0_ |= 0x00000004;
+        }
+        if (((from_bitField0_ & 0x00040000) != 0)) {
+          channels_.makeImmutable();
+          result.channels_ = channels_;
+        }
+        if (((from_bitField0_ & 0x00080000) != 0)) {
+          result.voiceMute_ = voiceMute_;
+          to_bitField0_ |= 0x00000008;
+        }
+        if (((from_bitField0_ & 0x00100000) != 0)) {
+          result.effectiveCategory_ = effectiveCategory_;
+          to_bitField0_ |= 0x00000010;
         }
         result.bitField0_ |= to_bitField0_;
       }
@@ -1310,19 +1907,9 @@ private static final long serialVersionUID = 0L;
           bitField0_ |= 0x00000008;
           onChanged();
         }
-        if (!other.getIssued().isEmpty()) {
-          issued_ = other.issued_;
-          bitField0_ |= 0x00000010;
-          onChanged();
-        }
-        if (!other.getStarted().isEmpty()) {
-          started_ = other.started_;
-          bitField0_ |= 0x00000020;
-          onChanged();
-        }
         if (!other.getType().isEmpty()) {
           type_ = other.type_;
-          bitField0_ |= 0x00000040;
+          bitField0_ |= 0x00000010;
           onChanged();
         }
         if (other.hasData()) {
@@ -1332,7 +1919,7 @@ private static final long serialVersionUID = 0L;
           if (!other.modifications_.isEmpty()) {
             if (modifications_.isEmpty()) {
               modifications_ = other.modifications_;
-              bitField0_ = (bitField0_ & ~0x00000100);
+              bitField0_ = (bitField0_ & ~0x00000040);
             } else {
               ensureModificationsIsMutable();
               modifications_.addAll(other.modifications_);
@@ -1345,7 +1932,7 @@ private static final long serialVersionUID = 0L;
               modificationsBuilder_.dispose();
               modificationsBuilder_ = null;
               modifications_ = other.modifications_;
-              bitField0_ = (bitField0_ & ~0x00000100);
+              bitField0_ = (bitField0_ & ~0x00000040);
               modificationsBuilder_ = 
                 com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
                    internalGetModificationsFieldBuilder() : null;
@@ -1358,7 +1945,7 @@ private static final long serialVersionUID = 0L;
           if (!other.notes_.isEmpty()) {
             if (notes_.isEmpty()) {
               notes_ = other.notes_;
-              bitField0_ = (bitField0_ & ~0x00000200);
+              bitField0_ = (bitField0_ & ~0x00000080);
             } else {
               ensureNotesIsMutable();
               notes_.addAll(other.notes_);
@@ -1371,7 +1958,7 @@ private static final long serialVersionUID = 0L;
               notesBuilder_.dispose();
               notesBuilder_ = null;
               notes_ = other.notes_;
-              bitField0_ = (bitField0_ & ~0x00000200);
+              bitField0_ = (bitField0_ & ~0x00000080);
               notesBuilder_ = 
                 com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
                    internalGetNotesFieldBuilder() : null;
@@ -1384,7 +1971,7 @@ private static final long serialVersionUID = 0L;
           if (!other.evidence_.isEmpty()) {
             if (evidence_.isEmpty()) {
               evidence_ = other.evidence_;
-              bitField0_ = (bitField0_ & ~0x00000400);
+              bitField0_ = (bitField0_ & ~0x00000100);
             } else {
               ensureEvidenceIsMutable();
               evidence_.addAll(other.evidence_);
@@ -1397,7 +1984,7 @@ private static final long serialVersionUID = 0L;
               evidenceBuilder_.dispose();
               evidenceBuilder_ = null;
               evidence_ = other.evidence_;
-              bitField0_ = (bitField0_ & ~0x00000400);
+              bitField0_ = (bitField0_ & ~0x00000100);
               evidenceBuilder_ = 
                 com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
                    internalGetEvidenceFieldBuilder() : null;
@@ -1412,11 +1999,120 @@ private static final long serialVersionUID = 0L;
         if (!other.attachedTicketIds_.isEmpty()) {
           if (attachedTicketIds_.isEmpty()) {
             attachedTicketIds_ = other.attachedTicketIds_;
-            bitField0_ |= 0x00001000;
+            bitField0_ |= 0x00000400;
           } else {
             ensureAttachedTicketIdsIsMutable();
             attachedTicketIds_.addAll(other.attachedTicketIds_);
           }
+          onChanged();
+        }
+        if (other.getIssuedAt() != 0L) {
+          setIssuedAt(other.getIssuedAt());
+        }
+        if (other.hasStartedAt()) {
+          setStartedAt(other.getStartedAt());
+        }
+        if (other.getActive() != false) {
+          setActive(other.getActive());
+        }
+        if (other.hasExpiresAt()) {
+          setExpiresAt(other.getExpiresAt());
+        }
+        if (modificationEntriesBuilder_ == null) {
+          if (!other.modificationEntries_.isEmpty()) {
+            if (modificationEntries_.isEmpty()) {
+              modificationEntries_ = other.modificationEntries_;
+              bitField0_ = (bitField0_ & ~0x00008000);
+            } else {
+              ensureModificationEntriesIsMutable();
+              modificationEntries_.addAll(other.modificationEntries_);
+            }
+            onChanged();
+          }
+        } else {
+          if (!other.modificationEntries_.isEmpty()) {
+            if (modificationEntriesBuilder_.isEmpty()) {
+              modificationEntriesBuilder_.dispose();
+              modificationEntriesBuilder_ = null;
+              modificationEntries_ = other.modificationEntries_;
+              bitField0_ = (bitField0_ & ~0x00008000);
+              modificationEntriesBuilder_ = 
+                com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                   internalGetModificationEntriesFieldBuilder() : null;
+            } else {
+              modificationEntriesBuilder_.addAllMessages(other.modificationEntries_);
+            }
+          }
+        }
+        if (noteEntriesBuilder_ == null) {
+          if (!other.noteEntries_.isEmpty()) {
+            if (noteEntries_.isEmpty()) {
+              noteEntries_ = other.noteEntries_;
+              bitField0_ = (bitField0_ & ~0x00010000);
+            } else {
+              ensureNoteEntriesIsMutable();
+              noteEntries_.addAll(other.noteEntries_);
+            }
+            onChanged();
+          }
+        } else {
+          if (!other.noteEntries_.isEmpty()) {
+            if (noteEntriesBuilder_.isEmpty()) {
+              noteEntriesBuilder_.dispose();
+              noteEntriesBuilder_ = null;
+              noteEntries_ = other.noteEntries_;
+              bitField0_ = (bitField0_ & ~0x00010000);
+              noteEntriesBuilder_ = 
+                com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                   internalGetNoteEntriesFieldBuilder() : null;
+            } else {
+              noteEntriesBuilder_.addAllMessages(other.noteEntries_);
+            }
+          }
+        }
+        if (evidenceEntriesBuilder_ == null) {
+          if (!other.evidenceEntries_.isEmpty()) {
+            if (evidenceEntries_.isEmpty()) {
+              evidenceEntries_ = other.evidenceEntries_;
+              bitField0_ = (bitField0_ & ~0x00020000);
+            } else {
+              ensureEvidenceEntriesIsMutable();
+              evidenceEntries_.addAll(other.evidenceEntries_);
+            }
+            onChanged();
+          }
+        } else {
+          if (!other.evidenceEntries_.isEmpty()) {
+            if (evidenceEntriesBuilder_.isEmpty()) {
+              evidenceEntriesBuilder_.dispose();
+              evidenceEntriesBuilder_ = null;
+              evidenceEntries_ = other.evidenceEntries_;
+              bitField0_ = (bitField0_ & ~0x00020000);
+              evidenceEntriesBuilder_ = 
+                com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                   internalGetEvidenceEntriesFieldBuilder() : null;
+            } else {
+              evidenceEntriesBuilder_.addAllMessages(other.evidenceEntries_);
+            }
+          }
+        }
+        if (!other.channels_.isEmpty()) {
+          if (channels_.isEmpty()) {
+            channels_ = other.channels_;
+            channels_.makeImmutable();
+            bitField0_ |= 0x00040000;
+          } else {
+            ensureChannelsIsMutable();
+            channels_.addAll(other.channels_);
+          }
+          onChanged();
+        }
+        if (other.hasVoiceMute()) {
+          setVoiceMute(other.getVoiceMute());
+        }
+        if (other.hasEffectiveCategory()) {
+          effectiveCategory_ = other.effectiveCategory_;
+          bitField0_ |= 0x00100000;
           onChanged();
         }
         this.mergeUnknownFields(other.getUnknownFields());
@@ -1463,26 +2159,16 @@ private static final long serialVersionUID = 0L;
                 bitField0_ |= 0x00000008;
                 break;
               } // case 34
-              case 42: {
-                issued_ = input.readStringRequireUtf8();
-                bitField0_ |= 0x00000010;
-                break;
-              } // case 42
-              case 50: {
-                started_ = input.readStringRequireUtf8();
-                bitField0_ |= 0x00000020;
-                break;
-              } // case 50
               case 58: {
                 type_ = input.readStringRequireUtf8();
-                bitField0_ |= 0x00000040;
+                bitField0_ |= 0x00000010;
                 break;
               } // case 58
               case 66: {
                 input.readMessage(
                     internalGetDataFieldBuilder().getBuilder(),
                     extensionRegistry);
-                bitField0_ |= 0x00000080;
+                bitField0_ |= 0x00000020;
                 break;
               } // case 66
               case 74: {
@@ -1526,7 +2212,7 @@ private static final long serialVersionUID = 0L;
               } // case 90
               case 96: {
                 typeOrdinal_ = input.readInt32();
-                bitField0_ |= 0x00000800;
+                bitField0_ |= 0x00000200;
                 break;
               } // case 96
               case 106: {
@@ -1534,6 +2220,91 @@ private static final long serialVersionUID = 0L;
                 attachedTicketIds_.add(input.readStringRequireUtf8());
                 break;
               } // case 106
+              case 112: {
+                issuedAt_ = input.readInt64();
+                bitField0_ |= 0x00000800;
+                break;
+              } // case 112
+              case 120: {
+                startedAt_ = input.readInt64();
+                bitField0_ |= 0x00001000;
+                break;
+              } // case 120
+              case 128: {
+                active_ = input.readBool();
+                bitField0_ |= 0x00002000;
+                break;
+              } // case 128
+              case 136: {
+                expiresAt_ = input.readInt64();
+                bitField0_ |= 0x00004000;
+                break;
+              } // case 136
+              case 146: {
+                gg.modl.proto.modl.v1.PunishmentModification m =
+                    input.readMessage(
+                        gg.modl.proto.modl.v1.PunishmentModification.parser(),
+                        extensionRegistry);
+                if (modificationEntriesBuilder_ == null) {
+                  ensureModificationEntriesIsMutable();
+                  modificationEntries_.add(m);
+                } else {
+                  modificationEntriesBuilder_.addMessage(m);
+                }
+                break;
+              } // case 146
+              case 154: {
+                gg.modl.proto.modl.v1.PunishmentNote m =
+                    input.readMessage(
+                        gg.modl.proto.modl.v1.PunishmentNote.parser(),
+                        extensionRegistry);
+                if (noteEntriesBuilder_ == null) {
+                  ensureNoteEntriesIsMutable();
+                  noteEntries_.add(m);
+                } else {
+                  noteEntriesBuilder_.addMessage(m);
+                }
+                break;
+              } // case 154
+              case 162: {
+                gg.modl.proto.modl.v1.PunishmentEvidence m =
+                    input.readMessage(
+                        gg.modl.proto.modl.v1.PunishmentEvidence.parser(),
+                        extensionRegistry);
+                if (evidenceEntriesBuilder_ == null) {
+                  ensureEvidenceEntriesIsMutable();
+                  evidenceEntries_.add(m);
+                } else {
+                  evidenceEntriesBuilder_.addMessage(m);
+                }
+                break;
+              } // case 162
+              case 168: {
+                int tmpRaw = input.readEnum();
+                ensureChannelsIsMutable();
+                channels_.addInt(tmpRaw);
+                break;
+              } // case 168
+              case 170: {
+                int length = input.readRawVarint32();
+                int limit = input.pushLimit(length);
+                ensureChannelsIsMutable();
+                while (input.getBytesUntilLimit() > 0) {
+                  channels_.addInt(input.readEnum());
+                }
+                input.popLimit(limit);
+                break;
+              } // case 170
+              case 176: {
+                voiceMute_ = input.readBool();
+                bitField0_ |= 0x00080000;
+                break;
+              } // case 176
+              case 186: {
+                effectiveCategory_ = input.readStringRequireUtf8();
+                bitField0_ |= 0x00100000;
+                break;
+              } // case 186
               default: {
                 if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                   done = true; // was an endgroup tag
@@ -1839,150 +2610,6 @@ private static final long serialVersionUID = 0L;
         return this;
       }
 
-      private java.lang.Object issued_ = "";
-      /**
-       * <code>string issued = 5 [json_name = "issued"];</code>
-       * @return The issued.
-       */
-      public java.lang.String getIssued() {
-        java.lang.Object ref = issued_;
-        if (!(ref instanceof java.lang.String)) {
-          com.google.protobuf.ByteString bs =
-              (com.google.protobuf.ByteString) ref;
-          java.lang.String s = bs.toStringUtf8();
-          issued_ = s;
-          return s;
-        } else {
-          return (java.lang.String) ref;
-        }
-      }
-      /**
-       * <code>string issued = 5 [json_name = "issued"];</code>
-       * @return The bytes for issued.
-       */
-      public com.google.protobuf.ByteString
-          getIssuedBytes() {
-        java.lang.Object ref = issued_;
-        if (ref instanceof String) {
-          com.google.protobuf.ByteString b = 
-              com.google.protobuf.ByteString.copyFromUtf8(
-                  (java.lang.String) ref);
-          issued_ = b;
-          return b;
-        } else {
-          return (com.google.protobuf.ByteString) ref;
-        }
-      }
-      /**
-       * <code>string issued = 5 [json_name = "issued"];</code>
-       * @param value The issued to set.
-       * @return This builder for chaining.
-       */
-      public Builder setIssued(
-          java.lang.String value) {
-        java.util.Objects.requireNonNull(value);
-        issued_ = value;
-        bitField0_ |= 0x00000010;
-        onChanged();
-        return this;
-      }
-      /**
-       * <code>string issued = 5 [json_name = "issued"];</code>
-       * @return This builder for chaining.
-       */
-      public Builder clearIssued() {
-        issued_ = getDefaultInstance().getIssued();
-        bitField0_ = (bitField0_ & ~0x00000010);
-        onChanged();
-        return this;
-      }
-      /**
-       * <code>string issued = 5 [json_name = "issued"];</code>
-       * @param value The bytes for issued to set.
-       * @return This builder for chaining.
-       */
-      public Builder setIssuedBytes(
-          com.google.protobuf.ByteString value) {
-        java.util.Objects.requireNonNull(value);
-        checkByteStringIsUtf8(value);
-        issued_ = value;
-        bitField0_ |= 0x00000010;
-        onChanged();
-        return this;
-      }
-
-      private java.lang.Object started_ = "";
-      /**
-       * <code>string started = 6 [json_name = "started"];</code>
-       * @return The started.
-       */
-      public java.lang.String getStarted() {
-        java.lang.Object ref = started_;
-        if (!(ref instanceof java.lang.String)) {
-          com.google.protobuf.ByteString bs =
-              (com.google.protobuf.ByteString) ref;
-          java.lang.String s = bs.toStringUtf8();
-          started_ = s;
-          return s;
-        } else {
-          return (java.lang.String) ref;
-        }
-      }
-      /**
-       * <code>string started = 6 [json_name = "started"];</code>
-       * @return The bytes for started.
-       */
-      public com.google.protobuf.ByteString
-          getStartedBytes() {
-        java.lang.Object ref = started_;
-        if (ref instanceof String) {
-          com.google.protobuf.ByteString b = 
-              com.google.protobuf.ByteString.copyFromUtf8(
-                  (java.lang.String) ref);
-          started_ = b;
-          return b;
-        } else {
-          return (com.google.protobuf.ByteString) ref;
-        }
-      }
-      /**
-       * <code>string started = 6 [json_name = "started"];</code>
-       * @param value The started to set.
-       * @return This builder for chaining.
-       */
-      public Builder setStarted(
-          java.lang.String value) {
-        java.util.Objects.requireNonNull(value);
-        started_ = value;
-        bitField0_ |= 0x00000020;
-        onChanged();
-        return this;
-      }
-      /**
-       * <code>string started = 6 [json_name = "started"];</code>
-       * @return This builder for chaining.
-       */
-      public Builder clearStarted() {
-        started_ = getDefaultInstance().getStarted();
-        bitField0_ = (bitField0_ & ~0x00000020);
-        onChanged();
-        return this;
-      }
-      /**
-       * <code>string started = 6 [json_name = "started"];</code>
-       * @param value The bytes for started to set.
-       * @return This builder for chaining.
-       */
-      public Builder setStartedBytes(
-          com.google.protobuf.ByteString value) {
-        java.util.Objects.requireNonNull(value);
-        checkByteStringIsUtf8(value);
-        started_ = value;
-        bitField0_ |= 0x00000020;
-        onChanged();
-        return this;
-      }
-
       private java.lang.Object type_ = "";
       /**
        * <code>string type = 7 [json_name = "type"];</code>
@@ -2026,7 +2653,7 @@ private static final long serialVersionUID = 0L;
           java.lang.String value) {
         java.util.Objects.requireNonNull(value);
         type_ = value;
-        bitField0_ |= 0x00000040;
+        bitField0_ |= 0x00000010;
         onChanged();
         return this;
       }
@@ -2036,7 +2663,7 @@ private static final long serialVersionUID = 0L;
        */
       public Builder clearType() {
         type_ = getDefaultInstance().getType();
-        bitField0_ = (bitField0_ & ~0x00000040);
+        bitField0_ = (bitField0_ & ~0x00000010);
         onChanged();
         return this;
       }
@@ -2050,7 +2677,7 @@ private static final long serialVersionUID = 0L;
         java.util.Objects.requireNonNull(value);
         checkByteStringIsUtf8(value);
         type_ = value;
-        bitField0_ |= 0x00000040;
+        bitField0_ |= 0x00000010;
         onChanged();
         return this;
       }
@@ -2063,7 +2690,7 @@ private static final long serialVersionUID = 0L;
        * @return Whether the data field is set.
        */
       public boolean hasData() {
-        return ((bitField0_ & 0x00000080) != 0);
+        return ((bitField0_ & 0x00000020) != 0);
       }
       /**
        * <code>.google.protobuf.Struct data = 8 [json_name = "data"];</code>
@@ -2086,7 +2713,7 @@ private static final long serialVersionUID = 0L;
         } else {
           dataBuilder_.setMessage(value);
         }
-        bitField0_ |= 0x00000080;
+        bitField0_ |= 0x00000020;
         onChanged();
         return this;
       }
@@ -2100,7 +2727,7 @@ private static final long serialVersionUID = 0L;
         } else {
           dataBuilder_.setMessage(builderForValue.build());
         }
-        bitField0_ |= 0x00000080;
+        bitField0_ |= 0x00000020;
         onChanged();
         return this;
       }
@@ -2109,7 +2736,7 @@ private static final long serialVersionUID = 0L;
        */
       public Builder mergeData(com.google.protobuf.Struct value) {
         if (dataBuilder_ == null) {
-          if (((bitField0_ & 0x00000080) != 0) &&
+          if (((bitField0_ & 0x00000020) != 0) &&
             data_ != null &&
             data_ != com.google.protobuf.Struct.getDefaultInstance()) {
             getDataBuilder().mergeFrom(value);
@@ -2120,7 +2747,7 @@ private static final long serialVersionUID = 0L;
           dataBuilder_.mergeFrom(value);
         }
         if (data_ != null) {
-          bitField0_ |= 0x00000080;
+          bitField0_ |= 0x00000020;
           onChanged();
         }
         return this;
@@ -2129,7 +2756,7 @@ private static final long serialVersionUID = 0L;
        * <code>.google.protobuf.Struct data = 8 [json_name = "data"];</code>
        */
       public Builder clearData() {
-        bitField0_ = (bitField0_ & ~0x00000080);
+        bitField0_ = (bitField0_ & ~0x00000020);
         data_ = null;
         if (dataBuilder_ != null) {
           dataBuilder_.dispose();
@@ -2142,7 +2769,7 @@ private static final long serialVersionUID = 0L;
        * <code>.google.protobuf.Struct data = 8 [json_name = "data"];</code>
        */
       public com.google.protobuf.Struct.Builder getDataBuilder() {
-        bitField0_ |= 0x00000080;
+        bitField0_ |= 0x00000020;
         onChanged();
         return internalGetDataFieldBuilder().getBuilder();
       }
@@ -2177,9 +2804,9 @@ private static final long serialVersionUID = 0L;
       private java.util.List<com.google.protobuf.Struct> modifications_ =
         java.util.Collections.emptyList();
       private void ensureModificationsIsMutable() {
-        if (!((bitField0_ & 0x00000100) != 0)) {
+        if (!((bitField0_ & 0x00000040) != 0)) {
           modifications_ = new java.util.ArrayList<com.google.protobuf.Struct>(modifications_);
-          bitField0_ |= 0x00000100;
+          bitField0_ |= 0x00000040;
          }
       }
 
@@ -2323,7 +2950,7 @@ private static final long serialVersionUID = 0L;
       public Builder clearModifications() {
         if (modificationsBuilder_ == null) {
           modifications_ = java.util.Collections.emptyList();
-          bitField0_ = (bitField0_ & ~0x00000100);
+          bitField0_ = (bitField0_ & ~0x00000040);
           onChanged();
         } else {
           modificationsBuilder_.clear();
@@ -2400,7 +3027,7 @@ private static final long serialVersionUID = 0L;
           modificationsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
               com.google.protobuf.Struct, com.google.protobuf.Struct.Builder, com.google.protobuf.StructOrBuilder>(
                   modifications_,
-                  ((bitField0_ & 0x00000100) != 0),
+                  ((bitField0_ & 0x00000040) != 0),
                   getParentForChildren(),
                   isClean());
           modifications_ = null;
@@ -2411,9 +3038,9 @@ private static final long serialVersionUID = 0L;
       private java.util.List<com.google.protobuf.Struct> notes_ =
         java.util.Collections.emptyList();
       private void ensureNotesIsMutable() {
-        if (!((bitField0_ & 0x00000200) != 0)) {
+        if (!((bitField0_ & 0x00000080) != 0)) {
           notes_ = new java.util.ArrayList<com.google.protobuf.Struct>(notes_);
-          bitField0_ |= 0x00000200;
+          bitField0_ |= 0x00000080;
          }
       }
 
@@ -2557,7 +3184,7 @@ private static final long serialVersionUID = 0L;
       public Builder clearNotes() {
         if (notesBuilder_ == null) {
           notes_ = java.util.Collections.emptyList();
-          bitField0_ = (bitField0_ & ~0x00000200);
+          bitField0_ = (bitField0_ & ~0x00000080);
           onChanged();
         } else {
           notesBuilder_.clear();
@@ -2634,7 +3261,7 @@ private static final long serialVersionUID = 0L;
           notesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
               com.google.protobuf.Struct, com.google.protobuf.Struct.Builder, com.google.protobuf.StructOrBuilder>(
                   notes_,
-                  ((bitField0_ & 0x00000200) != 0),
+                  ((bitField0_ & 0x00000080) != 0),
                   getParentForChildren(),
                   isClean());
           notes_ = null;
@@ -2645,9 +3272,9 @@ private static final long serialVersionUID = 0L;
       private java.util.List<com.google.protobuf.Struct> evidence_ =
         java.util.Collections.emptyList();
       private void ensureEvidenceIsMutable() {
-        if (!((bitField0_ & 0x00000400) != 0)) {
+        if (!((bitField0_ & 0x00000100) != 0)) {
           evidence_ = new java.util.ArrayList<com.google.protobuf.Struct>(evidence_);
-          bitField0_ |= 0x00000400;
+          bitField0_ |= 0x00000100;
          }
       }
 
@@ -2791,7 +3418,7 @@ private static final long serialVersionUID = 0L;
       public Builder clearEvidence() {
         if (evidenceBuilder_ == null) {
           evidence_ = java.util.Collections.emptyList();
-          bitField0_ = (bitField0_ & ~0x00000400);
+          bitField0_ = (bitField0_ & ~0x00000100);
           onChanged();
         } else {
           evidenceBuilder_.clear();
@@ -2868,7 +3495,7 @@ private static final long serialVersionUID = 0L;
           evidenceBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
               com.google.protobuf.Struct, com.google.protobuf.Struct.Builder, com.google.protobuf.StructOrBuilder>(
                   evidence_,
-                  ((bitField0_ & 0x00000400) != 0),
+                  ((bitField0_ & 0x00000100) != 0),
                   getParentForChildren(),
                   isClean());
           evidence_ = null;
@@ -2893,7 +3520,7 @@ private static final long serialVersionUID = 0L;
       public Builder setTypeOrdinal(int value) {
 
         typeOrdinal_ = value;
-        bitField0_ |= 0x00000800;
+        bitField0_ |= 0x00000200;
         onChanged();
         return this;
       }
@@ -2902,7 +3529,7 @@ private static final long serialVersionUID = 0L;
        * @return This builder for chaining.
        */
       public Builder clearTypeOrdinal() {
-        bitField0_ = (bitField0_ & ~0x00000800);
+        bitField0_ = (bitField0_ & ~0x00000200);
         typeOrdinal_ = 0;
         onChanged();
         return this;
@@ -2914,7 +3541,7 @@ private static final long serialVersionUID = 0L;
         if (!attachedTicketIds_.isModifiable()) {
           attachedTicketIds_ = new com.google.protobuf.LazyStringArrayList(attachedTicketIds_);
         }
-        bitField0_ |= 0x00001000;
+        bitField0_ |= 0x00000400;
       }
       /**
        * <code>repeated string attached_ticket_ids = 13 [json_name = "attachedTicketIds"];</code>
@@ -2960,7 +3587,7 @@ private static final long serialVersionUID = 0L;
         java.util.Objects.requireNonNull(value);
         ensureAttachedTicketIdsIsMutable();
         attachedTicketIds_.set(index, value);
-        bitField0_ |= 0x00001000;
+        bitField0_ |= 0x00000400;
         onChanged();
         return this;
       }
@@ -2974,7 +3601,7 @@ private static final long serialVersionUID = 0L;
         java.util.Objects.requireNonNull(value);
         ensureAttachedTicketIdsIsMutable();
         attachedTicketIds_.add(value);
-        bitField0_ |= 0x00001000;
+        bitField0_ |= 0x00000400;
         onChanged();
         return this;
       }
@@ -2988,7 +3615,7 @@ private static final long serialVersionUID = 0L;
         ensureAttachedTicketIdsIsMutable();
         com.google.protobuf.AbstractMessageLite.Builder.addAll(
             values, attachedTicketIds_);
-        bitField0_ |= 0x00001000;
+        bitField0_ |= 0x00000400;
         onChanged();
         return this;
       }
@@ -2999,7 +3626,7 @@ private static final long serialVersionUID = 0L;
       public Builder clearAttachedTicketIds() {
         attachedTicketIds_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
-        bitField0_ = (bitField0_ & ~0x00001000);;
+        bitField0_ = (bitField0_ & ~0x00000400);;
         onChanged();
         return this;
       }
@@ -3014,7 +3641,1110 @@ private static final long serialVersionUID = 0L;
         checkByteStringIsUtf8(value);
         ensureAttachedTicketIdsIsMutable();
         attachedTicketIds_.add(value);
+        bitField0_ |= 0x00000400;
+        onChanged();
+        return this;
+      }
+
+      private long issuedAt_ ;
+      /**
+       * <code>int64 issued_at = 14 [json_name = "issuedAt"];</code>
+       * @return The issuedAt.
+       */
+      @java.lang.Override
+      public long getIssuedAt() {
+        return issuedAt_;
+      }
+      /**
+       * <code>int64 issued_at = 14 [json_name = "issuedAt"];</code>
+       * @param value The issuedAt to set.
+       * @return This builder for chaining.
+       */
+      public Builder setIssuedAt(long value) {
+
+        issuedAt_ = value;
+        bitField0_ |= 0x00000800;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>int64 issued_at = 14 [json_name = "issuedAt"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearIssuedAt() {
+        bitField0_ = (bitField0_ & ~0x00000800);
+        issuedAt_ = 0L;
+        onChanged();
+        return this;
+      }
+
+      private long startedAt_ ;
+      /**
+       * <code>optional int64 started_at = 15 [json_name = "startedAt"];</code>
+       * @return Whether the startedAt field is set.
+       */
+      @java.lang.Override
+      public boolean hasStartedAt() {
+        return ((bitField0_ & 0x00001000) != 0);
+      }
+      /**
+       * <code>optional int64 started_at = 15 [json_name = "startedAt"];</code>
+       * @return The startedAt.
+       */
+      @java.lang.Override
+      public long getStartedAt() {
+        return startedAt_;
+      }
+      /**
+       * <code>optional int64 started_at = 15 [json_name = "startedAt"];</code>
+       * @param value The startedAt to set.
+       * @return This builder for chaining.
+       */
+      public Builder setStartedAt(long value) {
+
+        startedAt_ = value;
         bitField0_ |= 0x00001000;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>optional int64 started_at = 15 [json_name = "startedAt"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearStartedAt() {
+        bitField0_ = (bitField0_ & ~0x00001000);
+        startedAt_ = 0L;
+        onChanged();
+        return this;
+      }
+
+      private boolean active_ ;
+      /**
+       * <code>bool active = 16 [json_name = "active"];</code>
+       * @return The active.
+       */
+      @java.lang.Override
+      public boolean getActive() {
+        return active_;
+      }
+      /**
+       * <code>bool active = 16 [json_name = "active"];</code>
+       * @param value The active to set.
+       * @return This builder for chaining.
+       */
+      public Builder setActive(boolean value) {
+
+        active_ = value;
+        bitField0_ |= 0x00002000;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>bool active = 16 [json_name = "active"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearActive() {
+        bitField0_ = (bitField0_ & ~0x00002000);
+        active_ = false;
+        onChanged();
+        return this;
+      }
+
+      private long expiresAt_ ;
+      /**
+       * <code>optional int64 expires_at = 17 [json_name = "expiresAt"];</code>
+       * @return Whether the expiresAt field is set.
+       */
+      @java.lang.Override
+      public boolean hasExpiresAt() {
+        return ((bitField0_ & 0x00004000) != 0);
+      }
+      /**
+       * <code>optional int64 expires_at = 17 [json_name = "expiresAt"];</code>
+       * @return The expiresAt.
+       */
+      @java.lang.Override
+      public long getExpiresAt() {
+        return expiresAt_;
+      }
+      /**
+       * <code>optional int64 expires_at = 17 [json_name = "expiresAt"];</code>
+       * @param value The expiresAt to set.
+       * @return This builder for chaining.
+       */
+      public Builder setExpiresAt(long value) {
+
+        expiresAt_ = value;
+        bitField0_ |= 0x00004000;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>optional int64 expires_at = 17 [json_name = "expiresAt"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearExpiresAt() {
+        bitField0_ = (bitField0_ & ~0x00004000);
+        expiresAt_ = 0L;
+        onChanged();
+        return this;
+      }
+
+      private java.util.List<gg.modl.proto.modl.v1.PunishmentModification> modificationEntries_ =
+        java.util.Collections.emptyList();
+      private void ensureModificationEntriesIsMutable() {
+        if (!((bitField0_ & 0x00008000) != 0)) {
+          modificationEntries_ = new java.util.ArrayList<gg.modl.proto.modl.v1.PunishmentModification>(modificationEntries_);
+          bitField0_ |= 0x00008000;
+         }
+      }
+
+      private com.google.protobuf.RepeatedFieldBuilder<
+          gg.modl.proto.modl.v1.PunishmentModification, gg.modl.proto.modl.v1.PunishmentModification.Builder, gg.modl.proto.modl.v1.PunishmentModificationOrBuilder> modificationEntriesBuilder_;
+
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public java.util.List<gg.modl.proto.modl.v1.PunishmentModification> getModificationEntriesList() {
+        if (modificationEntriesBuilder_ == null) {
+          return java.util.Collections.unmodifiableList(modificationEntries_);
+        } else {
+          return modificationEntriesBuilder_.getMessageList();
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public int getModificationEntriesCount() {
+        if (modificationEntriesBuilder_ == null) {
+          return modificationEntries_.size();
+        } else {
+          return modificationEntriesBuilder_.getCount();
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentModification getModificationEntries(int index) {
+        if (modificationEntriesBuilder_ == null) {
+          return modificationEntries_.get(index);
+        } else {
+          return modificationEntriesBuilder_.getMessage(index);
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public Builder setModificationEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentModification value) {
+        if (modificationEntriesBuilder_ == null) {
+          java.util.Objects.requireNonNull(value);
+          ensureModificationEntriesIsMutable();
+          modificationEntries_.set(index, value);
+          onChanged();
+        } else {
+          modificationEntriesBuilder_.setMessage(index, value);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public Builder setModificationEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentModification.Builder builderForValue) {
+        if (modificationEntriesBuilder_ == null) {
+          ensureModificationEntriesIsMutable();
+          modificationEntries_.set(index, builderForValue.build());
+          onChanged();
+        } else {
+          modificationEntriesBuilder_.setMessage(index, builderForValue.build());
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public Builder addModificationEntries(gg.modl.proto.modl.v1.PunishmentModification value) {
+        if (modificationEntriesBuilder_ == null) {
+          java.util.Objects.requireNonNull(value);
+          ensureModificationEntriesIsMutable();
+          modificationEntries_.add(value);
+          onChanged();
+        } else {
+          modificationEntriesBuilder_.addMessage(value);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public Builder addModificationEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentModification value) {
+        if (modificationEntriesBuilder_ == null) {
+          java.util.Objects.requireNonNull(value);
+          ensureModificationEntriesIsMutable();
+          modificationEntries_.add(index, value);
+          onChanged();
+        } else {
+          modificationEntriesBuilder_.addMessage(index, value);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public Builder addModificationEntries(
+          gg.modl.proto.modl.v1.PunishmentModification.Builder builderForValue) {
+        if (modificationEntriesBuilder_ == null) {
+          ensureModificationEntriesIsMutable();
+          modificationEntries_.add(builderForValue.build());
+          onChanged();
+        } else {
+          modificationEntriesBuilder_.addMessage(builderForValue.build());
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public Builder addModificationEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentModification.Builder builderForValue) {
+        if (modificationEntriesBuilder_ == null) {
+          ensureModificationEntriesIsMutable();
+          modificationEntries_.add(index, builderForValue.build());
+          onChanged();
+        } else {
+          modificationEntriesBuilder_.addMessage(index, builderForValue.build());
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public Builder addAllModificationEntries(
+          java.lang.Iterable<? extends gg.modl.proto.modl.v1.PunishmentModification> values) {
+        if (modificationEntriesBuilder_ == null) {
+          ensureModificationEntriesIsMutable();
+          com.google.protobuf.AbstractMessageLite.Builder.addAll(
+              values, modificationEntries_);
+          onChanged();
+        } else {
+          modificationEntriesBuilder_.addAllMessages(values);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public Builder clearModificationEntries() {
+        if (modificationEntriesBuilder_ == null) {
+          modificationEntries_ = java.util.Collections.emptyList();
+          bitField0_ = (bitField0_ & ~0x00008000);
+          onChanged();
+        } else {
+          modificationEntriesBuilder_.clear();
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public Builder removeModificationEntries(int index) {
+        if (modificationEntriesBuilder_ == null) {
+          ensureModificationEntriesIsMutable();
+          modificationEntries_.remove(index);
+          onChanged();
+        } else {
+          modificationEntriesBuilder_.remove(index);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentModification.Builder getModificationEntriesBuilder(
+          int index) {
+        return internalGetModificationEntriesFieldBuilder().getBuilder(index);
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentModificationOrBuilder getModificationEntriesOrBuilder(
+          int index) {
+        if (modificationEntriesBuilder_ == null) {
+          return modificationEntries_.get(index);  } else {
+          return modificationEntriesBuilder_.getMessageOrBuilder(index);
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public java.util.List<? extends gg.modl.proto.modl.v1.PunishmentModificationOrBuilder> 
+           getModificationEntriesOrBuilderList() {
+        if (modificationEntriesBuilder_ != null) {
+          return modificationEntriesBuilder_.getMessageOrBuilderList();
+        } else {
+          return java.util.Collections.unmodifiableList(modificationEntries_);
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentModification.Builder addModificationEntriesBuilder() {
+        return internalGetModificationEntriesFieldBuilder().addBuilder(
+            gg.modl.proto.modl.v1.PunishmentModification.getDefaultInstance());
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentModification.Builder addModificationEntriesBuilder(
+          int index) {
+        return internalGetModificationEntriesFieldBuilder().addBuilder(
+            index, gg.modl.proto.modl.v1.PunishmentModification.getDefaultInstance());
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentModification modification_entries = 18 [json_name = "modificationEntries"];</code>
+       */
+      public java.util.List<gg.modl.proto.modl.v1.PunishmentModification.Builder> 
+           getModificationEntriesBuilderList() {
+        return internalGetModificationEntriesFieldBuilder().getBuilderList();
+      }
+      private com.google.protobuf.RepeatedFieldBuilder<
+          gg.modl.proto.modl.v1.PunishmentModification, gg.modl.proto.modl.v1.PunishmentModification.Builder, gg.modl.proto.modl.v1.PunishmentModificationOrBuilder> 
+          internalGetModificationEntriesFieldBuilder() {
+        if (modificationEntriesBuilder_ == null) {
+          modificationEntriesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+              gg.modl.proto.modl.v1.PunishmentModification, gg.modl.proto.modl.v1.PunishmentModification.Builder, gg.modl.proto.modl.v1.PunishmentModificationOrBuilder>(
+                  modificationEntries_,
+                  ((bitField0_ & 0x00008000) != 0),
+                  getParentForChildren(),
+                  isClean());
+          modificationEntries_ = null;
+        }
+        return modificationEntriesBuilder_;
+      }
+
+      private java.util.List<gg.modl.proto.modl.v1.PunishmentNote> noteEntries_ =
+        java.util.Collections.emptyList();
+      private void ensureNoteEntriesIsMutable() {
+        if (!((bitField0_ & 0x00010000) != 0)) {
+          noteEntries_ = new java.util.ArrayList<gg.modl.proto.modl.v1.PunishmentNote>(noteEntries_);
+          bitField0_ |= 0x00010000;
+         }
+      }
+
+      private com.google.protobuf.RepeatedFieldBuilder<
+          gg.modl.proto.modl.v1.PunishmentNote, gg.modl.proto.modl.v1.PunishmentNote.Builder, gg.modl.proto.modl.v1.PunishmentNoteOrBuilder> noteEntriesBuilder_;
+
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public java.util.List<gg.modl.proto.modl.v1.PunishmentNote> getNoteEntriesList() {
+        if (noteEntriesBuilder_ == null) {
+          return java.util.Collections.unmodifiableList(noteEntries_);
+        } else {
+          return noteEntriesBuilder_.getMessageList();
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public int getNoteEntriesCount() {
+        if (noteEntriesBuilder_ == null) {
+          return noteEntries_.size();
+        } else {
+          return noteEntriesBuilder_.getCount();
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentNote getNoteEntries(int index) {
+        if (noteEntriesBuilder_ == null) {
+          return noteEntries_.get(index);
+        } else {
+          return noteEntriesBuilder_.getMessage(index);
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public Builder setNoteEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentNote value) {
+        if (noteEntriesBuilder_ == null) {
+          java.util.Objects.requireNonNull(value);
+          ensureNoteEntriesIsMutable();
+          noteEntries_.set(index, value);
+          onChanged();
+        } else {
+          noteEntriesBuilder_.setMessage(index, value);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public Builder setNoteEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentNote.Builder builderForValue) {
+        if (noteEntriesBuilder_ == null) {
+          ensureNoteEntriesIsMutable();
+          noteEntries_.set(index, builderForValue.build());
+          onChanged();
+        } else {
+          noteEntriesBuilder_.setMessage(index, builderForValue.build());
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public Builder addNoteEntries(gg.modl.proto.modl.v1.PunishmentNote value) {
+        if (noteEntriesBuilder_ == null) {
+          java.util.Objects.requireNonNull(value);
+          ensureNoteEntriesIsMutable();
+          noteEntries_.add(value);
+          onChanged();
+        } else {
+          noteEntriesBuilder_.addMessage(value);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public Builder addNoteEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentNote value) {
+        if (noteEntriesBuilder_ == null) {
+          java.util.Objects.requireNonNull(value);
+          ensureNoteEntriesIsMutable();
+          noteEntries_.add(index, value);
+          onChanged();
+        } else {
+          noteEntriesBuilder_.addMessage(index, value);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public Builder addNoteEntries(
+          gg.modl.proto.modl.v1.PunishmentNote.Builder builderForValue) {
+        if (noteEntriesBuilder_ == null) {
+          ensureNoteEntriesIsMutable();
+          noteEntries_.add(builderForValue.build());
+          onChanged();
+        } else {
+          noteEntriesBuilder_.addMessage(builderForValue.build());
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public Builder addNoteEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentNote.Builder builderForValue) {
+        if (noteEntriesBuilder_ == null) {
+          ensureNoteEntriesIsMutable();
+          noteEntries_.add(index, builderForValue.build());
+          onChanged();
+        } else {
+          noteEntriesBuilder_.addMessage(index, builderForValue.build());
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public Builder addAllNoteEntries(
+          java.lang.Iterable<? extends gg.modl.proto.modl.v1.PunishmentNote> values) {
+        if (noteEntriesBuilder_ == null) {
+          ensureNoteEntriesIsMutable();
+          com.google.protobuf.AbstractMessageLite.Builder.addAll(
+              values, noteEntries_);
+          onChanged();
+        } else {
+          noteEntriesBuilder_.addAllMessages(values);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public Builder clearNoteEntries() {
+        if (noteEntriesBuilder_ == null) {
+          noteEntries_ = java.util.Collections.emptyList();
+          bitField0_ = (bitField0_ & ~0x00010000);
+          onChanged();
+        } else {
+          noteEntriesBuilder_.clear();
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public Builder removeNoteEntries(int index) {
+        if (noteEntriesBuilder_ == null) {
+          ensureNoteEntriesIsMutable();
+          noteEntries_.remove(index);
+          onChanged();
+        } else {
+          noteEntriesBuilder_.remove(index);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentNote.Builder getNoteEntriesBuilder(
+          int index) {
+        return internalGetNoteEntriesFieldBuilder().getBuilder(index);
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentNoteOrBuilder getNoteEntriesOrBuilder(
+          int index) {
+        if (noteEntriesBuilder_ == null) {
+          return noteEntries_.get(index);  } else {
+          return noteEntriesBuilder_.getMessageOrBuilder(index);
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public java.util.List<? extends gg.modl.proto.modl.v1.PunishmentNoteOrBuilder> 
+           getNoteEntriesOrBuilderList() {
+        if (noteEntriesBuilder_ != null) {
+          return noteEntriesBuilder_.getMessageOrBuilderList();
+        } else {
+          return java.util.Collections.unmodifiableList(noteEntries_);
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentNote.Builder addNoteEntriesBuilder() {
+        return internalGetNoteEntriesFieldBuilder().addBuilder(
+            gg.modl.proto.modl.v1.PunishmentNote.getDefaultInstance());
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentNote.Builder addNoteEntriesBuilder(
+          int index) {
+        return internalGetNoteEntriesFieldBuilder().addBuilder(
+            index, gg.modl.proto.modl.v1.PunishmentNote.getDefaultInstance());
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentNote note_entries = 19 [json_name = "noteEntries"];</code>
+       */
+      public java.util.List<gg.modl.proto.modl.v1.PunishmentNote.Builder> 
+           getNoteEntriesBuilderList() {
+        return internalGetNoteEntriesFieldBuilder().getBuilderList();
+      }
+      private com.google.protobuf.RepeatedFieldBuilder<
+          gg.modl.proto.modl.v1.PunishmentNote, gg.modl.proto.modl.v1.PunishmentNote.Builder, gg.modl.proto.modl.v1.PunishmentNoteOrBuilder> 
+          internalGetNoteEntriesFieldBuilder() {
+        if (noteEntriesBuilder_ == null) {
+          noteEntriesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+              gg.modl.proto.modl.v1.PunishmentNote, gg.modl.proto.modl.v1.PunishmentNote.Builder, gg.modl.proto.modl.v1.PunishmentNoteOrBuilder>(
+                  noteEntries_,
+                  ((bitField0_ & 0x00010000) != 0),
+                  getParentForChildren(),
+                  isClean());
+          noteEntries_ = null;
+        }
+        return noteEntriesBuilder_;
+      }
+
+      private java.util.List<gg.modl.proto.modl.v1.PunishmentEvidence> evidenceEntries_ =
+        java.util.Collections.emptyList();
+      private void ensureEvidenceEntriesIsMutable() {
+        if (!((bitField0_ & 0x00020000) != 0)) {
+          evidenceEntries_ = new java.util.ArrayList<gg.modl.proto.modl.v1.PunishmentEvidence>(evidenceEntries_);
+          bitField0_ |= 0x00020000;
+         }
+      }
+
+      private com.google.protobuf.RepeatedFieldBuilder<
+          gg.modl.proto.modl.v1.PunishmentEvidence, gg.modl.proto.modl.v1.PunishmentEvidence.Builder, gg.modl.proto.modl.v1.PunishmentEvidenceOrBuilder> evidenceEntriesBuilder_;
+
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public java.util.List<gg.modl.proto.modl.v1.PunishmentEvidence> getEvidenceEntriesList() {
+        if (evidenceEntriesBuilder_ == null) {
+          return java.util.Collections.unmodifiableList(evidenceEntries_);
+        } else {
+          return evidenceEntriesBuilder_.getMessageList();
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public int getEvidenceEntriesCount() {
+        if (evidenceEntriesBuilder_ == null) {
+          return evidenceEntries_.size();
+        } else {
+          return evidenceEntriesBuilder_.getCount();
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentEvidence getEvidenceEntries(int index) {
+        if (evidenceEntriesBuilder_ == null) {
+          return evidenceEntries_.get(index);
+        } else {
+          return evidenceEntriesBuilder_.getMessage(index);
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public Builder setEvidenceEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentEvidence value) {
+        if (evidenceEntriesBuilder_ == null) {
+          java.util.Objects.requireNonNull(value);
+          ensureEvidenceEntriesIsMutable();
+          evidenceEntries_.set(index, value);
+          onChanged();
+        } else {
+          evidenceEntriesBuilder_.setMessage(index, value);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public Builder setEvidenceEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentEvidence.Builder builderForValue) {
+        if (evidenceEntriesBuilder_ == null) {
+          ensureEvidenceEntriesIsMutable();
+          evidenceEntries_.set(index, builderForValue.build());
+          onChanged();
+        } else {
+          evidenceEntriesBuilder_.setMessage(index, builderForValue.build());
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public Builder addEvidenceEntries(gg.modl.proto.modl.v1.PunishmentEvidence value) {
+        if (evidenceEntriesBuilder_ == null) {
+          java.util.Objects.requireNonNull(value);
+          ensureEvidenceEntriesIsMutable();
+          evidenceEntries_.add(value);
+          onChanged();
+        } else {
+          evidenceEntriesBuilder_.addMessage(value);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public Builder addEvidenceEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentEvidence value) {
+        if (evidenceEntriesBuilder_ == null) {
+          java.util.Objects.requireNonNull(value);
+          ensureEvidenceEntriesIsMutable();
+          evidenceEntries_.add(index, value);
+          onChanged();
+        } else {
+          evidenceEntriesBuilder_.addMessage(index, value);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public Builder addEvidenceEntries(
+          gg.modl.proto.modl.v1.PunishmentEvidence.Builder builderForValue) {
+        if (evidenceEntriesBuilder_ == null) {
+          ensureEvidenceEntriesIsMutable();
+          evidenceEntries_.add(builderForValue.build());
+          onChanged();
+        } else {
+          evidenceEntriesBuilder_.addMessage(builderForValue.build());
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public Builder addEvidenceEntries(
+          int index, gg.modl.proto.modl.v1.PunishmentEvidence.Builder builderForValue) {
+        if (evidenceEntriesBuilder_ == null) {
+          ensureEvidenceEntriesIsMutable();
+          evidenceEntries_.add(index, builderForValue.build());
+          onChanged();
+        } else {
+          evidenceEntriesBuilder_.addMessage(index, builderForValue.build());
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public Builder addAllEvidenceEntries(
+          java.lang.Iterable<? extends gg.modl.proto.modl.v1.PunishmentEvidence> values) {
+        if (evidenceEntriesBuilder_ == null) {
+          ensureEvidenceEntriesIsMutable();
+          com.google.protobuf.AbstractMessageLite.Builder.addAll(
+              values, evidenceEntries_);
+          onChanged();
+        } else {
+          evidenceEntriesBuilder_.addAllMessages(values);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public Builder clearEvidenceEntries() {
+        if (evidenceEntriesBuilder_ == null) {
+          evidenceEntries_ = java.util.Collections.emptyList();
+          bitField0_ = (bitField0_ & ~0x00020000);
+          onChanged();
+        } else {
+          evidenceEntriesBuilder_.clear();
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public Builder removeEvidenceEntries(int index) {
+        if (evidenceEntriesBuilder_ == null) {
+          ensureEvidenceEntriesIsMutable();
+          evidenceEntries_.remove(index);
+          onChanged();
+        } else {
+          evidenceEntriesBuilder_.remove(index);
+        }
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentEvidence.Builder getEvidenceEntriesBuilder(
+          int index) {
+        return internalGetEvidenceEntriesFieldBuilder().getBuilder(index);
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentEvidenceOrBuilder getEvidenceEntriesOrBuilder(
+          int index) {
+        if (evidenceEntriesBuilder_ == null) {
+          return evidenceEntries_.get(index);  } else {
+          return evidenceEntriesBuilder_.getMessageOrBuilder(index);
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public java.util.List<? extends gg.modl.proto.modl.v1.PunishmentEvidenceOrBuilder> 
+           getEvidenceEntriesOrBuilderList() {
+        if (evidenceEntriesBuilder_ != null) {
+          return evidenceEntriesBuilder_.getMessageOrBuilderList();
+        } else {
+          return java.util.Collections.unmodifiableList(evidenceEntries_);
+        }
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentEvidence.Builder addEvidenceEntriesBuilder() {
+        return internalGetEvidenceEntriesFieldBuilder().addBuilder(
+            gg.modl.proto.modl.v1.PunishmentEvidence.getDefaultInstance());
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public gg.modl.proto.modl.v1.PunishmentEvidence.Builder addEvidenceEntriesBuilder(
+          int index) {
+        return internalGetEvidenceEntriesFieldBuilder().addBuilder(
+            index, gg.modl.proto.modl.v1.PunishmentEvidence.getDefaultInstance());
+      }
+      /**
+       * <code>repeated .modl.v1.PunishmentEvidence evidence_entries = 20 [json_name = "evidenceEntries"];</code>
+       */
+      public java.util.List<gg.modl.proto.modl.v1.PunishmentEvidence.Builder> 
+           getEvidenceEntriesBuilderList() {
+        return internalGetEvidenceEntriesFieldBuilder().getBuilderList();
+      }
+      private com.google.protobuf.RepeatedFieldBuilder<
+          gg.modl.proto.modl.v1.PunishmentEvidence, gg.modl.proto.modl.v1.PunishmentEvidence.Builder, gg.modl.proto.modl.v1.PunishmentEvidenceOrBuilder> 
+          internalGetEvidenceEntriesFieldBuilder() {
+        if (evidenceEntriesBuilder_ == null) {
+          evidenceEntriesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+              gg.modl.proto.modl.v1.PunishmentEvidence, gg.modl.proto.modl.v1.PunishmentEvidence.Builder, gg.modl.proto.modl.v1.PunishmentEvidenceOrBuilder>(
+                  evidenceEntries_,
+                  ((bitField0_ & 0x00020000) != 0),
+                  getParentForChildren(),
+                  isClean());
+          evidenceEntries_ = null;
+        }
+        return evidenceEntriesBuilder_;
+      }
+
+      private com.google.protobuf.Internal.IntList channels_ = emptyIntList();
+      private void ensureChannelsIsMutable() {
+        if (!channels_.isModifiable()) {
+          channels_ = makeMutableCopy(channels_);
+        }
+        bitField0_ |= 0x00040000;
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @return A list containing the channels.
+       */
+      public java.util.List<gg.modl.proto.modl.v1.MuteChannel> getChannelsList() {
+        return new com.google.protobuf.Internal.IntListAdapter<
+            gg.modl.proto.modl.v1.MuteChannel>(channels_, channels_converter_);
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @return The count of channels.
+       */
+      public int getChannelsCount() {
+        return channels_.size();
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @param index The index of the element to return.
+       * @return The channels at the given index.
+       */
+      public gg.modl.proto.modl.v1.MuteChannel getChannels(int index) {
+        return channels_converter_.convert(channels_.getInt(index));
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @param index The index to set the value at.
+       * @param value The channels to set.
+       * @throws IllegalArgumentException if UNRECOGNIZED is provided.
+       * @return This builder for chaining.
+       */
+      public Builder setChannels(
+          int index, gg.modl.proto.modl.v1.MuteChannel value) {
+        java.util.Objects.requireNonNull(value);
+        ensureChannelsIsMutable();
+        channels_.setInt(index, value.getNumber());
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @param value The channels to add.
+       * @return This builder for chaining.
+       */
+      public Builder addChannels(gg.modl.proto.modl.v1.MuteChannel value) {
+        java.util.Objects.requireNonNull(value);
+        ensureChannelsIsMutable();
+        channels_.addInt(value.getNumber());
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @param values The channels to add.
+       * @throws IllegalArgumentException if UNRECOGNIZED is provided.
+       * @return This builder for chaining.
+       */
+      public Builder addAllChannels(
+          java.lang.Iterable<? extends gg.modl.proto.modl.v1.MuteChannel> values) {
+        ensureChannelsIsMutable();
+        for (gg.modl.proto.modl.v1.MuteChannel value : values) {
+          channels_.addInt(value.getNumber());
+        }
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearChannels() {
+        channels_ = emptyIntList();
+        bitField0_ = (bitField0_ & ~0x00040000);
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @return A list containing the enum numeric values on the wire for channels.
+       */
+      public java.util.List<java.lang.Integer>
+      getChannelsValueList() {
+        channels_.makeImmutable();
+        return channels_;
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @param index The index of the value to return.
+       * @return The enum numeric value on the wire of channels at the given index.
+       */
+      public int getChannelsValue(int index) {
+        return channels_.getInt(index);
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @param index The index to set the value at.
+       * @param value The enum numeric value on the wire for channels to set.
+       * @return This builder for chaining.
+       */
+      public Builder setChannelsValue(
+          int index, int value) {
+        ensureChannelsIsMutable();
+        channels_.setInt(index, value);
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @param value The enum numeric value on the wire for channels to add.
+       * @return This builder for chaining.
+       */
+      public Builder addChannelsValue(int value) {
+        ensureChannelsIsMutable();
+        channels_.addInt(value);
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>repeated .modl.v1.MuteChannel channels = 21 [json_name = "channels", (.buf.validate.field) = { ... }</code>
+       * @param values The enum numeric values on the wire for channels to add.
+       * @return This builder for chaining.
+       */
+      public Builder addAllChannelsValue(
+          java.lang.Iterable<java.lang.Integer> values) {
+        ensureChannelsIsMutable();
+        for (int value : values) {
+          channels_.addInt(value);
+        }
+        onChanged();
+        return this;
+      }
+
+      private boolean voiceMute_ ;
+      /**
+       * <code>optional bool voice_mute = 22 [json_name = "voiceMute"];</code>
+       * @return Whether the voiceMute field is set.
+       */
+      @java.lang.Override
+      public boolean hasVoiceMute() {
+        return ((bitField0_ & 0x00080000) != 0);
+      }
+      /**
+       * <code>optional bool voice_mute = 22 [json_name = "voiceMute"];</code>
+       * @return The voiceMute.
+       */
+      @java.lang.Override
+      public boolean getVoiceMute() {
+        return voiceMute_;
+      }
+      /**
+       * <code>optional bool voice_mute = 22 [json_name = "voiceMute"];</code>
+       * @param value The voiceMute to set.
+       * @return This builder for chaining.
+       */
+      public Builder setVoiceMute(boolean value) {
+
+        voiceMute_ = value;
+        bitField0_ |= 0x00080000;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>optional bool voice_mute = 22 [json_name = "voiceMute"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearVoiceMute() {
+        bitField0_ = (bitField0_ & ~0x00080000);
+        voiceMute_ = false;
+        onChanged();
+        return this;
+      }
+
+      private java.lang.Object effectiveCategory_ = "";
+      /**
+       * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+       * @return Whether the effectiveCategory field is set.
+       */
+      public boolean hasEffectiveCategory() {
+        return ((bitField0_ & 0x00100000) != 0);
+      }
+      /**
+       * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+       * @return The effectiveCategory.
+       */
+      public java.lang.String getEffectiveCategory() {
+        java.lang.Object ref = effectiveCategory_;
+        if (!(ref instanceof java.lang.String)) {
+          com.google.protobuf.ByteString bs =
+              (com.google.protobuf.ByteString) ref;
+          java.lang.String s = bs.toStringUtf8();
+          effectiveCategory_ = s;
+          return s;
+        } else {
+          return (java.lang.String) ref;
+        }
+      }
+      /**
+       * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+       * @return The bytes for effectiveCategory.
+       */
+      public com.google.protobuf.ByteString
+          getEffectiveCategoryBytes() {
+        java.lang.Object ref = effectiveCategory_;
+        if (ref instanceof String) {
+          com.google.protobuf.ByteString b = 
+              com.google.protobuf.ByteString.copyFromUtf8(
+                  (java.lang.String) ref);
+          effectiveCategory_ = b;
+          return b;
+        } else {
+          return (com.google.protobuf.ByteString) ref;
+        }
+      }
+      /**
+       * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+       * @param value The effectiveCategory to set.
+       * @return This builder for chaining.
+       */
+      public Builder setEffectiveCategory(
+          java.lang.String value) {
+        java.util.Objects.requireNonNull(value);
+        effectiveCategory_ = value;
+        bitField0_ |= 0x00100000;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearEffectiveCategory() {
+        effectiveCategory_ = getDefaultInstance().getEffectiveCategory();
+        bitField0_ = (bitField0_ & ~0x00100000);
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>optional string effective_category = 23 [json_name = "effectiveCategory"];</code>
+       * @param value The bytes for effectiveCategory to set.
+       * @return This builder for chaining.
+       */
+      public Builder setEffectiveCategoryBytes(
+          com.google.protobuf.ByteString value) {
+        java.util.Objects.requireNonNull(value);
+        checkByteStringIsUtf8(value);
+        effectiveCategory_ = value;
+        bitField0_ |= 0x00100000;
         onChanged();
         return this;
       }

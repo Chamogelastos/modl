@@ -1,6 +1,10 @@
 package gg.modl.minecraft.core.support;
 
+import gg.modl.minecraft.api.MediaKind;
 import gg.modl.minecraft.api.http.ModlHttpClient;
+import gg.modl.minecraft.api.http.response.VoiceExemptionStatus;
+import gg.modl.minecraft.api.http.request.DisruptiveMicrophone;
+import gg.modl.minecraft.api.http.request.VoiceSegmentData;
 import gg.modl.minecraft.api.http.request.ActionIssuer;
 import gg.modl.minecraft.api.http.request.AddPunishmentEvidenceRequest;
 import gg.modl.minecraft.api.http.request.AddPunishmentNoteRequest;
@@ -30,6 +34,7 @@ import gg.modl.minecraft.api.http.request.PlayerLookupRequest;
 import gg.modl.minecraft.api.http.request.PlayerNameRequest;
 import gg.modl.minecraft.api.http.request.PunishmentAcknowledgeRequest;
 import gg.modl.minecraft.api.http.request.PunishmentCreateRequest;
+import gg.modl.minecraft.api.http.request.RolePermissionChange;
 import gg.modl.minecraft.api.http.request.StatWipeAcknowledgeRequest;
 import gg.modl.minecraft.api.http.request.SyncRequest;
 import gg.modl.minecraft.api.http.request.TogglePunishmentOptionRequest;
@@ -37,7 +42,6 @@ import gg.modl.minecraft.api.http.response.ChatLogsResponse;
 import gg.modl.minecraft.api.http.response.ClaimTicketResponse;
 import gg.modl.minecraft.api.http.response.CommandLogsResponse;
 import gg.modl.minecraft.api.http.response.CreateTicketResponse;
-import gg.modl.minecraft.api.http.response.DashboardStatsResponse;
 import gg.modl.minecraft.api.http.response.EvidenceUploadTokenResponse;
 import gg.modl.minecraft.api.http.response.LinkedAccountsResponse;
 import gg.modl.minecraft.api.http.response.OnlinePlayersResponse;
@@ -45,10 +49,10 @@ import gg.modl.minecraft.api.http.response.PaginatedNotesResponse;
 import gg.modl.minecraft.api.http.response.PaginatedPunishmentsResponse;
 import gg.modl.minecraft.api.http.response.PardonResponse;
 import gg.modl.minecraft.api.http.response.PlayerGetResponse;
-import gg.modl.minecraft.api.http.response.PlayerLoginResponse;
+import gg.modl.minecraft.api.http.response.LoginCheckResponse;
+import gg.modl.minecraft.api.http.response.PlayerJoinResponse;
 import gg.modl.minecraft.api.http.response.PlayerLookupResponse;
 import gg.modl.minecraft.api.http.response.PlayerNameResponse;
-import gg.modl.minecraft.api.http.response.PlayerNoteCreateResponse;
 import gg.modl.minecraft.api.http.response.PlayerProfileResponse;
 import gg.modl.minecraft.api.http.response.PlayerStandingResponse;
 import gg.modl.minecraft.api.http.response.PunishmentCreateResponse;
@@ -64,11 +68,33 @@ import gg.modl.minecraft.api.http.response.StaffPermissionsResponse;
 import gg.modl.minecraft.api.http.response.StatusReportResponse;
 import gg.modl.minecraft.api.http.response.SyncResponse;
 import gg.modl.minecraft.api.http.response.TicketsResponse;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class FakeModlHttpClient implements ModlHttpClient {
+    private final List<String> listRequests = new CopyOnWriteArrayList<>();
+
+    public final List<String> listRequests() {
+        return listRequests;
+    }
+
+    protected CompletableFuture<TicketsResponse> tickets() {
+        throw notStubbed("getTickets");
+    }
+
+    protected CompletableFuture<ReportsResponse> reports() {
+        throw notStubbed("getReports");
+    }
+
+    protected CompletableFuture<ReportsResponse> playerReports() {
+        throw notStubbed("getPlayerReports");
+    }
+
     protected UnsupportedOperationException notStubbed(String method) {
         return new UnsupportedOperationException(method);
     }
@@ -88,18 +114,18 @@ public class FakeModlHttpClient implements ModlHttpClient {
     }
 
     @Override
-    public CompletableFuture<LinkedAccountsResponse> getLinkedAccounts(UUID uuid) {
-        throw notStubbed("getLinkedAccounts");
-    }
-
-    @Override
     public CompletableFuture<LinkedAccountsResponse> getLinkedAccounts(UUID uuid, int page, int limit) {
         throw notStubbed("getLinkedAccounts");
     }
 
     @Override
-    public CompletableFuture<PlayerLoginResponse> playerLogin(PlayerLoginRequest request) {
-        throw notStubbed("playerLogin");
+    public CompletableFuture<LoginCheckResponse> loginCheck(PlayerLoginRequest request) {
+        throw notStubbed("loginCheck");
+    }
+
+    @Override
+    public CompletableFuture<PlayerJoinResponse> playerJoin(PlayerLoginRequest request) {
+        throw notStubbed("playerJoin");
     }
 
     @Override
@@ -133,11 +159,6 @@ public class FakeModlHttpClient implements ModlHttpClient {
     }
 
     @Override
-    public CompletableFuture<PlayerNoteCreateResponse> createPlayerNoteWithResponse(CreatePlayerNoteRequest request) {
-        throw notStubbed("createPlayerNoteWithResponse");
-    }
-
-    @Override
     public CompletableFuture<PaginatedNotesResponse> getPlayerNotes(UUID uuid, int page, int limit) {
         throw notStubbed("getPlayerNotes");
     }
@@ -148,7 +169,7 @@ public class FakeModlHttpClient implements ModlHttpClient {
     }
 
     @Override
-    public CompletableFuture<Void> updatePlayerServer(String minecraftUuid, String serverName, String serverInstanceId) {
+    public CompletableFuture<Void> updatePlayerServer(String minecraftUuid, String serverName) {
         throw notStubbed("updatePlayerServer");
     }
 
@@ -249,8 +270,9 @@ public class FakeModlHttpClient implements ModlHttpClient {
     }
 
     @Override
-    public CompletableFuture<TicketsResponse> getTickets(String status, String type) {
-        throw notStubbed("getTickets");
+    public CompletableFuture<TicketsResponse> getTickets(@Nullable String status, @Nullable String type, int limit) {
+        listRequests.add("tickets status=" + status + " type=" + type + " limit=" + limit);
+        return tickets();
     }
 
     @Override
@@ -264,24 +286,21 @@ public class FakeModlHttpClient implements ModlHttpClient {
     }
 
     @Override
-    public CompletableFuture<ReportsResponse> getReports(String status) {
-        throw notStubbed("getReports");
+    public CompletableFuture<ReportsResponse> getReports(String status, @Nullable String type, int limit) {
+        listRequests.add("reports status=" + status + " type=" + type + " limit=" + limit);
+        return reports();
     }
 
     @Override
-    public CompletableFuture<ReportsResponse> getPlayerReports(UUID playerUuid, String status) {
-        throw notStubbed("getPlayerReports");
+    public CompletableFuture<ReportsResponse> getPlayerReports(UUID playerUuid, String status, @Nullable String type,
+                                                               int limit) {
+        listRequests.add("player reports status=" + status + " type=" + type + " limit=" + limit);
+        return playerReports();
     }
 
     @Override
     public CompletableFuture<Void> dismissReport(String reportId, String dismissedBy, String reason, ActionIssuer issuer) {
         throw notStubbed("dismissReport");
-    }
-
-    @Override
-    public CompletableFuture<Void> resolveReport(String reportId, String resolvedBy, String resolution, String punishmentId,
-                                                 ActionIssuer issuer) {
-        throw notStubbed("resolveReport");
     }
 
     @Override
@@ -295,12 +314,12 @@ public class FakeModlHttpClient implements ModlHttpClient {
     }
 
     @Override
-    public CompletableFuture<Void> reportStaffDisconnect(String minecraftUuid, long sessionDurationMs) {
+    public CompletableFuture<Void> reportStaffDisconnect(String minecraftUuid) {
         throw notStubbed("reportStaffDisconnect");
     }
 
     @Override
-    public CompletableFuture<Void> updateStaffRole(String staffId, String roleName, String actingStaffId) {
+    public CompletableFuture<Void> updateStaffRole(String staffId, String roleName, String issuerId) {
         throw notStubbed("updateStaffRole");
     }
 
@@ -310,13 +329,44 @@ public class FakeModlHttpClient implements ModlHttpClient {
     }
 
     @Override
-    public CompletableFuture<Void> updateRolePermissions(String roleId, List<String> permissions, String actingStaffId) {
+    public CompletableFuture<Void> updateRolePermissions(String roleId, RolePermissionChange change, String issuerId) {
         throw notStubbed("updateRolePermissions");
     }
 
     @Override
     public CompletableFuture<Staff2faTokenResponse> generateStaff2faToken(String minecraftUuid, String ip) {
         throw notStubbed("generateStaff2faToken");
+    }
+
+    @Override
+    public CompletableFuture<Void> watchPlayer(String minecraftUuid, int hours, String reason, ActionIssuer issuer) {
+        throw notStubbed("watchPlayer");
+    }
+
+    @Override
+    public CompletableFuture<Void> attachEvidence(String ticketId, MediaKind kind, List<String> mediaIds) {
+        throw notStubbed("attachEvidence");
+    }
+
+    @Override
+    public CompletableFuture<VoiceExemptionStatus> voiceExemptions(Collection<UUID> players) {
+        throw notStubbed("voiceExemptions");
+    }
+
+    @Override
+    public CompletableFuture<Void> authorizeVoiceCapture(String minecraftUuid, String reason, @Nullable String ticketId,
+                                                         ActionIssuer issuer) {
+        throw notStubbed("authorizeVoiceCapture");
+    }
+
+    @Override
+    public CompletableFuture<Void> uploadVoiceSegment(VoiceSegmentData segment) {
+        throw notStubbed("uploadVoiceSegment");
+    }
+
+    @Override
+    public CompletableFuture<Void> reportDisruptiveMicrophones(List<DisruptiveMicrophone> microphones) {
+        throw notStubbed("reportDisruptiveMicrophones");
     }
 
     @Override
@@ -355,11 +405,6 @@ public class FakeModlHttpClient implements ModlHttpClient {
     }
 
     @Override
-    public CompletableFuture<DashboardStatsResponse> getDashboardStats() {
-        throw notStubbed("getDashboardStats");
-    }
-
-    @Override
     public CompletableFuture<ImportJobResponse> startImport(StartImportJobRequest request) {
         throw notStubbed("startImport");
     }
@@ -388,5 +433,4 @@ public class FakeModlHttpClient implements ModlHttpClient {
     public CompletableFuture<ImportJobResponse> endImport(String jobId, EndImportJobRequest request) {
         throw notStubbed("endImport");
     }
-
 }

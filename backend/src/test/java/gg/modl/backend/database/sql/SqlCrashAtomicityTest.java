@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import gg.modl.backend.database.jooq.tables.records.PunishmentsRecord;
 import gg.modl.backend.database.jooq.tables.records.TicketsRecord;
-import gg.modl.backend.player.data.punishment.PunishmentState;
+import gg.modl.backend.punishment.data.PunishmentState;
 import gg.modl.backend.support.sql.SqlTestDatabase;
 import gg.modl.backend.support.sql.TestDialects;
 import gg.modl.backend.ticket.data.TicketStatus;
@@ -35,7 +35,7 @@ class SqlCrashAtomicityTest {
     void aKillBeforeTheCommitLeavesNothingOfThePunishmentAndTheTicketOpen() throws Exception {
         CrashingEngineProcess.killAfter(directory, CrashWorkload.UNCOMMITTED, "held", CrashWorkload.UNCOMMITTED_WRITES, Duration.ZERO);
 
-        try (SqlTestDatabase database = SqlTestDatabase.start(TestDialects.SQLITE, directory)) {
+        try (SqlTestDatabase database = SqlTestDatabase.startUnmigrated(TestDialects.SQLITE, directory)) {
             DSLContext dsl = database.dsl();
             assertThat(dsl.fetchCount(PUNISHMENTS)).isZero();
             assertThat(dsl.fetchCount(PUNISHMENT_NOTES)).isZero();
@@ -59,7 +59,7 @@ class SqlCrashAtomicityTest {
             String acknowledged = CrashingEngineProcess.killAfter(directory, CrashWorkload.CONTINUOUS, "run" + kill,
                 CrashWorkload.COMMITTED, delay);
 
-            try (SqlTestDatabase database = SqlTestDatabase.start(TestDialects.SQLITE, directory)) {
+            try (SqlTestDatabase database = SqlTestDatabase.startUnmigrated(TestDialects.SQLITE, directory)) {
                 assertThat(database.dsl().fetchExists(PUNISHMENTS, PUNISHMENTS.ID.eq(acknowledged)))
                     .as("%s, killed %s after its acknowledgement", acknowledged, delay)
                     .isTrue();

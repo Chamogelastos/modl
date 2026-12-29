@@ -5,8 +5,8 @@ import gg.modl.backend.auth.repository.PanelSession;
 import gg.modl.backend.auth.repository.PanelSessionRepository;
 import gg.modl.backend.auth.settings.SignInSettingsService;
 import gg.modl.backend.auth.signin.SecondFactorPolicy;
-import gg.modl.backend.database.DatabaseUnavailableException;
-import gg.modl.backend.database.DatabaseUnavailableException.Reason;
+import gg.modl.backend.database.failure.DatabaseBusyException;
+import gg.modl.backend.database.failure.DatabaseUnavailableException;
 import gg.modl.backend.email.EmailAddressUtil;
 import gg.modl.backend.infrastructure.util.IdGenerator;
 import gg.modl.backend.infrastructure.util.IpAddresses;
@@ -93,10 +93,6 @@ public class SessionService {
         sessionRepository.deleteByPublicId(SessionPublicId.of(sessionId));
     }
 
-    public void invalidateAllSessionsForEmail(Server server, String email) {
-        sessionRepository.deleteByEmail(email);
-    }
-
     private Optional<AuthSessionData> refreshIfDue(String sessionId, PanelSession session) {
         Instant nextExpiry = nextExpiry(clock.instant());
         if (!session.expiresAt().isBefore(nextExpiry.minus(REFRESH_SKIP_THRESHOLD))) {
@@ -106,8 +102,10 @@ public class SessionService {
             return sessionRepository.refresh(session.publicId(), nextExpiry)
                 ? Optional.of(authenticatedSession(sessionId, session, nextExpiry))
                 : Optional.empty();
+        } catch (DatabaseBusyException e) {
+            return Optional.of(authenticatedSession(sessionId, session, session.expiresAt()));
         } catch (DatabaseUnavailableException e) {
-            if (e.reason() != Reason.MOVING) {
+            if (!e.reason().readsStillWork()) {
                 throw e;
             }
             return Optional.of(authenticatedSession(sessionId, session, session.expiresAt()));
@@ -119,7 +117,7 @@ public class SessionService {
     }
 
     private static AuthSessionData authenticatedSession(String sessionId, PanelSession session, Instant expiresAt) {
-        return new AuthSessionData(sessionId, session.email(), session.createdAt(), expiresAt, session.ipAddress(),
-            session.userAgent(), session.sessionKeyHash(), session.authMethod(), session.secondFactorVerified());
+        return new AuthSessionData(sessionId, session.email(), session.createdAt(), expiresAt, session.authMethod(),
+            session.secondFactorVerified());
     }
 }

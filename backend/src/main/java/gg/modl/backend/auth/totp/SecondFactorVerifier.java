@@ -2,7 +2,7 @@ package gg.modl.backend.auth.totp;
 
 import gg.modl.backend.auth.repository.StaffTotp;
 import gg.modl.backend.auth.repository.StaffTotpRepository;
-import gg.modl.backend.database.UnitFrame;
+import gg.modl.backend.database.unit.UnitFrame;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SecondFactorVerifier {
     private static final Pattern TOTP_CODE = Pattern.compile("\\d{" + Totp.DIGITS + "}");
-    private static final Pattern WHITESPACE = Pattern.compile("\\s");
 
     private final StaffTotpRepository totpRepository;
     private final RecoveryCodes recoveryCodes;
@@ -22,7 +21,7 @@ public class SecondFactorVerifier {
 
     public Optional<SecondFactorMethod> verify(String email, String code) {
         UnitFrame.requireWrite();
-        String compact = WHITESPACE.matcher(code).replaceAll("");
+        String compact = Totp.compact(code);
         if (TOTP_CODE.matcher(compact).matches()) {
             return verifyTotp(email, compact) ? Optional.of(SecondFactorMethod.TOTP) : Optional.empty();
         }
@@ -31,10 +30,6 @@ public class SecondFactorVerifier {
             return Optional.of(SecondFactorMethod.RECOVERY_CODE);
         }
         return Optional.empty();
-    }
-
-    public static boolean isTotpShaped(String code) {
-        return TOTP_CODE.matcher(WHITESPACE.matcher(code).replaceAll("")).matches();
     }
 
     private boolean verifyTotp(String email, String code) {

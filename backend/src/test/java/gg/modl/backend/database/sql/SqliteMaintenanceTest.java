@@ -2,6 +2,7 @@ package gg.modl.backend.database.sql;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import gg.modl.backend.infrastructure.scheduling.BulkWorkPause;
 import gg.modl.backend.infrastructure.scheduling.ScheduledDatabaseJobs;
 import gg.modl.backend.support.sql.SqlTestDatabase;
 import gg.modl.backend.support.sql.TestDialects;
@@ -23,7 +24,7 @@ class SqliteMaintenanceTest {
 
     @Test
     void freedPagesGoBackToTheDiskAndTheWriteAheadLogIsTruncated() throws SQLException, IOException {
-        try (SqlTestDatabase database = SqlTestDatabase.start(TestDialects.SQLITE, dataDirectory)) {
+        try (SqlTestDatabase database = SqlTestDatabase.startUnmigrated(TestDialects.SQLITE, dataDirectory)) {
             freePages(database, SMALL_MEBIBYTES);
             long before = number(database, "freelist_count");
             long pagesBefore = number(database, "page_count");
@@ -40,7 +41,7 @@ class SqliteMaintenanceTest {
 
     @Test
     void oneNightReleasesABoundedNumberOfPagesAndTheNextNightContinues() throws SQLException {
-        try (SqlTestDatabase database = SqlTestDatabase.start(TestDialects.SQLITE, dataDirectory)) {
+        try (SqlTestDatabase database = SqlTestDatabase.startUnmigrated(TestDialects.SQLITE, dataDirectory)) {
             freePages(database, MORE_THAN_ONE_NIGHT_MEBIBYTES);
             allocateStatisticsTables(database);
             long before = number(database, "freelist_count");
@@ -58,7 +59,7 @@ class SqliteMaintenanceTest {
     private static SqliteMaintenance maintenance(SqlTestDatabase database) {
         return new SqliteMaintenance(database.bean(DatabaseConnections.class).sqlite(), MaintenanceTestAccess.of(database),
             database.dsl(), database.unitOfWork(), database.bean(WalCheckpoints.class),
-            new ScheduledDatabaseJobs(database.bean(DatabaseWorkExecutor.class), () -> true));
+            new ScheduledDatabaseJobs(database.bean(DatabaseWorkExecutor.class), () -> true, BulkWorkPause.NEVER));
     }
 
     private static void freePages(SqlTestDatabase database, int mebibytes) throws SQLException {

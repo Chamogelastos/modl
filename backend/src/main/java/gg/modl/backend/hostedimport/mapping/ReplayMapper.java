@@ -6,11 +6,12 @@ import gg.modl.backend.hostedimport.archive.ArchiveDocument;
 import gg.modl.backend.hostedimport.mapping.ImportedIds.IdKind;
 import gg.modl.backend.hostedimport.model.ImportSubject;
 import gg.modl.backend.hostedimport.model.IssueCode;
-import gg.modl.backend.hostedimport.storage.ImportedKeyPlan;
+import gg.modl.backend.hostedimport.storage.ImportedKeyPlan.PlannedObject;
+import gg.modl.backend.hostedimport.storage.ReplayFileVerdict;
+import gg.modl.backend.media.MediaStatus;
 import gg.modl.backend.replay.data.ReplayDocument;
 import gg.modl.backend.replay.data.ReplayLabel;
-import org.jspecify.annotations.Nullable;
-import java.time.Instant;
+import gg.modl.backend.replay.data.ReplayLabelLimits;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -19,24 +20,40 @@ import java.util.UUID;
 
 public final class ReplayMapper {
     private static final int ID_LIMIT = 64;
-    private static final int MAX_LABELS = 100;
-    private static final int MAX_CHEATS = 20;
-    private static final int MAX_RANGES = 50;
-    private static final long MAX_RANGE_MS = 24L * 60L * 60L * 1000L;
 
     private final ImportContext context;
     private final ImportFit fit;
+    private final ImportedReplayChecks checks;
 
-    public ReplayMapper(ImportContext context) {
+    public ReplayMapper(ImportContext context, ImportedReplayChecks checks) {
         this.context = context;
         this.fit = context.fit();
+        this.checks = checks;
     }
 
-    public Optional<ReplayDocument> map(ArchiveDocument source) {
+    public Optional<ImportedReplay> map(ArchiveDocument source) {
         String sourceId = source.id();
         if (sourceId == null) {
             context.issues().skipped(ImportSubject.REPLAYS);
             return Optional.empty();
+        }
+        MediaStatus status = Optional.ofNullable(source.string("status")).flatMap(MediaStatus::fromId).orElse(null);
+        Optional<PlannedObject> object = Optional.ofNullable(source.string("storageKey"))
+            .flatMap(context.index().keyPlan()::forOriginalKey);
+        Integer formatVersion = null;
+        if (status == MediaStatus.COMPLETE && object.isPresent()) {
+            PlannedObject replayFile = object.orElseThrow();
+            switch (checks.check(replayFile)) {
+                case ReplayFileVerdict.Kept kept -> formatVersion = kept.formatVersion();
+                case ReplayFileVerdict.Refused refused -> {
+                    return refusedFile(sourceId, replayFile, refused);
+                }
+                case ReplayFileVerdict.Missing missing -> object = Optional.empty();
+            }
+        }
+        boolean complete = formatVersion != null;
+        if (!complete && status != MediaStatus.FAILED) {
+            context.issues().report(IssueCode.REPLAY_FILE_MISSING, sourceId);
         }
         ReplayDocument replay = new ReplayDocument();
         replay.setId(context.ids().adopt(IdKind.REPLAY, "", sourceId, ID_LIMIT));
@@ -45,34 +62,41 @@ public final class ReplayMapper {
         replay.setTargetUuid(target == null ? null : target.toString());
         replay.setTargetName(fit.columnIfPresent(REPLAYS.TARGET_NAME, source.text("targetName")));
         replay.setCreatedAt(Objects.requireNonNullElse(source.instant("createdAt"), context.exportTime()));
-        Optional<ImportedKeyPlan.PlannedObject> object = Optional.ofNullable(source.string("storageKey"))
-            .flatMap(context.index().keyPlan()::forOriginalKey);
-        boolean complete = ReplayDocument.STATUS_COMPLETE.equals(source.string("status")) && object.isPresent();
-        if (!complete && !ReplayDocument.STATUS_FAILED.equals(source.string("status"))) {
-            context.issues().report(IssueCode.REPLAY_FILE_MISSING, sourceId);
-        }
-        replay.setStatus(complete ? ReplayDocument.STATUS_COMPLETE : ReplayDocument.STATUS_FAILED);
-        replay.setStorageKey(object.map(ImportedKeyPlan.PlannedObject::localKey).orElse(null));
+        replay.setStatus(complete ? MediaStatus.COMPLETE : MediaStatus.FAILED);
+        replay.setFormatVersion(formatVersion);
+        replay.setStorageKey(object.map(PlannedObject::localKey).orElse(null));
         replay.setFileSize(object.map(planned -> planned.source().size()).orElse(0L));
         replay.setLabels(labels(source.documents("labels")));
         context.issues().imported(ImportSubject.REPLAYS);
-        return Optional.of(replay);
+        return Optional.of(new ImportedReplay.Stored(replay));
+    }
+
+    private Optional<ImportedReplay> refusedFile(String sourceId, PlannedObject replayFile, ReplayFileVerdict.Refused refused) {
+        context.issues().report(IssueCode.RECORD_REJECTED, sourceId);
+        context.issues().skipped(ImportSubject.REPLAYS);
+        String replayKey = refused.replayKey();
+        if (replayKey == null) {
+            return Optional.empty();
+        }
+        context.issues().rejected(ImportSubject.FILES, replayFile.source().key());
+        return Optional.of(new ImportedReplay.RefusedFile(replayKey));
     }
 
     private List<ReplayLabel> labels(List<ArchiveDocument> sources) {
         List<ReplayLabel> labels = new ArrayList<>();
-        for (ArchiveDocument source : sources.subList(0, Math.min(sources.size(), MAX_LABELS))) {
-            String uuid = fit.cutIfPresent(source.text("uuid"), 64);
-            String verdict = fit.cutIfPresent(source.text("verdict"), 32);
+        for (ArchiveDocument source : sources.subList(0, Math.min(sources.size(), ReplayLabelLimits.MAX_PLAYERS))) {
+            String uuid = fit.cutIfPresent(source.text("uuid"), ReplayLabelLimits.UUID_MAX_LENGTH);
+            String verdict = fit.cutIfPresent(source.text("verdict"), ReplayLabelLimits.VERDICT_MAX_LENGTH);
             if (uuid == null || uuid.isBlank() || verdict == null || verdict.isBlank()) {
                 continue;
             }
             ReplayLabel label = new ReplayLabel();
             label.setUuid(uuid);
-            label.setPlayerName(fit.cutIfPresent(source.text("playerName"), 64));
+            label.setPlayerName(fit.cutIfPresent(source.text("playerName"), ReplayLabelLimits.PLAYER_NAME_MAX_LENGTH));
             label.setVerdict(verdict);
-            label.setConfidence((int) Math.clamp(Objects.requireNonNullElse(source.longValue("confidence"), 0L), 0L, 100L));
-            label.setNotes(fit.cutIfPresent(source.string("notes"), 2000));
+            label.setConfidence(Math.clamp(Objects.requireNonNullElse(source.longValue("confidence"), 0L),
+                ReplayLabelLimits.MIN_CONFIDENCE, ReplayLabelLimits.MAX_CONFIDENCE));
+            label.setNotes(fit.cutIfPresent(source.string("notes"), ReplayLabelLimits.NOTES_MAX_LENGTH));
             label.setCheats(cheats(source.documents("cheats")));
             labels.add(label);
         }
@@ -81,8 +105,8 @@ public final class ReplayMapper {
 
     private List<ReplayLabel.CheatDetail> cheats(List<ArchiveDocument> sources) {
         List<ReplayLabel.CheatDetail> cheats = new ArrayList<>();
-        for (ArchiveDocument source : sources.subList(0, Math.min(sources.size(), MAX_CHEATS))) {
-            String type = fit.cutIfPresent(source.text("type"), 64);
+        for (ArchiveDocument source : sources.subList(0, Math.min(sources.size(), ReplayLabelLimits.MAX_CHEATS))) {
+            String type = fit.cutIfPresent(source.text("type"), ReplayLabelLimits.CHEAT_TYPE_MAX_LENGTH);
             if (type == null || type.isBlank()) {
                 continue;
             }
@@ -90,11 +114,11 @@ public final class ReplayMapper {
             cheat.setType(type);
             List<ReplayLabel.TimeRange> ranges = new ArrayList<>();
             for (ArchiveDocument range : source.documents("timeRanges")) {
-                if (ranges.size() >= MAX_RANGES) {
+                if (ranges.size() >= ReplayLabelLimits.MAX_TIME_RANGES) {
                     break;
                 }
-                long start = Math.clamp(Objects.requireNonNullElse(range.longValue("startMs"), 0L), 0L, MAX_RANGE_MS);
-                long end = Math.clamp(Objects.requireNonNullElse(range.longValue("endMs"), start), start, MAX_RANGE_MS);
+                long start = Math.clamp(Objects.requireNonNullElse(range.longValue("startMs"), 0L), 0L, ReplayLabelLimits.MAX_TIME_RANGE_MS);
+                long end = Math.clamp(Objects.requireNonNullElse(range.longValue("endMs"), start), start, ReplayLabelLimits.MAX_TIME_RANGE_MS);
                 ReplayLabel.TimeRange timeRange = new ReplayLabel.TimeRange();
                 timeRange.setStartMs(start);
                 timeRange.setEndMs(end);

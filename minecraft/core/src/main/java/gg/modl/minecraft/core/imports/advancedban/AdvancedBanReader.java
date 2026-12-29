@@ -1,5 +1,11 @@
 package gg.modl.minecraft.core.imports.advancedban;
 
+import gg.modl.minecraft.core.imports.source.InventoryCounter;
+import gg.modl.minecraft.core.imports.source.KnownNames;
+import gg.modl.minecraft.core.imports.source.PlayerHistory;
+import gg.modl.minecraft.core.imports.source.PlayerKeySet;
+import gg.modl.minecraft.core.imports.source.PlayerKeys;
+import gg.modl.minecraft.core.imports.source.PlayerLimit;
 import gg.modl.minecraft.core.imports.source.PlayerRecords;
 import gg.modl.minecraft.core.imports.source.PunishmentKind;
 import gg.modl.minecraft.core.imports.source.SourceContext;
@@ -8,17 +14,11 @@ import gg.modl.minecraft.core.imports.source.SourceInventory;
 import gg.modl.minecraft.core.imports.source.SourcePlayer;
 import gg.modl.minecraft.core.imports.source.SourcePunishment;
 import gg.modl.minecraft.core.imports.source.SourceReader;
+import gg.modl.minecraft.core.imports.source.SourceSupport;
 import gg.modl.minecraft.core.imports.source.UnreadablePlayerException;
 import gg.modl.minecraft.core.imports.sql.BatchedPlayers;
 import gg.modl.minecraft.core.imports.sql.SqlDialect;
 import gg.modl.minecraft.core.imports.sql.SqlSession;
-import gg.modl.minecraft.core.imports.support.InventoryCounter;
-import gg.modl.minecraft.core.imports.support.KnownNames;
-import gg.modl.minecraft.core.imports.support.PlayerHistory;
-import gg.modl.minecraft.core.imports.support.PlayerKeySet;
-import gg.modl.minecraft.core.imports.support.PlayerKeys;
-import gg.modl.minecraft.core.imports.support.PlayerLimit;
-import gg.modl.minecraft.core.imports.support.SourceSupport;
 import lombok.Builder;
 import lombok.Value;
 import org.jspecify.annotations.Nullable;
@@ -200,8 +200,7 @@ final class AdvancedBanReader implements SourceReader {
         }
         List<String> rawKeys = new ArrayList<>(accountsByRawKey.keySet());
         long now = context.now();
-        for (int start = 0; start < rawKeys.size(); start += BatchedPlayers.BATCH_SIZE) {
-            List<String> chunk = rawKeys.subList(start, Math.min(rawKeys.size(), start + BatchedPlayers.BATCH_SIZE));
+        for (List<String> chunk : BatchedPlayers.chunks(rawKeys)) {
             session.query(rowsQuery() + " WHERE " + column("uuid") + " IN (" + SqlSession.placeholders(chunk.size()) + ")",
                     SqlSession.bindAll(chunk), row -> {
                 Row punished = row(row);
@@ -215,11 +214,12 @@ final class AdvancedBanReader implements SourceReader {
         return players;
     }
 
-    private void record(Keys found, PlayerHistory history, Row punished, long now) {
+    private boolean record(Keys found, PlayerHistory history, Row punished, long now) {
         AdvancedBanType type = punished.type;
-        if (type == null || type.isAddressWide() || isDeletedNote(found, type, punished.key, punished.start)) return;
+        if (type == null || type.isAddressWide() || isDeletedNote(found, type, punished.key, punished.start)) return false;
         if (SourceSupport.isPlayerName(punished.name)) history.seen(punished.name, null, punished.start);
         history.punished(punishment(punished, type, found.active, now));
+        return true;
     }
 
     private SourcePlayer finish(Keys found, Map<String, List<Row>> addressBans, String account, PlayerHistory history,
@@ -330,6 +330,7 @@ final class AdvancedBanReader implements SourceReader {
             try {
                 SqlSession.Cursor rows = open();
                 String account = null;
+                boolean recorded = false;
                 PlayerHistory history = new PlayerHistory();
                 while (true) {
                     Row row = pending;
@@ -337,16 +338,17 @@ final class AdvancedBanReader implements SourceReader {
                     if (row == null && rows.next()) row = row(rows.row());
                     if (row == null) {
                         endStream();
-                        return account == null ? null : finish(found, addressBans, account, history, now);
+                        if (account == null || !recorded) return null;
+                        return finish(found, addressBans, account, history, now);
                     }
                     String uuid = PlayerKeys.uuidOrNull(row.key);
                     if (uuid == null || found.extraKeysByAccount.containsKey(uuid)) continue;
-                    if (account != null && !account.equals(uuid)) {
+                    if (account != null && !account.equals(uuid) && recorded) {
                         pending = row;
                         return finish(found, addressBans, account, history, now);
                     }
                     account = uuid;
-                    record(found, history, row, now);
+                    recorded |= record(found, history, row, now);
                 }
             } catch (SQLException | RuntimeException failure) {
                 endStream();

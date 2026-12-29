@@ -1,75 +1,70 @@
 package gg.modl.minecraft.spigot.features.command;
 
-import gg.modl.minecraft.core.network.MemberAction;
-import gg.modl.minecraft.core.network.MemberActionOutcome;
+import gg.modl.minecraft.core.command.CommandOrigin;
+import gg.modl.minecraft.core.text.ChatText;
 import gg.modl.minecraft.core.util.PluginLogger;
 import gg.modl.minecraft.features.FeatureScheduler;
 import gg.modl.minecraft.features.link.CoreLink;
+import gg.modl.minecraft.features.link.ProxyCommandRelay;
 import gg.modl.minecraft.features.locale.FeaturesLocaleManager;
-import gg.modl.minecraft.spigot.Colors;
-import lombok.RequiredArgsConstructor;
-import org.bukkit.command.*;
+import gg.modl.minecraft.spigot.SpigotChat;
+import gg.modl.minecraft.spigot.command.SpigotCommandOrigins;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
 
-import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
-import static gg.modl.minecraft.core.util.Java8Collections.mapOf;
-
-@RequiredArgsConstructor
 public class ProxyCmdCommand implements CommandExecutor {
-    private final FeaturesLocaleManager localeManager;
-    private final PluginLogger logger;
-    private final FeatureScheduler scheduler;
-    private final CoreLink coreLink;
+    private final ProxyCommandRelay relay;
+    private final SpigotCommandOrigins origins;
+    private final Supplier<CommandSender> serverConsole;
+    private final SpigotChat chat;
+
+    public ProxyCmdCommand(FeaturesLocaleManager localeManager, PluginLogger logger, FeatureScheduler scheduler,
+                           CoreLink coreLink, SpigotCommandOrigins origins, Supplier<CommandSender> serverConsole,
+                           SpigotChat chat) {
+        this.relay = new ProxyCommandRelay(localeManager, logger, scheduler, coreLink);
+        this.origins = origins;
+        this.serverConsole = serverConsole;
+        this.chat = chat;
+    }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!isConsole(sender)) {
-            sender.sendMessage(Colors.get(localeManager.getMessage("command.proxycmd.console_only")));
-            return true;
-        }
-
-        if (args.length == 0) {
-            sender.sendMessage(Colors.get(localeManager.getMessage("command.proxycmd.usage")));
-            return true;
-        }
-
-        if (!coreLink.isConnected()) {
-            sender.sendMessage(Colors.get(localeManager.getMessage("command.proxycmd.not_connected")));
-            return true;
-        }
-
-        String commandLine = String.join(" ", args);
-        logger.info("Forwarded /" + rootOf(commandLine) + " to the proxy.");
-        coreLink.send(MemberAction.proxyCommand(commandLine),
-                outcome -> scheduler.runOnMainThread(() -> sender.sendMessage(Colors.get(reply(outcome, commandLine)))));
+        relay.relay(new BukkitSender(sender, origins.of(sender), serverConsole, chat), String.join(" ", args));
         return true;
     }
 
-    private static boolean isConsole(CommandSender sender) {
-        return sender instanceof ConsoleCommandSender || sender instanceof RemoteConsoleCommandSender;
-    }
+    private static final class BukkitSender implements ProxyCommandRelay.Sender {
+        private final CommandSender sender;
+        private final CommandOrigin origin;
+        private final Supplier<CommandSender> serverConsole;
+        private final SpigotChat chat;
 
-    private String reply(MemberActionOutcome outcome, String commandLine) {
-        switch (outcome) {
-            case ACCEPTED:
-                return localeManager.getMessage("command.proxycmd.sent", mapOf("command", commandLine));
-            case DENIED:
-                return localeManager.getMessage("command.proxycmd.refused", mapOf("command", commandLine));
-            case NOT_PERMITTED:
-                return localeManager.getMessage("command.proxycmd.disabled");
-            case NO_CORE:
-                return localeManager.getMessage("command.proxycmd.no_answer");
-            case RATE_LIMITED:
-                return localeManager.getMessage("command.proxycmd.rate_limited");
-            case INVALID:
-                return localeManager.getMessage("command.proxycmd.invalid", mapOf("command", commandLine));
+        private BukkitSender(CommandSender sender, CommandOrigin origin, Supplier<CommandSender> serverConsole,
+                             SpigotChat chat) {
+            this.sender = sender;
+            this.origin = origin;
+            this.serverConsole = serverConsole;
+            this.chat = chat;
         }
-        throw new IllegalArgumentException("Unknown member action outcome " + outcome);
-    }
 
-    static String rootOf(String commandLine) {
-        String firstToken = commandLine.trim().split("\\s+", 2)[0];
-        String withoutSlash = firstToken.startsWith("/") ? firstToken.substring(1) : firstToken;
-        return withoutSlash.toLowerCase(Locale.ROOT);
+        @Override
+        public CommandOrigin origin() {
+            return origin;
+        }
+
+        @Override
+        public void reply(ChatText message) {
+            chat.send(sender, message);
+        }
+
+        @Override
+        public Consumer<ChatText> answerRecipient() {
+            CommandSender recipient = ProxyCommandRelay.answersElsewhere(origin()) ? serverConsole.get() : sender;
+            return message -> chat.send(recipient, message);
+        }
     }
 }

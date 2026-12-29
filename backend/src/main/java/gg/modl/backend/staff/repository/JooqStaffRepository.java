@@ -1,25 +1,27 @@
 package gg.modl.backend.staff.repository;
 
-import static gg.modl.backend.database.ColumnLookups.differsFrom;
-import static gg.modl.backend.database.ColumnLookups.matchable;
-import static gg.modl.backend.database.ColumnLookups.matches;
 import static gg.modl.backend.database.jooq.Tables.STAFF;
 import static gg.modl.backend.database.jooq.Tables.STAFF_TICKET_SUBSCRIPTIONS;
+import static gg.modl.backend.database.text.ColumnLookups.differsFrom;
+import static gg.modl.backend.database.text.ColumnLookups.matchable;
+import static gg.modl.backend.database.text.ColumnLookups.matches;
 
 import gg.modl.backend.database.DatabaseDialect;
 import gg.modl.backend.database.EntityIds;
 import gg.modl.backend.database.InClauseChunks;
 import gg.modl.backend.database.InsertIfAbsent;
-import gg.modl.backend.database.JsonColumns;
-import gg.modl.backend.database.TextLimits;
-import gg.modl.backend.database.UnitFrame;
-import gg.modl.backend.database.UnitOfWork;
 import gg.modl.backend.database.jooq.tables.records.StaffRecord;
 import gg.modl.backend.database.jooq.tables.records.StaffTicketSubscriptionsRecord;
+import gg.modl.backend.database.text.TextLimits;
+import gg.modl.backend.database.unit.UnitFrame;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.email.EmailAddressUtil;
+import gg.modl.backend.infrastructure.util.TextValues;
 import gg.modl.backend.infrastructure.util.UuidUtils;
 import gg.modl.backend.settings.data.SupportedLanguages;
+import gg.modl.backend.staff.data.MinecraftAssignment;
 import gg.modl.backend.staff.data.Staff;
+import gg.modl.backend.staff.data.StaffNameKey;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
@@ -44,7 +46,6 @@ public class JooqStaffRepository implements StaffRepository {
     private final DSLContext dsl;
     private final UnitOfWork unitOfWork;
     private final InsertIfAbsent insertIfAbsent;
-    private final JsonColumns jsonColumns;
     private final DatabaseDialect dialect;
 
     @Override
@@ -55,14 +56,14 @@ public class JooqStaffRepository implements StaffRepository {
                 staff.setId(row.getId());
                 return StaffInsertOutcome.INSERTED;
             }
-            return classifyConflict(row.getEmail(), row.getUsername());
+            return classifyConflict(row.getEmail(), row.getUsernameLower());
         });
     }
 
-    private StaffInsertOutcome classifyConflict(String email, String username) {
+    private StaffInsertOutcome classifyConflict(String email, String usernameLower) {
         List<String> holderEmails = dsl.select(STAFF.EMAIL)
             .from(STAFF)
-            .where(STAFF.EMAIL.eq(email).or(STAFF.USERNAME.eq(username)))
+            .where(STAFF.EMAIL.eq(email).or(STAFF.USERNAME_LOWER.eq(usernameLower)))
             .fetch(STAFF.EMAIL);
         if (holderEmails.contains(email)) {
             return StaffInsertOutcome.EMAIL_TAKEN;
@@ -84,6 +85,7 @@ public class JooqStaffRepository implements StaffRepository {
                                  Instant updatedAt) {
         return unitOfWork.write(() -> dsl.update(STAFF)
             .set(STAFF.USERNAME, valueOrUnchanged(STAFF.USERNAME, username))
+            .set(STAFF.USERNAME_LOWER, valueOrUnchanged(STAFF.USERNAME_LOWER, StaffNameKey.ofNullable(username)))
             .set(STAFF.LANGUAGE, valueOrUnchanged(STAFF.LANGUAGE, language))
             .set(STAFF.DATE_FORMAT, valueOrUnchanged(STAFF.DATE_FORMAT, dateFormat))
             .set(STAFF.UPDATED_AT, updatedAt)
@@ -101,20 +103,11 @@ public class JooqStaffRepository implements StaffRepository {
     }
 
     @Override
-    public boolean updateMinecraftAssignment(String staffId, @Nullable String uuid, @Nullable String username, Instant updatedAt) {
+    public boolean updateMinecraftAssignment(String staffId, MinecraftAssignment assignment, Instant updatedAt) {
         return unitOfWork.write(() -> dsl.update(STAFF)
-            .set(STAFF.ASSIGNED_MINECRAFT_UUID, storedMinecraftUuid(uuid))
-            .set(STAFF.ASSIGNED_MINECRAFT_USERNAME, storedMinecraftUsername(username))
-            .set(STAFF.UPDATED_AT, updatedAt)
-            .where(matches(STAFF.ID, staffId))
-            .execute() == 1);
-    }
-
-    @Override
-    public boolean updateTicketSubscriptionSettings(String staffId, Staff.TicketSubscriptionSettings settings, Instant updatedAt) {
-        String json = jsonColumns.write(settings);
-        return unitOfWork.write(() -> dsl.update(STAFF)
-            .set(STAFF.TICKET_SUBSCRIPTION_SETTINGS_JSON, json)
+            .set(STAFF.ASSIGNED_MINECRAFT_UUID, storedMinecraftUuid(assignment.uuid()))
+            .set(STAFF.ASSIGNED_MINECRAFT_USERNAME, storedMinecraftUsername(assignment.username()))
+            .set(STAFF.MINECRAFT_LINK_CONFIRMED, assignment.confirmed())
             .set(STAFF.UPDATED_AT, updatedAt)
             .where(matches(STAFF.ID, staffId))
             .execute() == 1);
@@ -138,11 +131,6 @@ public class JooqStaffRepository implements StaffRepository {
     @Override
     public boolean deleteById(String staffId) {
         return unitOfWork.write(() -> dsl.deleteFrom(STAFF).where(matches(STAFF.ID, staffId)).execute() == 1);
-    }
-
-    @Override
-    public long countAll() {
-        return dsl.fetchCount(STAFF);
     }
 
     @Override
@@ -170,13 +158,14 @@ public class JooqStaffRepository implements StaffRepository {
 
     @Override
     public Optional<Staff> findByUsername(String username) {
-        return fetchOne(matches(STAFF.USERNAME, username));
+        return fetchOne(matchesUsername(username));
     }
 
     @Override
     public List<Staff> findByUsernames(Collection<String> usernames) {
-        return InClauseChunks.<String, Staff>collect(matchable(STAFF.USERNAME, usernames),
-                chunk -> fetchStaff(STAFF.USERNAME.in(chunk)))
+        List<String> lowered = usernames.stream().map(StaffNameKey::of).toList();
+        return InClauseChunks.<String, Staff>collect(matchable(STAFF.USERNAME_LOWER, lowered),
+                chunk -> fetchStaff(STAFF.USERNAME_LOWER.in(chunk)))
             .stream()
             .sorted(Comparator.comparing(Staff::getCreatedAt).thenComparing(Staff::getId))
             .toList();
@@ -195,17 +184,12 @@ public class JooqStaffRepository implements StaffRepository {
 
     @Override
     public boolean existsByUsername(String username) {
-        return dsl.fetchExists(STAFF, matches(STAFF.USERNAME, username));
+        return dsl.fetchExists(STAFF, matchesUsername(username));
     }
 
     @Override
     public boolean existsByUsernameExcludingId(String username, String excludedStaffId) {
-        return dsl.fetchExists(STAFF, matches(STAFF.USERNAME, username).and(differsFrom(STAFF.ID, excludedStaffId)));
-    }
-
-    @Override
-    public boolean existsByEmailOrUsername(String email, String username) {
-        return dsl.fetchExists(STAFF, matchesEmail(email).or(matches(STAFF.USERNAME, username)));
+        return dsl.fetchExists(STAFF, matchesUsername(username).and(differsFrom(STAFF.ID, excludedStaffId)));
     }
 
     @Override
@@ -230,8 +214,12 @@ public class JooqStaffRepository implements StaffRepository {
     }
 
     @Override
-    public List<Staff> findAssignedMinecraftStaff() {
-        return fetchStaff(STAFF.ASSIGNED_MINECRAFT_UUID.isNotNull());
+    public List<AssignedMinecraftStaff> findAssignedMinecraftStaff() {
+        return dsl.selectFrom(STAFF)
+            .where(STAFF.ASSIGNED_MINECRAFT_UUID.isNotNull())
+            .orderBy(STAFF.CREATED_AT, STAFF.ID)
+            .fetch()
+            .map(row -> new AssignedMinecraftStaff(row.getId(), row.getAssignedMinecraftUuid(), toStaff(row)));
     }
 
     @Override
@@ -310,15 +298,31 @@ public class JooqStaffRepository implements StaffRepository {
     }
 
     @Override
-    public int clearPendingTwoFactorDelivery(Collection<String> staffIds) {
-        List<String> ids = matchable(STAFF.ID, staffIds);
-        if (ids.isEmpty()) {
+    public int clearPendingTwoFactorDelivery(Collection<PendingTwoFactorDelivery> delivered) {
+        if (delivered.isEmpty()) {
             return 0;
         }
-        return unitOfWork.write(() -> InClauseChunks.<String>sum(ids, chunk -> dsl.update(STAFF)
-            .set(STAFF.TWO_FACTOR_PENDING_DELIVERY, false)
-            .where(STAFF.ID.in(chunk).and(STAFF.TWO_FACTOR_PENDING_DELIVERY.isTrue()))
-            .execute()));
+        List<PendingTwoFactorDelivery> inKeyOrder = delivered.stream()
+            .sorted(Comparator.comparing(PendingTwoFactorDelivery::staffId))
+            .toList();
+        return unitOfWork.write(() -> {
+            int cleared = 0;
+            for (PendingTwoFactorDelivery delivery : inKeyOrder) {
+                cleared += dsl.update(STAFF)
+                    .set(STAFF.TWO_FACTOR_PENDING_DELIVERY, false)
+                    .where(matches(STAFF.ID, delivery.staffId()))
+                    .and(STAFF.TWO_FACTOR_PENDING_DELIVERY.isTrue())
+                    .and(sameTwoFactorSession(delivery.sessionExpiresAt()))
+                    .execute();
+            }
+            return cleared;
+        });
+    }
+
+    private static Condition sameTwoFactorSession(@Nullable Instant sessionExpiresAt) {
+        return sessionExpiresAt == null
+            ? STAFF.TWO_FACTOR_SESSION_EXPIRES_AT.isNull()
+            : STAFF.TWO_FACTOR_SESSION_EXPIRES_AT.eq(sessionExpiresAt);
     }
 
     @Override
@@ -335,15 +339,6 @@ public class JooqStaffRepository implements StaffRepository {
                 insertIfAbsent.onPrimaryKey(STAFF_TICKET_SUBSCRIPTIONS).insert(row);
             });
         });
-    }
-
-    @Override
-    public boolean unsubscribe(String staffEmail, String ticketId) {
-        return unitOfWork.write(() -> findIdByEmail(staffEmail)
-            .map(staffId -> dsl.deleteFrom(STAFF_TICKET_SUBSCRIPTIONS)
-                .where(matchesSubscription(staffId, ticketId))
-                .execute() == 1)
-            .orElse(false));
     }
 
     @Override
@@ -383,6 +378,10 @@ public class JooqStaffRepository implements StaffRepository {
         return matches(STAFF.EMAIL, EmailAddressUtil.normalize(email));
     }
 
+    private static Condition matchesUsername(String username) {
+        return matches(STAFF.USERNAME_LOWER, StaffNameKey.of(username));
+    }
+
     private static Condition matchesMinecraftUuid(@Nullable String uuid) {
         return matches(STAFF.ASSIGNED_MINECRAFT_UUID, UuidUtils.normalizeIfPresent(uuid));
     }
@@ -397,12 +396,13 @@ public class JooqStaffRepository implements StaffRepository {
         row.setId(TextLimits.require(STAFF.ID, id != null ? id : EntityIds.next()));
         row.setEmail(TextLimits.require(STAFF.EMAIL, EmailAddressUtil.requireNormalized(staff.getEmail())));
         row.setUsername(TextLimits.require(STAFF.USERNAME, staff.getUsername()));
+        row.setUsernameLower(TextLimits.require(STAFF.USERNAME_LOWER, StaffNameKey.of(staff.getUsername())));
         row.setRoleId(TextLimits.requireIfPresent(STAFF.ROLE_ID, staff.getRoleId()));
         row.setAssignedMinecraftUuid(storedMinecraftUuid(staff.getAssignedMinecraftUuid()));
         row.setAssignedMinecraftUsername(storedMinecraftUsername(staff.getAssignedMinecraftUsername()));
+        row.setMinecraftLinkConfirmed(staff.isMinecraftLinkConfirmed());
         row.setLanguage(storedLanguage(staff.getLanguage()));
         row.setDateFormat(storedDateFormat(staff.getDateFormat()));
-        row.setTicketSubscriptionSettingsJson(jsonColumns.writeIfPresent(staff.getTicketSubscriptionSettings()));
         row.setTwoFactorTokenHash(TextLimits.requireIfPresent(STAFF.TWO_FACTOR_TOKEN_HASH, staff.getTwoFactorTokenHash()));
         row.setTwoFactorTokenIp(TextLimits.requireIfPresent(STAFF.TWO_FACTOR_TOKEN_IP, staff.getTwoFactorTokenIp()));
         row.setTwoFactorTokenCreatedAt(instantOf(staff.getTwoFactorTokenCreatedAt()));
@@ -423,10 +423,9 @@ public class JooqStaffRepository implements StaffRepository {
             .roleId(row.getRoleId())
             .assignedMinecraftUuid(row.getAssignedMinecraftUuid())
             .assignedMinecraftUsername(row.getAssignedMinecraftUsername())
+            .minecraftLinkConfirmed(Boolean.TRUE.equals(row.getMinecraftLinkConfirmed()))
             .language(row.getLanguage())
             .dateFormat(row.getDateFormat())
-            .ticketSubscriptionSettings(
-                jsonColumns.read(row.getTicketSubscriptionSettingsJson(), Staff.TicketSubscriptionSettings.class))
             .twoFactorTokenHash(row.getTwoFactorTokenHash())
             .twoFactorTokenIp(row.getTwoFactorTokenIp())
             .twoFactorTokenCreatedAt(millisOf(row.getTwoFactorTokenCreatedAt()))
@@ -445,17 +444,12 @@ public class JooqStaffRepository implements StaffRepository {
 
     @Nullable
     private static String storedMinecraftUuid(@Nullable String uuid) {
-        return TextLimits.requireIfPresent(STAFF.ASSIGNED_MINECRAFT_UUID, emptyToNull(UuidUtils.normalizeIfPresent(uuid)));
+        return TextLimits.requireIfPresent(STAFF.ASSIGNED_MINECRAFT_UUID, TextValues.blankToNull(UuidUtils.normalizeIfPresent(uuid)));
     }
 
     @Nullable
     private static String storedMinecraftUsername(@Nullable String username) {
-        return TextLimits.requireIfPresent(STAFF.ASSIGNED_MINECRAFT_USERNAME, emptyToNull(username));
-    }
-
-    @Nullable
-    private static String emptyToNull(@Nullable String value) {
-        return value == null || value.isBlank() ? null : value;
+        return TextLimits.requireIfPresent(STAFF.ASSIGNED_MINECRAFT_USERNAME, TextValues.blankToNull(username));
     }
 
     private static String storedLanguage(@Nullable String language) {

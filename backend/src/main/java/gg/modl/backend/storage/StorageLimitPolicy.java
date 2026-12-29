@@ -1,6 +1,6 @@
 package gg.modl.backend.storage;
 
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.infrastructure.ratelimit.BucketPool;
 import gg.modl.backend.infrastructure.ratelimit.BucketSpec;
 import gg.modl.backend.infrastructure.util.ByteFormatUtil;
@@ -23,7 +23,9 @@ public class StorageLimitPolicy {
     public static final Duration CONFIRMATION_GRACE = Duration.ofMinutes(15);
     static final int MAX_PUBLIC_FILES_PER_RECORD = 25;
     static final long MAX_PUBLIC_BYTES_PER_RECORD = 512L * 1024 * 1024;
-    static final BucketSpec PUBLIC_CLIENT_BUDGET = new BucketSpec("PUBLIC_UPLOAD_MEGABYTES", 64, Duration.ofHours(6));
+    static final int PUBLIC_CLIENT_MEGABYTES = 64;
+    static final BucketSpec PUBLIC_CLIENT_BUDGET =
+        new BucketSpec("PUBLIC_UPLOAD_MEGABYTES", PUBLIC_CLIENT_MEGABYTES, Duration.ofHours(6));
     private static final long BYTES_PER_MEGABYTE = 1024L * 1024;
 
     private static final String LOW_DISK_SPACE_MESSAGE = "The server is running low on disk space";
@@ -68,6 +70,10 @@ public class StorageLimitPolicy {
         return category.limitBytes(uploadLimits.maxUploadBytes());
     }
 
+    public long maxPublicUploadBytes(MediaCategory category) {
+        return Math.min(maxUploadBytes(category), PUBLIC_CLIENT_MEGABYTES * BYTES_PER_MEGABYTE);
+    }
+
     public Instant uploadDeadline() {
         return clock.instant().plus(UploadTarget.VALIDITY);
     }
@@ -77,7 +83,21 @@ public class StorageLimitPolicy {
     }
 
     public void reserve(String key, long bytes, Instant uploadDeadline) {
-        admit(key, bytes, uploadDeadline, Admission.AUTHENTICATED);
+        admit(key, bytes, uploadDeadline, new AuthenticatedUpload(0));
+    }
+
+    public void reserveRewrite(String key, long bytes, long replacedBytes, Instant uploadDeadline) {
+        admit(key, bytes, uploadDeadline, new AuthenticatedUpload(replacedBytes));
+    }
+
+    public boolean reserveReplacement(String uploadKey, String replacementKey, long bytes) {
+        return unitOfWork.write(() -> reservationRepository.find(uploadKey)
+            .filter(upload -> bytes >= 0 && bytes <= upload.bytes())
+            .map(upload -> {
+                reservationRepository.reserve(upload.replacedBy(replacementKey, bytes));
+                return true;
+            })
+            .orElse(false));
     }
 
     public void reservePublic(String key, long bytes, Instant uploadDeadline, PublicUpload upload) {
@@ -86,6 +106,11 @@ public class StorageLimitPolicy {
             @Override
             public UploadOrigin origin() {
                 return UploadOrigin.ANONYMOUS;
+            }
+
+            @Override
+            public long growth(long requested) {
+                return requested;
             }
 
             @Override
@@ -110,7 +135,10 @@ public class StorageLimitPolicy {
         try {
             admission.require(requested);
             ReservedBytes reserved = reservationRepository.sumReserved();
-            requireTotalLimit(reserved.total() + requested);
+            long growth = admission.growth(requested);
+            if (growth > 0) {
+                requireTotalLimit(reserved.total() + growth);
+            }
             if (!objectStorage.hasCapacityFor(reserved.inFlight() + requested)) {
                 throw new StorageLimitExceededException(LOW_DISK_SPACE_MESSAGE);
             }
@@ -127,9 +155,10 @@ public class StorageLimitPolicy {
             return;
         }
         long maxStorageBytes = uploadLimits.maxStorageBytes();
-        if (confirmedStorageTotal.bytes() + pendingBytes > maxStorageBytes) {
-            throw new StorageLimitExceededException("The storage limit of "
-                + ByteFormatUtil.formatCompact(maxStorageBytes) + " has been reached");
+        long shortageBytes = confirmedStorageTotal.bytes() + pendingBytes - maxStorageBytes;
+        if (shortageBytes > 0) {
+            throw StorageLimitExceededException.totalLimit("The storage limit of "
+                + ByteFormatUtil.formatCompact(maxStorageBytes) + " has been reached", shortageBytes);
         }
     }
 
@@ -146,7 +175,7 @@ public class StorageLimitPolicy {
         PrefixUsage used = unitOfWork.read(() -> storageFileRepository.usageUnder(List.of(recordPrefix))
             .plus(reservationRepository.usageUnder(recordPrefix)));
         if (used.files() >= MAX_PUBLIC_FILES_PER_RECORD || used.bytes() + requested > MAX_PUBLIC_BYTES_PER_RECORD) {
-            throw new TemporaryUploadLimitExceededException();
+            throw new RecordUploadLimitExceededException();
         }
     }
 
@@ -155,25 +184,32 @@ public class StorageLimitPolicy {
     }
 
     private interface Admission {
-        Admission AUTHENTICATED = new Admission() {
-            @Override
-            public UploadOrigin origin() {
-                return UploadOrigin.AUTHENTICATED;
-            }
-
-            @Override
-            public void require(long requestedBytes) {
-            }
-
-            @Override
-            public void charge(long requestedBytes) {
-            }
-        };
-
         UploadOrigin origin();
+
+        long growth(long requestedBytes);
 
         void require(long requestedBytes);
 
         void charge(long requestedBytes);
+    }
+
+    private record AuthenticatedUpload(long replacedBytes) implements Admission {
+        @Override
+        public UploadOrigin origin() {
+            return UploadOrigin.AUTHENTICATED;
+        }
+
+        @Override
+        public long growth(long requestedBytes) {
+            return Math.max(requestedBytes - replacedBytes, 0L);
+        }
+
+        @Override
+        public void require(long requestedBytes) {
+        }
+
+        @Override
+        public void charge(long requestedBytes) {
+        }
     }
 }

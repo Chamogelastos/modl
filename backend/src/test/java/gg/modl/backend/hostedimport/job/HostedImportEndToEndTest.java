@@ -28,9 +28,9 @@ import static gg.modl.backend.database.jooq.Tables.TICKET_REPLIES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import gg.modl.backend.BackendApplication;
-import gg.modl.backend.database.UnitOfWork;
-import gg.modl.backend.database.WriteAttemptHook;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
+import gg.modl.backend.database.unit.UnitOfWork;
+import gg.modl.backend.database.unit.WriteAttemptHook;
 import gg.modl.backend.hostedimport.EndToEndArchive;
 import gg.modl.backend.hostedimport.intake.ImportArchiveFiles;
 import gg.modl.backend.hostedimport.model.ImportJob;
@@ -57,6 +57,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -98,6 +99,33 @@ class HostedImportEndToEndTest {
         assertThat(killed.counts()).isEqualTo(uninterrupted.counts());
         assertThat(killed.issueCounts()).isEqualTo(uninterrupted.issueCounts());
         killed.tables().forEach((table, rows) -> assertThat(rows).as(table).isEqualTo(uninterrupted.tables().get(table)));
+    }
+
+    @SqlContractTest
+    void aLiveTicketThatTakesAnArchivedIdAfterBeginLeavesPunishmentsLinkedToTheArchivedTicket(DialectTarget target) throws Exception {
+        Path archive = EndToEndArchive.write(directory.resolve("archive"));
+        try (Installation installation = new Installation(target, directory.resolve("collision"))) {
+            installation.uploadAndVerify(archive);
+            installation.killer().arm();
+            installation.confirm();
+            while (true) {
+                assertThat(installation.awaitKillOrCompletion()).isTrue();
+                if (installation.job().phase().compareTo(ImportPhase.BEGIN) > 0) {
+                    break;
+                }
+                installation.killer().newLife();
+                installation.resumeInPlace();
+            }
+            assertThat(installation.job().phase().compareTo(ImportPhase.TICKETS)).isNegative();
+            installation.insertLiveTicket(EndToEndArchive.TICKET);
+            installation.killer().disarm();
+            installation.resumeInPlace();
+            assertThat(installation.awaitKillOrCompletion()).isFalse();
+
+            List<String> archivedTicketIds = installation.ticketIdsWithSubject("A bug");
+            assertThat(archivedTicketIds).singleElement().isNotEqualTo(EndToEndArchive.TICKET);
+            assertThat(installation.punishmentTicketIds()).containsExactlyElementsOf(archivedTicketIds);
+        }
     }
 
     private Outcome uninterruptedImport(DialectTarget target, Path archive) throws Exception {
@@ -145,7 +173,10 @@ class HostedImportEndToEndTest {
         assertThat(outcome.imported(ImportSubject.ARTICLES)).isEqualTo(2);
         assertThat(outcome.issueCounts()).containsEntry(IssueCode.STAFF_NOT_RESTORED, 1L)
             .containsEntry(IssueCode.COMMAND_REDACTED, 1L)
-            .containsEntry(IssueCode.ARTICLE_ORPHANED, 1L);
+            .containsEntry(IssueCode.ARTICLE_ORPHANED, 1L)
+            .containsEntry(IssueCode.RECORD_REJECTED, skippedChat + 2L);
+        assertThat(outcome.skipped(ImportSubject.REPLAYS)).isEqualTo(1);
+        assertThat(outcome.skipped(ImportSubject.FILES)).isEqualTo(1);
         assertThat(outcome.tables().get(PLAYERS.getName())).hasSize(EndToEndArchive.PLAYERS);
         assertThat(outcome.tables().get(CHAT_LOGS.getName())).hasSize(EndToEndArchive.CHAT_LINES);
         assertThat(outcome.tables().get(STORAGE_FILES.getName())).hasSize(EndToEndArchive.OBJECTS);
@@ -192,6 +223,10 @@ class HostedImportEndToEndTest {
 
         private void arm() {
             armed = true;
+        }
+
+        private void disarm() {
+            armed = false;
         }
 
         private void newLife() {
@@ -334,8 +369,34 @@ class HostedImportEndToEndTest {
             try (InputStream stored = bean(ObjectStorage.class).read("modl_instance/" + EndToEndArchive.EVIDENCE)) {
                 assertThat(new String(stored.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(EndToEndArchive.EVIDENCE_CONTENT);
             }
+            assertThat(bean(ObjectStorage.class).exists("modl_instance/" + EndToEndArchive.DAMAGED_REPLAY)).isFalse();
             return new Outcome(tally.counts(), issueCounts, bean(UnitOfWork.class).read(this::importedTables),
                 server().getServerName(), killer.kills());
+        }
+
+        private void insertLiveTicket(String id) {
+            Instant now = Instant.now();
+            bean(UnitOfWork.class).write(() -> {
+                bean(DSLContext.class).insertInto(TICKETS)
+                    .set(TICKETS.ID, id)
+                    .set(TICKETS.TYPE, "bug")
+                    .set(TICKETS.STATUS, "open")
+                    .set(TICKETS.SUBJECT, "A live report")
+                    .set(TICKETS.PUBLIC_ACCESS_KEY, "live-key")
+                    .set(TICKETS.CREATED_AT, now)
+                    .set(TICKETS.UPDATED_AT, now)
+                    .execute();
+            });
+        }
+
+        private List<String> ticketIdsWithSubject(String subject) {
+            return bean(UnitOfWork.class).read(() -> bean(DSLContext.class).select(TICKETS.ID).from(TICKETS)
+                .where(TICKETS.SUBJECT.eq(subject)).fetch(TICKETS.ID));
+        }
+
+        private List<String> punishmentTicketIds() {
+            return bean(UnitOfWork.class).read(() -> bean(DSLContext.class).select(PUNISHMENT_TICKETS.TICKET_ID).from(PUNISHMENT_TICKETS)
+                .fetch(PUNISHMENT_TICKETS.TICKET_ID));
         }
 
         private void awaitArchiveRemoved() throws InterruptedException {

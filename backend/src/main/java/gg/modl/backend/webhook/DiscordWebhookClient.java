@@ -1,7 +1,6 @@
 package gg.modl.backend.webhook;
 
-import gg.modl.backend.instance.PublicUrls;
-import gg.modl.backend.settings.data.WebhookSettings;
+import gg.modl.backend.webhook.settings.WebhookSettings;
 import java.net.URI;
 import java.time.Clock;
 import java.util.LinkedHashMap;
@@ -29,15 +28,15 @@ public class DiscordWebhookClient {
     private static final int NO_HTTP_STATUS = 0;
 
     private final RestClient restClient;
-    private final PublicUrls publicUrls;
+    private final WebhookAvatars avatars;
     private final WebhookDeliveryStatus deliveryStatus;
     private final Clock clock;
 
-    public boolean send(WebhookSettings settings, WebhookEvent event, List<DiscordEmbed> embeds, boolean mentionAdmins) {
+    Optional<WebhookFailureReason> send(WebhookSettings settings, WebhookEvent event, List<DiscordEmbed> embeds,
+                                        boolean mentionAdmins) {
         String webhookUrl = settings.getDiscordWebhookUrl();
         if (webhookUrl == null || !DiscordWebhookUrls.isAllowed(webhookUrl)) {
-            failed(event, WebhookFailureReason.INVALID_URL, NO_HTTP_STATUS);
-            return false;
+            return failed(event, WebhookFailureReason.INVALID_URL, NO_HTTP_STATUS);
         }
         try {
             restClient.post()
@@ -46,22 +45,21 @@ public class DiscordWebhookClient {
                 .body(payload(settings, embeds, mentionAdmins))
                 .retrieve()
                 .toBodilessEntity();
-            return true;
+            return Optional.empty();
         } catch (RestClientResponseException rejected) {
             int status = rejected.getStatusCode().value();
-            failed(event, reasonFor(status), status);
             log.warn("Discord refused the {} webhook with HTTP {}", event.wireName(), status);
+            return failed(event, reasonFor(status), status);
         } catch (RestClientException unreachable) {
-            failed(event, WebhookFailureReason.UNREACHABLE, NO_HTTP_STATUS);
             log.warn("The {} webhook could not reach Discord ({})", event.wireName(), unreachable.getClass().getSimpleName());
+            return failed(event, WebhookFailureReason.UNREACHABLE, NO_HTTP_STATUS);
         }
-        return false;
     }
 
     Map<String, Object> payload(WebhookSettings settings, List<DiscordEmbed> embeds, boolean mentionAdmins) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("username", botName(settings.getBotName()));
-        avatarUrl(settings.getAvatarUrl()).ifPresent(avatar -> payload.put("avatar_url", avatar));
+        avatars.of(settings).ifPresent(avatar -> payload.put("avatar_url", avatar));
         String roleId = settings.getDiscordAdminRoleId() == null ? "" : settings.getDiscordAdminRoleId().trim();
         boolean mentionsRole = mentionAdmins && ROLE_ID.matcher(roleId).matches();
         if (mentionsRole) {
@@ -70,27 +68,6 @@ public class DiscordWebhookClient {
         payload.put("allowed_mentions", Map.of("parse", List.of(), "roles", mentionsRole ? List.of(roleId) : List.of()));
         payload.put("embeds", embeds.stream().map(DiscordEmbed::toPayload).toList());
         return payload;
-    }
-
-    Optional<String> avatarUrl(@Nullable String configured) {
-        if (configured == null || configured.isBlank()) {
-            return Optional.empty();
-        }
-        String avatar = configured.trim();
-        if (avatar.startsWith("/") && !avatar.startsWith("//")) {
-            avatar = publicUrls.origin() + avatar;
-        }
-        return isAbsoluteHttpUrl(avatar) ? Optional.of(avatar) : Optional.empty();
-    }
-
-    private static boolean isAbsoluteHttpUrl(String url) {
-        try {
-            URI uri = URI.create(url);
-            return ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
-                && uri.getHost() != null;
-        } catch (IllegalArgumentException malformed) {
-            return false;
-        }
     }
 
     private static String botName(@Nullable String configured) {
@@ -104,7 +81,8 @@ public class DiscordWebhookClient {
         return status >= FIRST_SERVER_ERROR ? WebhookFailureReason.DISCORD_ERROR : WebhookFailureReason.REJECTED;
     }
 
-    private void failed(WebhookEvent event, WebhookFailureReason reason, int httpStatus) {
+    private Optional<WebhookFailureReason> failed(WebhookEvent event, WebhookFailureReason reason, int httpStatus) {
         deliveryStatus.failed(new WebhookDeliveryFailure(clock.instant(), event, reason, httpStatus));
+        return Optional.of(reason);
     }
 }

@@ -1,27 +1,27 @@
 package gg.modl.backend.replay.settings;
 
-import gg.modl.backend.database.DatabaseUnavailableException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
+import gg.modl.backend.infrastructure.scheduling.ScheduledDatabaseJobs;
 import gg.modl.backend.log.service.PanelActionAuditor;
 import gg.modl.backend.network.FeatureSettingsChanged;
-import gg.modl.backend.network.FeatureSettingsSource;
+import gg.modl.backend.network.FeatureSettingsContributor;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.settings.service.FieldChanges;
 import gg.modl.backend.settings.service.VersionedSettings;
 import gg.modl.backend.update.commit.InstanceCommittedEvent;
 import gg.modl.proto.modl.v1.FeatureSettingsEvent;
+import gg.modl.replay.settings.ReplayAnticheatName;
+import gg.modl.replay.settings.ReplayNumberSetting;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 @Service
-@Slf4j
 @RequiredArgsConstructor
-public class ReplaySettingsService implements FeatureSettingsSource {
+public class ReplaySettingsService implements FeatureSettingsContributor {
     private static final FieldChanges<ReplaySettings> CHANGES = FieldChanges.<ReplaySettings>summarizedAs("Changed replay settings: ")
         .compare("replays", ReplaySettings::enabled)
         .compare("record every player", ReplaySettings::recordEveryPlayer)
@@ -37,6 +37,7 @@ public class ReplaySettingsService implements FeatureSettingsSource {
     private final PanelActionAuditor auditor;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final ScheduledDatabaseJobs jobs;
 
     public VersionedSettings<ReplaySettings> view() {
         return store.versioned();
@@ -45,44 +46,37 @@ public class ReplaySettingsService implements FeatureSettingsSource {
     public VersionedSettings<ReplaySettings> update(Server server, @Nullable String actorEmail, long expectedVersion,
                                                     ReplaySettings requested) {
         requireValid(requested);
-        ReplaySettings previous = store.versioned().data();
         long chosenAt = clock.millis();
-        VersionedSettings<ReplaySettings> saved = store.updateExpecting(expectedVersion, current -> requested.chosenAt(chosenAt));
+        VersionedSettings<ReplaySettings> saved = store.updateExpecting(expectedVersion, current -> requested.chosenAt(chosenAt),
+            write -> CHANGES.summary(write.before(), write.after().data())
+                .ifPresent(summary -> auditor.recordStaffAction(server, actorEmail, summary)));
         events.publishEvent(new FeatureSettingsChanged(ReplaySettingsProtos.toFeatureSettings(saved)));
-        CHANGES.summary(previous, saved.data()).ifPresent(summary -> auditor.recordStaffAction(server, actorEmail, summary));
         return saved;
     }
 
     @Override
-    public FeatureSettingsEvent current() {
-        return ReplaySettingsProtos.toFeatureSettings(store.versioned());
+    public void contribute(FeatureSettingsEvent.Builder settings) {
+        VersionedSettings<ReplaySettings> current = store.versioned();
+        settings.setReplays(ReplaySettingsProtos.toProto(current.data())).setVersion(current.version());
     }
 
     @EventListener(InstanceCommittedEvent.class)
     public void loadOnCommit() {
-        try {
-            store.versioned();
-        } catch (DatabaseUnavailableException e) {
-            log.debug("Skipped loading the replay settings while the database is unavailable", e);
-        }
+        jobs.run("Loading the replay settings", store::versioned);
     }
 
     private static void requireValid(ReplaySettings requested) {
-        if (!ReplaySettings.validWindow(requested.windowSeconds())) {
-            throw new ValidationException("The history window must be between " + ReplaySettings.MIN_WINDOW_SECONDS + " and "
-                + ReplaySettings.MAX_WINDOW_SECONDS + " seconds");
+        requireAccepted(ReplayNumberSetting.WINDOW_SECONDS, requested.windowSeconds(), "The history window", "seconds");
+        requireAccepted(ReplayNumberSetting.RADIUS_BLOCKS, requested.radiusBlocks(), "The radius", "blocks");
+        requireAccepted(ReplayNumberSetting.MEMORY_BUDGET_MB, requested.memoryBudgetMb(), "The memory budget", "MB");
+        if (!ReplayAnticheatName.accepts(requested.anticheatName())) {
+            throw new ValidationException("The anticheat name must have 1 to " + ReplayAnticheatName.MAX_LENGTH + " characters");
         }
-        if (!ReplaySettings.validRadius(requested.radiusBlocks())) {
-            throw new ValidationException("The radius must be between " + ReplaySettings.MIN_RADIUS_BLOCKS + " and "
-                + ReplaySettings.MAX_RADIUS_BLOCKS + " blocks");
-        }
-        if (!ReplaySettings.validMemoryBudget(requested.memoryBudgetMb())) {
-            throw new ValidationException("The memory budget must be between " + ReplaySettings.MIN_MEMORY_BUDGET_MB + " and "
-                + ReplaySettings.MAX_MEMORY_BUDGET_MB + " MB");
-        }
-        if (!ReplaySettings.validAnticheatName(requested.anticheatName())) {
-            throw new ValidationException("The anticheat name must have 1 to " + ReplaySettings.MAX_ANTICHEAT_NAME_LENGTH
-                + " characters");
+    }
+
+    private static void requireAccepted(ReplayNumberSetting setting, int value, String subject, String unit) {
+        if (!setting.accepts(value)) {
+            throw new ValidationException(subject + " must be between " + setting.min() + " and " + setting.max() + " " + unit);
         }
     }
 }

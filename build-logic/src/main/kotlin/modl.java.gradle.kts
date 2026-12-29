@@ -1,8 +1,11 @@
-import gg.modl.build.JavaStrictness
-import gg.modl.build.LintArguments
-import gg.modl.build.ModlJavaExtension
-import gg.modl.build.library
-import gg.modl.build.versionCatalog
+import gg.modl.build.jar.ModuleHost
+import gg.modl.build.jvm.JavaStrictness
+import gg.modl.build.jvm.LintArguments
+import gg.modl.build.jvm.ModlJavaExtension
+import gg.modl.build.license.ThirdPartyData
+import gg.modl.build.license.VendoredComponent
+import gg.modl.build.version.library
+import gg.modl.build.version.versionCatalog
 import net.ltgt.gradle.errorprone.CheckSeverity
 import net.ltgt.gradle.errorprone.errorprone
 
@@ -12,17 +15,28 @@ plugins {
 }
 
 val modlJava = extensions.create<ModlJavaExtension>("modlJava").apply {
-    release.convention(ModlJavaExtension.MINECRAFT_RUNTIME_RELEASE)
-    usesJdkInternalApis.convention(false)
+    toolchain.convention(ModlJavaExtension.serverJava(providers))
+    release.convention(ModlJavaExtension.minecraftJava(providers))
     strictness.convention(JavaStrictness.NULL_CHECKED)
     unmarkedPackages.convention(emptySet())
+    host.convention(ModuleHost.ANY)
+    vendored.convention(emptySet())
+    thirdPartyData.convention(emptySet())
+}
+
+listOf(JavaPlugin.API_ELEMENTS_CONFIGURATION_NAME, JavaPlugin.RUNTIME_ELEMENTS_CONFIGURATION_NAME).forEach { name ->
+    configurations.named(name) {
+        attributes.attributeProvider(ModuleHost.ATTRIBUTE, modlJava.host.map { it.name })
+        attributes.attributeProvider(VendoredComponent.ATTRIBUTE.attribute, modlJava.vendored.map(VendoredComponent.ATTRIBUTE::encode))
+        attributes.attributeProvider(ThirdPartyData.ATTRIBUTE.attribute, modlJava.thirdPartyData.map(ThirdPartyData.ATTRIBUTE::encode))
+    }
 }
 
 version = providers.gradleProperty("modl.version").get()
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(ModlJavaExtension.TOOLCHAIN_VERSION)
+        languageVersion = modlJava.toolchain.map(JavaLanguageVersion::of)
     }
 }
 
@@ -66,13 +80,7 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 tasks.named<JavaCompile>("compileJava") {
-    if (modlJava.usesJdkInternalApis.get()) {
-        val bytecodeLevel = JavaVersion.toVersion(modlJava.release.get()).toString()
-        sourceCompatibility = bytecodeLevel
-        targetCompatibility = bytecodeLevel
-    } else {
-        options.release = modlJava.release
-    }
+    options.release = modlJava.release
 }
 
 tasks.withType<Test>().configureEach {

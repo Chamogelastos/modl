@@ -1,10 +1,15 @@
-import gg.modl.build.VerifyVersionLine
+import gg.modl.build.jar.ModuleHost
+import gg.modl.build.license.VendoredComponent
+import gg.modl.build.version.VerifyVersionLine
 
 plugins {
     id("modl.minecraft-module")
+    id("modl.mockito-agent")
 }
 
 modlJava {
+    vendored.add(VendoredComponent.SIGNED_VELOCITY)
+    host = ModuleHost.SPIGOT
     release = 17
 }
 
@@ -17,6 +22,8 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.paper.api)
     testImplementation(libs.packetevents.spigot)
+    testImplementation(platform(libs.mockito.bom))
+    testImplementation(libs.mockito.core)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

@@ -78,48 +78,6 @@ message CreatePunishmentRequest {
   bool console = 12;
 }
 
-message PanelCreatePunishmentRequest {
-  reserved 1, 2;
-  reserved "issuer_name", "issuer_id";
-  int32 type_ordinal = 3 [(buf.validate.field).int32.gte = 0];
-  repeated CreateNoteRequest notes = 4 [(buf.validate.field).repeated.max_items = 50];
-  repeated CreateEvidenceRequest evidence = 5 [(buf.validate.field).repeated.max_items = 50];
-  repeated string attached_ticket_ids = 6 [(buf.validate.field).repeated = {
-    max_items: 50
-    items: {
-      string: {max_len: 64}
-    }
-  }];
-  optional string severity = 7 [(buf.validate.field).string.max_len = 32];
-  optional string status = 8 [(buf.validate.field).string.max_len = 32];
-  optional google.protobuf.Struct data = 9;
-  optional string reason = 10 [(buf.validate.field).string.max_len = 1000];
-  optional int64 duration = 11 [(buf.validate.field).int64.lte = 31557600000000];
-}
-
-message CreateNoteRequest {
-  reserved 2, 3, 4;
-  reserved "issuer_name", "issuer_id", "date";
-  string text = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 4000
-  }];
-}
-
-message CreateEvidenceRequest {
-  reserved 2, 3, 4;
-  reserved "issuer_name", "issuer_id", "date";
-  string text = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 4000
-  }];
-  optional string type = 5 [(buf.validate.field).string.max_len = 64];
-  optional string file_url = 6 [(buf.validate.field).string.max_len = 2048];
-  optional string file_name = 7 [(buf.validate.field).string.max_len = 255];
-  optional string file_type = 8 [(buf.validate.field).string.max_len = 128];
-  optional int64 file_size = 9;
-}
-
 message PardonPunishmentRequest {
   optional string issuer_name = 1 [
     json_name = "issuerName",
@@ -138,7 +96,11 @@ message PardonPunishmentRequest {
 }
 
 message PardonPlayerRequest {
-  string player_name = 1;
+  string player_name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 16
+    pattern: "^([A-Za-z0-9_]{1,16}|[.*+][A-Za-z0-9_]{1,15})$"
+  }];
   optional string issuer_name = 2 [(buf.validate.field).string.max_len = 100];
   optional string issuer_id = 3 [(buf.validate.field).string.max_len = 64];
   optional string punishment_type = 4;
@@ -264,6 +226,9 @@ message TogglePunishmentOptionResponse {
 }
 
 message PunishmentAcknowledgeRequest {
+  reserved 3, 4;
+  reserved "executed_at", "error_message";
+
   string punishment_id = 1 [
     json_name = "punishmentId",
     (buf.validate.field).string = {
@@ -278,14 +243,6 @@ message PunishmentAcknowledgeRequest {
       min_len: 1
       pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
     }
-  ];
-  string executed_at = 3 [
-    json_name = "executedAt",
-    (buf.validate.field).string.max_len = 64
-  ];
-  optional string error_message = 4 [
-    json_name = "errorMessage",
-    (buf.validate.field).string.max_len = 500
   ];
   bool success = 5;
 }
@@ -359,59 +316,6 @@ message ModifyPunishmentTicketsRequest {
   bool console = 7;
 }
 
-message PanelAddModificationRequest {
-  reserved 2, 3;
-  reserved "issuer_name", "issuer_id";
-  string type = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 64
-  }];
-  optional int64 effective_duration = 4 [
-    json_name = "effectiveDuration",
-    (buf.validate.field).int64 = {
-      gte: 0
-      lte: 31557600000000
-    }
-  ];
-  optional string reason = 5 [(buf.validate.field).string.max_len = 500];
-  optional string appeal_ticket_id = 6 [
-    json_name = "appealTicketId",
-    (buf.validate.field).string.max_len = 64
-  ];
-}
-
-message PanelAddPunishmentNoteRequest {
-  reserved 2, 3;
-  reserved "issuer_name", "issuer_id";
-  string text = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 4000
-  }];
-}
-
-message PanelAddEvidenceRequest {
-  reserved 3, 4;
-  reserved "issuer_name", "issuer_id";
-  optional string text = 1 [(buf.validate.field).string.max_len = 4000];
-  string type = 2 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 64
-  }];
-  optional string url = 5 [(buf.validate.field).string.max_len = 2048];
-  optional string file_name = 6 [
-    json_name = "fileName",
-    (buf.validate.field).string.max_len = 255
-  ];
-  optional string file_type = 7 [
-    json_name = "fileType",
-    (buf.validate.field).string.max_len = 128
-  ];
-  optional int64 file_size = 8 [
-    json_name = "fileSize",
-    (buf.validate.field).int64.gte = 0
-  ];
-}
-
 // --- Responses ---
 
 message PunishmentResponse {
@@ -437,6 +341,18 @@ message PunishmentResponse {
   repeated PunishmentEvidence evidence = 20;
   repeated string attached_ticket_ids = 21;
   optional int64 duration = 22;
+  bool unstarted = 23;
+  bool silent = 24;
+  repeated MuteChannel channels = 25;
+  bool automated_confirmed = 26;
+  bool awaiting_confirmation = 27;
+  optional bool voice_mute = 28;
+}
+
+enum MuteChannel {
+  MUTE_CHANNEL_UNSPECIFIED = 0;
+  MUTE_CHANNEL_CHAT = 1;
+  MUTE_CHANNEL_VOICE = 2;
 }
 
 message PunishmentCreateResponse {
@@ -465,8 +381,8 @@ message PunishmentDetailResponse {
     string player_uuid = 2;
     string player_name = 3;
     string issuer_name = 4;
-    string issued = 5;
-    string started = 6;
+    reserved 5, 6;
+    reserved "issued", "started";
     string type = 7;
     google.protobuf.Struct data = 8;
     repeated google.protobuf.Struct modifications = 9;
@@ -474,6 +390,16 @@ message PunishmentDetailResponse {
     repeated google.protobuf.Struct evidence = 11;
     int32 type_ordinal = 12;
     repeated string attached_ticket_ids = 13;
+    int64 issued_at = 14;
+    optional int64 started_at = 15;
+    bool active = 16;
+    optional int64 expires_at = 17;
+    repeated PunishmentModification modification_entries = 18;
+    repeated PunishmentNote note_entries = 19;
+    repeated PunishmentEvidence evidence_entries = 20;
+    repeated MuteChannel channels = 21 [(buf.validate.field).repeated.max_items = 2];
+    optional bool voice_mute = 22;
+    optional string effective_category = 23;
   }
 }
 
@@ -555,6 +481,9 @@ message RecentPunishmentsResponse {
     repeated PunishmentEvidence evidence = 11;
     repeated string attached_ticket_ids = 12;
     google.protobuf.Struct data = 13;
+    repeated MuteChannel channels = 14 [(buf.validate.field).repeated.max_items = 2];
+    optional bool voice_mute = 15;
+    optional string effective_category = 16;
   }
 }
 
@@ -570,6 +499,9 @@ message PunishmentListEntry {
   repeated PunishmentEvidence evidence = 9;
   repeated string attached_ticket_ids = 10;
   google.protobuf.Struct data = 11;
+  repeated MuteChannel channels = 12 [(buf.validate.field).repeated.max_items = 2];
+  optional bool voice_mute = 13;
+  optional string effective_category = 14;
 }
 
 message PunishmentTypesResponse {
@@ -592,17 +524,8 @@ message PunishmentTypesResponse {
     int32 id = 13;
     int32 ordinal = 14;
     bool is_customizable = 15;
+    reserved 16;
+    reserved "voice_scope";
+    optional bool voice_toggle_default = 17;
   }
-}
-
-message PublicPunishmentAppealInfoResponse {
-  string id = 1;
-  string type = 2;
-  int64 issued = 3;
-  optional int64 expires = 4;
-  bool active = 5;
-  bool appealable = 6;
-  string player_uuid = 7;
-  optional google.protobuf.Struct existing_appeal = 8;
-  optional google.protobuf.Struct appeal_form = 9;
 }

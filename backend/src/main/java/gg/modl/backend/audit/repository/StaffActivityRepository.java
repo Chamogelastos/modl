@@ -1,18 +1,16 @@
 package gg.modl.backend.audit.repository;
 
-import gg.modl.backend.player.repository.PunishmentRecord;
-import org.jspecify.annotations.Nullable;
+import gg.modl.backend.punishment.repository.PunishmentRecord;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 public interface StaffActivityRepository {
     List<StaffActionSummary> summarizeLogActivityBySource(Instant startDate);
 
     Map<String, Long> countTicketResponsesByStaff(Instant startDate);
-
-    Map<String, Integer> averageResponseMinutesByStaff(Instant startDate);
 
     int averageResponseMinutesOf(String username, Instant startDate);
 
@@ -25,4 +23,6 @@ public interface StaffActivityRepository {
     Map<Instant, Long> countTicketResponsesByDay(String username, Instant startDate);
 
     Map<Integer, Long> countPunishmentsByType(Collection<String> usernames, @Nullable String staffId, Instant startDate);
+
+    long countEvidenceFilesAndLinks(@Nullable String staffId, Instant startDate);
 }

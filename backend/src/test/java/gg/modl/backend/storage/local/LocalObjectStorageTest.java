@@ -3,12 +3,15 @@ package gg.modl.backend.storage.local;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import gg.modl.backend.backup.FileTrees;
 import gg.modl.backend.infrastructure.disk.DiskSpaceFloor;
 import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.storage.ListedObject;
 import gg.modl.backend.storage.OwnershipMarker;
+import gg.modl.backend.storage.ServedObject;
 import gg.modl.backend.storage.StorageLimitExceededException;
 import gg.modl.backend.storage.StoredObject;
 import gg.modl.backend.storage.StoredObjectExistsException;
@@ -16,20 +19,25 @@ import gg.modl.backend.storage.UploadTarget;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -184,6 +192,91 @@ class LocalObjectStorageTest {
     }
 
     @Test
+    void aKeyBelowAStoredFileIsAbsent() {
+        storage.write("modl_instance/tickets/T-1/a.png", bytes("a"), 1, "image/png");
+
+        assertThat(storage.stat("modl_instance/tickets/T-1/a.png/x")).isEmpty();
+        assertThat(storage.stat("modl_instance/tickets/T-1/a.png/x/y")).isEmpty();
+        assertThat(storage.serve("modl_instance/tickets/T-1/a.png/x")).isEqualTo(new ServedObject.Missing());
+        assertThat(storage.exists("modl_instance/tickets/T-1/a.png/x")).isFalse();
+        assertThatThrownBy(() -> storage.read("modl_instance/tickets/T-1/a.png/x")).isInstanceOf(ResourceNotFoundException.class);
+        try (Stream<ListedObject> listed = storage.list("modl_instance/tickets/T-1/a.png/x/")) {
+            assertThat(listed).isEmpty();
+        }
+    }
+
+    @Test
+    void aDirectoryThatCannotBeReadFailsTheListingInsteadOfLookingEmpty() throws IOException {
+        storage.write("modl_instance/tickets/T-1/a.png", bytes("a"), 1, "image/png");
+        storage.write("modl_instance/tickets/T-2/b.png", bytes("b"), 1, "image/png");
+        Path unreadable = root.resolve("modl_instance/tickets/T-1");
+
+        withoutPermissions(unreadable, () -> {
+            try (Stream<ListedObject> listed = storage.list("modl_instance/")) {
+                assertThatThrownBy(listed::count).isInstanceOf(UncheckedIOException.class).hasMessageContaining(unreadable.toString());
+            }
+        });
+    }
+
+    @Test
+    void metadataThatCannotBeReadFailsTheListingAndTheDeletionOfThatFileOnly() throws IOException {
+        storage.write("modl_instance/tickets/T-1/a.png", bytes("a"), 1, "image/png");
+        storage.write("modl_instance/tickets/T-2/b.png", bytes("b"), 1, "image/png");
+        Path unreadable = root.resolve(ObjectKeyPaths.METADATA_DIRECTORY).resolve("modl_instance/tickets/T-1/a.png");
+
+        withoutPermissions(unreadable, () -> {
+            try (Stream<ListedObject> listed = storage.list("modl_instance/")) {
+                assertThatThrownBy(listed::count).isInstanceOf(UncheckedIOException.class);
+            }
+            assertThat(storage.deleteAll(List.of("modl_instance/tickets/T-1/a.png", "modl_instance/tickets/T-2/b.png")))
+                .containsExactly("modl_instance/tickets/T-1/a.png");
+        });
+
+        assertThat(storage.exists("modl_instance/tickets/T-1/a.png")).isTrue();
+        assertThat(storage.exists("modl_instance/tickets/T-2/b.png")).isFalse();
+    }
+
+    @Test
+    void aDirectoryThatVanishesDuringTheListingAndDamagedMetadataAreSkipped() throws IOException {
+        storage.write("modl_instance/evidence/a.png", bytes("a"), 1, "image/png");
+        storage.write("modl_instance/tickets/b.png", bytes("b"), 1, "image/png");
+        storage.write("modl_instance/tickets/c.png", bytes("c"), 1, "image/png");
+        Files.writeString(root.resolve(ObjectKeyPaths.METADATA_DIRECTORY).resolve("modl_instance/tickets/b.png"), "not json");
+
+        try (Stream<ListedObject> listed = storage.list("modl_instance/tickets/")) {
+            assertThat(listed).extracting(ListedObject::key).containsExactly("modl_instance/tickets/c.png");
+        }
+        try (Stream<ListedObject> listed = storage.list("modl_instance/")) {
+            Iterator<ListedObject> objects = listed.iterator();
+            String firstDirectory = parentOf(objects.next().key());
+            String otherDirectory = firstDirectory.endsWith("tickets") ? "modl_instance/evidence" : "modl_instance/tickets";
+            FileTrees.deleteRecursively(root.resolve(otherDirectory));
+
+            assertThat(objects).toIterable().allSatisfy(object -> assertThat(parentOf(object.key())).isEqualTo(firstDirectory));
+        }
+    }
+
+    private static String parentOf(String key) {
+        return key.substring(0, key.lastIndexOf('/'));
+    }
+
+    private static void withoutPermissions(Path path, ThrowingRunnable check) throws IOException {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+        Set<PosixFilePermission> before = Files.getPosixFilePermissions(path);
+        Files.setPosixFilePermissions(path, Set.of());
+        try {
+            assumeTrue(!Files.isReadable(path), "root reads everything");
+            check.run();
+        } finally {
+            Files.setPosixFilePermissions(path, before);
+        }
+    }
+
+    private interface ThrowingRunnable {
+        void run() throws IOException;
+    }
+
+    @Test
     void metadataLivesInAParallelTreeSoKeysCannotCollideWithIt() throws IOException {
         storage.write("modl_instance/tickets/T-1/a.png", bytes("a"), 1, "image/png");
         storage.write("modl_instance/tickets/T-1/a.png.meta", bytes("b"), 1, "text/plain");
@@ -257,7 +350,7 @@ class LocalObjectStorageTest {
     @Test
     void listingSkipsEntriesThatCannotBeObjects() throws IOException {
         storage.write("modl_instance/tickets/T-1/a.png", bytes("a"), 1, "image/png");
-        storage.writeOwnershipMarker("modl_instance", "owner");
+        storage.createOwnershipMarker("modl_instance", "owner");
         Files.createDirectories(root.resolve("modl_instance/.hidden"));
         Files.writeString(root.resolve("modl_instance/.hidden/b.png"), "b");
 
@@ -270,13 +363,13 @@ class LocalObjectStorageTest {
     }
 
     @Test
-    void ownershipMarkersRoundTripOutsideTheObjectKeySpace() {
+    void ownershipMarkersAreCreateOnlyAndLiveOutsideTheObjectKeySpace() {
         assertThat(storage.readOwnershipMarker("modl_instance")).isEmpty();
 
-        storage.writeOwnershipMarker("modl_instance", "owner-a");
-        storage.writeOwnershipMarker("modl_instance", "owner-b");
+        assertThat(storage.createOwnershipMarker("modl_instance", "owner-a")).isTrue();
+        assertThat(storage.createOwnershipMarker("modl_instance", "owner-b")).isFalse();
 
-        assertThat(storage.readOwnershipMarker("modl_instance")).contains("owner-b");
+        assertThat(storage.readOwnershipMarker("modl_instance")).contains("owner-a");
         assertThat(storage.exists("modl_instance/" + OwnershipMarker.FILE_NAME)).isFalse();
     }
 
@@ -323,7 +416,7 @@ class LocalObjectStorageTest {
         moveToPathOf(stored, alias);
 
         assertThat(storage.stat(alias)).isEmpty();
-        assertThat(storage.open(alias)).isEmpty();
+        assertThat(storage.serve(alias)).isInstanceOf(ServedObject.Missing.class);
         assertThat(storage.exists(alias)).isFalse();
         assertThatThrownBy(() -> storage.read(alias)).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> storage.write(alias, bytes("evil"), 4, "text/plain")).isInstanceOf(StoredObjectExistsException.class);

@@ -1,14 +1,13 @@
-import type { AssetLibrary } from '../../assets/AssetLibrary';
-import type { EffectView } from '../../engine/ReplayPlayer';
+import type { AssetLibrary } from '../../assets/asset-library';
+import type { EffectView } from '../../engine/replay-player';
 import type { HeartKind } from './hud-layout';
 
 const NAMESPACE = 'minecraft';
-const ROMAN = ['', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
 const BENEFICIAL_EFFECTS: ReadonlySet<string> = new Set([
   'speed', 'haste', 'strength', 'instant_health', 'jump_boost', 'regeneration', 'resistance', 'fire_resistance',
   'water_breathing', 'invisibility', 'night_vision', 'health_boost', 'absorption', 'saturation', 'luck',
-  'slow_falling', 'conduit_power', 'dolphins_grace', 'hero_of_the_village',
+  'slow_falling', 'conduit_power', 'dolphins_grace', 'hero_of_the_village', 'breath_of_the_nautilus',
 ]);
 
 export interface NamespacedKey {
@@ -28,13 +27,6 @@ export function titleCase(path: string): string {
 export function itemDisplayName(assets: AssetLibrary, itemKey: string): string {
   const { namespace, path } = namespacedKey(itemKey);
   return assets.lang(`item.${namespace}.${path}`) ?? assets.lang(`block.${namespace}.${path}`) ?? titleCase(path);
-}
-
-export function effectDisplayName(assets: AssetLibrary, effect: EffectView): string {
-  const { namespace, path } = namespacedKey(effect.effect);
-  const name = assets.lang(`effect.${namespace}.${path}`) ?? titleCase(path);
-  const level = ROMAN[effect.amplifier] ?? String(effect.amplifier + 1);
-  return level === '' ? name : `${name} ${level}`;
 }
 
 export function isBeneficialEffect(effect: EffectView): boolean {

@@ -40,31 +40,6 @@ public interface HostedImportStateOrBuilder extends
   boolean getEligible();
 
   /**
-   * <code>repeated string blockers = 4 [json_name = "blockers"];</code>
-   * @return A list containing the blockers.
-   */
-  java.util.List<java.lang.String>
-      getBlockersList();
-  /**
-   * <code>repeated string blockers = 4 [json_name = "blockers"];</code>
-   * @return The count of blockers.
-   */
-  int getBlockersCount();
-  /**
-   * <code>repeated string blockers = 4 [json_name = "blockers"];</code>
-   * @param index The index of the element to return.
-   * @return The blockers at the given index.
-   */
-  java.lang.String getBlockers(int index);
-  /**
-   * <code>repeated string blockers = 4 [json_name = "blockers"];</code>
-   * @param index The index of the value to return.
-   * @return The bytes of the blockers at the given index.
-   */
-  com.google.protobuf.ByteString
-      getBlockersBytes(int index);
-
-  /**
    * <code>.modl.v1.HostedImportPhase phase = 5 [json_name = "phase"];</code>
    * @return The enum numeric value on the wire for phase.
    */
@@ -98,24 +73,6 @@ public interface HostedImportStateOrBuilder extends
    * @return The phaseTotal.
    */
   long getPhaseTotal();
-
-  /**
-   * <code>string reason_code = 10 [json_name = "reasonCode"];</code>
-   * @return The reasonCode.
-   */
-  java.lang.String getReasonCode();
-  /**
-   * <code>string reason_code = 10 [json_name = "reasonCode"];</code>
-   * @return The bytes for reasonCode.
-   */
-  com.google.protobuf.ByteString
-      getReasonCodeBytes();
-
-  /**
-   * <code>int64 required_bytes = 11 [json_name = "requiredBytes"];</code>
-   * @return The requiredBytes.
-   */
-  long getRequiredBytes();
 
   /**
    * <code>string archive_sha256 = 12 [json_name = "archiveSha256"];</code>
@@ -185,4 +142,44 @@ public interface HostedImportStateOrBuilder extends
    * @return The canFinish.
    */
   boolean getCanFinish();
+
+  /**
+   * <code>.modl.v1.HostedImportReason reason = 20 [json_name = "reason"];</code>
+   * @return The enum numeric value on the wire for reason.
+   */
+  int getReasonValue();
+  /**
+   * <code>.modl.v1.HostedImportReason reason = 20 [json_name = "reason"];</code>
+   * @return The reason.
+   */
+  gg.modl.proto.modl.v1.HostedImportReason getReason();
+
+  /**
+   * <code>repeated .modl.v1.HostedImportBlocker blocked_by = 21 [json_name = "blockedBy"];</code>
+   * @return A list containing the blockedBy.
+   */
+  java.util.List<gg.modl.proto.modl.v1.HostedImportBlocker> getBlockedByList();
+  /**
+   * <code>repeated .modl.v1.HostedImportBlocker blocked_by = 21 [json_name = "blockedBy"];</code>
+   * @return The count of blockedBy.
+   */
+  int getBlockedByCount();
+  /**
+   * <code>repeated .modl.v1.HostedImportBlocker blocked_by = 21 [json_name = "blockedBy"];</code>
+   * @param index The index of the element to return.
+   * @return The blockedBy at the given index.
+   */
+  gg.modl.proto.modl.v1.HostedImportBlocker getBlockedBy(int index);
+  /**
+   * <code>repeated .modl.v1.HostedImportBlocker blocked_by = 21 [json_name = "blockedBy"];</code>
+   * @return A list containing the enum numeric values on the wire for blockedBy.
+   */
+  java.util.List<java.lang.Integer>
+  getBlockedByValueList();
+  /**
+   * <code>repeated .modl.v1.HostedImportBlocker blocked_by = 21 [json_name = "blockedBy"];</code>
+   * @param index The index of the value to return.
+   * @return The enum numeric value on the wire of blockedBy at the given index.
+   */
+  int getBlockedByValue(int index);
 }

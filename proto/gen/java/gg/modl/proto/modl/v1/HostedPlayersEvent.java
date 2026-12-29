@@ -32,6 +32,7 @@ private static final long serialVersionUID = 0L;
         com.google.protobuf.LazyStringArrayList.emptyList();
     leftUuids_ =
         com.google.protobuf.LazyStringArrayList.emptyList();
+    placements_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -159,6 +160,58 @@ private static final long serialVersionUID = 0L;
     return onlineCount_;
   }
 
+  public static final int PLACEMENTS_FIELD_NUMBER = 6;
+  @SuppressWarnings("serial")
+  private java.util.List<gg.modl.proto.modl.v1.PlayerPlacement> placements_;
+  /**
+   * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+   */
+  @java.lang.Override
+  public java.util.List<gg.modl.proto.modl.v1.PlayerPlacement> getPlacementsList() {
+    return placements_;
+  }
+  /**
+   * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends gg.modl.proto.modl.v1.PlayerPlacementOrBuilder> 
+      getPlacementsOrBuilderList() {
+    return placements_;
+  }
+  /**
+   * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+   */
+  @java.lang.Override
+  public int getPlacementsCount() {
+    return placements_.size();
+  }
+  /**
+   * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+   */
+  @java.lang.Override
+  public gg.modl.proto.modl.v1.PlayerPlacement getPlacements(int index) {
+    return placements_.get(index);
+  }
+  /**
+   * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+   */
+  @java.lang.Override
+  public gg.modl.proto.modl.v1.PlayerPlacementOrBuilder getPlacementsOrBuilder(
+      int index) {
+    return placements_.get(index);
+  }
+
+  public static final int SNAPSHOT_COMPLETE_FIELD_NUMBER = 7;
+  private boolean snapshotComplete_ = false;
+  /**
+   * <code>bool snapshot_complete = 7 [json_name = "snapshotComplete"];</code>
+   * @return The snapshotComplete.
+   */
+  @java.lang.Override
+  public boolean getSnapshotComplete() {
+    return snapshotComplete_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -187,6 +240,12 @@ private static final long serialVersionUID = 0L;
     }
     if (onlineCount_ != 0) {
       output.writeInt32(5, onlineCount_);
+    }
+    for (int i = 0; i < placements_.size(); i++) {
+      output.writeMessage(6, placements_.get(i));
+    }
+    if (snapshotComplete_ != false) {
+      output.writeBool(7, snapshotComplete_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -219,6 +278,19 @@ private static final long serialVersionUID = 0L;
     if (onlineCount_ != 0) {
       size += com.google.protobuf.CodedOutputStream
         .computeInt32Size(5, onlineCount_);
+    }
+
+        {
+          final int count = placements_.size();
+          for (int i = 0; i < count; i++) {
+            size += com.google.protobuf.CodedOutputStream
+              .computeMessageSizeNoTag(placements_.get(i));
+          }
+          size += 1 * count;
+        }
+    if (snapshotComplete_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(7, snapshotComplete_);
     }
     return size;
   }
@@ -254,6 +326,10 @@ private static final long serialVersionUID = 0L;
         != other.getSequence()) return false;
     if (getOnlineCount()
         != other.getOnlineCount()) return false;
+    if (!getPlacementsList()
+        .equals(other.getPlacementsList())) return false;
+    if (getSnapshotComplete()
+        != other.getSnapshotComplete()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -281,6 +357,13 @@ private static final long serialVersionUID = 0L;
         getSequence());
     hash = (37 * hash) + ONLINE_COUNT_FIELD_NUMBER;
     hash = (53 * hash) + getOnlineCount();
+    if (getPlacementsCount() > 0) {
+      hash = (37 * hash) + PLACEMENTS_FIELD_NUMBER;
+      hash = (53 * hash) + getPlacementsList().hashCode();
+    }
+    hash = (37 * hash) + SNAPSHOT_COMPLETE_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getSnapshotComplete());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -419,6 +502,14 @@ private static final long serialVersionUID = 0L;
           com.google.protobuf.LazyStringArrayList.emptyList();
       sequence_ = 0L;
       onlineCount_ = 0;
+      if (placementsBuilder_ == null) {
+        placements_ = java.util.Collections.emptyList();
+      } else {
+        placements_ = null;
+        placementsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000020);
+      snapshotComplete_ = false;
       return this;
     }
 
@@ -445,9 +536,22 @@ private static final long serialVersionUID = 0L;
     @java.lang.Override
     public gg.modl.proto.modl.v1.HostedPlayersEvent buildPartial() {
       gg.modl.proto.modl.v1.HostedPlayersEvent result = new gg.modl.proto.modl.v1.HostedPlayersEvent(this);
+      buildPartialRepeatedFields(result);
       if (bitField0_ != 0) { buildPartial0(result); }
       onBuilt();
       return result;
+    }
+
+    private void buildPartialRepeatedFields(gg.modl.proto.modl.v1.HostedPlayersEvent result) {
+      if (placementsBuilder_ == null) {
+        if (((bitField0_ & 0x00000020) != 0)) {
+          placements_ = java.util.Collections.unmodifiableList(placements_);
+          bitField0_ = (bitField0_ & ~0x00000020);
+        }
+        result.placements_ = placements_;
+      } else {
+        result.placements_ = placementsBuilder_.build();
+      }
     }
 
     private void buildPartial0(gg.modl.proto.modl.v1.HostedPlayersEvent result) {
@@ -468,6 +572,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000010) != 0)) {
         result.onlineCount_ = onlineCount_;
+      }
+      if (((from_bitField0_ & 0x00000040) != 0)) {
+        result.snapshotComplete_ = snapshotComplete_;
       }
     }
 
@@ -511,6 +618,35 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getOnlineCount() != 0) {
         setOnlineCount(other.getOnlineCount());
+      }
+      if (placementsBuilder_ == null) {
+        if (!other.placements_.isEmpty()) {
+          if (placements_.isEmpty()) {
+            placements_ = other.placements_;
+            bitField0_ = (bitField0_ & ~0x00000020);
+          } else {
+            ensurePlacementsIsMutable();
+            placements_.addAll(other.placements_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.placements_.isEmpty()) {
+          if (placementsBuilder_.isEmpty()) {
+            placementsBuilder_.dispose();
+            placementsBuilder_ = null;
+            placements_ = other.placements_;
+            bitField0_ = (bitField0_ & ~0x00000020);
+            placementsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetPlacementsFieldBuilder() : null;
+          } else {
+            placementsBuilder_.addAllMessages(other.placements_);
+          }
+        }
+      }
+      if (other.getSnapshotComplete() != false) {
+        setSnapshotComplete(other.getSnapshotComplete());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -561,6 +697,24 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000010;
               break;
             } // case 40
+            case 50: {
+              gg.modl.proto.modl.v1.PlayerPlacement m =
+                  input.readMessage(
+                      gg.modl.proto.modl.v1.PlayerPlacement.parser(),
+                      extensionRegistry);
+              if (placementsBuilder_ == null) {
+                ensurePlacementsIsMutable();
+                placements_.add(m);
+              } else {
+                placementsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 50
+            case 56: {
+              snapshotComplete_ = input.readBool();
+              bitField0_ |= 0x00000040;
+              break;
+            } // case 56
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -892,6 +1046,272 @@ private static final long serialVersionUID = 0L;
     public Builder clearOnlineCount() {
       bitField0_ = (bitField0_ & ~0x00000010);
       onlineCount_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private java.util.List<gg.modl.proto.modl.v1.PlayerPlacement> placements_ =
+      java.util.Collections.emptyList();
+    private void ensurePlacementsIsMutable() {
+      if (!((bitField0_ & 0x00000020) != 0)) {
+        placements_ = new java.util.ArrayList<gg.modl.proto.modl.v1.PlayerPlacement>(placements_);
+        bitField0_ |= 0x00000020;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        gg.modl.proto.modl.v1.PlayerPlacement, gg.modl.proto.modl.v1.PlayerPlacement.Builder, gg.modl.proto.modl.v1.PlayerPlacementOrBuilder> placementsBuilder_;
+
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public java.util.List<gg.modl.proto.modl.v1.PlayerPlacement> getPlacementsList() {
+      if (placementsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(placements_);
+      } else {
+        return placementsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public int getPlacementsCount() {
+      if (placementsBuilder_ == null) {
+        return placements_.size();
+      } else {
+        return placementsBuilder_.getCount();
+      }
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public gg.modl.proto.modl.v1.PlayerPlacement getPlacements(int index) {
+      if (placementsBuilder_ == null) {
+        return placements_.get(index);
+      } else {
+        return placementsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder setPlacements(
+        int index, gg.modl.proto.modl.v1.PlayerPlacement value) {
+      if (placementsBuilder_ == null) {
+        java.util.Objects.requireNonNull(value);
+        ensurePlacementsIsMutable();
+        placements_.set(index, value);
+        onChanged();
+      } else {
+        placementsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder setPlacements(
+        int index, gg.modl.proto.modl.v1.PlayerPlacement.Builder builderForValue) {
+      if (placementsBuilder_ == null) {
+        ensurePlacementsIsMutable();
+        placements_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        placementsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder addPlacements(gg.modl.proto.modl.v1.PlayerPlacement value) {
+      if (placementsBuilder_ == null) {
+        java.util.Objects.requireNonNull(value);
+        ensurePlacementsIsMutable();
+        placements_.add(value);
+        onChanged();
+      } else {
+        placementsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder addPlacements(
+        int index, gg.modl.proto.modl.v1.PlayerPlacement value) {
+      if (placementsBuilder_ == null) {
+        java.util.Objects.requireNonNull(value);
+        ensurePlacementsIsMutable();
+        placements_.add(index, value);
+        onChanged();
+      } else {
+        placementsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder addPlacements(
+        gg.modl.proto.modl.v1.PlayerPlacement.Builder builderForValue) {
+      if (placementsBuilder_ == null) {
+        ensurePlacementsIsMutable();
+        placements_.add(builderForValue.build());
+        onChanged();
+      } else {
+        placementsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder addPlacements(
+        int index, gg.modl.proto.modl.v1.PlayerPlacement.Builder builderForValue) {
+      if (placementsBuilder_ == null) {
+        ensurePlacementsIsMutable();
+        placements_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        placementsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder addAllPlacements(
+        java.lang.Iterable<? extends gg.modl.proto.modl.v1.PlayerPlacement> values) {
+      if (placementsBuilder_ == null) {
+        ensurePlacementsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, placements_);
+        onChanged();
+      } else {
+        placementsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder clearPlacements() {
+      if (placementsBuilder_ == null) {
+        placements_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000020);
+        onChanged();
+      } else {
+        placementsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder removePlacements(int index) {
+      if (placementsBuilder_ == null) {
+        ensurePlacementsIsMutable();
+        placements_.remove(index);
+        onChanged();
+      } else {
+        placementsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public gg.modl.proto.modl.v1.PlayerPlacement.Builder getPlacementsBuilder(
+        int index) {
+      return internalGetPlacementsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public gg.modl.proto.modl.v1.PlayerPlacementOrBuilder getPlacementsOrBuilder(
+        int index) {
+      if (placementsBuilder_ == null) {
+        return placements_.get(index);  } else {
+        return placementsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public java.util.List<? extends gg.modl.proto.modl.v1.PlayerPlacementOrBuilder> 
+         getPlacementsOrBuilderList() {
+      if (placementsBuilder_ != null) {
+        return placementsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(placements_);
+      }
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public gg.modl.proto.modl.v1.PlayerPlacement.Builder addPlacementsBuilder() {
+      return internalGetPlacementsFieldBuilder().addBuilder(
+          gg.modl.proto.modl.v1.PlayerPlacement.getDefaultInstance());
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public gg.modl.proto.modl.v1.PlayerPlacement.Builder addPlacementsBuilder(
+        int index) {
+      return internalGetPlacementsFieldBuilder().addBuilder(
+          index, gg.modl.proto.modl.v1.PlayerPlacement.getDefaultInstance());
+    }
+    /**
+     * <code>repeated .modl.v1.PlayerPlacement placements = 6 [json_name = "placements", (.buf.validate.field) = { ... }</code>
+     */
+    public java.util.List<gg.modl.proto.modl.v1.PlayerPlacement.Builder> 
+         getPlacementsBuilderList() {
+      return internalGetPlacementsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        gg.modl.proto.modl.v1.PlayerPlacement, gg.modl.proto.modl.v1.PlayerPlacement.Builder, gg.modl.proto.modl.v1.PlayerPlacementOrBuilder> 
+        internalGetPlacementsFieldBuilder() {
+      if (placementsBuilder_ == null) {
+        placementsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            gg.modl.proto.modl.v1.PlayerPlacement, gg.modl.proto.modl.v1.PlayerPlacement.Builder, gg.modl.proto.modl.v1.PlayerPlacementOrBuilder>(
+                placements_,
+                ((bitField0_ & 0x00000020) != 0),
+                getParentForChildren(),
+                isClean());
+        placements_ = null;
+      }
+      return placementsBuilder_;
+    }
+
+    private boolean snapshotComplete_ ;
+    /**
+     * <code>bool snapshot_complete = 7 [json_name = "snapshotComplete"];</code>
+     * @return The snapshotComplete.
+     */
+    @java.lang.Override
+    public boolean getSnapshotComplete() {
+      return snapshotComplete_;
+    }
+    /**
+     * <code>bool snapshot_complete = 7 [json_name = "snapshotComplete"];</code>
+     * @param value The snapshotComplete to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSnapshotComplete(boolean value) {
+
+      snapshotComplete_ = value;
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>bool snapshot_complete = 7 [json_name = "snapshotComplete"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSnapshotComplete() {
+      bitField0_ = (bitField0_ & ~0x00000040);
+      snapshotComplete_ = false;
       onChanged();
       return this;
     }

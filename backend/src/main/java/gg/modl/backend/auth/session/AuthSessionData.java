@@ -2,13 +2,12 @@ package gg.modl.backend.auth.session;
 
 import java.time.Instant;
 import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.Builder;
 import lombok.ToString;
-import org.jspecify.annotations.Nullable;
+import lombok.Value;
 
-@Data
-@NoArgsConstructor
+@Value
+@Builder
 @AllArgsConstructor
 public class AuthSessionData {
     @ToString.Exclude
@@ -19,13 +18,6 @@ public class AuthSessionData {
     private Instant createdAt;
 
     private Instant expiresAt;
-
-    private @Nullable String ipAddress;
-
-    private @Nullable String userAgent;
-
-    @ToString.Exclude
-    private String sessionKeyHash;
 
     private AuthMethod authMethod;
 

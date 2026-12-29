@@ -1,7 +1,11 @@
 package gg.modl.minecraft.core.imports.litebans;
 
-import gg.modl.minecraft.api.DatabaseProvider;
 import gg.modl.minecraft.core.imports.source.ImportProblem;
+import gg.modl.minecraft.core.imports.source.InventoryCounter;
+import gg.modl.minecraft.core.imports.source.PlayerHistory;
+import gg.modl.minecraft.core.imports.source.PlayerKeySet;
+import gg.modl.minecraft.core.imports.source.PlayerKeys;
+import gg.modl.minecraft.core.imports.source.PlayerLimit;
 import gg.modl.minecraft.core.imports.source.PlayerRecords;
 import gg.modl.minecraft.core.imports.source.PunishmentScope;
 import gg.modl.minecraft.core.imports.source.Removal;
@@ -10,15 +14,11 @@ import gg.modl.minecraft.core.imports.source.SourceInventory;
 import gg.modl.minecraft.core.imports.source.SourcePlayer;
 import gg.modl.minecraft.core.imports.source.SourcePunishment;
 import gg.modl.minecraft.core.imports.source.SourceReader;
-import gg.modl.minecraft.core.imports.source.UnreadablePlayerException;
+import gg.modl.minecraft.core.imports.source.SourceSupport;
+import gg.modl.minecraft.core.imports.sql.BatchedPlayers;
 import gg.modl.minecraft.core.imports.sql.CancellableQueries;
-import gg.modl.minecraft.core.imports.support.InventoryCounter;
-import gg.modl.minecraft.core.imports.support.PlayerHistory;
-import gg.modl.minecraft.core.imports.support.PlayerKeySet;
-import gg.modl.minecraft.core.imports.support.PlayerKeys;
-import gg.modl.minecraft.core.imports.support.PlayerLimit;
-import gg.modl.minecraft.core.imports.support.SourceSupport;
-import gg.modl.minecraft.core.util.Constants;
+import gg.modl.minecraft.core.imports.sql.SqlSession;
+import gg.modl.minecraft.core.punishment.Constants;
 import org.jspecify.annotations.Nullable;
 
 import java.sql.PreparedStatement;
@@ -28,7 +28,7 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,23 +41,24 @@ final class LiteBansReader implements SourceReader {
     static final String HISTORY_PLAYER_COUNT = "SELECT COUNT(DISTINCT UUID) FROM {history}";
     static final String OLD_HISTORY = "SELECT COUNT(*) FROM {history} WHERE DATE < ?";
     static final String PROBE = "SELECT UUID FROM {history} WHERE 1 = 0";
-    static final String PLAYER_HISTORY = "SELECT NAME, IP, DATE FROM {history} WHERE UUID IN (%s) ORDER BY DATE ASC";
+    static final String PLAYER_HISTORY = "SELECT UUID, NAME, IP, DATE FROM {history} WHERE UUID IN (%s) ORDER BY DATE ASC, ID ASC";
 
     private static final String PUNISHMENT_SUMMARY = "SELECT UUID, IPBAN, SERVER_SCOPE FROM ";
     private static final String KICK_SUMMARY = "SELECT UUID FROM ";
-    private static final String PLAYER_PUNISHMENTS = "SELECT ID, REASON, BANNED_BY_NAME, TIME, UNTIL, ACTIVE, IPBAN, "
-            + "SERVER_SCOPE, REMOVED_BY_UUID, REMOVED_BY_NAME, REMOVED_BY_DATE FROM ";
-    private static final String PLAYER_KICKS = "SELECT ID, REASON, BANNED_BY_NAME, TIME FROM ";
+    private static final String PLAYER_PUNISHMENTS = "SELECT ID, UUID, REASON, BANNED_BY_UUID, BANNED_BY_NAME, TIME, UNTIL, "
+            + "ACTIVE, IPBAN, SERVER_SCOPE, REMOVED_BY_UUID, REMOVED_BY_NAME, REMOVED_BY_REASON, REMOVED_BY_DATE FROM ";
+    private static final String PLAYER_KICKS = "SELECT ID, UUID, REASON, BANNED_BY_UUID, BANNED_BY_NAME, TIME FROM ";
     private static final String EXPIRED_MARKER = "#expired";
     private static final String EVERY_SERVER = "*";
+    private static final String CONSOLE_UUID = "CONSOLE";
 
-    private final DatabaseProvider database;
+    private final LiteBansStatements database;
     private final LongSupplier clock;
     private final BooleanSupplier enabled;
     private final CancellableQueries queries = new CancellableQueries();
     private @Nullable Players players;
 
-    LiteBansReader(DatabaseProvider database, LongSupplier clock, BooleanSupplier enabled) {
+    LiteBansReader(LiteBansStatements database, LongSupplier clock, BooleanSupplier enabled) {
         this.database = database;
         this.clock = clock;
         this.enabled = enabled;
@@ -69,7 +70,7 @@ final class LiteBansReader implements SourceReader {
 
     static String punishmentsOf(LiteBansTable table) {
         return (table.isRemovable() ? PLAYER_PUNISHMENTS : PLAYER_KICKS) + table.getToken()
-                + " WHERE UUID IN (%s) ORDER BY TIME ASC";
+                + " WHERE UUID IN (%s) ORDER BY TIME ASC, ID ASC";
     }
 
     @Override
@@ -127,50 +128,39 @@ final class LiteBansReader implements SourceReader {
         } catch (SQLException failure) {
             throw SourceException.failed(failure);
         }
-        Iterator<String> uuids = found.uuids.iterator();
-        return () -> {
-            if (!uuids.hasNext()) return null;
-            String uuid = uuids.next();
-            try {
-                return player(uuid, found.keysOf(uuid));
-            } catch (SQLException | RuntimeException failure) {
-                requireDatabase();
-                throw new UnreadablePlayerException(uuid, failure);
-            }
-        };
+        return new BatchedPlayers(BatchedPlayers.Keys.of(found.uuids), uuids -> batch(found, uuids), this::requireDatabase);
     }
 
-    private void requireDatabase() throws SourceException {
+    private void requireDatabase() throws SQLException, SourceException {
         if (queries.isCancelled()) throw SourceException.cancelled();
         if (!enabled.getAsBoolean()) throw SourceException.missing(ImportProblem.LITEBANS_MISSING, "LiteBans stopped");
-        try {
-            query(PROBE, statement -> { }, row -> { });
-        } catch (SQLException | RuntimeException lost) {
-            throw SourceException.failed(lost);
-        }
+        query(PROBE, statement -> { }, row -> { });
     }
 
-    SourcePlayer player(String uuid, List<String> storedKeys) throws SQLException {
-        String marks = placeholders(storedKeys.size());
-        Binder keys = statement -> {
-            for (int index = 0; index < storedKeys.size(); index++) statement.setString(index + 1, storedKeys.get(index));
-        };
-        PlayerHistory history = new PlayerHistory();
-        query(String.format(PLAYER_HISTORY, marks), keys, row -> {
-            Timestamp date = row.getTimestamp("DATE");
-            history.seen(row.getString("NAME"), row.getString("IP"), date != null ? date.getTime() : clock.getAsLong());
-        });
-        List<SourcePunishment> punishments = new ArrayList<>();
-        for (LiteBansTable table : LiteBansTable.values()) {
-            query(String.format(punishmentsOf(table), marks), keys, row -> punishments.add(punishment(table, row)));
+    private Map<String, SourcePlayer> batch(Players found, List<String> uuids) throws SQLException {
+        Map<String, PlayerHistory> histories = new LinkedHashMap<>();
+        for (String uuid : uuids) histories.put(uuid, new PlayerHistory());
+        for (List<String> storedKeys : found.keyChunksOf(uuids)) {
+            String marks = SqlSession.placeholders(storedKeys.size());
+            SqlSession.Binder keys = statement -> {
+                for (int index = 0; index < storedKeys.size(); index++) statement.setString(index + 1, storedKeys.get(index));
+            };
+            query(String.format(PLAYER_HISTORY, marks), keys, row -> {
+                PlayerHistory history = histories.get(PlayerKeys.uuidOrNull(row.getString("UUID")));
+                if (history == null) return;
+                Timestamp date = row.getTimestamp("DATE");
+                history.seen(row.getString("NAME"), row.getString("IP"), date != null ? date.getTime() : clock.getAsLong());
+            });
+            for (LiteBansTable table : LiteBansTable.values()) {
+                query(String.format(punishmentsOf(table), marks), keys, row -> {
+                    PlayerHistory history = histories.get(PlayerKeys.uuidOrNull(row.getString("UUID")));
+                    if (history != null) history.punished(punishment(table, row));
+                });
+            }
         }
-        return history.toPlayer(uuid, punishments);
-    }
-
-    private static String placeholders(int count) {
-        StringBuilder marks = new StringBuilder();
-        for (int index = 0; index < count; index++) marks.append(index == 0 ? "?" : ", ?");
-        return marks.toString();
+        Map<String, SourcePlayer> loaded = new HashMap<>();
+        histories.forEach((uuid, history) -> loaded.put(uuid, history.toPlayer(uuid)));
+        return loaded;
     }
 
     private SourcePunishment punishment(LiteBansTable table, ResultSet row) throws SQLException {
@@ -178,12 +168,11 @@ final class LiteBansReader implements SourceReader {
         long time = row.getLong("TIME");
         long issuedAt = time > 0 ? time : now;
         String reason = row.getString("REASON");
-        String issuer = row.getString("BANNED_BY_NAME");
         SourcePunishment.SourcePunishmentBuilder punishment = SourcePunishment.builder()
                 .id(table.importedId(row.getInt("ID")))
                 .kind(table.getKind())
                 .reason(SourceSupport.trimmedOrNull(reason))
-                .issuerName(hasText(issuer) ? issuer : Constants.DEFAULT_CONSOLE_NAME)
+                .issuerName(issuerOf(row))
                 .issuedAt(issuedAt);
         if (!table.isRemovable()) return punishment.build();
 
@@ -197,11 +186,19 @@ final class LiteBansReader implements SourceReader {
         return punishment
                 .duration(SourcePunishment.durationBetween(issuedAt, until))
                 .removal(removed ? new Removal(hasText(removerName) ? removerName : Constants.UNKNOWN,
-                        removedAt != null ? removedAt.getTime() : null, null) : null)
+                        removedAt != null ? removedAt.getTime() : null,
+                        SourceSupport.trimmedOrNull(row.getString("REMOVED_BY_REASON"))) : null)
                 .endedEarly(!removed && !active && !lapsed)
                 .inForce(active && !removed && !lapsed)
                 .scope(scopeOf(row))
                 .build();
+    }
+
+    private static @Nullable String issuerOf(ResultSet row) throws SQLException {
+        String named = SourceSupport.issuer(row.getString("BANNED_BY_NAME"));
+        if (named != null) return named;
+        String uuid = SourceSupport.trimmedOrNull(row.getString("BANNED_BY_UUID"));
+        return CONSOLE_UUID.equalsIgnoreCase(uuid) ? Constants.DEFAULT_CONSOLE_NAME : null;
     }
 
     private static PunishmentScope scopeOf(ResultSet row) throws SQLException {
@@ -224,10 +221,10 @@ final class LiteBansReader implements SourceReader {
         database.close();
     }
 
-    private void query(String sql, Binder binder, RowReader reader) throws SQLException {
+    private void query(String sql, SqlSession.Binder binder, SqlSession.RowReader reader) throws SQLException {
         queries.requireActive();
         try (PreparedStatement statement = database.prepareStatement(sql)) {
-            queries.read(statement, binder::bind, reader::read);
+            queries.read(statement, binder, reader);
         }
     }
 
@@ -237,14 +234,6 @@ final class LiteBansReader implements SourceReader {
 
     private static boolean hasText(@Nullable String value) {
         return value != null && !value.isEmpty();
-    }
-
-    private interface Binder {
-        void bind(PreparedStatement statement) throws SQLException;
-    }
-
-    private interface RowReader {
-        void read(ResultSet row) throws SQLException;
     }
 
     private static final class Players {
@@ -258,6 +247,21 @@ final class LiteBansReader implements SourceReader {
             uuids.add(uuid);
             if (!stored.equals(uuid)) otherSpellings.computeIfAbsent(uuid, unseen -> new LinkedHashSet<>()).add(stored);
             return uuid;
+        }
+
+        private List<List<String>> keyChunksOf(List<String> uuids) {
+            List<List<String>> chunks = new ArrayList<>();
+            List<String> chunk = new ArrayList<>();
+            for (String uuid : uuids) {
+                List<String> keys = keysOf(uuid);
+                if (!chunk.isEmpty() && chunk.size() + keys.size() > BatchedPlayers.BATCH_SIZE) {
+                    chunks.add(chunk);
+                    chunk = new ArrayList<>();
+                }
+                chunk.addAll(keys);
+            }
+            if (!chunk.isEmpty()) chunks.add(chunk);
+            return chunks;
         }
 
         private List<String> keysOf(String uuid) {

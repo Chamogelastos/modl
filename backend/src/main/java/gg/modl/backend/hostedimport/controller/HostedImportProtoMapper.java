@@ -1,10 +1,11 @@
 package gg.modl.backend.hostedimport.controller;
 
 import com.google.protobuf.Timestamp;
-import gg.modl.backend.hostedimport.mapping.StaffPlan;
 import gg.modl.backend.hostedimport.model.ArchiveSummary;
+import gg.modl.backend.hostedimport.model.ImportBlocker;
 import gg.modl.backend.hostedimport.model.ImportJob;
 import gg.modl.backend.hostedimport.model.ImportPhase;
+import gg.modl.backend.hostedimport.model.ImportReason;
 import gg.modl.backend.hostedimport.model.ImportStatus;
 import gg.modl.backend.hostedimport.model.ImportSubject;
 import gg.modl.backend.hostedimport.model.ImportTally;
@@ -16,12 +17,17 @@ import gg.modl.backend.hostedimport.model.RetentionPlan;
 import gg.modl.backend.hostedimport.model.SubjectCount;
 import gg.modl.backend.hostedimport.service.ImportPreview;
 import gg.modl.backend.hostedimport.service.ImportStateView;
+import gg.modl.backend.hostedimport.service.StaffPage;
+import gg.modl.backend.infrastructure.exception.ValidationException;
+import gg.modl.backend.infrastructure.proto.ProtoMapperSupport;
+import gg.modl.proto.modl.v1.HostedImportBlocker;
 import gg.modl.proto.modl.v1.HostedImportCount;
 import gg.modl.proto.modl.v1.HostedImportExclusion;
 import gg.modl.proto.modl.v1.HostedImportIssue;
 import gg.modl.proto.modl.v1.HostedImportIssueCode;
 import gg.modl.proto.modl.v1.HostedImportPhase;
 import gg.modl.proto.modl.v1.HostedImportPreview;
+import gg.modl.proto.modl.v1.HostedImportReason;
 import gg.modl.proto.modl.v1.HostedImportReport;
 import gg.modl.proto.modl.v1.HostedImportRetention;
 import gg.modl.proto.modl.v1.HostedImportRetentionPlan;
@@ -37,11 +43,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 final class HostedImportProtoMapper {
-    static final List<String> FOLLOW_UPS = List.of("apiKey", "passkeys", "invitations", "address", "mail", "webhooks", "ai", "minecraft",
-        "oldLinks");
     private static final String ISSUE_CODE_PREFIX = "HOSTED_IMPORT_ISSUE_CODE_";
+    private static final String REASON_PREFIX = "HOSTED_IMPORT_REASON_";
 
     private HostedImportProtoMapper() {
     }
@@ -49,7 +55,7 @@ final class HostedImportProtoMapper {
     static HostedImportState toState(ImportStateView view) {
         HostedImportState.Builder state = HostedImportState.newBuilder()
             .setEligible(view.eligible())
-            .addAllBlockers(view.blockers())
+            .addAllBlockedBy(view.blockers().stream().map(HostedImportProtoMapper::toBlocker).toList())
             .setMaxChunkBytes(view.maxChunkBytes())
             .setStatus(HostedImportStatus.HOSTED_IMPORT_STATUS_NONE);
         view.job().ifPresent(job -> state
@@ -60,14 +66,13 @@ final class HostedImportProtoMapper {
             .setTotalBytes(job.sizeBytes())
             .setPhaseDone(job.phaseDone())
             .setPhaseTotal(job.phaseTotal())
-            .setReasonCode(job.reason() == null ? "" : job.reason().name())
-            .setRequiredBytes(job.requiredBytes())
+            .setReason(job.reason() == null ? HostedImportReason.HOSTED_IMPORT_REASON_UNSPECIFIED : toProto(job.reason()))
             .setArchiveSha256(Objects.requireNonNullElse(job.archiveSha256(), ""))
             .setCanDiscard(job.canDiscard())
             .setCanResume(job.canResume())
             .setCanAbandon(job.canAbandon())
             .setCanFinish(job.canFinish())
-            .setUpdatedAt(timestamp(job.updatedAt()))
+            .setUpdatedAt(ProtoMapperSupport.toTimestamp(job.updatedAt()))
             .setFileName(Objects.requireNonNullElse(job.fileName(), "")));
         return state.build();
     }
@@ -83,7 +88,6 @@ final class HostedImportProtoMapper {
             .addAllCounts(counts(preview.tally()))
             .addAllIssues(issues(preview.tally()))
             .addAllRetention(preview.retention().stream().map(HostedImportProtoMapper::toProto).toList())
-            .setRequiredBytes(job.requiredBytes())
             .setAvailableBytes(preview.availableBytes())
             .setStaffTotal(preview.staff().size())
             .setArchivedOwnerMinecraftUsername(Objects.requireNonNullElse(preview.archivedOwnerMinecraftUsername(), ""))
@@ -96,9 +100,9 @@ final class HostedImportProtoMapper {
         return proto.build();
     }
 
-    static HostedImportStaffPage toStaffPage(List<StaffPlan.Candidate> page, int offset, int pageSize, int total) {
+    static HostedImportStaffPage toStaffPage(StaffPage page) {
         HostedImportStaffPage.Builder proto = HostedImportStaffPage.newBuilder();
-        page.forEach(candidate -> proto.addStaff(HostedImportStaffCandidate.newBuilder()
+        page.candidates().forEach(candidate -> proto.addStaff(HostedImportStaffCandidate.newBuilder()
             .setSourceId(candidate.sourceId())
             .setEmail(candidate.email())
             .setUsername(candidate.username())
@@ -108,8 +112,8 @@ final class HostedImportProtoMapper {
             .setMinecraftUsername(Objects.requireNonNullElse(candidate.minecraftUsername(), ""))
             .setSelectable(candidate.selectable())
             .setBlockedCode(Objects.requireNonNullElse(candidate.blockedCode(), ""))));
-        int next = offset + pageSize;
-        proto.setNextCursor(next < total ? Integer.toString(next) : "");
+        OptionalInt next = page.nextOffset();
+        proto.setNextCursor(next.isPresent() ? Integer.toString(next.getAsInt()) : "");
         return proto.build();
     }
 
@@ -119,12 +123,10 @@ final class HostedImportProtoMapper {
             .setImportId(job.id())
             .setStatus(toProto(job.status()))
             .setExportId(archive.exportId())
-            .setSourceVersion(archive.sourceVersion())
             .addAllCounts(counts(job.tally()))
             .addAllIssues(issues(job.tally()))
             .addAllExcludedCollections(exclusions(archive.excludedCollections()))
             .addAllSkippedObjects(exclusions(archive.skippedObjects()))
-            .addAllFollowUpCodes(FOLLOW_UPS)
             .setRetention(retention == null ? HostedImportRetention.HOSTED_IMPORT_RETENTION_UNSPECIFIED : toProto(retention));
         optionalTimestamp(archive.exportedAt()).ifPresent(report::setExportedAt);
         optionalTimestamp(job.finishedAt()).ifPresent(report::setFinishedAt);
@@ -135,7 +137,7 @@ final class HostedImportProtoMapper {
         return switch (retention) {
             case HOSTED_IMPORT_RETENTION_KEEP_HISTORY -> RetentionChoice.KEEP_HISTORY;
             case HOSTED_IMPORT_RETENTION_STANDARD -> RetentionChoice.STANDARD;
-            case HOSTED_IMPORT_RETENTION_UNSPECIFIED, UNRECOGNIZED -> throw new IllegalArgumentException("A retention choice is required");
+            case HOSTED_IMPORT_RETENTION_UNSPECIFIED, UNRECOGNIZED -> throw new ValidationException("A retention choice is required");
         };
     }
 
@@ -151,7 +153,6 @@ final class HostedImportProtoMapper {
             .setSubject(subject.id())
             .setTotal(Math.max(count.total(), Math.max(0, count.imported()) + count.skipped()))
             .setImported(Math.max(0, count.imported()))
-            .setChanged(count.changed())
             .setSkipped(count.skipped())
             .build();
     }
@@ -204,6 +205,24 @@ final class HostedImportProtoMapper {
         return HostedImportIssueCode.valueOf(ISSUE_CODE_PREFIX + code.name());
     }
 
+    static HostedImportReason toProto(ImportReason reason) {
+        return HostedImportReason.valueOf(REASON_PREFIX + reason.name());
+    }
+
+    static HostedImportBlocker toBlocker(ImportBlocker blocker) {
+        return switch (blocker) {
+            case SETUP_COMPLETED -> HostedImportBlocker.HOSTED_IMPORT_BLOCKER_SETUP_COMPLETED;
+            case ALREADY_IMPORTED -> HostedImportBlocker.HOSTED_IMPORT_BLOCKER_ALREADY_IMPORTED;
+            case HAS_PUNISHMENTS -> HostedImportBlocker.HOSTED_IMPORT_BLOCKER_HAS_PUNISHMENTS;
+            case HAS_STAFF -> HostedImportBlocker.HOSTED_IMPORT_BLOCKER_HAS_STAFF;
+            case HAS_ARTICLES -> HostedImportBlocker.HOSTED_IMPORT_BLOCKER_HAS_ARTICLES;
+            case PLUGIN_IMPORT_ACTIVE -> HostedImportBlocker.HOSTED_IMPORT_BLOCKER_PLUGIN_IMPORT_ACTIVE;
+            case STORAGE_MOVING -> HostedImportBlocker.HOSTED_IMPORT_BLOCKER_STORAGE_MOVING;
+            case DATABASE_MOVING -> HostedImportBlocker.HOSTED_IMPORT_BLOCKER_DATABASE_MOVING;
+            case UPDATE_INSTALLING -> HostedImportBlocker.HOSTED_IMPORT_BLOCKER_UPDATE_INSTALLING;
+        };
+    }
+
     private static HostedImportSeverity toProto(IssueSeverity severity) {
         return switch (severity) {
             case INFO -> HostedImportSeverity.HOSTED_IMPORT_SEVERITY_INFO;
@@ -247,11 +266,7 @@ final class HostedImportProtoMapper {
         };
     }
 
-    private static Timestamp timestamp(Instant instant) {
-        return Timestamp.newBuilder().setSeconds(instant.getEpochSecond()).setNanos(instant.getNano()).build();
-    }
-
     private static Optional<Timestamp> optionalTimestamp(@Nullable Instant instant) {
-        return Optional.ofNullable(instant).map(HostedImportProtoMapper::timestamp);
+        return Optional.ofNullable(instant).map(ProtoMapperSupport::toTimestamp);
     }
 }

@@ -12,9 +12,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import gg.modl.backend.database.DatabaseUnavailableException;
-import gg.modl.backend.database.WriteAttemptHook;
+import gg.modl.backend.database.failure.DatabaseUnavailableException;
+import gg.modl.backend.database.unit.WriteAttemptHook;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import gg.modl.backend.infrastructure.startup.StartRefusedException;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.ExternalDialectTest;
 import gg.modl.backend.support.sql.SqlTestDatabase;
@@ -31,10 +32,10 @@ class InstanceLockTest {
     private static final Duration SHORT_WAIT = Duration.ofMillis(750);
     private static final AdvisoryInstanceLock.Timing SHORT_TIMING =
         new AdvisoryInstanceLock.Timing(Duration.ofSeconds(2), Duration.ofMillis(250), Duration.ofSeconds(30),
-            Duration.ofHours(1), true);
+            Duration.ofHours(1), true, Duration.ofSeconds(5));
     private static final AdvisoryInstanceLock.Timing PATIENT_TIMING =
         new AdvisoryInstanceLock.Timing(Duration.ofSeconds(20), Duration.ofMillis(250), Duration.ofSeconds(30),
-            Duration.ofHours(1), true);
+            Duration.ofHours(1), true, Duration.ofSeconds(5));
     private static final String OTHER_PROCESS_REMEDY = "Another process is using";
     private static final String RESTART_REMEDY = "has not released its database";
     private static final String EXTERNAL_HELD_REMEDY = "Another modl server is using this database";
@@ -49,7 +50,7 @@ class InstanceLockTest {
             assertOtherProcessesAreLockedOut();
             first.kill();
         }
-        try (SqlTestDatabase database = SqlTestDatabase.start(TestDialects.SQLITE, dataDirectory)) {
+        try (SqlTestDatabase database = SqlTestDatabase.startUnmigrated(TestDialects.SQLITE, dataDirectory)) {
             assertEquals(InstanceFence.State.SERVING, database.fence().state());
         }
     }
@@ -59,7 +60,7 @@ class InstanceLockTest {
         FileInstanceLock first = FileInstanceLock.acquire(databaseDirectory(), releaseFor(new ConnectionTracker()), SHORT_WAIT);
         try {
             long started = System.nanoTime();
-            IllegalStateException failure = assertThrows(IllegalStateException.class,
+            StartRefusedException failure = assertThrows(StartRefusedException.class,
                 () -> FileInstanceLock.acquire(databaseDirectory(), releaseFor(new ConnectionTracker()), SHORT_WAIT));
 
             assertTrue(Duration.ofNanos(System.nanoTime() - started).compareTo(SHORT_WAIT) >= 0);
@@ -82,21 +83,23 @@ class InstanceLockTest {
     }
 
     @Test
-    void aLockDestroyedWithAnOpenTrackedConnectionIsRetainedAndALaterAcquireFailsClosed() throws Exception {
+    void aLockDestroyedWithAnOpenTrackedConnectionIsHeldUntilThatConnectionClosesAndThenReleased() throws Exception {
         ConnectionTracker tracker = new ConnectionTracker();
         Connection open = tracker.track(dataSourceOfMockConnections(), ConnectionRole.POOL).getConnection();
         FileInstanceLock lock = FileInstanceLock.acquire(databaseDirectory(), releaseFor(tracker), SHORT_WAIT);
-        int retainedBefore = RetainedLocks.size();
 
         lock.destroy();
 
-        assertEquals(retainedBefore + 1, RetainedLocks.size());
         assertNotNull(System.getProperty(marker()));
         IllegalStateException failure = assertThrows(IllegalStateException.class,
             () -> FileInstanceLock.acquire(databaseDirectory(), releaseFor(new ConnectionTracker()), SHORT_WAIT));
         assertTrue(failure.getMessage().contains(RESTART_REMEDY), failure.getMessage());
         assertOtherProcessesAreLockedOut();
+
         open.close();
+
+        FileInstanceLock.acquire(databaseDirectory(), releaseFor(new ConnectionTracker()), Duration.ZERO).destroy();
+        assertNull(System.getProperty(marker()));
     }
 
     @ExternalDialectTest
@@ -105,7 +108,7 @@ class InstanceLockTest {
         try (SqlTestDatabase first = SqlTestDatabase.start(target, dataDirectory, database, WriteAttemptHook.NONE)) {
             OperatorNotice notice = mock(OperatorNotice.class);
 
-            IllegalStateException failure = assertThrows(IllegalStateException.class,
+            StartRefusedException failure = assertThrows(StartRefusedException.class,
                 () -> acquireExternal(database, new InstanceFence(), notice, SHORT_TIMING));
 
             assertTrue(failure.getMessage().contains(EXTERNAL_HELD_REMEDY), failure.getMessage());
@@ -172,7 +175,7 @@ class InstanceLockTest {
                                                         AdvisoryInstanceLock.Timing timing) {
         ConnectionTracker tracker = new ConnectionTracker();
         return AdvisoryInstanceLock.acquire(database.dialect(), ExternalDatabaseConnections.lockConnections(database, tracker),
-            fence, notice, releaseFor(tracker), timing);
+            fence, notice, releaseFor(tracker), timing, LockSessionCheck.NONE);
     }
 
     private static LockRelease releaseFor(ConnectionTracker tracker) {

@@ -1,17 +1,31 @@
-import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { requestSignal } from "./cancellation";
+import { FABRIC_ARTIFACTS, fabricTargetArtifacts } from "./server/fabric-artifacts";
+import { FORGE_FAMILY_ARTIFACTS, forgeFamilyTargetArtifacts } from "./server/forge-artifacts";
+import { MOD_LOADER_NAMES } from "./server/mod-targets";
 import type { Logger } from "./log";
+import { packetEventsPin } from "./server/packetevents-artifacts";
 import { ARTIFACT_DIR } from "./paths";
 import { settings } from "./settings";
-import { sha256OfFile } from "./util";
+import { processExists, sha256OfFile } from "./util";
+import { VOICE_ARTIFACTS } from "./voice/artifacts";
 
 type FillProject = "paper" | "folia" | "velocity";
 
-type PacketEventsPlatform = "spigot" | "velocity" | "bungeecord";
+export const SOFTWARE_NAMES = {
+  paper: "Paper",
+  folia: "Folia",
+  velocity: "Velocity",
+  bungeecord: "BungeeCord",
+  ...MOD_LOADER_NAMES,
+} as const;
 
 interface FillSource {
   kind: "fill";
@@ -37,8 +51,6 @@ export interface FillPin extends ServerPin {
   source: FillSource;
 }
 
-const PACKETEVENTS_VERSION = "2.14.0";
-
 function fillPin(project: FillProject, version: string, build: number, java: number, sha256: string): FillPin {
   return { file: `${project}-${version}-${build}.jar`, version: `${version}-${build}`, sha256, java, source: { kind: "fill", project, version, build } };
 }
@@ -47,26 +59,27 @@ function urlPin(file: string, version: string, url: string, sha256: string): Art
   return { file, version, sha256, source: { kind: "url", url } };
 }
 
-function packetEventsPin(platform: PacketEventsPlatform, sha256: string): ArtifactPin {
-  const file = `packetevents-${platform}-${PACKETEVENTS_VERSION}.jar`;
-  return {
-    file,
-    version: PACKETEVENTS_VERSION,
-    sha256,
-    source: { kind: "url", url: `https://github.com/retrooper/packetevents/releases/download/v${PACKETEVENTS_VERSION}/${file}` },
-  };
-}
+export const BUNGEECORD_BUILD = 2118;
 
 export const ARTIFACTS = {
-  paperLatest: fillPin("paper", "26.1.2", 74, 25, "1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7"),
+  paperLatest: fillPin("paper", "26.4", 66, 25, "e5fc7968d3f398c7d1a14de363a4d10863156746ddf117740ee20b6587e5d480"),
   paper121: fillPin("paper", "1.21.11", 132, 21, "5ffef465eeeb5f2a3c23a24419d97c51afd7dbb4923ff42df9a3f58bba1ccfba"),
   paperLegacy: fillPin("paper", "1.8.8", 445, 8, "7ff6d2cec671ef0d95b3723b5c92890118fb882d73b7f8fa0a2cd31d97c55f86"),
-  foliaLatest: fillPin("folia", "26.1.2", 8, 25, "607afd1c3320008e1ffd2eaee6780ace4419d5f8c527b75e79f259be79ebf57b"),
-  velocityLatest: fillPin("velocity", "4.3.1", 45, 25, "0844bcabdcdb4f5b875906fd4c3365bc1bb76918e42bc595ed88ad195258dd75"),
+  foliaLatest: fillPin("folia", "26.3", 31, 25, "c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e"),
+  velocityLatest: fillPin("velocity", "4.4.0", 1, 25, "4a0961a649e969fb900b34402d4433dc8dc6e76b17f3b0b8e6c6f984e421c7ea"),
   velocity121: fillPin("velocity", "3.5.1", 615, 21, "b4e3164df5377346854dc6cb9e6a78022b1946ff69e89676313f5f6f1c6f0fb3"),
-  packeteventsSpigot: packetEventsPin("spigot", "060087c58ec268eae7dd0eb1f17ac3bea1eaadda1693414141ff64e506091bd7"),
-  packeteventsVelocity: packetEventsPin("velocity", "0772f64b51aaf79132c76bb1503707ea0d35433713d5312e67401eaa599d271b"),
-  packeteventsBungeecord: packetEventsPin("bungeecord", "21c94ee93796161df7e6a24f66a02f2f210ee12df15aecec7f821d6356d60326"),
+  get packeteventsSpigot(): ArtifactPin {
+    return packetEventsPin("spigot");
+  },
+  get packeteventsVelocity(): ArtifactPin {
+    return packetEventsPin("velocity");
+  },
+  get packeteventsBungeecord(): ArtifactPin {
+    return packetEventsPin("bungeecord");
+  },
+  get packeteventsFabric(): ArtifactPin {
+    return packetEventsPin("fabric");
+  },
   advancedban: urlPin(
     "AdvancedBan-Bundle-2.3.0-RELEASE.jar",
     "2.3.0",
@@ -128,38 +141,41 @@ export const ARTIFACTS = {
     "bda4685105977fca2e209820a9f0ad24275bd103390a03236f38e59bfdac58e6",
   ),
   viaversion: urlPin(
-    "ViaVersion-5.12.2.jar",
-    "5.12.2",
-    "https://github.com/ViaVersion/ViaVersion/releases/download/5.12.2/ViaVersion-5.12.2.jar",
-    "24e4876fefe73e08a4c87cd6c457ee0916e62dd69656631caf41e26f909d504b",
+    "ViaVersion-5.13.0.jar",
+    "5.13.0",
+    "https://github.com/ViaVersion/ViaVersion/releases/download/5.13.0/ViaVersion-5.13.0.jar",
+    "ee701c51831df6a3e448fcbd25524c44a91fda0f5ce43b05cc4fe384c44f0c6f",
   ),
   viabackwards: urlPin(
-    "ViaBackwards-5.12.2.jar",
-    "5.12.2",
-    "https://github.com/ViaVersion/ViaBackwards/releases/download/5.12.2/ViaBackwards-5.12.2.jar",
-    "9a148a80ea22074f4bd1626cdbe254a4cd998bf44e7ceaff4e285a1b6b35da42",
+    "ViaBackwards-5.13.0.jar",
+    "5.13.0",
+    "https://github.com/ViaVersion/ViaBackwards/releases/download/5.13.0/ViaBackwards-5.13.0.jar",
+    "29bf2a19ea4cb32029694053646fb4f60cddf71987394c1fd6e48444854bc0bf",
   ),
   viarewind: urlPin(
-    "ViaRewind-4.2.0.jar",
-    "4.2.0",
-    "https://github.com/ViaVersion/ViaRewind/releases/download/4.2.0/ViaRewind-4.2.0.jar",
-    "d6634ba57bb82d5161c68dfb393571cdf40511a0beb1b04b8c7ed794a3532c6a",
+    "ViaRewind-4.2.1.jar",
+    "4.2.1",
+    "https://github.com/ViaVersion/ViaRewind/releases/download/4.2.1/ViaRewind-4.2.1.jar",
+    "6a3e948325025d521c881fc1be55aca4069ad58e1e8eca00aea90f0c2d4f74a6",
   ),
   bungeecord: {
-    file: "bungeecord-2111.jar",
-    version: "26.1-R0.1-SNAPSHOT build 2111",
-    sha256: "1d9dbc31b57b22a37553f160ac1b61762717e9e4a6a1341f3dd27a1f6f2671fd",
+    file: `bungeecord-${String(BUNGEECORD_BUILD)}.jar`,
+    version: `26.1-R0.1-SNAPSHOT build ${String(BUNGEECORD_BUILD)}`,
+    sha256: "e345262275e266c2750a1df9ff141b133da7321ac0e9d5a4769237fcafbfa779",
     java: 17,
     source: {
       kind: "url",
-      url: "https://hub.spigotmc.org/jenkins/job/BungeeCord/2111/artifact/bootstrap/target/BungeeCord.jar",
+      url: `https://github.com/SpigotMC/BungeeCord/releases/download/build/b${String(BUNGEECORD_BUILD)}/BungeeCord.jar`,
     },
   },
+  ...FABRIC_ARTIFACTS,
+  ...FORGE_FAMILY_ARTIFACTS,
+  ...VOICE_ARTIFACTS,
 } as const satisfies Record<string, ArtifactPin | ServerPin>;
 
 export type ArtifactId = keyof typeof ARTIFACTS;
 
-function isArtifactId(value: string): value is ArtifactId {
+export function isArtifactId(value: string): value is ArtifactId {
   return Object.hasOwn(ARTIFACTS, value);
 }
 
@@ -171,8 +187,30 @@ export type VelocityArtifactId = Extract<ArtifactId, `velocity${string}`>;
 
 export type ProxyArtifactId = VelocityArtifactId | "bungeecord";
 
-export function artifactPath(id: ArtifactId): string {
-  return join(ARTIFACT_DIR, ARTIFACTS[id].file);
+export type ArtifactRef = ArtifactId | ArtifactPin;
+
+function pinOf(ref: ArtifactRef): ArtifactPin {
+  return typeof ref === "string" ? ARTIFACTS[ref] : ref;
+}
+
+export function distinctPins(pins: readonly ArtifactPin[]): ArtifactPin[] {
+  const byFile = new Map<string, ArtifactPin>();
+  for (const pin of pins) {
+    const known = byFile.get(pin.file);
+    if (known !== undefined && !isDeepStrictEqual(known, pin)) {
+      throw new Error(`two different artifact pins share the cache file ${pin.file}; give one a distinct file name`);
+    }
+    byFile.set(pin.file, pin);
+  }
+  return [...byFile.values()];
+}
+
+export function knownArtifacts(): ArtifactPin[] {
+  return distinctPins([...ARTIFACT_IDS.map(pinOf), ...fabricTargetArtifacts(), ...forgeFamilyTargetArtifacts()]);
+}
+
+export function artifactPath(ref: ArtifactRef): string {
+  return join(ARTIFACT_DIR, pinOf(ref).file);
 }
 
 const fillBuildSchema = z.object({
@@ -213,39 +251,61 @@ async function matchesPin(file: string, pin: ArtifactPin): Promise<boolean> {
   return existsSync(file) && (await sha256OfFile(file)) === pin.sha256;
 }
 
+const PARTIAL_SUFFIX = /^\.(?:(\d+)\.[0-9a-f-]+\.)?part$/;
+
+function isAbandonedPartial(file: string, artifactFile: string): boolean {
+  if (!file.startsWith(artifactFile)) return false;
+  const match = PARTIAL_SUFFIX.exec(file.slice(artifactFile.length));
+  if (!match) return false;
+  const owner = match[1];
+  return owner === undefined || !processExists(Number(owner));
+}
+
+function removeAbandonedPartials(pin: ArtifactPin): void {
+  for (const file of readdirSync(ARTIFACT_DIR)) {
+    if (isAbandonedPartial(file, pin.file)) rmSync(join(ARTIFACT_DIR, file), { force: true });
+  }
+}
+
+async function installVerified(pin: ArtifactPin, destination: string, write: (temporary: string) => Promise<void>): Promise<void> {
+  const temporary = `${destination}.${String(process.pid)}.${randomUUID()}.part`;
+  try {
+    await write(temporary);
+    const actual = await sha256OfFile(temporary);
+    if (actual !== pin.sha256) throw new Error(`sha256 mismatch for ${pin.file}: got ${actual}, pinned ${pin.sha256}`);
+    renameSync(temporary, destination);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
 async function seedFromDirectory(pin: ArtifactPin, destination: string): Promise<boolean> {
   const seedDir = settings().artifactSeedDir;
   if (!seedDir) return false;
   const candidate = join(seedDir, pin.file);
   if (!(await matchesPin(candidate, pin))) return false;
-  copyFileSync(candidate, destination);
+  await installVerified(pin, destination, async (temporary) => copyFile(candidate, temporary));
   return true;
 }
 
-export async function ensureArtifact(id: ArtifactId, logger: Logger): Promise<string> {
-  const pin: ArtifactPin = ARTIFACTS[id];
-  const destination = artifactPath(id);
+export async function ensureArtifact(ref: ArtifactRef, logger: Logger): Promise<string> {
+  const pin = pinOf(ref);
+  const destination = artifactPath(pin);
   mkdirSync(ARTIFACT_DIR, { recursive: true });
+  removeAbandonedPartials(pin);
   if (await matchesPin(destination, pin)) return destination;
-  rmSync(destination, { force: true });
   if (await seedFromDirectory(pin, destination)) {
     logger.info(`seeded ${pin.file} from ${settings().artifactSeedDir ?? ""}`);
     return destination;
   }
-  const partial = `${destination}.part`;
   logger.info(`downloading ${pin.file}`);
-  await download(await resolveDownloadUrl(pin), partial);
-  const actual = await sha256OfFile(partial);
-  if (actual !== pin.sha256) {
-    rmSync(partial, { force: true });
-    throw new Error(`sha256 mismatch for ${pin.file}: got ${actual}, pinned ${pin.sha256}`);
-  }
-  renameSync(partial, destination);
+  const url = await resolveDownloadUrl(pin);
+  await installVerified(pin, destination, async (temporary) => download(url, temporary));
   return destination;
 }
 
-export async function ensureArtifacts(ids: readonly ArtifactId[], logger: Logger): Promise<void> {
-  await Promise.all(ids.map(async (id) => ensureArtifact(id, logger)));
+export async function ensureArtifacts(refs: readonly ArtifactRef[], logger: Logger): Promise<void> {
+  await Promise.all(refs.map(async (ref) => ensureArtifact(ref, logger)));
 }
 
 export function jarsUnder(directory: string): string[] {
@@ -255,8 +315,23 @@ export function jarsUnder(directory: string): string[] {
     .map((file) => join(directory, file));
 }
 
+const CACHED_ARTIFACT = /\.(?:jar|zip)$/;
+
+export function supersededFiles(present: readonly string[], pinned: readonly string[]): string[] {
+  const named = new Set(pinned);
+  return present.filter((file) => CACHED_ARTIFACT.test(file) && !named.has(file));
+}
+
+export function removeSupersededArtifacts(logger: Logger): void {
+  const pinned = knownArtifacts().map((pin) => pin.file);
+  const present = readdirSync(ARTIFACT_DIR, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name);
+  for (const file of supersededFiles(present, pinned)) {
+    logger.info(`removing ${file}, which is not a pinned artifact anymore`);
+    rmSync(join(ARTIFACT_DIR, file), { force: true });
+  }
+}
+
 export interface ArtifactStatus {
-  id: ArtifactId;
   file: string;
   version: string;
   cached: boolean;
@@ -264,11 +339,6 @@ export interface ArtifactStatus {
 
 export async function artifactStatuses(): Promise<ArtifactStatus[]> {
   return Promise.all(
-    ARTIFACT_IDS.map(async (id) => ({
-      id,
-      file: ARTIFACTS[id].file,
-      version: ARTIFACTS[id].version,
-      cached: await matchesPin(artifactPath(id), ARTIFACTS[id]),
-    })),
+    knownArtifacts().map(async (pin) => ({ file: pin.file, version: pin.version, cached: await matchesPin(artifactPath(pin), pin) })),
   );
 }

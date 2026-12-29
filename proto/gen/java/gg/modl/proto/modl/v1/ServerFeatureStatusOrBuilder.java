@@ -58,4 +58,31 @@ public interface ServerFeatureStatusOrBuilder extends
    * @return The replayMemoryBudgetMb.
    */
   int getReplayMemoryBudgetMb();
+
+  /**
+   * <code>optional .modl.v1.VoiceFeatureStatus voice = 6 [json_name = "voice"];</code>
+   * @return Whether the voice field is set.
+   */
+  boolean hasVoice();
+  /**
+   * <code>optional .modl.v1.VoiceFeatureStatus voice = 6 [json_name = "voice"];</code>
+   * @return The voice.
+   */
+  gg.modl.proto.modl.v1.VoiceFeatureStatus getVoice();
+  /**
+   * <code>optional .modl.v1.VoiceFeatureStatus voice = 6 [json_name = "voice"];</code>
+   */
+  gg.modl.proto.modl.v1.VoiceFeatureStatusOrBuilder getVoiceOrBuilder();
+
+  /**
+   * <code>bool chat_logging_enabled = 7 [json_name = "chatLoggingEnabled"];</code>
+   * @return The chatLoggingEnabled.
+   */
+  boolean getChatLoggingEnabled();
+
+  /**
+   * <code>bool server_features_absent = 8 [json_name = "serverFeaturesAbsent"];</code>
+   * @return The serverFeaturesAbsent.
+   */
+  boolean getServerFeaturesAbsent();
 }

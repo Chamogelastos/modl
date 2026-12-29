@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Value;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -18,15 +19,21 @@ public class SyncResponse {
     @Getter @Builder @NoArgsConstructor @AllArgsConstructor
     public static class SyncData {
         private List<PendingPunishment> pendingPunishments;
-        private List<PendingPunishment> recentlyStartedPunishments;
         private List<ModifiedPunishment> recentlyModifiedPunishments;
         private List<PlayerNotification> playerNotifications;
         private List<ActiveStaffMember> activeStaffMembers;
         private List<StaffNotification> staffNotifications;
-        private List<PendingStatWipe> pendingStatWipes;
         private List<Staff2faVerification> staff2faVerifications;
         private @Nullable Long staffPermissionsUpdatedAt, punishmentTypesUpdatedAt;
         private @Nullable String panelUrl;
+        private @Nullable List<InForce> inForce;
+    }
+
+    @Getter @NoArgsConstructor @AllArgsConstructor
+    public static class InForce {
+        private String minecraftUuid, username;
+        private @Nullable SimplePunishment ban;
+        private List<SimplePunishment> mutes;
     }
 
     @Getter @NoArgsConstructor @AllArgsConstructor
@@ -45,6 +52,13 @@ public class SyncResponse {
     public static class PunishmentWithModifications {
         private String id;
         private List<PunishmentModification> modifications;
+        private @Nullable PunishmentOutcome outcome;
+    }
+
+    @Value
+    public static class PunishmentOutcome {
+        boolean ended;
+        @Nullable Long expiration;
     }
 
     @Getter @NoArgsConstructor @AllArgsConstructor
@@ -53,19 +67,22 @@ public class SyncResponse {
         private @Nullable Long timestamp, effectiveDuration;
     }
 
-    @Getter @NoArgsConstructor @AllArgsConstructor
+    @Getter @AllArgsConstructor
     public static class PlayerNotification {
-        private String id, message, type;
-        private @Nullable String targetPlayerUuid;
-        private @Nullable Map<String, Object> data;
-        private @Nullable Long timestamp;
+        private final String id, message;
+        private final PlayerNotificationType type;
+        private final @Nullable String targetPlayerUuid;
+        private final @Nullable WarningNotice warning;
+        private final @Nullable TicketNotice ticket;
+        private final @Nullable Long timestamp;
     }
 
     @Getter @NoArgsConstructor @AllArgsConstructor
     public static class ActiveStaffMember {
-        private String minecraftUuid, minecraftUsername, staffUsername, staffRole, email, staffId;
+        private String minecraftUuid, minecraftUsername, staffUsername, staffRole, staffId;
         private List<String> permissions;
         private @Nullable Boolean twoFactorSessionValid;
+        private @Nullable Boolean superAdmin;
     }
 
     @Getter @NoArgsConstructor @AllArgsConstructor

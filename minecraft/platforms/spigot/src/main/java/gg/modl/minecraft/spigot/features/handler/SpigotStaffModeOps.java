@@ -1,15 +1,17 @@
 package gg.modl.minecraft.spigot.features.handler;
 
 import com.github.retrooper.packetevents.PacketEvents;
+import gg.modl.minecraft.core.text.ChatText;
 import gg.modl.minecraft.core.util.PublicMethods;
 import gg.modl.minecraft.features.TeleportOutcome;
+import gg.modl.minecraft.features.FeatureScheduler;
 import gg.modl.minecraft.features.locale.FeaturesLocaleManager;
 import gg.modl.minecraft.features.staffmode.PacketSidebar;
 import gg.modl.minecraft.features.staffmode.ScoreboardContent;
 import gg.modl.minecraft.features.staffmode.StaffGameMode;
 import gg.modl.minecraft.features.staffmode.StaffModeOps;
 import gg.modl.minecraft.features.staffmode.StartingLocation;
-import gg.modl.minecraft.spigot.Colors;
+import gg.modl.minecraft.spigot.SpigotChat;
 import gg.modl.minecraft.spigot.features.folia.AsyncTeleporter;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -18,6 +20,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jspecify.annotations.Nullable;
 
@@ -41,13 +44,18 @@ class SpigotStaffModeOps implements StaffModeOps {
 
     private final Logger logger;
     private final AsyncTeleporter teleporter;
+    private final FeatureScheduler scheduler;
     private final FeaturesLocaleManager localeManager;
     private final HotbarItems hotbarItems;
+    private final SpigotChat chat;
     private final PacketSidebar sidebar = new PacketSidebar(SCOREBOARD_OBJECTIVE_NAME);
 
-    SpigotStaffModeOps(Logger logger, AsyncTeleporter teleporter, FeaturesLocaleManager localeManager) {
+    SpigotStaffModeOps(Logger logger, AsyncTeleporter teleporter, FeatureScheduler scheduler,
+                       FeaturesLocaleManager localeManager, SpigotChat chat) {
         this.logger = logger;
+        this.chat = chat;
         this.teleporter = teleporter;
+        this.scheduler = scheduler;
         this.localeManager = localeManager;
         this.hotbarItems = new HotbarItems(logger, PacketEvents.getAPI().getServerManager().getVersion().toClientVersion());
     }
@@ -120,15 +128,15 @@ class SpigotStaffModeOps implements StaffModeOps {
     }
 
     @Override
-    public void setHotbarSlot(UUID uuid, int slot, String materialId, String displayName, List<String> lore) {
+    public void setHotbarSlot(UUID uuid, int slot, String materialId, ChatText displayName, List<ChatText> lore) {
         Player player = Bukkit.getPlayer(uuid);
         if (player == null) return;
         ItemStack item = hotbarItems.create(materialId);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(displayName);
-            if (lore != null && !lore.isEmpty()) {
-                meta.setLore(lore);
+            meta.setDisplayName(displayName.legacyText());
+            if (!lore.isEmpty()) {
+                meta.setLore(lore.stream().map(ChatText::legacyText).collect(Collectors.toList()));
             }
             item.setItemMeta(meta);
         }
@@ -186,11 +194,11 @@ class SpigotStaffModeOps implements StaffModeOps {
 
     @Override
     public void teleportToPlayer(UUID uuid, UUID targetUuid) {
-        Player player = Bukkit.getPlayer(uuid);
-        Player target = Bukkit.getPlayer(targetUuid);
-        if (player != null && target != null) {
-            teleporter.teleport(player, target.getLocation());
-        }
+        scheduler.runForPlayer(targetUuid, () -> {
+            Player player = Bukkit.getPlayer(uuid);
+            Player target = Bukkit.getPlayer(targetUuid);
+            if (player != null && target != null) teleporter.teleport(player, target.getLocation());
+        });
     }
 
     @Override
@@ -220,23 +228,30 @@ class SpigotStaffModeOps implements StaffModeOps {
 
     @Override
     public void openTargetInventory(UUID viewerUuid, UUID targetUuid) {
+        scheduler.runForPlayer(targetUuid, () -> {
+            Player target = Bukkit.getPlayer(targetUuid);
+            if (target == null) return;
+            String targetName = target.getName();
+            PlayerInventory inventory = target.getInventory();
+            @Nullable ItemStack[] snapshot = InventorySnapshot.of(inventory.getContents(), inventory.getArmorContents());
+            scheduler.runForPlayer(viewerUuid, () -> openSnapshot(viewerUuid, targetName, snapshot));
+        });
+    }
+
+    private void openSnapshot(UUID viewerUuid, String targetName, @Nullable ItemStack[] snapshot) {
         Player viewer = Bukkit.getPlayer(viewerUuid);
-        Player target = Bukkit.getPlayer(targetUuid);
-        if (viewer == null || target == null) return;
+        if (viewer == null) return;
         Inventory copy = SilentContainer.create(TARGET_INVENTORY_SIZE,
-                Colors.get(localeManager.getMessage("staff_mode.silent_container.inventory_title", mapOf("player", target.getName()))));
-        ItemStack[] contents = target.getInventory().getContents();
-        for (int i = 0; i < contents.length && i < TARGET_INVENTORY_SIZE; i++) {
-            copy.setItem(i, contents[i] == null ? null : contents[i].clone());
+                localeManager.text("staff_mode.silent_container.inventory_title", mapOf("player", targetName)));
+        for (int i = 0; i < Math.min(snapshot.length, TARGET_INVENTORY_SIZE); i++) {
+            copy.setItem(i, snapshot[i]);
         }
         viewer.openInventory(copy);
     }
 
     @Override
-    public void sendMessage(UUID uuid, String message) {
+    public void sendMessage(UUID uuid, ChatText message) {
         Player player = Bukkit.getPlayer(uuid);
-        if (player != null && player.isOnline()) {
-            player.sendMessage(message);
-        }
+        if (player != null && player.isOnline()) chat.send(player, message);
     }
 }

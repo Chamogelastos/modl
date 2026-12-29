@@ -1,6 +1,5 @@
 package gg.modl.backend.hostedimport.controller;
 
-import gg.modl.backend.hostedimport.mapping.StaffPlan;
 import gg.modl.backend.hostedimport.service.HostedImportService;
 import gg.modl.backend.hostedimport.service.ImportRequests;
 import gg.modl.backend.hostedimport.service.HostedImportException;
@@ -8,6 +7,7 @@ import gg.modl.backend.infrastructure.authorization.PanelAccessRule;
 import gg.modl.backend.infrastructure.authorization.RequiresPanelPermission;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
+import gg.modl.backend.infrastructure.util.TextValues;
 import gg.modl.backend.server.data.Server;
 import gg.modl.proto.modl.v1.BeginHostedImportUploadRequest;
 import gg.modl.proto.modl.v1.HostedImportActionRequest;
@@ -21,7 +21,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.HashSet;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -49,7 +48,7 @@ public class PanelHostedImportController {
     @PostMapping("/upload")
     public HostedImportState beginUpload(@RequestBody BeginHostedImportUploadRequest body, HttpServletRequest request) {
         Server server = RequestUtil.getRequestServer(request);
-        service.beginUpload(server, new ImportRequests.BeginUpload(body.getSizeBytes(), blankToNull(body.getFileName()),
+        service.beginUpload(server, new ImportRequests.BeginUpload(body.getSizeBytes(), TextValues.blankToNull(body.getFileName()),
             body.hasExpectedSha256() ? body.getExpectedSha256() : null));
         return state(request);
     }
@@ -84,11 +83,7 @@ public class PanelHostedImportController {
 
     @GetMapping("/staff")
     public HostedImportStaffPage staff(@RequestParam(required = false) @Nullable String cursor, HttpServletRequest request) {
-        Server server = RequestUtil.getRequestServer(request);
-        int offset = offset(cursor);
-        List<StaffPlan.Candidate> page = service.staffPage(server, offset);
-        return HostedImportProtoMapper.toStaffPage(page, offset, HostedImportService.staffPageSize(),
-            service.preview(server).staff().size());
+        return HostedImportProtoMapper.toStaffPage(service.staffPage(RequestUtil.getRequestServer(request), offset(cursor)));
     }
 
     @PostMapping("/start")
@@ -136,10 +131,5 @@ public class PanelHostedImportController {
         } catch (NumberFormatException e) {
             throw new HostedImportException(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "Unknown page cursor");
         }
-    }
-
-    @Nullable
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 }

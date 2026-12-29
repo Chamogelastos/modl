@@ -6,14 +6,19 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public final class CancellableQueries {
+    private static final Logger LOGGER = Logger.getLogger(CancellableQueries.class.getName());
+    private static final int FETCH_SIZE = 500;
     private static final String CANCELLED = "The import query was cancelled";
 
     private volatile @Nullable Statement running;
     private volatile boolean cancelled;
 
     public void read(PreparedStatement statement, SqlSession.Binder binder, SqlSession.RowReader reader) throws SQLException {
+        statement.setFetchSize(FETCH_SIZE);
         binder.bind(statement);
         running = statement;
         try {
@@ -40,6 +45,7 @@ public final class CancellableQueries {
     }
 
     public ResultSet open(PreparedStatement statement) throws SQLException {
+        statement.setFetchSize(FETCH_SIZE);
         running = statement;
         try {
             requireActive();
@@ -68,8 +74,8 @@ public final class CancellableQueries {
         if (statement == null) return;
         try {
             statement.cancel();
-        } catch (SQLException | RuntimeException alreadyDone) {
-            cancelled = true;
+        } catch (SQLException | RuntimeException refused) {
+            LOGGER.log(Level.FINE, "The running import query could not be cancelled", refused);
         }
     }
 }

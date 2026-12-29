@@ -3,6 +3,7 @@ package gg.modl.minecraft.api.http.response;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -18,7 +19,8 @@ public class StaffPermissionsResponse {
 
     @Getter @NoArgsConstructor @AllArgsConstructor
     public static class StaffMember {
-        private String minecraftUuid, minecraftUsername, staffUsername, staffId, staffRole, email;
+        private String minecraftUuid, minecraftUsername, staffUsername, staffId, staffRole;
         private List<String> permissions;
+        private @Nullable Boolean superAdmin;
     }
 }

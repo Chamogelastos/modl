@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,7 +18,7 @@ import static org.mockito.Mockito.when;
 import gg.modl.backend.auth.password.AccountPasswords;
 import gg.modl.backend.auth.repository.StaffCredentialRepository;
 import gg.modl.backend.auth.settings.SignInSettingsStub;
-import gg.modl.backend.auth.ImmediateUnitOfWork;
+import gg.modl.backend.database.failure.DatabaseUnavailableException;
 import gg.modl.backend.email.EmailCapability;
 import gg.modl.backend.email.EmailService;
 import gg.modl.backend.email.ValidityPeriod;
@@ -27,14 +29,17 @@ import gg.modl.backend.instance.PublicUrls;
 import gg.modl.backend.log.service.PanelActionAuditor;
 import gg.modl.backend.role.data.StaffRole;
 import gg.modl.backend.role.service.PermissionService;
-import gg.modl.backend.role.service.RoleAuthorization.PerformerAuthority;
 import gg.modl.backend.role.service.RankLocks;
+import gg.modl.backend.role.service.RoleAuthorization.PerformerAuthority;
 import gg.modl.backend.role.service.RoleAuthorization;
+import gg.modl.backend.role.service.StoredRoles;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.staff.data.Invitation;
+import gg.modl.backend.staff.dto.request.InviteStaffRequest;
 import gg.modl.backend.staff.dto.response.InviteResultResponse;
 import gg.modl.backend.staff.repository.InvitationRepository;
 import gg.modl.backend.staff.repository.StaffRepository;
+import gg.modl.backend.support.ImmediateUnitOfWork;
 import gg.modl.backend.support.TestServers;
 import java.time.Clock;
 import java.time.Instant;
@@ -48,7 +53,7 @@ class InvitationServiceResendTest {
     private static final String INVITATION_ID = "invitation-id";
     private static final String INVITEE = "admin-candidate@example.com";
     private static final String FRESH_TOKEN = "fresh-invitation-token";
-    private static final String FRESH_LINK = "https://panel.example.com/accept-invitation?token=" + FRESH_TOKEN;
+    private static final String FRESH_LINK = "https://panel.example.com/accept-invitation#token=" + FRESH_TOKEN;
     private static final String PREVIOUS_HASH = "previous-token-hash";
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant PREVIOUS_EXPIRY = NOW.plusSeconds(3600);
@@ -56,12 +61,16 @@ class InvitationServiceResendTest {
     private static final PerformerAuthority MODERATOR = new PerformerAuthority("mod@example.com", "moderator", false, true);
 
     private final InvitationRepository invitationRepository = mock(InvitationRepository.class);
-    private final PermissionService permissionService = mock(PermissionService.class);
     private final EmailService emailService = mock(EmailService.class);
     private final IdGenerator idGenerator = mock(IdGenerator.class);
     private final PublicUrls publicUrls = mock(PublicUrls.class);
     private final OneTimeCodeCodec oneTimeCodeCodec = new OneTimeCodeCodec(() -> "invitation-test-secret");
     private final StaffRepository staffRepository = mock(StaffRepository.class);
+    private final PermissionService permissionService = StoredRoles.permissionsWith(staffRepository,
+        role(RoleAuthorization.SUPER_ADMIN_ROLE_ID, RoleAuthorization.SUPER_ADMIN_ROLE_NAME, 0),
+        role("admin", "Admin", 1), role("moderator", "Moderator", 2));
+    private final StaffChanges staffChanges = mock(StaffChanges.class);
+    private final PanelActionAuditor auditor = mock(PanelActionAuditor.class);
     private final InvitationService service = new InvitationService(
         staffRepository,
         invitationRepository,
@@ -74,7 +83,8 @@ class InvitationServiceResendTest {
         permissionService,
         new RoleAuthorization(permissionService, staffRepository, mock(StaffLookupCache.class)),
         mock(RankLocks.class),
-        mock(PanelActionAuditor.class),
+        staffChanges,
+        auditor,
         mock(StaffCredentialRepository.class), mock(AccountPasswords.class), SignInSettingsStub.emailCode(),
         new ImmediateUnitOfWork(),
         Clock.fixed(NOW, ZoneOffset.UTC)
@@ -83,19 +93,11 @@ class InvitationServiceResendTest {
 
     @BeforeEach
     void stubCollaborators() {
-        when(invitationRepository.findById(INVITATION_ID)).thenReturn(Optional.of(Invitation.builder()
-            .id(INVITATION_ID)
-            .email(INVITEE)
-            .roleId("admin")
-            .tokenHash(PREVIOUS_HASH)
-            .expiresAt(PREVIOUS_EXPIRY)
-            .build()));
-        when(permissionService.getRoleById(server, "admin")).thenReturn(Optional.of(role("admin", "Admin", 1)));
-        when(permissionService.getRoleById(server, "moderator")).thenReturn(Optional.of(role("moderator", "Moderator", 2)));
+        givenInvitationFor("admin");
         when(idGenerator.generateToken()).thenReturn(FRESH_TOKEN);
         when(publicUrls.invitation(FRESH_TOKEN)).thenReturn(FRESH_LINK);
         when(invitationRepository.rotateToken(eq(INVITATION_ID), eq(PREVIOUS_HASH), eq(oneTimeCodeCodec.hash(FRESH_TOKEN)),
-            any(Instant.class), any(Instant.class))).thenReturn(true);
+            any(Instant.class), any(Instant.class), any())).thenReturn(true);
     }
 
     @Test
@@ -103,19 +105,18 @@ class InvitationServiceResendTest {
         assertThrows(ForbiddenException.class, () -> service.resendInvitation(server, INVITATION_ID, MODERATOR));
 
         verify(invitationRepository, never())
-            .rotateToken(anyString(), anyString(), anyString(), any(Instant.class), any(Instant.class));
+            .rotateToken(anyString(), anyString(), anyString(), any(Instant.class), any(Instant.class), any());
         verifyNoInteractions(idGenerator, emailService);
     }
 
     @Test
     void invitationsForTheSuperAdminRoleCannotBeResentEvenByTheOwner() {
-        when(permissionService.getRoleById(server, "admin"))
-            .thenReturn(Optional.of(role(RoleAuthorization.SUPER_ADMIN_ROLE_ID, RoleAuthorization.SUPER_ADMIN_ROLE_NAME, 0)));
+        givenInvitationFor(RoleAuthorization.SUPER_ADMIN_ROLE_ID);
 
         assertThrows(ForbiddenException.class, () -> service.resendInvitation(server, INVITATION_ID, OWNER));
 
         verify(invitationRepository, never())
-            .rotateToken(anyString(), anyString(), anyString(), any(Instant.class), any(Instant.class));
+            .rotateToken(anyString(), anyString(), anyString(), any(Instant.class), any(Instant.class), any());
     }
 
     @Test
@@ -125,31 +126,84 @@ class InvitationServiceResendTest {
         assertTrue(result.isPresent());
         assertEquals(List.of(new InviteResultResponse.InviteLink(INVITEE, FRESH_LINK)), result.get().inviteLinks());
         verify(invitationRepository).rotateToken(eq(INVITATION_ID), eq(PREVIOUS_HASH), eq(oneTimeCodeCodec.hash(FRESH_TOKEN)),
-            any(Instant.class), any(Instant.class));
+            any(Instant.class), any(Instant.class), any());
         verify(invitationRepository, never())
-            .rotateToken(anyString(), anyString(), eq(FRESH_TOKEN), any(Instant.class), any(Instant.class));
+            .rotateToken(anyString(), anyString(), eq(FRESH_TOKEN), any(Instant.class), any(Instant.class), any());
         verify(emailService).sendStaffInviteEmail(eq(INVITEE), any(), eq("Admin"), eq(FRESH_LINK), any(ValidityPeriod.class));
     }
 
     @Test
-    void failedDeliveryRestoresThePreviousTokenHash() {
+    void aResendIsAuditedByRoleWithoutTheInvitedEmail() {
+        service.resendInvitation(server, INVITATION_ID, OWNER);
+
+        verify(auditor).recordStaffAction(server, OWNER.email(), "Resent a staff invitation for the Admin role");
+        verify(auditor, never()).recordStaffAction(any(), any(), contains("@"));
+    }
+
+    @Test
+    void sentInvitationsAreAuditedByCountAndRoleWithoutAnyEmail() {
+        when(publicUrls.invitation(anyString())).thenReturn(FRESH_LINK);
+
+        InviteResultResponse result = service.sendInvitations(server,
+            new InviteStaffRequest(null, List.of("first@example.com", "second@example.com"), "Admin"), OWNER);
+
+        assertEquals(2, result.success().size());
+        verify(auditor).recordStaffAction(server, OWNER.email(), "Invited 2 staff member(s) as Admin");
+        verify(auditor, never()).recordStaffAction(any(), any(), contains("@"));
+    }
+
+    @Test
+    void anInvitationTheDatabaseCannotStoreFailsWithTheDatabaseFailureInsteadOfARefusal() {
+        doThrow(new DatabaseUnavailableException(DatabaseUnavailableException.Reason.DISK_FULL))
+            .when(invitationRepository).insert(any(Invitation.class));
+
+        DatabaseUnavailableException failure = assertThrows(DatabaseUnavailableException.class, () ->
+            service.sendInvitations(server, new InviteStaffRequest("full@example.com", null, "Admin"), OWNER));
+
+        assertEquals("DATABASE_DISK_FULL", failure.code());
+        verifyNoInteractions(emailService);
+        verify(auditor, never()).recordStaffAction(any(), any(), any());
+    }
+
+    @Test
+    void invitationsDeliveredBeforeTheDatabaseFailsAreStillAudited() {
+        when(publicUrls.invitation(anyString())).thenReturn(FRESH_LINK);
+        doNothing().doThrow(new DatabaseUnavailableException(DatabaseUnavailableException.Reason.DISK_FULL))
+            .when(invitationRepository).insert(any(Invitation.class));
+
+        assertThrows(DatabaseUnavailableException.class, () -> service.sendInvitations(server,
+            new InviteStaffRequest(null, List.of("first@example.com", "second@example.com"), "Admin"), OWNER));
+
+        verify(emailService).sendStaffInviteEmail(eq("first@example.com"), any(), eq("Admin"), eq(FRESH_LINK),
+            any(ValidityPeriod.class));
+        verify(auditor).recordStaffAction(server, OWNER.email(), "Invited 1 staff member(s) as Admin");
+    }
+
+    @Test
+    void aResendWhoseDeliveryFailsRecordsNothing() {
         doThrow(new IllegalStateException("smtp down")).when(emailService)
             .sendStaffInviteEmail(anyString(), any(), anyString(), anyString(), any(ValidityPeriod.class));
 
         assertThrows(IllegalStateException.class, () -> service.resendInvitation(server, INVITATION_ID, OWNER));
 
-        verify(invitationRepository).rotateToken(eq(INVITATION_ID), eq(oneTimeCodeCodec.hash(FRESH_TOKEN)),
-            eq(PREVIOUS_HASH), eq(PREVIOUS_EXPIRY), eq(NOW));
+        verify(auditor, never()).recordStaffAction(any(), any(), any());
     }
 
     @Test
     void invitationConsumedOrRotatedConcurrentlyIsNotResent() {
         when(invitationRepository.rotateToken(eq(INVITATION_ID), eq(PREVIOUS_HASH), anyString(),
-            any(Instant.class), any(Instant.class))).thenReturn(false);
+            any(Instant.class), any(Instant.class), any())).thenReturn(false);
 
         assertTrue(service.resendInvitation(server, INVITATION_ID, OWNER).isEmpty());
 
-        verifyNoInteractions(emailService);
+        verifyNoInteractions(emailService, staffChanges);
+    }
+
+    @Test
+    void aResendRefreshesOpenPanels() {
+        service.resendInvitation(server, INVITATION_ID, OWNER);
+
+        verify(staffChanges).invitationsChanged(server);
     }
 
     @Test
@@ -157,6 +211,16 @@ class InvitationServiceResendTest {
         assertTrue(service.resendInvitation(server, "missing-id", OWNER).isEmpty());
 
         verifyNoInteractions(idGenerator, emailService);
+    }
+
+    private void givenInvitationFor(String roleId) {
+        when(invitationRepository.findById(INVITATION_ID)).thenReturn(Optional.of(Invitation.builder()
+            .id(INVITATION_ID)
+            .email(INVITEE)
+            .roleId(roleId)
+            .tokenHash(PREVIOUS_HASH)
+            .expiresAt(PREVIOUS_EXPIRY)
+            .build()));
     }
 
     private static StaffRole role(String id, String name, int order) {

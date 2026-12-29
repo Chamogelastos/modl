@@ -30,12 +30,9 @@ private static final long serialVersionUID = 0L;
   private MinecraftStaffSummaryResponse() {
     id_ = "";
     username_ = "";
-    email_ = "";
     role_ = "";
     minecraftUuid_ = "";
     minecraftUsername_ = "";
-    permissions_ =
-        com.google.protobuf.LazyStringArrayList.emptyList();
     lastServer_ = "";
   }
 
@@ -57,6 +54,7 @@ private static final long serialVersionUID = 0L;
             gg.modl.proto.modl.v1.MinecraftStaffSummaryResponse.class, gg.modl.proto.modl.v1.MinecraftStaffSummaryResponse.Builder.class);
   }
 
+  private int bitField0_;
   public static final int ID_FIELD_NUMBER = 1;
   @SuppressWarnings("serial")
   private volatile java.lang.Object id_ = "";
@@ -129,45 +127,6 @@ private static final long serialVersionUID = 0L;
           com.google.protobuf.ByteString.copyFromUtf8(
               (java.lang.String) ref);
       username_ = b;
-      return b;
-    } else {
-      return (com.google.protobuf.ByteString) ref;
-    }
-  }
-
-  public static final int EMAIL_FIELD_NUMBER = 3;
-  @SuppressWarnings("serial")
-  private volatile java.lang.Object email_ = "";
-  /**
-   * <code>string email = 3 [json_name = "email"];</code>
-   * @return The email.
-   */
-  @java.lang.Override
-  public java.lang.String getEmail() {
-    java.lang.Object ref = email_;
-    if (ref instanceof java.lang.String) {
-      return (java.lang.String) ref;
-    } else {
-      com.google.protobuf.ByteString bs = 
-          (com.google.protobuf.ByteString) ref;
-      java.lang.String s = bs.toStringUtf8();
-      email_ = s;
-      return s;
-    }
-  }
-  /**
-   * <code>string email = 3 [json_name = "email"];</code>
-   * @return The bytes for email.
-   */
-  @java.lang.Override
-  public com.google.protobuf.ByteString
-      getEmailBytes() {
-    java.lang.Object ref = email_;
-    if (ref instanceof java.lang.String) {
-      com.google.protobuf.ByteString b = 
-          com.google.protobuf.ByteString.copyFromUtf8(
-              (java.lang.String) ref);
-      email_ = b;
       return b;
     } else {
       return (com.google.protobuf.ByteString) ref;
@@ -291,43 +250,6 @@ private static final long serialVersionUID = 0L;
     }
   }
 
-  public static final int PERMISSIONS_FIELD_NUMBER = 7;
-  @SuppressWarnings("serial")
-  private com.google.protobuf.LazyStringArrayList permissions_ =
-      com.google.protobuf.LazyStringArrayList.emptyList();
-  /**
-   * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-   * @return A list containing the permissions.
-   */
-  public com.google.protobuf.ProtocolStringList
-      getPermissionsList() {
-    return permissions_;
-  }
-  /**
-   * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-   * @return The count of permissions.
-   */
-  public int getPermissionsCount() {
-    return permissions_.size();
-  }
-  /**
-   * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-   * @param index The index of the element to return.
-   * @return The permissions at the given index.
-   */
-  public java.lang.String getPermissions(int index) {
-    return permissions_.get(index);
-  }
-  /**
-   * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-   * @param index The index of the value to return.
-   * @return The bytes of the permissions at the given index.
-   */
-  public com.google.protobuf.ByteString
-      getPermissionsBytes(int index) {
-    return permissions_.getByteString(index);
-  }
-
   public static final int LAST_SEEN_FIELD_NUMBER = 8;
   private long lastSeen_ = 0L;
   /**
@@ -422,6 +344,25 @@ private static final long serialVersionUID = 0L;
     return updatedAt_;
   }
 
+  public static final int SUPER_ADMIN_FIELD_NUMBER = 14;
+  private boolean superAdmin_ = false;
+  /**
+   * <code>optional bool super_admin = 14 [json_name = "superAdmin"];</code>
+   * @return Whether the superAdmin field is set.
+   */
+  @java.lang.Override
+  public boolean hasSuperAdmin() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <code>optional bool super_admin = 14 [json_name = "superAdmin"];</code>
+   * @return The superAdmin.
+   */
+  @java.lang.Override
+  public boolean getSuperAdmin() {
+    return superAdmin_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -442,9 +383,6 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(username_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 2, username_);
     }
-    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(email_)) {
-      com.google.protobuf.GeneratedMessage.writeString(output, 3, email_);
-    }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(role_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 4, role_);
     }
@@ -453,9 +391,6 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(minecraftUsername_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 6, minecraftUsername_);
-    }
-    for (int i = 0; i < permissions_.size(); i++) {
-      com.google.protobuf.GeneratedMessage.writeString(output, 7, permissions_.getRaw(i));
     }
     if (lastSeen_ != 0L) {
       output.writeInt64(8, lastSeen_);
@@ -475,6 +410,9 @@ private static final long serialVersionUID = 0L;
     if (updatedAt_ != 0L) {
       output.writeInt64(13, updatedAt_);
     }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeBool(14, superAdmin_);
+    }
     getUnknownFields().writeTo(output);
   }
   private int computeSerializedSize_0() {
@@ -485,9 +423,6 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(username_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(2, username_);
     }
-    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(email_)) {
-      size += com.google.protobuf.GeneratedMessage.computeStringSize(3, email_);
-    }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(role_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(4, role_);
     }
@@ -496,14 +431,6 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(minecraftUsername_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(6, minecraftUsername_);
-    }
-    {
-      int dataSize = 0;
-      for (int i = 0; i < permissions_.size(); i++) {
-        dataSize += computeStringSizeNoTag(permissions_.getRaw(i));
-      }
-      size += dataSize;
-      size += 1 * getPermissionsList().size();
     }
     if (lastSeen_ != 0L) {
       size += com.google.protobuf.CodedOutputStream
@@ -527,6 +454,10 @@ private static final long serialVersionUID = 0L;
     if (updatedAt_ != 0L) {
       size += com.google.protobuf.CodedOutputStream
         .computeInt64Size(13, updatedAt_);
+    }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(14, superAdmin_);
     }
     return size;
   }
@@ -556,16 +487,12 @@ private static final long serialVersionUID = 0L;
         .equals(other.getId())) return false;
     if (!getUsername()
         .equals(other.getUsername())) return false;
-    if (!getEmail()
-        .equals(other.getEmail())) return false;
     if (!getRole()
         .equals(other.getRole())) return false;
     if (!getMinecraftUuid()
         .equals(other.getMinecraftUuid())) return false;
     if (!getMinecraftUsername()
         .equals(other.getMinecraftUsername())) return false;
-    if (!getPermissionsList()
-        .equals(other.getPermissionsList())) return false;
     if (getLastSeen()
         != other.getLastSeen()) return false;
     if (getTotalPlaytimeMs()
@@ -578,6 +505,11 @@ private static final long serialVersionUID = 0L;
         != other.getCreatedAt()) return false;
     if (getUpdatedAt()
         != other.getUpdatedAt()) return false;
+    if (hasSuperAdmin() != other.hasSuperAdmin()) return false;
+    if (hasSuperAdmin()) {
+      if (getSuperAdmin()
+          != other.getSuperAdmin()) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -593,18 +525,12 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getId().hashCode();
     hash = (37 * hash) + USERNAME_FIELD_NUMBER;
     hash = (53 * hash) + getUsername().hashCode();
-    hash = (37 * hash) + EMAIL_FIELD_NUMBER;
-    hash = (53 * hash) + getEmail().hashCode();
     hash = (37 * hash) + ROLE_FIELD_NUMBER;
     hash = (53 * hash) + getRole().hashCode();
     hash = (37 * hash) + MINECRAFT_UUID_FIELD_NUMBER;
     hash = (53 * hash) + getMinecraftUuid().hashCode();
     hash = (37 * hash) + MINECRAFT_USERNAME_FIELD_NUMBER;
     hash = (53 * hash) + getMinecraftUsername().hashCode();
-    if (getPermissionsCount() > 0) {
-      hash = (37 * hash) + PERMISSIONS_FIELD_NUMBER;
-      hash = (53 * hash) + getPermissionsList().hashCode();
-    }
     hash = (37 * hash) + LAST_SEEN_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
         getLastSeen());
@@ -621,6 +547,11 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + UPDATED_AT_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
         getUpdatedAt());
+    if (hasSuperAdmin()) {
+      hash = (37 * hash) + SUPER_ADMIN_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+          getSuperAdmin());
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -754,18 +685,16 @@ private static final long serialVersionUID = 0L;
       bitField0_ = 0;
       id_ = "";
       username_ = "";
-      email_ = "";
       role_ = "";
       minecraftUuid_ = "";
       minecraftUsername_ = "";
-      permissions_ =
-          com.google.protobuf.LazyStringArrayList.emptyList();
       lastSeen_ = 0L;
       totalPlaytimeMs_ = 0L;
       lastServer_ = "";
       punishmentsIssuedCount_ = 0;
       createdAt_ = 0L;
       updatedAt_ = 0L;
+      superAdmin_ = false;
       return this;
     }
 
@@ -806,39 +735,38 @@ private static final long serialVersionUID = 0L;
         result.username_ = username_;
       }
       if (((from_bitField0_ & 0x00000004) != 0)) {
-        result.email_ = email_;
-      }
-      if (((from_bitField0_ & 0x00000008) != 0)) {
         result.role_ = role_;
       }
-      if (((from_bitField0_ & 0x00000010) != 0)) {
+      if (((from_bitField0_ & 0x00000008) != 0)) {
         result.minecraftUuid_ = minecraftUuid_;
       }
-      if (((from_bitField0_ & 0x00000020) != 0)) {
+      if (((from_bitField0_ & 0x00000010) != 0)) {
         result.minecraftUsername_ = minecraftUsername_;
       }
-      if (((from_bitField0_ & 0x00000040) != 0)) {
-        permissions_.makeImmutable();
-        result.permissions_ = permissions_;
-      }
-      if (((from_bitField0_ & 0x00000080) != 0)) {
+      if (((from_bitField0_ & 0x00000020) != 0)) {
         result.lastSeen_ = lastSeen_;
       }
-      if (((from_bitField0_ & 0x00000100) != 0)) {
+      if (((from_bitField0_ & 0x00000040) != 0)) {
         result.totalPlaytimeMs_ = totalPlaytimeMs_;
       }
-      if (((from_bitField0_ & 0x00000200) != 0)) {
+      if (((from_bitField0_ & 0x00000080) != 0)) {
         result.lastServer_ = lastServer_;
       }
-      if (((from_bitField0_ & 0x00000400) != 0)) {
+      if (((from_bitField0_ & 0x00000100) != 0)) {
         result.punishmentsIssuedCount_ = punishmentsIssuedCount_;
       }
-      if (((from_bitField0_ & 0x00000800) != 0)) {
+      if (((from_bitField0_ & 0x00000200) != 0)) {
         result.createdAt_ = createdAt_;
       }
-      if (((from_bitField0_ & 0x00001000) != 0)) {
+      if (((from_bitField0_ & 0x00000400) != 0)) {
         result.updatedAt_ = updatedAt_;
       }
+      int to_bitField0_ = 0;
+      if (((from_bitField0_ & 0x00000800) != 0)) {
+        result.superAdmin_ = superAdmin_;
+        to_bitField0_ |= 0x00000001;
+      }
+      result.bitField0_ |= to_bitField0_;
     }
 
     @java.lang.Override
@@ -863,34 +791,19 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00000002;
         onChanged();
       }
-      if (!other.getEmail().isEmpty()) {
-        email_ = other.email_;
-        bitField0_ |= 0x00000004;
-        onChanged();
-      }
       if (!other.getRole().isEmpty()) {
         role_ = other.role_;
-        bitField0_ |= 0x00000008;
+        bitField0_ |= 0x00000004;
         onChanged();
       }
       if (!other.getMinecraftUuid().isEmpty()) {
         minecraftUuid_ = other.minecraftUuid_;
-        bitField0_ |= 0x00000010;
+        bitField0_ |= 0x00000008;
         onChanged();
       }
       if (!other.getMinecraftUsername().isEmpty()) {
         minecraftUsername_ = other.minecraftUsername_;
-        bitField0_ |= 0x00000020;
-        onChanged();
-      }
-      if (!other.permissions_.isEmpty()) {
-        if (permissions_.isEmpty()) {
-          permissions_ = other.permissions_;
-          bitField0_ |= 0x00000040;
-        } else {
-          ensurePermissionsIsMutable();
-          permissions_.addAll(other.permissions_);
-        }
+        bitField0_ |= 0x00000010;
         onChanged();
       }
       if (other.getLastSeen() != 0L) {
@@ -901,7 +814,7 @@ private static final long serialVersionUID = 0L;
       }
       if (!other.getLastServer().isEmpty()) {
         lastServer_ = other.lastServer_;
-        bitField0_ |= 0x00000200;
+        bitField0_ |= 0x00000080;
         onChanged();
       }
       if (other.getPunishmentsIssuedCount() != 0) {
@@ -912,6 +825,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getUpdatedAt() != 0L) {
         setUpdatedAt(other.getUpdatedAt());
+      }
+      if (other.hasSuperAdmin()) {
+        setSuperAdmin(other.getSuperAdmin());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -947,61 +863,56 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000002;
               break;
             } // case 18
-            case 26: {
-              email_ = input.readStringRequireUtf8();
-              bitField0_ |= 0x00000004;
-              break;
-            } // case 26
             case 34: {
               role_ = input.readStringRequireUtf8();
-              bitField0_ |= 0x00000008;
+              bitField0_ |= 0x00000004;
               break;
             } // case 34
             case 42: {
               minecraftUuid_ = input.readStringRequireUtf8();
-              bitField0_ |= 0x00000010;
+              bitField0_ |= 0x00000008;
               break;
             } // case 42
             case 50: {
               minecraftUsername_ = input.readStringRequireUtf8();
-              bitField0_ |= 0x00000020;
+              bitField0_ |= 0x00000010;
               break;
             } // case 50
-            case 58: {
-              ensurePermissionsIsMutable();
-              permissions_.add(input.readStringRequireUtf8());
-              break;
-            } // case 58
             case 64: {
               lastSeen_ = input.readInt64();
-              bitField0_ |= 0x00000080;
+              bitField0_ |= 0x00000020;
               break;
             } // case 64
             case 72: {
               totalPlaytimeMs_ = input.readInt64();
-              bitField0_ |= 0x00000100;
+              bitField0_ |= 0x00000040;
               break;
             } // case 72
             case 82: {
               lastServer_ = input.readStringRequireUtf8();
-              bitField0_ |= 0x00000200;
+              bitField0_ |= 0x00000080;
               break;
             } // case 82
             case 88: {
               punishmentsIssuedCount_ = input.readInt32();
-              bitField0_ |= 0x00000400;
+              bitField0_ |= 0x00000100;
               break;
             } // case 88
             case 96: {
               createdAt_ = input.readInt64();
-              bitField0_ |= 0x00000800;
+              bitField0_ |= 0x00000200;
               break;
             } // case 96
             case 104: {
               updatedAt_ = input.readInt64();
-              bitField0_ |= 0x00001000;
+              bitField0_ |= 0x00000400;
               break;
             } // case 104
+            case 112: {
+              superAdmin_ = input.readBool();
+              bitField0_ |= 0x00000800;
+              break;
+            } // case 112
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1163,78 +1074,6 @@ private static final long serialVersionUID = 0L;
       return this;
     }
 
-    private java.lang.Object email_ = "";
-    /**
-     * <code>string email = 3 [json_name = "email"];</code>
-     * @return The email.
-     */
-    public java.lang.String getEmail() {
-      java.lang.Object ref = email_;
-      if (!(ref instanceof java.lang.String)) {
-        com.google.protobuf.ByteString bs =
-            (com.google.protobuf.ByteString) ref;
-        java.lang.String s = bs.toStringUtf8();
-        email_ = s;
-        return s;
-      } else {
-        return (java.lang.String) ref;
-      }
-    }
-    /**
-     * <code>string email = 3 [json_name = "email"];</code>
-     * @return The bytes for email.
-     */
-    public com.google.protobuf.ByteString
-        getEmailBytes() {
-      java.lang.Object ref = email_;
-      if (ref instanceof String) {
-        com.google.protobuf.ByteString b = 
-            com.google.protobuf.ByteString.copyFromUtf8(
-                (java.lang.String) ref);
-        email_ = b;
-        return b;
-      } else {
-        return (com.google.protobuf.ByteString) ref;
-      }
-    }
-    /**
-     * <code>string email = 3 [json_name = "email"];</code>
-     * @param value The email to set.
-     * @return This builder for chaining.
-     */
-    public Builder setEmail(
-        java.lang.String value) {
-      java.util.Objects.requireNonNull(value);
-      email_ = value;
-      bitField0_ |= 0x00000004;
-      onChanged();
-      return this;
-    }
-    /**
-     * <code>string email = 3 [json_name = "email"];</code>
-     * @return This builder for chaining.
-     */
-    public Builder clearEmail() {
-      email_ = getDefaultInstance().getEmail();
-      bitField0_ = (bitField0_ & ~0x00000004);
-      onChanged();
-      return this;
-    }
-    /**
-     * <code>string email = 3 [json_name = "email"];</code>
-     * @param value The bytes for email to set.
-     * @return This builder for chaining.
-     */
-    public Builder setEmailBytes(
-        com.google.protobuf.ByteString value) {
-      java.util.Objects.requireNonNull(value);
-      checkByteStringIsUtf8(value);
-      email_ = value;
-      bitField0_ |= 0x00000004;
-      onChanged();
-      return this;
-    }
-
     private java.lang.Object role_ = "";
     /**
      * <code>string role = 4 [json_name = "role"];</code>
@@ -1278,7 +1117,7 @@ private static final long serialVersionUID = 0L;
         java.lang.String value) {
       java.util.Objects.requireNonNull(value);
       role_ = value;
-      bitField0_ |= 0x00000008;
+      bitField0_ |= 0x00000004;
       onChanged();
       return this;
     }
@@ -1288,7 +1127,7 @@ private static final long serialVersionUID = 0L;
      */
     public Builder clearRole() {
       role_ = getDefaultInstance().getRole();
-      bitField0_ = (bitField0_ & ~0x00000008);
+      bitField0_ = (bitField0_ & ~0x00000004);
       onChanged();
       return this;
     }
@@ -1302,7 +1141,7 @@ private static final long serialVersionUID = 0L;
       java.util.Objects.requireNonNull(value);
       checkByteStringIsUtf8(value);
       role_ = value;
-      bitField0_ |= 0x00000008;
+      bitField0_ |= 0x00000004;
       onChanged();
       return this;
     }
@@ -1350,7 +1189,7 @@ private static final long serialVersionUID = 0L;
         java.lang.String value) {
       java.util.Objects.requireNonNull(value);
       minecraftUuid_ = value;
-      bitField0_ |= 0x00000010;
+      bitField0_ |= 0x00000008;
       onChanged();
       return this;
     }
@@ -1360,7 +1199,7 @@ private static final long serialVersionUID = 0L;
      */
     public Builder clearMinecraftUuid() {
       minecraftUuid_ = getDefaultInstance().getMinecraftUuid();
-      bitField0_ = (bitField0_ & ~0x00000010);
+      bitField0_ = (bitField0_ & ~0x00000008);
       onChanged();
       return this;
     }
@@ -1374,7 +1213,7 @@ private static final long serialVersionUID = 0L;
       java.util.Objects.requireNonNull(value);
       checkByteStringIsUtf8(value);
       minecraftUuid_ = value;
-      bitField0_ |= 0x00000010;
+      bitField0_ |= 0x00000008;
       onChanged();
       return this;
     }
@@ -1422,7 +1261,7 @@ private static final long serialVersionUID = 0L;
         java.lang.String value) {
       java.util.Objects.requireNonNull(value);
       minecraftUsername_ = value;
-      bitField0_ |= 0x00000020;
+      bitField0_ |= 0x00000010;
       onChanged();
       return this;
     }
@@ -1432,7 +1271,7 @@ private static final long serialVersionUID = 0L;
      */
     public Builder clearMinecraftUsername() {
       minecraftUsername_ = getDefaultInstance().getMinecraftUsername();
-      bitField0_ = (bitField0_ & ~0x00000020);
+      bitField0_ = (bitField0_ & ~0x00000010);
       onChanged();
       return this;
     }
@@ -1446,118 +1285,7 @@ private static final long serialVersionUID = 0L;
       java.util.Objects.requireNonNull(value);
       checkByteStringIsUtf8(value);
       minecraftUsername_ = value;
-      bitField0_ |= 0x00000020;
-      onChanged();
-      return this;
-    }
-
-    private com.google.protobuf.LazyStringArrayList permissions_ =
-        com.google.protobuf.LazyStringArrayList.emptyList();
-    private void ensurePermissionsIsMutable() {
-      if (!permissions_.isModifiable()) {
-        permissions_ = new com.google.protobuf.LazyStringArrayList(permissions_);
-      }
-      bitField0_ |= 0x00000040;
-    }
-    /**
-     * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-     * @return A list containing the permissions.
-     */
-    public com.google.protobuf.ProtocolStringList
-        getPermissionsList() {
-      permissions_.makeImmutable();
-      return permissions_;
-    }
-    /**
-     * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-     * @return The count of permissions.
-     */
-    public int getPermissionsCount() {
-      return permissions_.size();
-    }
-    /**
-     * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-     * @param index The index of the element to return.
-     * @return The permissions at the given index.
-     */
-    public java.lang.String getPermissions(int index) {
-      return permissions_.get(index);
-    }
-    /**
-     * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-     * @param index The index of the value to return.
-     * @return The bytes of the permissions at the given index.
-     */
-    public com.google.protobuf.ByteString
-        getPermissionsBytes(int index) {
-      return permissions_.getByteString(index);
-    }
-    /**
-     * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-     * @param index The index to set the value at.
-     * @param value The permissions to set.
-     * @return This builder for chaining.
-     */
-    public Builder setPermissions(
-        int index, java.lang.String value) {
-      java.util.Objects.requireNonNull(value);
-      ensurePermissionsIsMutable();
-      permissions_.set(index, value);
-      bitField0_ |= 0x00000040;
-      onChanged();
-      return this;
-    }
-    /**
-     * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-     * @param value The permissions to add.
-     * @return This builder for chaining.
-     */
-    public Builder addPermissions(
-        java.lang.String value) {
-      java.util.Objects.requireNonNull(value);
-      ensurePermissionsIsMutable();
-      permissions_.add(value);
-      bitField0_ |= 0x00000040;
-      onChanged();
-      return this;
-    }
-    /**
-     * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-     * @param values The permissions to add.
-     * @return This builder for chaining.
-     */
-    public Builder addAllPermissions(
-        java.lang.Iterable<java.lang.String> values) {
-      ensurePermissionsIsMutable();
-      com.google.protobuf.AbstractMessageLite.Builder.addAll(
-          values, permissions_);
-      bitField0_ |= 0x00000040;
-      onChanged();
-      return this;
-    }
-    /**
-     * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-     * @return This builder for chaining.
-     */
-    public Builder clearPermissions() {
-      permissions_ =
-        com.google.protobuf.LazyStringArrayList.emptyList();
-      bitField0_ = (bitField0_ & ~0x00000040);;
-      onChanged();
-      return this;
-    }
-    /**
-     * <code>repeated string permissions = 7 [json_name = "permissions"];</code>
-     * @param value The bytes of the permissions to add.
-     * @return This builder for chaining.
-     */
-    public Builder addPermissionsBytes(
-        com.google.protobuf.ByteString value) {
-      java.util.Objects.requireNonNull(value);
-      checkByteStringIsUtf8(value);
-      ensurePermissionsIsMutable();
-      permissions_.add(value);
-      bitField0_ |= 0x00000040;
+      bitField0_ |= 0x00000010;
       onChanged();
       return this;
     }
@@ -1579,7 +1307,7 @@ private static final long serialVersionUID = 0L;
     public Builder setLastSeen(long value) {
 
       lastSeen_ = value;
-      bitField0_ |= 0x00000080;
+      bitField0_ |= 0x00000020;
       onChanged();
       return this;
     }
@@ -1588,7 +1316,7 @@ private static final long serialVersionUID = 0L;
      * @return This builder for chaining.
      */
     public Builder clearLastSeen() {
-      bitField0_ = (bitField0_ & ~0x00000080);
+      bitField0_ = (bitField0_ & ~0x00000020);
       lastSeen_ = 0L;
       onChanged();
       return this;
@@ -1611,7 +1339,7 @@ private static final long serialVersionUID = 0L;
     public Builder setTotalPlaytimeMs(long value) {
 
       totalPlaytimeMs_ = value;
-      bitField0_ |= 0x00000100;
+      bitField0_ |= 0x00000040;
       onChanged();
       return this;
     }
@@ -1620,7 +1348,7 @@ private static final long serialVersionUID = 0L;
      * @return This builder for chaining.
      */
     public Builder clearTotalPlaytimeMs() {
-      bitField0_ = (bitField0_ & ~0x00000100);
+      bitField0_ = (bitField0_ & ~0x00000040);
       totalPlaytimeMs_ = 0L;
       onChanged();
       return this;
@@ -1669,7 +1397,7 @@ private static final long serialVersionUID = 0L;
         java.lang.String value) {
       java.util.Objects.requireNonNull(value);
       lastServer_ = value;
-      bitField0_ |= 0x00000200;
+      bitField0_ |= 0x00000080;
       onChanged();
       return this;
     }
@@ -1679,7 +1407,7 @@ private static final long serialVersionUID = 0L;
      */
     public Builder clearLastServer() {
       lastServer_ = getDefaultInstance().getLastServer();
-      bitField0_ = (bitField0_ & ~0x00000200);
+      bitField0_ = (bitField0_ & ~0x00000080);
       onChanged();
       return this;
     }
@@ -1693,7 +1421,7 @@ private static final long serialVersionUID = 0L;
       java.util.Objects.requireNonNull(value);
       checkByteStringIsUtf8(value);
       lastServer_ = value;
-      bitField0_ |= 0x00000200;
+      bitField0_ |= 0x00000080;
       onChanged();
       return this;
     }
@@ -1715,7 +1443,7 @@ private static final long serialVersionUID = 0L;
     public Builder setPunishmentsIssuedCount(int value) {
 
       punishmentsIssuedCount_ = value;
-      bitField0_ |= 0x00000400;
+      bitField0_ |= 0x00000100;
       onChanged();
       return this;
     }
@@ -1724,7 +1452,7 @@ private static final long serialVersionUID = 0L;
      * @return This builder for chaining.
      */
     public Builder clearPunishmentsIssuedCount() {
-      bitField0_ = (bitField0_ & ~0x00000400);
+      bitField0_ = (bitField0_ & ~0x00000100);
       punishmentsIssuedCount_ = 0;
       onChanged();
       return this;
@@ -1747,7 +1475,7 @@ private static final long serialVersionUID = 0L;
     public Builder setCreatedAt(long value) {
 
       createdAt_ = value;
-      bitField0_ |= 0x00000800;
+      bitField0_ |= 0x00000200;
       onChanged();
       return this;
     }
@@ -1756,7 +1484,7 @@ private static final long serialVersionUID = 0L;
      * @return This builder for chaining.
      */
     public Builder clearCreatedAt() {
-      bitField0_ = (bitField0_ & ~0x00000800);
+      bitField0_ = (bitField0_ & ~0x00000200);
       createdAt_ = 0L;
       onChanged();
       return this;
@@ -1779,7 +1507,7 @@ private static final long serialVersionUID = 0L;
     public Builder setUpdatedAt(long value) {
 
       updatedAt_ = value;
-      bitField0_ |= 0x00001000;
+      bitField0_ |= 0x00000400;
       onChanged();
       return this;
     }
@@ -1788,8 +1516,48 @@ private static final long serialVersionUID = 0L;
      * @return This builder for chaining.
      */
     public Builder clearUpdatedAt() {
-      bitField0_ = (bitField0_ & ~0x00001000);
+      bitField0_ = (bitField0_ & ~0x00000400);
       updatedAt_ = 0L;
+      onChanged();
+      return this;
+    }
+
+    private boolean superAdmin_ ;
+    /**
+     * <code>optional bool super_admin = 14 [json_name = "superAdmin"];</code>
+     * @return Whether the superAdmin field is set.
+     */
+    @java.lang.Override
+    public boolean hasSuperAdmin() {
+      return ((bitField0_ & 0x00000800) != 0);
+    }
+    /**
+     * <code>optional bool super_admin = 14 [json_name = "superAdmin"];</code>
+     * @return The superAdmin.
+     */
+    @java.lang.Override
+    public boolean getSuperAdmin() {
+      return superAdmin_;
+    }
+    /**
+     * <code>optional bool super_admin = 14 [json_name = "superAdmin"];</code>
+     * @param value The superAdmin to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSuperAdmin(boolean value) {
+
+      superAdmin_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>optional bool super_admin = 14 [json_name = "superAdmin"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSuperAdmin() {
+      bitField0_ = (bitField0_ & ~0x00000800);
+      superAdmin_ = false;
       onChanged();
       return this;
     }

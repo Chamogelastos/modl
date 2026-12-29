@@ -4,12 +4,13 @@ import gg.modl.backend.auth.AccountAuthorization;
 import gg.modl.backend.auth.AuthFailures;
 import gg.modl.backend.auth.repository.StaffCredentialRepository;
 import gg.modl.backend.auth.session.AuthMethod;
+import gg.modl.backend.auth.session.AuthSessionData;
 import gg.modl.backend.auth.session.IssuedSession;
 import gg.modl.backend.auth.session.SessionService;
 import gg.modl.backend.auth.settings.SignInSettingsService;
 import gg.modl.backend.auth.totp.SecondFactorMethod;
 import gg.modl.backend.auth.totp.SecondFactorVerifier;
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.email.EmailAddressUtil;
 import gg.modl.backend.infrastructure.exception.UnauthorizedException;
 import gg.modl.backend.log.service.PanelActionAuditor;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class SignInCompletion {
     private static final List<SecondFactorMethod> CODE_METHODS = List.of(SecondFactorMethod.TOTP, SecondFactorMethod.RECOVERY_CODE);
+    static final String LOGIN_LINK_SIGN_IN_AUDIT = "Signed in to the panel with an in-game login link";
 
     private final SessionService sessionService;
     private final AccountAuthorization accountAuthorization;
@@ -50,15 +52,22 @@ public class SignInCompletion {
     public IssuedSession completeChallenge(Server server, String token, String code, SignInClient client) {
         SecondFactorChallenge challenge = challenges.find(token).filter(SecondFactorChallenge::acceptsCode)
             .orElseThrow(AuthFailures::challengeExpired);
-        AttemptReservation reservation = credentialAttempts.reserveSecondFactor(challenge.email());
-        Optional<IssuedSession> issued = unitOfWork.write(() -> verifyAndIssue(server, challenge, code, client));
-        if (issued.isEmpty()) {
-            challenges.recordFailure(token);
-            throw AuthFailures.secondFactorInvalid();
-        }
-        reservation.succeeded();
+        IssuedSession issued = credentialAttempts.reserveSecondFactor(challenge.email())
+            .require(() -> unitOfWork.write(() -> verifyAndIssue(server, challenge, code, client)), () -> {
+                challenges.recordFailure(token);
+                return AuthFailures.secondFactorInvalid();
+            });
         challenges.close(token);
-        return issued.get();
+        return issued;
+    }
+
+    public IssuedSession continueAfterIdentityMove(Server server, AuthSessionData previous, String newIdentity, SignInClient client) {
+        String identity = requireIdentity(newIdentity);
+        return unitOfWork.write(() -> {
+            boolean verified = previous.isSecondFactorVerified() && accountFactors.totpEnabled(identity);
+            return sessionService.createSession(server, identity, previous.getAuthMethod(), verified, client.ipAddress(),
+                client.userAgent());
+        });
     }
 
     private Decision decide(Server server, String identity, SignInAttempt attempt, SignInClient client) {
@@ -97,7 +106,11 @@ public class SignInCompletion {
     }
 
     private IssuedSession createSession(Server server, String identity, AuthMethod method, boolean verified, SignInClient client) {
-        return sessionService.createSession(server, identity, method, verified, client.ipAddress(), client.userAgent());
+        IssuedSession session = sessionService.createSession(server, identity, method, verified, client.ipAddress(), client.userAgent());
+        if (method == AuthMethod.LOGIN_LINK) {
+            panelActionAuditor.recordStaffAction(server, identity, LOGIN_LINK_SIGN_IN_AUDIT);
+        }
+        return session;
     }
 
     private void requireUnchangedPassword(String identity, @Nullable String expectedHash) {

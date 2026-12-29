@@ -5,8 +5,8 @@ import gg.modl.backend.database.backup.RestorableArchive;
 import gg.modl.backend.database.backup.UpgradeBackups;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
 import gg.modl.backend.infrastructure.util.FailureDescriptions;
-import gg.modl.update.ArtifactFiles;
-import gg.modl.update.UpdateTransaction;
+import gg.modl.update.release.ArtifactFiles;
+import gg.modl.update.state.UpdateTransaction;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,17 +20,17 @@ public class UpgradeRecovery {
     private final UpgradeBackups backups;
     private final OperatorNotice notice;
 
-    public void restore(UpdateTransaction transaction) {
+    public void restore(UpdateTransaction transaction, Path pendingFile) {
         String backup = transaction.backup();
         String backupSha256 = transaction.backupSha256();
         if (backup == null || backupSha256 == null) {
-            throw new UpgradeRefusedException("updates/pending.json names no pre-update backup, so the database cannot be restored.");
+            throw new UpgradeRefusedException(pendingFile + " names no pre-update backup, so the database cannot be restored.");
         }
         Path archive;
         try {
             archive = backups.resolve(backup);
         } catch (IOException e) {
-            throw new UpgradeRefusedException("updates/pending.json names an invalid backup (" + backup + ").", e);
+            throw new UpgradeRefusedException(pendingFile + " names an invalid backup (" + backup + ").", e);
         }
         requireIntact(archive, backupSha256);
         notice.publish("Restoring the database from {}, the backup made before updating modl from {} to {}", archive,

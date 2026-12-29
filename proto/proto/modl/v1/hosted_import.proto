@@ -104,18 +104,58 @@ enum HostedImportIssueCode {
   HOSTED_IMPORT_ISSUE_CODE_COLLECTION_UNKNOWN = 47;
 }
 
+enum HostedImportReason {
+  HOSTED_IMPORT_REASON_UNSPECIFIED = 0;
+  HOSTED_IMPORT_REASON_LINK_EXPIRED = 1;
+  HOSTED_IMPORT_REASON_LINK_UNREACHABLE = 2;
+  HOSTED_IMPORT_REASON_LINK_REDIRECTED = 3;
+  HOSTED_IMPORT_REASON_LINK_BAD_RESPONSE = 4;
+  HOSTED_IMPORT_REASON_LINK_REENTRY_REQUIRED = 5;
+  HOSTED_IMPORT_REASON_CANCELLED = 6;
+  HOSTED_IMPORT_REASON_NOT_ELIGIBLE = 7;
+  HOSTED_IMPORT_REASON_ARCHIVE_NOT_ZIP = 8;
+  HOSTED_IMPORT_REASON_ARCHIVE_INCOMPLETE = 9;
+  HOSTED_IMPORT_REASON_ARCHIVE_FORMAT = 10;
+  HOSTED_IMPORT_REASON_ARCHIVE_VERSION = 11;
+  HOSTED_IMPORT_REASON_ARCHIVE_ENTRIES = 12;
+  HOSTED_IMPORT_REASON_ARCHIVE_TOO_MANY_FILES = 13;
+  HOSTED_IMPORT_REASON_ARCHIVE_TOO_LARGE = 14;
+  HOSTED_IMPORT_REASON_ARCHIVE_CHECKSUM = 15;
+  HOSTED_IMPORT_REASON_ARCHIVE_DAMAGED = 16;
+  HOSTED_IMPORT_REASON_ARCHIVE_EXPECTED_HASH = 17;
+  HOSTED_IMPORT_REASON_DISK_SPACE = 18;
+  HOSTED_IMPORT_REASON_DATABASE_UNAVAILABLE = 19;
+  HOSTED_IMPORT_REASON_STORAGE_UNAVAILABLE = 20;
+  HOSTED_IMPORT_REASON_STORAGE_LIMIT = 21;
+  HOSTED_IMPORT_REASON_ARCHIVE_MISSING = 22;
+  HOSTED_IMPORT_REASON_UNEXPECTED = 23;
+}
+
+enum HostedImportBlocker {
+  HOSTED_IMPORT_BLOCKER_UNSPECIFIED = 0;
+  HOSTED_IMPORT_BLOCKER_SETUP_COMPLETED = 1;
+  HOSTED_IMPORT_BLOCKER_ALREADY_IMPORTED = 2;
+  HOSTED_IMPORT_BLOCKER_HAS_PUNISHMENTS = 3;
+  HOSTED_IMPORT_BLOCKER_HAS_STAFF = 4;
+  HOSTED_IMPORT_BLOCKER_HAS_ARTICLES = 5;
+  HOSTED_IMPORT_BLOCKER_PLUGIN_IMPORT_ACTIVE = 6;
+  HOSTED_IMPORT_BLOCKER_STORAGE_MOVING = 7;
+  HOSTED_IMPORT_BLOCKER_DATABASE_MOVING = 8;
+  HOSTED_IMPORT_BLOCKER_UPDATE_INSTALLING = 9;
+}
+
 message HostedImportState {
+  reserved 4, 10, 11;
+  reserved "blockers", "reason_code", "required_bytes";
+
   HostedImportStatus status = 1;
   string import_id = 2 [json_name = "importId"];
   bool eligible = 3;
-  repeated string blockers = 4;
   HostedImportPhase phase = 5;
   int64 received_bytes = 6 [json_name = "receivedBytes"];
   int64 total_bytes = 7 [json_name = "totalBytes"];
   int64 phase_done = 8 [json_name = "phaseDone"];
   int64 phase_total = 9 [json_name = "phaseTotal"];
-  string reason_code = 10 [json_name = "reasonCode"];
-  int64 required_bytes = 11 [json_name = "requiredBytes"];
   string archive_sha256 = 12 [json_name = "archiveSha256"];
   bool can_discard = 13 [json_name = "canDiscard"];
   bool can_resume = 14 [json_name = "canResume"];
@@ -124,15 +164,14 @@ message HostedImportState {
   google.protobuf.Timestamp updated_at = 17 [json_name = "updatedAt"];
   string file_name = 18 [json_name = "fileName"];
   bool can_finish = 19 [json_name = "canFinish"];
+  HostedImportReason reason = 20;
+  repeated HostedImportBlocker blocked_by = 21 [json_name = "blockedBy"];
 }
 
 message BeginHostedImportUploadRequest {
   int64 size_bytes = 1 [
     json_name = "sizeBytes",
-    (buf.validate.field).int64 = {
-      gt: 0
-      lte: 107374182400
-    }
+    (buf.validate.field).int64.gt = 0
   ];
   string file_name = 2 [
     json_name = "fileName",
@@ -166,10 +205,12 @@ message HostedImportActionRequest {
 }
 
 message HostedImportCount {
+  reserved 4;
+  reserved "changed";
+
   string subject = 1;
   int64 total = 2;
   int64 imported = 3;
-  int64 changed = 4;
   int64 skipped = 5;
 }
 
@@ -183,6 +224,9 @@ message HostedImportIssue {
 }
 
 message HostedImportRetentionPlan {
+  reserved 9;
+  reserved "ip_history_days";
+
   HostedImportRetention option = 1;
   int32 chat_log_days = 2 [json_name = "chatLogDays"];
   int32 audit_log_days = 3 [json_name = "auditLogDays"];
@@ -191,12 +235,14 @@ message HostedImportRetentionPlan {
   int64 rows_not_kept = 6 [json_name = "rowsNotKept"];
   int64 estimated_bytes = 7 [json_name = "estimatedBytes"];
   bool keeps_ip_history = 8 [json_name = "keepsIpHistory"];
-  int32 ip_history_days = 9 [json_name = "ipHistoryDays"];
   int64 replays_not_kept = 10 [json_name = "replaysNotKept"];
   int64 required_bytes = 11 [json_name = "requiredBytes"];
 }
 
 message HostedImportPreview {
+  reserved 11;
+  reserved "required_bytes";
+
   string import_id = 1 [json_name = "importId"];
   string server_name = 2 [json_name = "serverName"];
   string subdomain = 3;
@@ -207,7 +253,6 @@ message HostedImportPreview {
   repeated HostedImportCount counts = 8;
   repeated HostedImportIssue issues = 9;
   repeated HostedImportRetentionPlan retention = 10;
-  int64 required_bytes = 11 [json_name = "requiredBytes"];
   int64 available_bytes = 12 [json_name = "availableBytes"];
   int32 staff_total = 13 [json_name = "staffTotal"];
   string archived_owner_minecraft_username = 14 [json_name = "archivedOwnerMinecraftUsername"];
@@ -272,13 +317,14 @@ message HostedImportReport {
   string import_id = 1 [json_name = "importId"];
   HostedImportStatus status = 2;
   string export_id = 3 [json_name = "exportId"];
-  string source_version = 4 [json_name = "sourceVersion"];
   google.protobuf.Timestamp exported_at = 5 [json_name = "exportedAt"];
   google.protobuf.Timestamp finished_at = 6 [json_name = "finishedAt"];
   repeated HostedImportCount counts = 7;
   repeated HostedImportIssue issues = 8;
   repeated HostedImportExclusion excluded_collections = 9 [json_name = "excludedCollections"];
   repeated HostedImportExclusion skipped_objects = 10 [json_name = "skippedObjects"];
-  repeated string follow_up_codes = 11 [json_name = "followUpCodes"];
+  reserved 4, 11;
+  reserved "source_version", "follow_up_codes";
+
   HostedImportRetention retention = 12;
 }

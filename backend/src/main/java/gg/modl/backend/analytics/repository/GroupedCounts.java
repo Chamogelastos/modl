@@ -1,6 +1,5 @@
 package gg.modl.backend.analytics.repository;
 
-import gg.modl.backend.database.TimeBuckets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,10 +32,6 @@ public final class GroupedCounts {
 
     public static List<TimeBucketCount> byDay(DSLContext dsl, Table<?> table, Field<Instant> at, Condition condition) {
         return byBucket(dsl, table, TimeBuckets.dayStart(at), condition);
-    }
-
-    public static List<TimeBucketCount> byHour(DSLContext dsl, Table<?> table, Field<Instant> at, Condition condition) {
-        return byBucket(dsl, table, TimeBuckets.hourStart(at), condition);
     }
 
     private static List<TimeBucketCount> byBucket(DSLContext dsl, Table<?> table, Field<Long> start, Condition condition) {

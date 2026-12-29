@@ -3,7 +3,7 @@ package gg.modl.backend.storage.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import gg.modl.backend.database.ValueTooLongException;
+import gg.modl.backend.database.failure.ValueTooLongException;
 import gg.modl.backend.storage.StorageContractFixture;
 import gg.modl.backend.storage.UploadOrigin;
 import gg.modl.backend.support.sql.DialectTarget;
@@ -115,6 +115,33 @@ class StorageFileRepositoryContractTest {
     }
 
     @SqlContractTest
+    void unattachedFilesFromBeforeTheGivenTimeAreLeftOut(DialectTarget target) {
+        try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
+            storage.file("k/older", 1, NOW.minusMillis(1), NOW);
+            storage.file("k/newer", 1, NOW, NOW);
+
+            assertThat(storage.database().unitOfWork().write(() -> storage.files().findUnattachedExpired(NOW.plusSeconds(1), NOW, 10)))
+                .containsExactly("k/newer");
+        }
+    }
+
+    @SqlContractTest
+    void anExpiryIsSetOnAttachedFilesAndNeverMovesAnEarlierOne(DialectTarget target) {
+        try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
+            storage.file("k/attached", 1);
+            storage.file("k/waiting", 1, NOW, NOW.plusSeconds(5));
+            storage.file("k/other", 1);
+
+            storage.files().expireUnattached(List.of("k/attached", "k/waiting", "k/missing"), NOW.plusSeconds(60));
+            storage.files().expireUnattached(List.of(), NOW);
+
+            assertThat(storage.unattachedExpiryOf("k/attached")).isEqualTo(NOW.plusSeconds(60));
+            assertThat(storage.unattachedExpiryOf("k/waiting")).isEqualTo(NOW.plusSeconds(5));
+            assertThat(storage.unattachedExpiryOf("k/other")).isNull();
+        }
+    }
+
+    @SqlContractTest
     void anAttachmentWaitsForTheSweepThatSelectedTheFileAndThenFindsItGone(DialectTarget target) throws Exception {
         try (StorageContractFixture storage = StorageContractFixture.start(target, directory);
              ExecutorService submitter = Executors.newSingleThreadExecutor()) {
@@ -123,7 +150,7 @@ class StorageFileRepositoryContractTest {
             AtomicReference<Future<Integer>> attachment = new AtomicReference<>();
 
             storage.database().unitOfWork().write(() -> {
-                List<String> expired = storage.files().findUnattachedExpired(NOW, 10);
+                List<String> expired = storage.files().findUnattachedExpired(NOW, Instant.EPOCH, 10);
                 attachment.set(submitter.submit(() -> {
                     started.countDown();
                     return storage.files().markAttached(List.of(KEY));
@@ -159,6 +186,7 @@ class StorageFileRepositoryContractTest {
     void totalsAreZeroWithoutFiles(DialectTarget target) {
         try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
             assertThat(storage.files().sumTotalSize()).isZero();
+            assertThat(storage.files().totalUsage()).isEqualTo(new PrefixUsage(0, 0));
             assertThat(storage.files().sumSizeSince(UploadOrigin.ANONYMOUS, NOW)).isZero();
             assertThat(storage.files().hasAnyFile()).isFalse();
         }
@@ -171,6 +199,7 @@ class StorageFileRepositoryContractTest {
             storage.file("k/2", 5_000_000_001L);
 
             assertThat(storage.files().sumTotalSize()).isEqualTo(11_000_000_001L);
+            assertThat(storage.files().totalUsage()).isEqualTo(new PrefixUsage(2, 11_000_000_001L));
             assertThat(storage.files().hasAnyFile()).isTrue();
         }
     }
@@ -218,6 +247,6 @@ class StorageFileRepositoryContractTest {
     }
 
     private static List<String> findExpired(StorageContractFixture storage, int limit) {
-        return storage.database().unitOfWork().write(() -> storage.files().findUnattachedExpired(NOW, limit));
+        return storage.database().unitOfWork().write(() -> storage.files().findUnattachedExpired(NOW, Instant.EPOCH, limit));
     }
 }

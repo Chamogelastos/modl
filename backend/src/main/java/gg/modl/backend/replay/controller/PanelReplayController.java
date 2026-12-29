@@ -5,15 +5,15 @@ import gg.modl.backend.infrastructure.authorization.RequiresPanelPermission;
 import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
+import gg.modl.backend.media.controller.MediaFileResponses;
 import gg.modl.backend.replay.service.ReplayService;
 import gg.modl.backend.role.service.PermissionService;
-import gg.modl.backend.server.data.Server;
 import gg.modl.proto.modl.v1.PanelReplayResponse;
 import gg.modl.proto.modl.v1.ReplayLabelResponse;
 import gg.modl.proto.modl.v1.SubmitReplayLabelsRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.Resource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,23 +41,18 @@ public class PanelReplayController {
 
     @GetMapping("/{replayId}/file")
     @RequiresPanelPermission(rule = PanelAccessRule.PLAYER_ACCESS)
-    public ResponseEntity<Resource> getReplayFile(@PathVariable String replayId) {
+    public ResponseEntity<InputStreamResource> getReplayFile(@PathVariable String replayId) {
         return replayService.completedFile(replayId)
-            .map(ReplayFileResponses::serve)
+            .map(file -> MediaFileResponses.serve(file, ReplayService.REPLAY_FILE_NAME))
             .orElseThrow(() -> new ResourceNotFoundException("Replay not found", NOT_FOUND_CODE));
     }
 
     @PostMapping("/{replayId}/label")
     @RequiresPanelPermission(PermissionService.PUNISHMENT_MODIFY)
-    public ReplayLabelResponse submitLabels(
-        @PathVariable String replayId,
-        @RequestBody SubmitReplayLabelsRequest request,
-        HttpServletRequest httpRequest
-    ) {
-        Server server = RequestUtil.getRequestServer(httpRequest);
-        ReplayService.SubmitLabelsResult result =
-            replayService.submitLabels(server, replayId, mapper.toReplayLabels(request));
-        if (result == ReplayService.SubmitLabelsResult.NOT_FOUND) {
+    public ReplayLabelResponse submitLabels(@PathVariable String replayId, @RequestBody SubmitReplayLabelsRequest body,
+                                            HttpServletRequest request) {
+        if (!replayService.submitLabels(RequestUtil.getRequestServer(request), RequestUtil.requireSessionEmail(request), replayId,
+            mapper.toReplayLabels(body))) {
             throw new ResourceNotFoundException("Replay not found", NOT_FOUND_CODE);
         }
         return mapper.labelResponse("ok");

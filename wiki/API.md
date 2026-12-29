@@ -5,7 +5,7 @@ There is no separate public API. Scripts and bots use the plugin's Minecraft API
 | Prefix | Auth | Body | For |
 |---|---|---|---|
 | `/v1/minecraft/**` | `X-API-Key` | JSON | Scripts (examples below) |
-| `/v3/minecraft/**` | `X-API-Key` | protobuf (`application/x-protobuf`) | The plugin |
+| `/v3/minecraft/**` | `X-API-Key` and `X-Modl-Plugin-Version` | protobuf (`application/x-protobuf`) | The plugin; `/v2` and `/v3` answer 400 `PLUGIN_VERSION_REQUIRED` without the version header |
 | `/v1/public/**` | none | protobuf or JSON | Public website pages |
 | `/v1/panel/**` | session cookie plus `X-Modl-Session-Key` | protobuf or JSON | The panel only |
 | `/v1/health`, `/actuator/health` | none | JSON | Health checks |
@@ -18,7 +18,7 @@ The owner creates keys in Panel > Settings > General > Minecraft servers.
 |---|---|---|
 | Instance API key | generated on first start, or `MODL_API_KEY` | Everything under `/v1` to `/v3/minecraft` |
 | Server key, "Standalone or proxy" | Add server | Same as the instance key; revocable on its own |
-| Server key, "Behind a proxy" | Add server | Only what a backend server needs: startup, the version check, its own anticheat reports (normal priority, no tags or chat, a replay only of the reported player), replay upload, and confirming a due stat wipe. Anything else answers 403 `SERVER_KEY_SCOPE`. |
+| Server key, "Behind a proxy" | Add server | Only what a backend server needs: startup, the version check, its own anticheat reports (normal priority, no tags or chat, a replay only of the reported player) with their evidence, replay and voice clip upload, live voice, and confirming a due stat wipe. Anything else answers 403 `SERVER_KEY_SCOPE`. |
 
 - Server keys start with `msk_`, are shown once, stored only as a hash, and can be revoked. At most 256; names are 1 to 64 letters, digits, `.`, `_`, or `-`.
 - A full key can act as the console or as any staff member and read all player data. Give each script its own "Standalone or proxy" key so you can revoke it alone.
@@ -28,9 +28,11 @@ The owner creates keys in Panel > Settings > General > Minecraft servers.
 Writes (punishments, pardons, notes, evidence, duration, ticket links, report resolution) must name exactly one issuer:
 
 - `"issuerId": "<staff id>"`: checked against that staff member's role permissions (403 if missing). Staff ids come from `GET /v1/minecraft/staff/permissions` (`data.staff[].staffId`; only staff with a linked Minecraft account are listed).
-- `"console": true`: no permission check, recorded as `issuerName` or Console.
+- `"console": true`: no permission check. A punishment is always shown as issued by Console. Pardons, notes, evidence, and other changes are recorded as `issuerName`, or Console without one.
 
 Neither or both: 400 `MINECRAFT_ISSUER_REQUIRED`.
+
+Staff role changes (`PATCH /v1/minecraft/staff/<id>/role`) and role permission changes (`PATCH /v1/minecraft/roles/<id>/permissions`) name the issuer the same way, but only a staff member with staff or role management can make them; `"console": true` is refused with 403.
 
 ## Examples
 
@@ -53,11 +55,11 @@ curl -s "$PANEL/v1/minecraft/players/<uuid>" -H "X-API-Key: $KEY"
 curl -s "$PANEL/v1/minecraft/players/<uuid>/punishments?page=1&limit=20" -H "X-API-Key: $KEY"
 ```
 
-Ban for one day (`type_ordinal` from [Permissions](Permissions#punishment-types); `duration` in milliseconds, omitted = permanent for fixed types, the configured duration for others; the player must have joined once):
+Ban for one day (`type_ordinal` from [Permissions](Permissions#punishment-types); `duration` in milliseconds, omitted = permanent for fixed types, the configured duration for others; the player must have joined once). A linked ban (type 4) names its parent in `data.linkedBanId` and, without `duration`, gets the time the parent has left; send 0 for permanent:
 
 ```bash
 curl -s -X POST "$PANEL/v1/minecraft/punishments/dynamic" -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
-  -d '{"targetUuid":"<uuid>","type_ordinal":2,"reason":"Cheating","duration":86400000,"console":true,"issuerName":"anticheat-bot"}'
+  -d '{"targetUuid":"<uuid>","type_ordinal":2,"reason":"Cheating","duration":86400000,"console":true}'
 ```
 
 Pardon a punishment, or all bans of a player (`punishmentType`: `ban`, `mute`, or omitted for everything):
@@ -91,21 +93,21 @@ curl -s -X POST "$PANEL/v1/minecraft/players/<uuid>/notes" -H "X-API-Key: $KEY" 
 | `GET /v1/minecraft/punishments/<id>` | One punishment |
 | `GET /v1/minecraft/punishments/recent?hours=48` | Up to 100 recent punishments, 1 to 8760 hours |
 | `POST /v1/minecraft/punishments/dynamic` | Create; returns `punishmentId` |
-| `POST /v1/minecraft/punishments/<id>/pardon` `/note` `/evidence` `/duration` `/toggle` | Modify (`toggle` takes `option` `ALT_BLOCKING` or `STAT_WIPE` and `enabled`) |
+| `POST /v1/minecraft/punishments/<id>/pardon` `/note` `/evidence` `/duration` `/toggle` | Modify, each with an issuer. Pardon: `reason`, `expectedType` (both optional). Note: `note`. Evidence: `evidenceUrl`. Duration: `newDuration` (milliseconds, 0 = permanent, required). Toggle: `option` (`ALT_BLOCKING`, `STAT_WIPE`, or `VOICE` for a mute) and `enabled` |
 | `POST /v1/minecraft/players/pardon` | Pardon by player name |
 | `POST /v1/minecraft/players/<uuid>/notes` | Note or warning |
 | `GET /v1/minecraft/tickets?status=&type=&limit=50` | Tickets (limit up to 100) |
 | `GET /v1/minecraft/tickets/<id>` | One ticket |
-| `POST /v1/minecraft/tickets` | Create (`creatorUuid`, `type` such as `support`, `bug`, `player`, `chat`, `subject`, `description`); returns `ticketId`, `publicUrl` |
+| `POST /v1/minecraft/tickets` | Create (`creatorUuid`, `type` such as `support`, `bug`, `player`, `chat`, `subject`, `description`, optional `replayUrl`: a replay of this panel is attached when it shows the reported player, and a web link that names no replay of this panel is kept as a staff note, except from a behind-proxy key); returns `ticketId`, `publicUrl` |
 | `GET /v1/minecraft/staff/permissions` | Linked staff with ids, roles, and permissions |
 | `GET /v1/minecraft/dashboard/stats` | Counts for a status display |
 | `GET /v1/health` | `{"status":"ok","timestamp":<epoch ms>}` |
 
-Do not call `/players/login`, `/players/disconnect`, `/players/sync`, `/punishments/acknowledge`, or `/v2/minecraft/startup`: they change how the panel sees online players and enforcement.
+Do not call `/players/login-check`, `/players/join`, `/players/disconnect`, `/players/sync`, `/punishments/acknowledge`, or `/v2/minecraft/startup`: they change how the panel sees online players and enforcement.
 
 ## Responses and errors
 
-Success bodies carry `"status": 200` and the data. Errors (those from filters, such as 401, 413, 429, and 503, also carry `"success": false`):
+Success bodies carry `"status": 200` and the data. Errors (those with 401, 413, or 429 also carry `"success": false`):
 
 ```json
 {"status":403,"error":"You do not have permission to do this","message":"You do not have permission to do this","code":"PERMISSION_DENIED"}
@@ -113,16 +115,16 @@ Success bodies carry `"status": 200` and the data. Errors (those from filters, s
 
 | Status | Code | Meaning |
 |---|---|---|
-| 400 | `INVALID_ARGUMENT`, `MINECRAFT_ISSUER_REQUIRED`, `PLAYER_NOTE_KIND_REQUIRED` | Bad input |
-| 401 | `UNAUTHENTICATED` | Missing, wrong or revoked key |
-| 403 | `PERMISSION_DENIED`, `SERVER_KEY_SCOPE` | Issuer lacks the permission, or key scope |
-| 404 | `NOT_FOUND` | Player or record not found |
+| 400 | `INVALID_ARGUMENT`, `MINECRAFT_ISSUER_REQUIRED`, `PLAYER_NOTE_KIND_REQUIRED`, `PLUGIN_VERSION_REQUIRED` | Bad input; an invalid body lists its fields in `fieldViolations`. `PLUGIN_VERSION_REQUIRED` only on `/v2` and `/v3` |
+| 401 | `UNAUTHENTICATED` | Missing, wrong, or revoked key |
+| 403 | `PERMISSION_DENIED`, `SERVER_KEY_SCOPE`, `RECORD_VERIFICATION_REQUIRED` | Issuer lacks the permission, key scope, or (public ticket routes) the visitor has not confirmed their email |
+| 404 | `NOT_FOUND` | Player, record, or endpoint not found |
 | 409 | `CONFLICT`, `VERSION_MISMATCH` | Conflict; `VERSION_MISMATCH` only when you send `X-Modl-Plugin-Version` (do not) |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 16 MiB |
 | 429 | `RATE_LIMITED` | Wait `Retry-After` seconds (`retryAfterSeconds` in the body) |
-| 503 | `DATABASE_BUSY`, `DATABASE_UNAVAILABLE`, `DATABASE_DISK_FULL`, `UPDATE_STARTING` | Retry later |
+| 503 | `DATABASE_BUSY`, `DATABASE_UNAVAILABLE`, `DATABASE_DISK_FULL`, `DATABASE_MOVING`, `UPDATE_STARTING`, `MOJANG_UNAVAILABLE` | Retry later, after `Retry-After` when it is sent; `MOJANG_UNAVAILABLE`: Mojang could not be asked about an unknown player |
 
-Branch on `code`, never on the message. Some v1 routes answer 400 and 404 with only `status` and `message`.
+Branch on `code`, never on the message.
 
 ## Rate limits
 
@@ -131,9 +133,9 @@ Minecraft routes count per key, so a script with its own key has its own budget.
 | Routes | Limit |
 |---|---|
 | `/v1`, `/v2`, `/v3` `minecraft` | 6000 per minute per key |
-| `/v1/minecraft/players/login` | 10000 per minute per key |
+| `/v3/minecraft/players/login-check`, `/v3/minecraft/players/join` | 20000 per minute per key |
 | `/v1/minecraft/panel/**` | 300 per minute per key |
-| `/v1/public/**` | 60 per minute per address (ticket creation 2, other ticket writes 10) |
+| `/v1/public/**` | 60 per minute per address (ticket creation 2, other ticket writes 10, uploads and evidence upload links 30) |
 
 `X-RateLimit-Remaining` shows what is left.
 

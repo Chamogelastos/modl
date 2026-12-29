@@ -1,0 +1,10 @@
+libs/update-protocol/src/testFixtures/resources/gg/modl/update/release-file.txt
+libs/update-protocol/src/testFixtures/resources/gg/modl/update/state-files.txt
+libs/update-protocol/src/testFixtures/resources/gg/modl/update/embedded-host-contract.txt
+libs/update-protocol/src/testFixtures/resources/gg/modl/update/compatibility-handshake.txt
+backend/src/test/resources/golden/launcher-protocol.txt
+backend/src/test/resources/golden/minecraft-routes.txt
+libs/update-protocol/src/testFixtures/resources/gg/modl/update/host-locks.txt
+libs/update-protocol/src/testFixtures/resources/gg/modl/update/plugin-requirements.txt
+libs/voice-format/src/test/resources/gg/modl/voice/format/golden-v1.txt
+minecraft/platforms/voice-svc/src/test/resources/gg/modl/minecraft/voice/svc/voice-bridge.txt

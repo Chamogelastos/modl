@@ -6,7 +6,7 @@ import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.player.UserProfile;
 import gg.modl.minecraft.core.util.PluginLogger;
-import gg.modl.minecraft.replay.recording.RecordingSeed;
+import gg.modl.replay.recording.RecordingSeed;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
@@ -14,6 +14,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -29,8 +30,10 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -57,7 +60,7 @@ class NearbyEntitySeederTest {
         when(target.canSee(hidden)).thenReturn(false);
         RecordingSeed seed = mock(RecordingSeed.class);
 
-        new NearbyEntitySeeder(new FixedStates(unreadable), LOGGER).seed(seed, target, 64);
+        new NearbyEntitySeeder(new FixedStates(unreadable), VehicleSeats.ofServer(), LOGGER).seed(seed, target, 64);
 
         verify(seed).player(eq(11), eq(ALEX.getUUID()), eq("Alex"), eq(ALEX), eq(1), eq(1.0), eq(64.0), eq(2.0),
                 anyFloat(), anyFloat(), anyList(), anyMap());
@@ -71,6 +74,67 @@ class NearbyEntitySeederTest {
                 anyList(), anyMap());
         verify(target, never()).hidePlayer(any(Player.class));
         verify(target, never()).showPlayer(any(Player.class));
+    }
+
+    @Test
+    void ridersAreSeededAfterEveryEntityAndOnlyOnVehiclesInTheReplay() {
+        Player target = player(UUID.randomUUID(), "Target", 10);
+        Zombie mount = zombie(13, 5);
+        Zombie rider = zombie(14, 5);
+        Zombie strayed = zombie(15, 6);
+        Zombie tooFar = zombie(16, 55);
+        when(target.getVehicle()).thenReturn(mount);
+        when(rider.getVehicle()).thenReturn(mount);
+        when(strayed.getVehicle()).thenReturn(tooFar);
+        when(target.getNearbyEntities(64, 64, 64)).thenReturn(Arrays.<Entity>asList(rider, mount, strayed, tooFar));
+        RecordingSeed seed = mock(RecordingSeed.class);
+
+        new NearbyEntitySeeder(new FixedStates(null), VehicleSeats.ofServer(), LOGGER).seed(seed, target, 64);
+
+        InOrder order = inOrder(seed);
+        order.verify(seed, times(3)).entity(anyInt(), any(), any(UUID.class), anyDouble(), anyDouble(), anyDouble(), anyFloat(),
+                anyFloat(), anyList(), anyMap());
+        order.verify(seed).passengers(13, new int[]{10, 14});
+        verify(seed, times(1)).passengers(anyInt(), any(int[].class));
+    }
+
+    @Test
+    void severalRidersOfOneVehicleAreSeededBySeat() {
+        Player target = player(UUID.randomUUID(), "Target", 10);
+        SeatedZombie mount = mock(SeatedZombie.class);
+        when(mount.getEntityId()).thenReturn(13);
+        when(mount.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(mount.getLocation()).thenReturn(new Location(null, 5, 64, 5));
+        Zombie driver = zombie(14, 5);
+        Zombie back = zombie(15, 5);
+        Zombie outsideTheReplay = zombie(16, 55);
+        when(target.getVehicle()).thenReturn(mount);
+        when(driver.getVehicle()).thenReturn(mount);
+        when(back.getVehicle()).thenReturn(mount);
+        when(mount.getPassengers()).thenReturn(Arrays.<Entity>asList(driver, outsideTheReplay, target, back));
+        when(target.getNearbyEntities(64, 64, 64)).thenReturn(Arrays.<Entity>asList(back, mount, driver, outsideTheReplay));
+        RecordingSeed seed = mock(RecordingSeed.class);
+
+        new NearbyEntitySeeder(new FixedStates(null), VehicleSeats.of(SeatedZombie.class), LOGGER).seed(seed, target, 64);
+
+        verify(seed).passengers(13, new int[]{14, 10, 15});
+    }
+
+    @Test
+    void anEntityOnTheTargetRidesTheTarget() {
+        Player target = player(UUID.randomUUID(), "Target", 10);
+        Zombie rider = zombie(14, 1);
+        when(rider.getVehicle()).thenReturn(target);
+        when(target.getNearbyEntities(64, 64, 64)).thenReturn(Collections.<Entity>singletonList(rider));
+        RecordingSeed seed = mock(RecordingSeed.class);
+
+        new NearbyEntitySeeder(new FixedStates(null), VehicleSeats.ofServer(), LOGGER).seed(seed, target, 64);
+
+        verify(seed).passengers(10, new int[]{14});
+    }
+
+    interface SeatedZombie extends Zombie {
+        List<Entity> getPassengers();
     }
 
     private static Zombie zombie(int entityId, double x) {
@@ -92,9 +156,9 @@ class NearbyEntitySeederTest {
     }
 
     private static final class FixedStates implements EntityStates {
-        private final Entity unreadable;
+        private final @Nullable Entity unreadable;
 
-        private FixedStates(Entity unreadable) {
+        private FixedStates(@Nullable Entity unreadable) {
             this.unreadable = unreadable;
         }
 

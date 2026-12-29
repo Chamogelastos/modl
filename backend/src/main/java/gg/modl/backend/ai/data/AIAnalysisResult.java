@@ -1,30 +1,84 @@
 package gg.modl.backend.ai.data;
 
 import java.time.Instant;
-import lombok.Data;
+import java.util.List;
+import lombok.Builder;
+import lombok.Value;
 import org.jspecify.annotations.Nullable;
 
-@Data
+@Value
 public class AIAnalysisResult {
-    private final String analysis;
+    String analysis;
     @Nullable
-    private final SuggestedAction suggestedAction;
-    private final Instant createdAt;
-    private final String rawResponse;
+    SuggestedAction suggestedAction;
+    Instant createdAt;
     @Nullable
-    private Double confidence;
-    private boolean wasAppliedAutomatically;
+    Double confidence;
+    boolean wasAppliedAutomatically;
     @Nullable
-    private String appliedBy;
-    private boolean dismissed = false;
+    String appliedBy;
+    boolean dismissed;
+    List<AnalysisQuote> quotes;
+    boolean unverified;
+    @Nullable
+    String punishmentId;
+    List<String> transcribedTracks;
+    boolean revised;
+
+    @Builder(toBuilder = true)
+    private AIAnalysisResult(String analysis, @Nullable SuggestedAction suggestedAction, Instant createdAt,
+                             @Nullable Double confidence, boolean wasAppliedAutomatically,
+                             @Nullable String appliedBy, boolean dismissed, @Nullable List<AnalysisQuote> quotes, boolean unverified,
+                             @Nullable String punishmentId, @Nullable List<String> transcribedTracks, boolean revised) {
+        this.analysis = analysis;
+        this.suggestedAction = suggestedAction;
+        this.createdAt = createdAt;
+        this.confidence = confidence;
+        this.wasAppliedAutomatically = wasAppliedAutomatically;
+        this.appliedBy = appliedBy;
+        this.dismissed = dismissed;
+        this.quotes = quotes == null ? List.of() : List.copyOf(quotes);
+        this.unverified = unverified;
+        this.punishmentId = punishmentId;
+        this.transcribedTracks = transcribedTracks == null ? List.of() : List.copyOf(transcribedTracks);
+        this.revised = revised;
+    }
+
+    public boolean mayBeRevised() {
+        return !revised && !isHandled() && punishmentId == null;
+    }
 
     public boolean hasViolation() {
         return suggestedAction != null;
     }
 
-    @Data
+    public boolean isHandled() {
+        return wasAppliedAutomatically || dismissed || appliedBy != null;
+    }
+
+    public boolean awaitsAutomatedReview() {
+        return wasAppliedAutomatically && !dismissed && punishmentId != null;
+    }
+
+    public AIAnalysisResult withAppliedBy(String issuerName) {
+        return toBuilder().appliedBy(issuerName).build();
+    }
+
+    public AIAnalysisResult appliedAutomaticallyBy(String issuerName) {
+        return toBuilder().wasAppliedAutomatically(true).appliedBy(issuerName).build();
+    }
+
+    public AIAnalysisResult withPunishment(String punishmentId) {
+        return toBuilder().punishmentId(punishmentId).build();
+    }
+
+    public AIAnalysisResult asDismissed() {
+        return toBuilder().dismissed(true).build();
+    }
+
+    @Value
     public static class SuggestedAction {
-        private final int punishmentTypeId;
-        private final String severity;
+        int punishmentTypeId;
+        String severity;
     }
 }

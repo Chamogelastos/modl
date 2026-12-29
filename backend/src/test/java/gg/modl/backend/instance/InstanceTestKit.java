@@ -2,15 +2,15 @@ package gg.modl.backend.instance;
 
 import static org.mockito.Mockito.mock;
 
-import gg.modl.backend.database.UnitOfWork;
-import gg.modl.backend.database.WriteAttemptHook;
+import gg.modl.backend.database.unit.UnitOfWork;
+import gg.modl.backend.database.unit.WriteAttemptHook;
 import gg.modl.backend.instance.repository.JooqInstanceRepository;
 import gg.modl.backend.instance.repository.JooqInstanceSecretsRepository;
+import gg.modl.backend.punishment.type.PunishmentTypeCatalog;
 import gg.modl.backend.realtime.dispatch.RealtimeEventDispatcher;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.server.service.ServerTimestampService;
 import gg.modl.backend.settings.repository.JooqSettingsRepository;
-import gg.modl.backend.settings.service.PunishmentTypeCatalog;
 import gg.modl.backend.settings.service.SettingsDocumentService;
 import gg.modl.backend.support.MutableClock;
 import gg.modl.backend.support.sql.DialectTarget;
@@ -36,7 +36,7 @@ public final class InstanceTestKit implements AutoCloseable {
 
     private InstanceTestKit(SqlTestDatabase database) {
         this.database = database;
-        this.instanceRepository = new JooqInstanceRepository(database.dsl(), database.insertIfAbsent(), database.upserts());
+        this.instanceRepository = new JooqInstanceRepository(database.dsl(), database.insertIfAbsent(), database.upserts(), database.dialect());
         this.secretsRepository = new JooqInstanceSecretsRepository(database.dsl(), database.insertIfAbsent());
         this.settingsRepository =
             new JooqSettingsRepository(database.dsl(), database.insertIfAbsent(), database.upserts(), database.clock());
@@ -131,11 +131,18 @@ public final class InstanceTestKit implements AutoCloseable {
     }
 
     public void store(String type, Object value) {
-        String json = database.jsonColumns().write(value);
+        storeText(type, database.jsonColumns().write(value));
+    }
+
+    public void storeText(String type, String json) {
         write(() -> {
             settingsRepository.upsert(type, json);
             return json;
         });
+    }
+
+    public String storedText(String type) {
+        return settingsRepository.find(type).orElseThrow().dataJson();
     }
 
     public Map<String, Object> stored(String type) {

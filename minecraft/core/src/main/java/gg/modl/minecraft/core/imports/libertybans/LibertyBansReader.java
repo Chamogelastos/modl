@@ -1,26 +1,26 @@
 package gg.modl.minecraft.core.imports.libertybans;
 
+import gg.modl.minecraft.core.imports.source.AddressPunishment;
+import gg.modl.minecraft.core.imports.source.InventoryCounter;
+import gg.modl.minecraft.core.imports.source.LatestValues;
+import gg.modl.minecraft.core.imports.source.PlayerHistory;
+import gg.modl.minecraft.core.imports.source.PlayerKeySet;
+import gg.modl.minecraft.core.imports.source.PlayerKeys;
+import gg.modl.minecraft.core.imports.source.PlayerLimit;
 import gg.modl.minecraft.core.imports.source.PlayerRecords;
 import gg.modl.minecraft.core.imports.source.PunishmentKind;
 import gg.modl.minecraft.core.imports.source.PunishmentScope;
+import gg.modl.minecraft.core.imports.source.SoleOwners;
 import gg.modl.minecraft.core.imports.source.SourceContext;
 import gg.modl.minecraft.core.imports.source.SourceException;
 import gg.modl.minecraft.core.imports.source.SourceInventory;
 import gg.modl.minecraft.core.imports.source.SourcePlayer;
 import gg.modl.minecraft.core.imports.source.SourcePunishment;
 import gg.modl.minecraft.core.imports.source.SourceReader;
+import gg.modl.minecraft.core.imports.source.SourceSupport;
 import gg.modl.minecraft.core.imports.sql.BatchedPlayers;
 import gg.modl.minecraft.core.imports.sql.SqlSession;
-import gg.modl.minecraft.core.imports.support.AddressPunishment;
-import gg.modl.minecraft.core.imports.support.InventoryCounter;
-import gg.modl.minecraft.core.imports.support.LatestValues;
-import gg.modl.minecraft.core.imports.support.PlayerHistory;
-import gg.modl.minecraft.core.imports.support.PlayerKeySet;
-import gg.modl.minecraft.core.imports.support.PlayerKeys;
-import gg.modl.minecraft.core.imports.support.PlayerLimit;
-import gg.modl.minecraft.core.imports.support.SoleOwners;
-import gg.modl.minecraft.core.imports.support.SourceSupport;
-import gg.modl.minecraft.core.util.Constants;
+import gg.modl.minecraft.core.punishment.Constants;
 import org.jspecify.annotations.Nullable;
 
 import java.sql.PreparedStatement;
@@ -111,7 +111,7 @@ final class LibertyBansReader implements SourceReader {
         operators.remove(CONSOLE);
         found.operators.put(CONSOLE, Constants.DEFAULT_CONSOLE_NAME);
         LatestValues names = new LatestValues();
-        for (List<String> chunk : chunks(new ArrayList<>(operators))) {
+        for (List<String> chunk : BatchedPlayers.chunks(new ArrayList<>(operators))) {
             session.query("SELECT " + q("uuid") + ", " + q("name") + ", " + q("updated") + " FROM " + table("names")
                     + " WHERE " + q("uuid") + " IN (" + SqlSession.placeholders(chunk.size()) + ")",
                     statement -> bindUuids(statement, chunk), row -> names.seen(uuidOf(row, 1), row.getString(2), row.getLong(3)));
@@ -152,48 +152,17 @@ final class LibertyBansReader implements SourceReader {
             SourcePunishment punishment = punishment(found, row);
             if (punishment != null) addressed.add(new AddressPunishment(PlayerKeys.addressOrNull(address), punishment));
         });
-        SoleOwners owners = soleOwners(addressed);
-        for (AddressPunishment entry : addressed) {
-            String owner = owners.soleOwner(entry.getAddress());
-            if (owner == null) {
-                found.counts.withoutAccount();
-                continue;
-            }
-            found.byAddress.computeIfAbsent(owner, unseen -> new ArrayList<>())
-                    .add(entry.getPunishment().attributedToTheOnlyAccountOfItsAddress());
-        }
+        SoleOwners.of(addressed, this::findOwners).attribute(addressed, found.counts, found.byAddress);
     }
 
-    private SoleOwners soleOwners(List<AddressPunishment> addressed) throws SQLException {
-        Set<String> addresses = new LinkedHashSet<>();
-        for (AddressPunishment entry : addressed) {
-            if (entry.getAddress() != null) addresses.add(entry.getAddress());
-        }
-        SoleOwners owners = new SoleOwners();
-        for (List<String> chunk : chunks(new ArrayList<>(addresses))) {
-            List<byte[]> raw = new ArrayList<>();
-            for (String address : chunk) {
-                byte[] bytes = PlayerKeys.bytesOfAddress(address);
-                if (bytes != null) raw.add(bytes);
-            }
-            if (raw.isEmpty()) continue;
-            session.query("SELECT " + q("uuid") + ", " + q("address") + " FROM " + table("addresses")
-                    + " WHERE " + q("address") + " IN (" + SqlSession.placeholders(raw.size()) + ")", SqlSession.bindAll(raw),
-                    row -> owners.used(PlayerKeys.addressOrNull(row.getBytes(2)), playerOrNull(uuidOf(row, 1))));
-        }
-        return owners;
+    private void findOwners(List<byte[]> addresses, SoleOwners owners) throws SQLException {
+        session.query("SELECT " + q("uuid") + ", " + q("address") + " FROM " + table("addresses")
+                + " WHERE " + q("address") + " IN (" + SqlSession.placeholders(addresses.size()) + ")", SqlSession.bindAll(addresses),
+                row -> owners.used(PlayerKeys.addressOrNull(row.getBytes(2)), playerOrNull(uuidOf(row, 1))));
     }
 
     private static @Nullable String playerOrNull(@Nullable String uuid) {
         return CONSOLE.equals(uuid) ? null : uuid;
-    }
-
-    private static List<List<String>> chunks(List<String> values) {
-        List<List<String>> chunks = new ArrayList<>();
-        for (int start = 0; start < values.size(); start += BatchedPlayers.BATCH_SIZE) {
-            chunks.add(values.subList(start, Math.min(values.size(), start + BatchedPlayers.BATCH_SIZE)));
-        }
-        return chunks;
     }
 
     private Map<String, SourcePlayer> batch(Loaded found, Map<String, List<SourcePunishment>> byAddress, List<String> uuids)
@@ -217,13 +186,7 @@ final class LibertyBansReader implements SourceReader {
             SourcePunishment punishment = punishment(found, row);
             if (history != null && punishment != null) history.punished(punishment);
         });
-        Map<String, SourcePlayer> players = new HashMap<>();
-        for (Map.Entry<String, PlayerHistory> entry : histories.entrySet()) {
-            List<SourcePunishment> extra = byAddress.remove(entry.getKey());
-            if (extra != null) extra.forEach(entry.getValue()::punished);
-            players.put(entry.getKey(), entry.getValue().toPlayer(entry.getKey()));
-        }
-        return players;
+        return PlayerHistory.toPlayers(histories, byAddress);
     }
 
     private String punishmentQuery(Loaded found) {

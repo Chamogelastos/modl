@@ -16,18 +16,27 @@ public final class RealtimeTopics {
         Topic.TOPIC_MINECRAFT_STAFF_NOTIFICATIONS,
         Topic.TOPIC_MINECRAFT_PUNISHMENTS,
         Topic.TOPIC_MINECRAFT_PLAYER_NOTIFICATIONS,
-        Topic.TOPIC_MINECRAFT_STAFF_2FA,
-        Topic.TOPIC_MINECRAFT_STAT_WIPES));
+        Topic.TOPIC_MINECRAFT_STAFF_2FA));
     private static final Set<Topic> CORE_NETWORK_TOPICS = Collections.unmodifiableSet(EnumSet.of(
         Topic.TOPIC_NETWORK_MEMBER_ACTIONS,
         Topic.TOPIC_NETWORK_REPLAY_CAPTURE,
-        Topic.TOPIC_NETWORK_ROSTER));
+        Topic.TOPIC_NETWORK_ROSTER,
+        Topic.TOPIC_NETWORK_VOICE,
+        Topic.TOPIC_NETWORK_MODERATION_PAGES));
     private static final Set<Topic> MEMBER_NETWORK_TOPICS = Collections.unmodifiableSet(EnumSet.of(
         Topic.TOPIC_NETWORK_MODERATION,
-        Topic.TOPIC_NETWORK_REPLAY_CAPTURE));
+        Topic.TOPIC_NETWORK_REPLAY_CAPTURE,
+        Topic.TOPIC_NETWORK_VOICE,
+        Topic.TOPIC_NETWORK_MODERATION_PAGES));
+
+    private static final Set<Topic> HOSTED_CAPTURE_TOPICS = Collections.unmodifiableSet(EnumSet.of(
+        Topic.TOPIC_NETWORK_VOICE));
 
     private static final Set<Topic> FEATURE_TOPICS = Collections.unmodifiableSet(EnumSet.of(
         Topic.TOPIC_MINECRAFT_FEATURE_SETTINGS));
+
+    private static final Set<Topic> SERVER_UPDATE_TOPICS = Collections.unmodifiableSet(EnumSet.of(
+        Topic.TOPIC_MINECRAFT_SERVER_UPDATE));
 
     private RealtimeTopics() {
     }
@@ -45,8 +54,16 @@ public final class RealtimeTopics {
         return networkTopicsGrantedBy(startup, MEMBER_NETWORK_TOPICS);
     }
 
+    public static Set<Topic> hostedCaptureTopicsGrantedBy(StartupResponse startup) {
+        return networkTopicsGrantedBy(startup, HOSTED_CAPTURE_TOPICS);
+    }
+
     public static Set<Topic> featureTopicsGrantedBy(StartupResponse startup) {
         return networkTopicsGrantedBy(startup, FEATURE_TOPICS);
+    }
+
+    public static Set<Topic> serverUpdateTopicsGrantedBy(StartupResponse startup) {
+        return networkTopicsGrantedBy(startup, SERVER_UPDATE_TOPICS);
     }
 
     public static Set<Topic> union(Set<Topic> first, Set<Topic> second) {

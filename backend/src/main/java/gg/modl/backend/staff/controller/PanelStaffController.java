@@ -1,28 +1,22 @@
 package gg.modl.backend.staff.controller;
 
 import gg.modl.backend.infrastructure.authorization.RequiresPanelPermission;
-import gg.modl.backend.infrastructure.validation.BeanValidationRunner;
+import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
-import gg.modl.backend.log.service.PanelActionAuditor;
-import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.role.service.PermissionService;
 import gg.modl.backend.role.service.RoleAuthorization;
 import gg.modl.backend.server.data.Server;
+import gg.modl.backend.staff.StaffFailures;
 import gg.modl.backend.staff.dto.request.AssignMinecraftPlayerRequest;
-import gg.modl.backend.staff.dto.request.CreateStaffRequest;
 import gg.modl.backend.staff.dto.request.InviteStaffRequest;
-import gg.modl.backend.staff.dto.request.UpdateStaffRequest;
 import gg.modl.backend.staff.dto.response.InviteResultResponse;
-import gg.modl.backend.staff.dto.response.StaffResponse;
 import gg.modl.backend.staff.service.InvitationService;
 import gg.modl.backend.staff.service.MinecraftStaffService;
 import gg.modl.backend.staff.service.StaffService;
-import gg.modl.proto.modl.v1.AvailablePlayersResponse;
-import gg.modl.proto.modl.v1.CheckUsernameResponse;
-import gg.modl.proto.modl.v1.PanelResource;
 import gg.modl.proto.modl.v1.PanelStaffListResponse;
 import gg.modl.proto.modl.v1.StaffMutationResponse;
+import gg.modl.proto.modl.v1.UpdateStaffRoleRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -45,76 +39,19 @@ public class PanelStaffController {
     private final MinecraftStaffService minecraftStaffService;
     private final InvitationService invitationService;
     private final RoleAuthorization roleAuthorization;
-    private final RealtimeEventPublisher realtimeEventPublisher;
-    private final PanelActionAuditor panelActionAuditor;
-    private final BeanValidationRunner validationRunner;
 
     @GetMapping
     public ResponseEntity<PanelStaffListResponse> getAllStaff(HttpServletRequest request) {
         Server server = RequestUtil.getRequestServer(request);
-        return ResponseEntity.ok(PanelStaffProtoMapper.toStaffListResponse(staffService.getAllStaff(server)));
-    }
-
-    @GetMapping("/check-username/{username}")
-    public ResponseEntity<CheckUsernameResponse> checkUsername(
-        @PathVariable String username,
-        HttpServletRequest request
-    ) {
-        Server server = RequestUtil.getRequestServer(request);
-        boolean exists = staffService.checkUsernameExists(server, username);
-        return ResponseEntity.ok(PanelStaffProtoMapper.toCheckUsernameResponse(exists));
-    }
-
-    @GetMapping("/{username}")
-    public ResponseEntity<gg.modl.proto.modl.v1.StaffResponse> getStaffByUsername(
-        @PathVariable String username,
-        HttpServletRequest request
-    ) {
-        Server server = RequestUtil.getRequestServer(request);
-
-        return staffService.getStaffByUsername(server, username)
-            .map(PanelStaffProtoMapper::toStaffResponse)
-            .map(ResponseEntity::ok)
-            .orElse(ResponseEntity.notFound().build());
-    }
-
-    @PostMapping
-    public ResponseEntity<gg.modl.proto.modl.v1.StaffResponse> createStaff(
-        @RequestBody gg.modl.proto.modl.v1.CreateStaffRequest createRequest,
-        HttpServletRequest request
-    ) {
-        Server server = RequestUtil.getRequestServer(request);
         RoleAuthorization.PerformerAuthority performer =
             roleAuthorization.panelPerformer(server, RequestUtil.getSessionEmail(request));
-
-        CreateStaffRequest mappedRequest = PanelStaffProtoMapper.toCreateStaffRequest(createRequest);
-        validationRunner.validate(mappedRequest);
-        StaffResponse staff = staffService.createStaff(server, mappedRequest, performer);
-        invalidateStaff(server);
-        return ResponseEntity.status(HttpStatus.CREATED).body(PanelStaffProtoMapper.toStaffResponse(staff));
-    }
-
-    @PatchMapping("/{username}")
-    public ResponseEntity<gg.modl.proto.modl.v1.StaffResponse> updateStaff(
-        @PathVariable String username,
-        @RequestBody gg.modl.proto.modl.v1.UpdateStaffRequest updateRequest,
-        HttpServletRequest request
-    ) {
-        Server server = RequestUtil.getRequestServer(request);
-
-        UpdateStaffRequest mappedRequest = PanelStaffProtoMapper.toUpdateStaffRequest(updateRequest);
-        return staffService.updateStaff(server, username, mappedRequest)
-            .map(staff -> {
-                invalidateStaff(server);
-                return ResponseEntity.ok(PanelStaffProtoMapper.toStaffResponse(staff));
-            })
-            .orElse(ResponseEntity.notFound().build());
+        return ResponseEntity.ok(PanelStaffProtoMapper.toStaffListResponse(staffService.getStaffForPanel(server, performer)));
     }
 
     @PatchMapping("/{id}/role")
     public ResponseEntity<StaffMutationResponse> updateStaffRole(
         @PathVariable String id,
-        @RequestBody gg.modl.proto.modl.v1.UpdateStaffRoleRequest roleRequest,
+        @RequestBody UpdateStaffRoleRequest roleRequest,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
@@ -122,12 +59,8 @@ public class PanelStaffController {
             roleAuthorization.panelPerformer(server, RequestUtil.getSessionEmail(request));
 
         return staffService.updateStaffRole(server, id, roleRequest.getRole(), performer)
-            .map(staff -> {
-                invalidateStaff(server);
-                return ResponseEntity.ok(
-                    PanelStaffProtoMapper.toStaffMutationResponse("Role updated successfully.", staff));
-            })
-            .orElse(ResponseEntity.notFound().build());
+            .map(staff -> ResponseEntity.ok(PanelStaffProtoMapper.toStaffMutationResponse("Role updated successfully.", staff)))
+            .orElseThrow(StaffFailures::staffNotFound);
     }
 
     @DeleteMapping("/{id}")
@@ -139,13 +72,10 @@ public class PanelStaffController {
         RoleAuthorization.PerformerAuthority performer =
             roleAuthorization.panelPerformer(server, RequestUtil.getSessionEmail(request));
 
-        boolean deleted = staffService.deleteStaff(server, id, performer);
-        if (deleted) {
-            invalidateStaff(server);
-            return ResponseEntity.ok(
-                PanelStaffProtoMapper.toStaffMutationResponse("Removed successfully.", null));
+        if (!staffService.deleteStaff(server, id, performer)) {
+            throw StaffFailures.staffNotFound();
         }
-        return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(PanelStaffProtoMapper.toStaffMutationResponse("Removed successfully.", null));
     }
 
     @PostMapping("/invite")
@@ -154,18 +84,12 @@ public class PanelStaffController {
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
-        String inviterEmail = RequestUtil.requireSessionEmail(request);
-        RoleAuthorization.PerformerAuthority performer = roleAuthorization.panelPerformer(server, inviterEmail);
+        RoleAuthorization.PerformerAuthority performer =
+            roleAuthorization.panelPerformer(server, RequestUtil.requireSessionEmail(request));
 
         InviteStaffRequest mappedRequest = PanelStaffProtoMapper.toInviteStaffRequest(inviteRequest);
         InviteResultResponse result = invitationService.sendInvitations(server, mappedRequest, performer);
 
-        if (result.success().isEmpty()) {
-            return ResponseEntity.badRequest().body(PanelStaffProtoMapper.toInviteResultResponse(result));
-        }
-
-        invalidateStaff(server);
-        panelActionAuditor.recordStaffAction(server, inviterEmail, "Invited staff: " + String.join(", ", result.success()));
         HttpStatus status = result.failed().isEmpty() ? HttpStatus.CREATED : HttpStatus.MULTI_STATUS;
         return ResponseEntity.status(status).body(PanelStaffProtoMapper.toInviteResultResponse(result));
     }
@@ -176,17 +100,12 @@ public class PanelStaffController {
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
-        String performerEmail = RequestUtil.requireSessionEmail(request);
-        RoleAuthorization.PerformerAuthority performer = roleAuthorization.panelPerformer(server, performerEmail);
+        RoleAuthorization.PerformerAuthority performer =
+            roleAuthorization.panelPerformer(server, RequestUtil.requireSessionEmail(request));
 
         return invitationService.resendInvitation(server, id, performer)
-            .map(result -> {
-                invalidateStaff(server);
-                panelActionAuditor.recordStaffAction(server, performerEmail,
-                    "Resent staff invitation: " + String.join(", ", result.success()));
-                return ResponseEntity.ok(PanelStaffProtoMapper.toInviteResultResponse(result));
-            })
-            .orElseGet(() -> ResponseEntity.notFound().build());
+            .map(result -> ResponseEntity.ok(PanelStaffProtoMapper.toInviteResultResponse(result)))
+            .orElseThrow(() -> new ResourceNotFoundException("Invitation not found"));
     }
 
     @PatchMapping("/{email}/minecraft-player")
@@ -201,26 +120,11 @@ public class PanelStaffController {
 
         boolean clearing = !assignRequest.hasMinecraftUuid() && !assignRequest.hasMinecraftUsername();
         AssignMinecraftPlayerRequest mappedRequest = PanelStaffProtoMapper.toAssignMinecraftPlayerRequest(assignRequest);
+        String message = clearing
+            ? "Minecraft player assignment cleared successfully"
+            : "Minecraft player assigned successfully";
         return minecraftStaffService.assignMinecraftPlayer(server, email, mappedRequest, performer)
-            .map(staff -> {
-                invalidateStaff(server);
-                String message = clearing
-                    ? "Minecraft player assignment cleared successfully"
-                    : "Minecraft player assigned successfully";
-                return ResponseEntity.ok(PanelStaffProtoMapper.toStaffMutationResponse(message, staff));
-            })
-            .orElse(ResponseEntity.notFound().build());
+            .map(staff -> ResponseEntity.ok(PanelStaffProtoMapper.toStaffMutationResponse(message, staff)))
+            .orElseThrow(StaffFailures::staffNotFound);
     }
-
-    @GetMapping("/available-players")
-    public ResponseEntity<AvailablePlayersResponse> getAvailablePlayers(HttpServletRequest request) {
-        Server server = RequestUtil.getRequestServer(request);
-        return ResponseEntity.ok(
-            PanelStaffProtoMapper.toAvailablePlayersResponse(minecraftStaffService.getAvailablePlayers(server)));
-    }
-
-    private void invalidateStaff(Server server) {
-        realtimeEventPublisher.invalidatePanel(server, PanelResource.PANEL_RESOURCE_STAFF);
-    }
-
 }

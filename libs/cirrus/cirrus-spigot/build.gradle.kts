@@ -1,16 +1,19 @@
-import gg.modl.build.VerifyVersionLine
+import gg.modl.build.jar.ModuleHost
+import gg.modl.build.version.VerifyVersionLine
 
 plugins {
     id("modl.cirrus-module")
+}
+
+modlJava {
+    host = ModuleHost.SPIGOT
 }
 
 dependencies {
     api(project(":libs:cirrus:cirrus-common"))
     compileOnly(libs.spigot.modern.api)
     compileOnly(libs.packetevents.spigot)
-
     compileOnly(libs.adventure.api)
-    compileOnly(libs.adventure.minimessage)
 }
 
 val verifySpigotModernApiLine = tasks.register<VerifyVersionLine>("verifySpigotModernApiLine") {

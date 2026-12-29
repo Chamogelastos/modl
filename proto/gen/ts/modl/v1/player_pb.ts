@@ -16,7 +16,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file modl/v1/player.proto.
  */
 export const file_modl_v1_player: GenFile = /*@__PURE__*/
-  fileDesc("ChRtb2RsL3YxL3BsYXllci5wcm90bxIHbW9kbC52MSIvCg1Vc2VybmFtZUVudHJ5EhAKCHVzZXJuYW1lGAEgASgJEgwKBGRhdGUYAiABKAkiowIKB0lQRW50cnkSFwoKaXBfYWRkcmVzcxgBIAEoCUgAiAEBEhQKB2NvdW50cnkYAiABKAlIAYgBARITCgZyZWdpb24YAyABKAlIAogBARIQCgNhc24YBCABKAlIA4gBARINCgVwcm94eRgFIAEoCBIPCgdob3N0aW5nGAYgASgIEhMKC2ZpcnN0X2xvZ2luGAcgASgJEg4KBmxvZ2lucxgIIAMoCRISCgpsYXN0X2xvZ2luGAkgASgJEhMKC2xvZ2luX2NvdW50GAogASgDEiYKCnZwbl9zdGF0dXMYCyABKA4yEi5tb2RsLnYxLlZwblN0YXR1c0INCgtfaXBfYWRkcmVzc0IKCghfY291bnRyeUIJCgdfcmVnaW9uQgYKBF9hc24iggEKCU5vdGVFbnRyeRIMCgR0ZXh0GAEgASgJEgwKBGRhdGUYAiABKAkSEwoLaXNzdWVyX25hbWUYAyABKAkSEQoJaXNzdWVyX2lkGAQgASgJEgoKAmlkGAUgASgJEiUKBGtpbmQYBiABKA4yFy5tb2RsLnYxLlBsYXllck5vdGVLaW5kIokBChBCYWNrZW5kTm90ZUVudHJ5EgoKAmlkGAEgASgJEgwKBHRleHQYAiABKAkSDAoEZGF0ZRgDIAEoCRITCgtpc3N1ZXJfbmFtZRgEIAEoCRIRCglpc3N1ZXJfaWQYBSABKAkSJQoEa2luZBgGIAEoDjIXLm1vZGwudjEuUGxheWVyTm90ZUtpbmQiuQIKB0FjY291bnQSDwoCaWQYASABKAlSA19pZBIWCg5taW5lY3JhZnRfdXVpZBgCIAEoCRIpCgl1c2VybmFtZXMYAyADKAsyFi5tb2RsLnYxLlVzZXJuYW1lRW50cnkSIQoFbm90ZXMYBCADKAsyEi5tb2RsLnYxLk5vdGVFbnRyeRImCgxpcF9hZGRyZXNzZXMYBSADKAsyEC5tb2RsLnYxLklQRW50cnkSMAoLcHVuaXNobWVudHMYBiADKAsyGy5tb2RsLnYxLlB1bmlzaG1lbnRSZXNwb25zZRI2ChVwZW5kaW5nX25vdGlmaWNhdGlvbnMYByADKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiUKBGRhdGEYCCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IscCChBTaW1wbGVQdW5pc2htZW50EgwKBHR5cGUYASABKAkSFQoIY2F0ZWdvcnkYAiABKAlIAIgBARIXCgpleHBpcmF0aW9uGAMgASgDSAGIAQESEwoLZGVzY3JpcHRpb24YBCABKAkSCgoCaWQYBSABKAkSGAoLaXNzdWVyX25hbWUYBiABKAlIAogBARIWCglpc3N1ZWRfYXQYByABKANIA4gBARIfChJwbGF5ZXJfZGVzY3JpcHRpb24YCCABKAlIBIgBARIPCgdzdGFydGVkGAkgASgIEg8KB29yZGluYWwYCiABKAUSDgoGc2lsZW50GAsgASgIQgsKCV9jYXRlZ29yeUINCgtfZXhwaXJhdGlvbkIOCgxfaXNzdWVyX25hbWVCDAoKX2lzc3VlZF9hdEIVChNfcGxheWVyX2Rlc2NyaXB0aW9uItABChNDcmVhdGVQbGF5ZXJSZXF1ZXN0Em4KDm1pbmVjcmFmdF91dWlkGAEgASgJQla6SFNyURABMk1eWzAtOWEtZkEtRl17OH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17MTJ9JBJJCgh1c2VybmFtZRgCIAEoCUI3ukg0cjIQATIuXihbQS1aYS16MC05X117MSwxNn18Wy4qK11bQS1aYS16MC05X117MSwxNX0pJCKiAgoSUGxheWVyTG9naW5SZXF1ZXN0Ei4KDm1pbmVjcmFmdF91dWlkGAEgASgJQge6SARyAhABUg1taW5lY3JhZnRVVUlEEhkKCHVzZXJuYW1lGAIgASgJQge6SARyAhABEhsKCmlwX2FkZHJlc3MYAyABKAlIAFICaXCIAQESFgoJc2tpbl9oYXNoGAQgASgJSAGIAQESGAoLc2VydmVyX25hbWUYBSABKAlIAogBARIfChJzZXJ2ZXJfaW5zdGFuY2VfaWQYByABKAlIA4gBAUINCgtfaXBfYWRkcmVzc0IMCgpfc2tpbl9oYXNoQg4KDF9zZXJ2ZXJfbmFtZUIVChNfc2VydmVyX2luc3RhbmNlX2lkSgQIBhAHUgdpcF9pbmZvIoYBChdQbGF5ZXJEaXNjb25uZWN0UmVxdWVzdBIWCg5taW5lY3JhZnRfdXVpZBgBIAEoCRIbChNzZXNzaW9uX2R1cmF0aW9uX21zGAIgASgDEh8KEnNlcnZlcl9pbnN0YW5jZV9pZBgDIAEoCUgAiAEBQhUKE19zZXJ2ZXJfaW5zdGFuY2VfaWQiUAoTUGxheWVyTG9va3VwUmVxdWVzdBINCgVxdWVyeRgBIAEoCRIZCgxxdWVyeV9tb2phbmcYAiABKAhIAIgBAUIPCg1fcXVlcnlfbW9qYW5nIjEKEkFkZFBsYXllcklwUmVxdWVzdBIbCgppcF9hZGRyZXNzGAEgASgJQge6SARyAhABImUKGEFkZFBsYXllclVzZXJuYW1lUmVxdWVzdBJJCgh1c2VybmFtZRgBIAEoCUI3ukg0cjIQATIuXihbQS1aYS16MC05X117MSwxNn18Wy4qK11bQS1aYS16MC05X117MSwxNX0pJCLpAQoXQ3JlYXRlUGxheWVyTm90ZVJlcXVlc3QSGAoEdGV4dBgBIAEoCUIKukgHcgUQARigHxIhCgtpc3N1ZXJfbmFtZRgCIAEoCUIHukgEcgIYQEgAiAEBEh8KCWlzc3Vlcl9pZBgDIAEoCUIHukgEcgIYQEgBiAEBEhEKBGRhdGUYBCABKAlIAogBARIPCgdjb25zb2xlGAUgASgIEiUKBGtpbmQYBiABKA4yFy5tb2RsLnYxLlBsYXllck5vdGVLaW5kQg4KDF9pc3N1ZXJfbmFtZUIMCgpfaXNzdWVyX2lkQgcKBV9kYXRlIoABChlVcGRhdGVQbGF5ZXJTZXJ2ZXJSZXF1ZXN0EhYKDm1pbmVjcmFmdF91dWlkGAEgASgJEhMKC3NlcnZlcl9uYW1lGAIgASgJEh8KEnNlcnZlcl9pbnN0YW5jZV9pZBgDIAEoCUgAiAEBQhUKE19zZXJ2ZXJfaW5zdGFuY2VfaWQinwIKDENoYXRMb2dFbnRyeRJkCgR1dWlkGAEgASgJQla6SFNyURABMk1eWzAtOWEtZkEtRl17OH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17MTJ9JBJLCgh1c2VybmFtZRgCIAEoCUI5ukg2cjQQARgQMi5eKFtBLVphLXowLTlfXXsxLDE2fXxbLiorXVtBLVphLXowLTlfXXsxLDE1fSkkEicKB21lc3NhZ2UYAyABKAlCFrpIE3IREAEYgAQyCig/cykuKlxTLioSFwoGc2VydmVyGAQgASgJQge6SARyAhhAEhoKCXRpbWVzdGFtcBgFIAEoA0IHukgEIgIoACJKChNDaGF0TG9nQmF0Y2hSZXF1ZXN0EjMKB2VudHJpZXMYASADKAsyFS5tb2RsLnYxLkNoYXRMb2dFbnRyeUILukgIkgEFCAEQ9AMiogIKD0NvbW1hbmRMb2dFbnRyeRJkCgR1dWlkGAEgASgJQla6SFNyURABMk1eWzAtOWEtZkEtRl17OH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17MTJ9JBJLCgh1c2VybmFtZRgCIAEoCUI5ukg2cjQQARgQMi5eKFtBLVphLXowLTlfXXsxLDE2fXxbLiorXVtBLVphLXowLTlfXXsxLDE1fSkkEicKB2NvbW1hbmQYAyABKAlCFrpIE3IREAEYgAQyCig/cykuKlxTLioSFwoGc2VydmVyGAQgASgJQge6SARyAhhAEhoKCXRpbWVzdGFtcBgFIAEoA0IHukgEIgIoACJQChZDb21tYW5kTG9nQmF0Y2hSZXF1ZXN0EjYKB2VudHJpZXMYASADKAsyGC5tb2RsLnYxLkNvbW1hbmRMb2dFbnRyeUILukgIkgEFCAEQ9AMi5AEKE1BsYXllckxvZ2luUmVzcG9uc2USNQoSYWN0aXZlX3B1bmlzaG1lbnRzGAEgAygLMhkubW9kbC52MS5TaW1wbGVQdW5pc2htZW50EjYKFXBlbmRpbmdfbm90aWZpY2F0aW9ucxgCIAMoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSNAoScGVuZGluZ19zdGF0X3dpcGVzGAQgAygLMhgubW9kbC52MS5QZW5kaW5nU3RhdFdpcGUSDgoGc3RhdHVzGAUgASgFSgQIAxAEUhJwZW5kaW5nX2lwX2xvb2t1cHMiVgoRUGxheWVyR2V0UmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCRIgCgZwbGF5ZXIYAiABKAsyEC5tb2RsLnYxLkFjY291bnQSDgoGc3RhdHVzGAMgASgFIlcKElBsYXllck5hbWVSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEiAKBnBsYXllchgCIAEoCzIQLm1vZGwudjEuQWNjb3VudBIOCgZzdGF0dXMYAyABKAUiywgKFFBsYXllckxvb2t1cFJlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkSPAoEZGF0YRgCIAEoCzIuLm1vZGwudjEuUGxheWVyTG9va3VwUmVzcG9uc2UuUGxheWVyTG9va3VwRGF0YRIOCgZzdGF0dXMYAyABKAUalQQKEFBsYXllckxvb2t1cERhdGESFgoObWluZWNyYWZ0X3V1aWQYASABKAkSGAoQY3VycmVudF91c2VybmFtZRgCIAEoCRISCgpmaXJzdF9zZWVuGAMgASgJEhEKCWxhc3Rfc2VlbhgEIAEoCRIWCg5jdXJyZW50X3NlcnZlchgFIAEoCRISCgppcF9hZGRyZXNzGAYgASgJEg8KB2NvdW50cnkYByABKAkSEwoLcHJvZmlsZV91cmwYCCABKAkSEwoLdGlja2V0c191cmwYCiABKAkSGgoScHJldmlvdXNfdXNlcm5hbWVzGAsgAygJElMKEHB1bmlzaG1lbnRfc3RhdHMYDCABKAsyOS5tb2RsLnYxLlBsYXllckxvb2t1cFJlc3BvbnNlLlBsYXllckxvb2t1cFB1bmlzaG1lbnRTdGF0cxJWChJyZWNlbnRfcHVuaXNobWVudHMYDSADKAsyOi5tb2RsLnYxLlBsYXllckxvb2t1cFJlc3BvbnNlLlBsYXllckxvb2t1cFJlY2VudFB1bmlzaG1lbnQSTgoOcmVjZW50X3RpY2tldHMYDiADKAsyNi5tb2RsLnYxLlBsYXllckxvb2t1cFJlc3BvbnNlLlBsYXllckxvb2t1cFJlY2VudFRpY2tldBIRCglpc19vbmxpbmUYDyABKAhKBAgJEApSD3B1bmlzaG1lbnRzX3VybBqyAQobUGxheWVyTG9va3VwUHVuaXNobWVudFN0YXRzEg4KBnN0YXR1cxgBIAEoCRIZChF0b3RhbF9wdW5pc2htZW50cxgCIAEoBRIaChJhY3RpdmVfcHVuaXNobWVudHMYAyABKAUSDAoEYmFucxgEIAEoBRINCgVtdXRlcxgFIAEoBRINCgVraWNrcxgGIAEoBRIQCgh3YXJuaW5ncxgHIAEoBRIOCgZwb2ludHMYCCABKAUaggEKHFBsYXllckxvb2t1cFJlY2VudFB1bmlzaG1lbnQSCgoCaWQYASABKAkSDAoEdHlwZRgCIAEoCRIOCgZpc3N1ZXIYAyABKAkSEQoJaXNzdWVkX2F0GAQgASgJEhIKCmV4cGlyZXNfYXQYBSABKAkSEQoJaXNfYWN0aXZlGAYgASgIGoEBChhQbGF5ZXJMb29rdXBSZWNlbnRUaWNrZXQSCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSEAoIY2F0ZWdvcnkYAyABKAkSDgoGc3RhdHVzGAQgASgJEhIKCmNyZWF0ZWRfYXQYBSABKAkSFAoMbGFzdF91cGRhdGVkGAYgASgJIqYBChVQbGF5ZXJQcm9maWxlUmVzcG9uc2USIQoHcHJvZmlsZRgBIAEoCzIQLm1vZGwudjEuQWNjb3VudBIOCgZzdGF0dXMYAiABKAUSHQoQcHVuaXNobWVudF9jb3VudBgDIAEoBUgAiAEBEhcKCm5vdGVfY291bnQYBCABKAVIAYgBAUITChFfcHVuaXNobWVudF9jb3VudEINCgtfbm90ZV9jb3VudCJMChhQbGF5ZXJOb3RlQ3JlYXRlUmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCRIOCgZzdGF0dXMYAiABKAUSDwoHc3VjY2VzcxgDIAEoCCKAAQoWUGFnaW5hdGVkTm90ZXNSZXNwb25zZRIhCgVub3RlcxgBIAMoCzISLm1vZGwudjEuTm90ZUVudHJ5EhMKC3RvdGFsX2NvdW50GAIgASgFEgwKBHBhZ2UYAyABKAUSEAoIaGFzX21vcmUYBCABKAgSDgoGc3RhdHVzGAUgASgFIogCChVPbmxpbmVQbGF5ZXJzUmVzcG9uc2USPAoHcGxheWVycxgBIAMoCzIrLm1vZGwudjEuT25saW5lUGxheWVyc1Jlc3BvbnNlLk9ubGluZVBsYXllchIOCgZzdGF0dXMYAiABKAUSGAoLbmV4dF9jdXJzb3IYAyABKAlIAIgBARp3CgxPbmxpbmVQbGF5ZXISDAoEdXVpZBgBIAEoCRIQCgh1c2VybmFtZRgCIAEoCRIRCglqb2luZWRfYXQYAyABKAkSHgoRdG90YWxfcGxheXRpbWVfbXMYBCABKANIAIgBAUIUChJfdG90YWxfcGxheXRpbWVfbXNCDgoMX25leHRfY3Vyc29yIrABChZMaW5rZWRBY2NvdW50c1Jlc3BvbnNlEikKD2xpbmtlZF9hY2NvdW50cxgBIAMoCzIQLm1vZGwudjEuQWNjb3VudBIOCgZzdGF0dXMYAiABKAUSGAoLdG90YWxfY291bnQYAyABKAVIAIgBARIMCgRwYWdlGAQgASgFEhAKCGhhc19tb3JlGAUgASgIEhEKCXRydW5jYXRlZBgGIAEoCEIOCgxfdG90YWxfY291bnQi9AMKFFBsYXllckRldGFpbFJlc3BvbnNlEgoKAmlkGAEgASgJEhYKDm1pbmVjcmFmdF91dWlkGAIgASgJEikKCXVzZXJuYW1lcxgDIAMoCzIWLm1vZGwudjEuVXNlcm5hbWVFbnRyeRIoCgVub3RlcxgEIAMoCzIZLm1vZGwudjEuQmFja2VuZE5vdGVFbnRyeRImCgxpcF9hZGRyZXNzZXMYBSADKAsyEC5tb2RsLnYxLklQRW50cnkSMAoLcHVuaXNobWVudHMYBiADKAsyGy5tb2RsLnYxLlB1bmlzaG1lbnRSZXNwb25zZRIlCgRkYXRhGAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIOCgZzb2NpYWwYCCABKAkSEAoIZ2FtZXBsYXkYCSABKAkSFQoNc29jaWFsX3BvaW50cxgKIAEoBRIXCg9nYW1lcGxheV9wb2ludHMYCyABKAUSOwoObGF0ZXN0X2lwX2RhdGEYDCABKAsyEC5tb2RsLnYxLklQRW50cnlIAFIMbGF0ZXN0SVBEYXRhiAEBEhgKC2xhc3Rfc2VydmVyGA0gASgJSAGIAQESFgoOcGxheXRpbWVfaG91cnMYDiABKAFCEQoPX2xhdGVzdF9pcF9kYXRhQg4KDF9sYXN0X3NlcnZlciJsChJQbGF5ZXJTZWFyY2hSZXN1bHQSDAoEdXVpZBgBIAEoCRIQCgh1c2VybmFtZRgCIAEoCRIOCgZzdGF0dXMYAyABKAkSEwoLbGFzdF9vbmxpbmUYBCABKAkSEQoJaXNfb25saW5lGAUgASgIIqQBChVMaW5rZWRBY2NvdW50UmVzcG9uc2USFgoObWluZWNyYWZ0X3V1aWQYASABKAkSEAoIdXNlcm5hbWUYAiABKAkSEwoLYWN0aXZlX2JhbnMYAyABKAUSFAoMYWN0aXZlX211dGVzGAQgASgFEh8KEmxhc3RfbGlua2VkX3VwZGF0ZRgFIAEoCUgAiAEBQhUKE19sYXN0X2xpbmtlZF91cGRhdGUiVgobUGFuZWxMaW5rZWRBY2NvdW50c1Jlc3BvbnNlEjcKD2xpbmtlZF9hY2NvdW50cxgBIAMoCzIeLm1vZGwudjEuTGlua2VkQWNjb3VudFJlc3BvbnNlImMKIFBhbmVsRmluZEFuZExpbmtBY2NvdW50c1Jlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSDwoHbWVzc2FnZRgCIAEoCRIdChVsaW5rZWRfYWNjb3VudHNfZm91bmQYAyABKAUiZgoTUGFuZWxMaW5rZWRCYW5FbnRyeRIVCg1wdW5pc2htZW50X2lkGAEgASgJEhMKC3BsYXllcl91dWlkGAIgASgJEhMKC3BsYXllcl9uYW1lGAMgASgJEg4KBmFjdGl2ZRgEIAEoCCJMChdQYW5lbExpbmtlZEJhbnNSZXNwb25zZRIxCgtsaW5rZWRfYmFucxgBIAMoCzIcLm1vZGwudjEuUGFuZWxMaW5rZWRCYW5FbnRyeSLIAQoUUGxheWVyUmVwbGF5UmVzcG9uc2USEQoJcmVwbGF5X2lkGAEgASgJEhMKC3RhcmdldF91dWlkGAIgASgJEhMKC3RhcmdldF9uYW1lGAMgASgJEhIKCm1jX3ZlcnNpb24YBCABKAkSEQoJZmlsZV9zaXplGAUgASgDEhIKCmNyZWF0ZWRfYXQYBiABKAMSDgoGc3RhdHVzGAcgASgJEhIKCnJlcGxheV91cmwYCCABKAkSFAoMbWF0Y2hfc291cmNlGAkgASgJIkUKFVBsYXllclJlcGxheXNSZXNwb25zZRIsCgVpdGVtcxgBIAMoCzIdLm1vZGwudjEuUGxheWVyUmVwbGF5UmVzcG9uc2UiRwoZQWN0aXZlUHVuaXNobWVudHNSZXNwb25zZRIqCgVpdGVtcxgBIAMoCzIbLm1vZGwudjEuUHVuaXNobWVudFJlc3BvbnNlIkkKG1BsYXllclNlYXJjaFJlc3VsdHNSZXNwb25zZRIqCgVpdGVtcxgBIAMoCzIbLm1vZGwudjEuUGxheWVyU2VhcmNoUmVzdWx0KmYKCVZwblN0YXR1cxIaChZWUE5fU1RBVFVTX1VOU1BFQ0lGSUVEEAASEgoOVlBOX1NUQVRVU19ZRVMQARIRCg1WUE5fU1RBVFVTX05PEAISFgoSVlBOX1NUQVRVU19VTktOT1dOEAMqawoOUGxheWVyTm90ZUtpbmQSIAocUExBWUVSX05PVEVfS0lORF9VTlNQRUNJRklFRBAAEhkKFVBMQVlFUl9OT1RFX0tJTkRfTk9URRABEhwKGFBMQVlFUl9OT1RFX0tJTkRfV0FSTklORxACQmEKFWdnLm1vZGwucHJvdG8ubW9kbC52MUILUGxheWVyUHJvdG9QAaICA01YWKoCB01vZGwuVjHKAgdNb2RsXFYx4gITTW9kbFxWMVxHUEJNZXRhZGF0YeoCCE1vZGw6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_struct, file_modl_v1_common, file_modl_v1_punishment]);
+  fileDesc("ChRtb2RsL3YxL3BsYXllci5wcm90bxIHbW9kbC52MSIvCg1Vc2VybmFtZUVudHJ5EhAKCHVzZXJuYW1lGAEgASgJEgwKBGRhdGUYAiABKAkiowIKB0lQRW50cnkSFwoKaXBfYWRkcmVzcxgBIAEoCUgAiAEBEhQKB2NvdW50cnkYAiABKAlIAYgBARITCgZyZWdpb24YAyABKAlIAogBARIQCgNhc24YBCABKAlIA4gBARINCgVwcm94eRgFIAEoCBIPCgdob3N0aW5nGAYgASgIEhMKC2ZpcnN0X2xvZ2luGAcgASgJEg4KBmxvZ2lucxgIIAMoCRISCgpsYXN0X2xvZ2luGAkgASgJEhMKC2xvZ2luX2NvdW50GAogASgDEiYKCnZwbl9zdGF0dXMYCyABKA4yEi5tb2RsLnYxLlZwblN0YXR1c0INCgtfaXBfYWRkcmVzc0IKCghfY291bnRyeUIJCgdfcmVnaW9uQgYKBF9hc24iggEKCU5vdGVFbnRyeRIMCgR0ZXh0GAEgASgJEgwKBGRhdGUYAiABKAkSEwoLaXNzdWVyX25hbWUYAyABKAkSEQoJaXNzdWVyX2lkGAQgASgJEgoKAmlkGAUgASgJEiUKBGtpbmQYBiABKA4yFy5tb2RsLnYxLlBsYXllck5vdGVLaW5kIroCCgdBY2NvdW50Eg8KAmlkGAEgASgJUgNfaWQSFgoObWluZWNyYWZ0X3V1aWQYAiABKAkSKQoJdXNlcm5hbWVzGAMgAygLMhYubW9kbC52MS5Vc2VybmFtZUVudHJ5EiEKBW5vdGVzGAQgAygLMhIubW9kbC52MS5Ob3RlRW50cnkSJgoMaXBfYWRkcmVzc2VzGAUgAygLMhAubW9kbC52MS5JUEVudHJ5EjAKC3B1bmlzaG1lbnRzGAYgAygLMhsubW9kbC52MS5QdW5pc2htZW50UmVzcG9uc2USJQoEZGF0YRgIIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3RKBAgHEAhKBAgJEApSFXBlbmRpbmdfbm90aWZpY2F0aW9uc1IUcGxheWVyX25vdGlmaWNhdGlvbnMi1gEKFlN5bmNQbGF5ZXJOb3RpZmljYXRpb24SCgoCaWQYASABKAkSDwoHbWVzc2FnZRgCIAEoCRIMCgR0eXBlGAMgASgJEh8KEnRhcmdldF9wbGF5ZXJfdXVpZBgEIAEoCUgAiAEBEioKBGRhdGEYBSABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0SAGIAQESFgoJdGltZXN0YW1wGAYgASgDSAKIAQFCFQoTX3RhcmdldF9wbGF5ZXJfdXVpZEIHCgVfZGF0YUIMCgpfdGltZXN0YW1wIoQDChBTaW1wbGVQdW5pc2htZW50EgwKBHR5cGUYASABKAkSFQoIY2F0ZWdvcnkYAiABKAlIAIgBARIXCgpleHBpcmF0aW9uGAMgASgDSAGIAQESEwoLZGVzY3JpcHRpb24YBCABKAkSCgoCaWQYBSABKAkSGAoLaXNzdWVyX25hbWUYBiABKAlIAogBARIWCglpc3N1ZWRfYXQYByABKANIA4gBARIfChJwbGF5ZXJfZGVzY3JpcHRpb24YCCABKAlIBIgBARIPCgdzdGFydGVkGAkgASgIEg8KB29yZGluYWwYCiABKAUSDgoGc2lsZW50GAsgASgIEhcKCm11dGVzX2NoYXQYDCABKAhIBYgBARITCgttdXRlc192b2ljZRgNIAEoCEILCglfY2F0ZWdvcnlCDQoLX2V4cGlyYXRpb25CDgoMX2lzc3Vlcl9uYW1lQgwKCl9pc3N1ZWRfYXRCFQoTX3BsYXllcl9kZXNjcmlwdGlvbkINCgtfbXV0ZXNfY2hhdCKDAwoSUGxheWVyTG9naW5SZXF1ZXN0En0KDm1pbmVjcmFmdF91dWlkGAEgASgJQla6SFNyURABMk1eWzAtOWEtZkEtRl17OH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17MTJ9JFINbWluZWNyYWZ0VVVJRBJJCgh1c2VybmFtZRgCIAEoCUI3ukg0cjIQATIuXihbQS1aYS16MC05X117MSwxNn18Wy4qK11bQS1aYS16MC05X117MSwxNX0pJBIbCgppcF9hZGRyZXNzGAMgASgJSABSAmlwiAEBEhYKCXNraW5faGFzaBgEIAEoCUgBiAEBEhgKC3NlcnZlcl9uYW1lGAUgASgJSAKIAQFCDQoLX2lwX2FkZHJlc3NCDAoKX3NraW5faGFzaEIOCgxfc2VydmVyX25hbWVKBAgGEAdKBAgHEAhSB2lwX2luZm9SEnNlcnZlcl9pbnN0YW5jZV9pZCL/AQoXUGxheWVyRGlzY29ubmVjdFJlcXVlc3QSbgoObWluZWNyYWZ0X3V1aWQYASABKAlCVrpIU3JREAEyTV5bMC05YS1mQS1GXXs4fS1bMC05YS1mQS1GXXs0fS1bMC05YS1mQS1GXXs0fS1bMC05YS1mQS1GXXs0fS1bMC05YS1mQS1GXXsxMn0kEigKEnNlc3Npb25fc3RhcnRlZF9hdBgEIAEoA0IHukgEIgIgAEgAiAEBQhUKE19zZXNzaW9uX3N0YXJ0ZWRfYXRKBAgCEANKBAgDEARSE3Nlc3Npb25fZHVyYXRpb25fbXNSEnNlcnZlcl9pbnN0YW5jZV9pZCJQChNQbGF5ZXJMb29rdXBSZXF1ZXN0Eg0KBXF1ZXJ5GAEgASgJEhkKDHF1ZXJ5X21vamFuZxgCIAEoCEgAiAEBQg8KDV9xdWVyeV9tb2phbmci2QEKF0NyZWF0ZVBsYXllck5vdGVSZXF1ZXN0EhgKBHRleHQYASABKAlCCrpIB3IFEAEYoB8SIQoLaXNzdWVyX25hbWUYAiABKAlCB7pIBHICGEBIAIgBARIfCglpc3N1ZXJfaWQYAyABKAlCB7pIBHICGEBIAYgBARIPCgdjb25zb2xlGAUgASgIEiUKBGtpbmQYBiABKA4yFy5tb2RsLnYxLlBsYXllck5vdGVLaW5kQg4KDF9pc3N1ZXJfbmFtZUIMCgpfaXNzdWVyX2lkSgQIBBAFUgRkYXRlIroBChlVcGRhdGVQbGF5ZXJTZXJ2ZXJSZXF1ZXN0Em4KDm1pbmVjcmFmdF91dWlkGAEgASgJQla6SFNyURABMk1eWzAtOWEtZkEtRl17OH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17MTJ9JBITCgtzZXJ2ZXJfbmFtZRgCIAEoCUoECAMQBFISc2VydmVyX2luc3RhbmNlX2lkIvYCCgxDaGF0TG9nRW50cnkSZAoEdXVpZBgBIAEoCUJWukhTclEQATJNXlswLTlhLWZBLUZdezh9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezEyfSQSSwoIdXNlcm5hbWUYAiABKAlCObpINnI0EAEYEDIuXihbQS1aYS16MC05X117MSwxNn18Wy4qK11bQS1aYS16MC05X117MSwxNX0pJBInCgdtZXNzYWdlGAMgASgJQha6SBNyERABGIAEMgooP3MpLipcUy4qEg4KBnNlcnZlchgEIAEoCRIaCgl0aW1lc3RhbXAYBSABKANCB7pIBCICKAASTQoJcnVsZV9oaXRzGAYgAygJQjq6SDeSATQQCCIwci4yLF4odGVybXxyZWdleHxoZXVyaXN0aWMpOltBLVphLXowLTlfLV17MSwzNn0kEg8KB2Jsb2NrZWQYByABKAgiSgoTQ2hhdExvZ0JhdGNoUmVxdWVzdBIzCgdlbnRyaWVzGAEgAygLMhUubW9kbC52MS5DaGF0TG9nRW50cnlCC7pICJIBBQgBEPQDIpkCCg9Db21tYW5kTG9nRW50cnkSZAoEdXVpZBgBIAEoCUJWukhTclEQATJNXlswLTlhLWZBLUZdezh9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezEyfSQSSwoIdXNlcm5hbWUYAiABKAlCObpINnI0EAEYEDIuXihbQS1aYS16MC05X117MSwxNn18Wy4qK11bQS1aYS16MC05X117MSwxNX0pJBInCgdjb21tYW5kGAMgASgJQha6SBNyERABGIAEMgooP3MpLipcUy4qEg4KBnNlcnZlchgEIAEoCRIaCgl0aW1lc3RhbXAYBSABKANCB7pIBCICKAAiUAoWQ29tbWFuZExvZ0JhdGNoUmVxdWVzdBI2CgdlbnRyaWVzGAEgAygLMhgubW9kbC52MS5Db21tYW5kTG9nRW50cnlCC7pICJIBBQgBEPQDIskBChhQbGF5ZXJMb2dpbkNoZWNrUmVzcG9uc2USNQoSYWN0aXZlX3B1bmlzaG1lbnRzGAEgAygLMhkubW9kbC52MS5TaW1wbGVQdW5pc2htZW50EjQKEnBlbmRpbmdfc3RhdF93aXBlcxgCIAMoCzIYLm1vZGwudjEuUGVuZGluZ1N0YXRXaXBlEhoKDWZpcnN0X3NlZW5fYXQYBCABKANIAIgBAUIQCg5fZmlyc3Rfc2Vlbl9hdEoECAMQBFIMdm9pY2VfZXhlbXB0IqECChJQbGF5ZXJKb2luUmVzcG9uc2USNQoSYWN0aXZlX3B1bmlzaG1lbnRzGAEgAygLMhkubW9kbC52MS5TaW1wbGVQdW5pc2htZW50Eh8KEnNlc3Npb25fc3RhcnRlZF9hdBgDIAEoA0gAiAEBEj0KFHBsYXllcl9ub3RpZmljYXRpb25zGAQgAygLMh8ubW9kbC52MS5TeW5jUGxheWVyTm90aWZpY2F0aW9uEhoKDWZpcnN0X3NlZW5fYXQYBiABKANIAYgBAUIVChNfc2Vzc2lvbl9zdGFydGVkX2F0QhAKDl9maXJzdF9zZWVuX2F0SgQIAhADSgQIBRAGUhVwZW5kaW5nX25vdGlmaWNhdGlvbnNSDHZvaWNlX2V4ZW1wdCJWChFQbGF5ZXJHZXRSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEiAKBnBsYXllchgCIAEoCzIQLm1vZGwudjEuQWNjb3VudBIOCgZzdGF0dXMYAyABKAUiVwoSUGxheWVyTmFtZVJlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkSIAoGcGxheWVyGAIgASgLMhAubW9kbC52MS5BY2NvdW50Eg4KBnN0YXR1cxgDIAEoBSK/CAoUUGxheWVyTG9va3VwUmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCRI8CgRkYXRhGAIgASgLMi4ubW9kbC52MS5QbGF5ZXJMb29rdXBSZXNwb25zZS5QbGF5ZXJMb29rdXBEYXRhEg4KBnN0YXR1cxgDIAEoBRqNBAoQUGxheWVyTG9va3VwRGF0YRIWCg5taW5lY3JhZnRfdXVpZBgBIAEoCRIYChBjdXJyZW50X3VzZXJuYW1lGAIgASgJEhIKCmZpcnN0X3NlZW4YAyABKAkSEQoJbGFzdF9zZWVuGAQgASgJEhMKC3Byb2ZpbGVfdXJsGAggASgJEhoKEnByZXZpb3VzX3VzZXJuYW1lcxgLIAMoCRJTChBwdW5pc2htZW50X3N0YXRzGAwgASgLMjkubW9kbC52MS5QbGF5ZXJMb29rdXBSZXNwb25zZS5QbGF5ZXJMb29rdXBQdW5pc2htZW50U3RhdHMSVgoScmVjZW50X3B1bmlzaG1lbnRzGA0gAygLMjoubW9kbC52MS5QbGF5ZXJMb29rdXBSZXNwb25zZS5QbGF5ZXJMb29rdXBSZWNlbnRQdW5pc2htZW50Ek4KDnJlY2VudF90aWNrZXRzGA4gAygLMjYubW9kbC52MS5QbGF5ZXJMb29rdXBSZXNwb25zZS5QbGF5ZXJMb29rdXBSZWNlbnRUaWNrZXQSEQoJaXNfb25saW5lGA8gASgISgQIBRAGSgQIBhAHSgQIBxAISgQICRAKSgQIChALUg5jdXJyZW50X3NlcnZlclIKaXBfYWRkcmVzc1IHY291bnRyeVIPcHVuaXNobWVudHNfdXJsUgt0aWNrZXRzX3VybBquAQobUGxheWVyTG9va3VwUHVuaXNobWVudFN0YXRzEhkKEXRvdGFsX3B1bmlzaG1lbnRzGAIgASgFEhoKEmFjdGl2ZV9wdW5pc2htZW50cxgDIAEoBRIMCgRiYW5zGAQgASgFEg0KBW11dGVzGAUgASgFEg0KBWtpY2tzGAYgASgFEhAKCHdhcm5pbmdzGAcgASgFSgQIARACSgQICBAJUgZzdGF0dXNSBnBvaW50cxqCAQocUGxheWVyTG9va3VwUmVjZW50UHVuaXNobWVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEg4KBmlzc3VlchgDIAEoCRIRCglpc3N1ZWRfYXQYBCABKAkSEgoKZXhwaXJlc19hdBgFIAEoCRIRCglpc19hY3RpdmUYBiABKAgagQEKGFBsYXllckxvb2t1cFJlY2VudFRpY2tldBIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIQCghjYXRlZ29yeRgDIAEoCRIOCgZzdGF0dXMYBCABKAkSEgoKY3JlYXRlZF9hdBgFIAEoCRIUCgxsYXN0X3VwZGF0ZWQYBiABKAkipgEKFVBsYXllclByb2ZpbGVSZXNwb25zZRIhCgdwcm9maWxlGAEgASgLMhAubW9kbC52MS5BY2NvdW50Eg4KBnN0YXR1cxgCIAEoBRIdChBwdW5pc2htZW50X2NvdW50GAMgASgFSACIAQESFwoKbm90ZV9jb3VudBgEIAEoBUgBiAEBQhMKEV9wdW5pc2htZW50X2NvdW50Qg0KC19ub3RlX2NvdW50IkwKGFBsYXllck5vdGVDcmVhdGVSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEg4KBnN0YXR1cxgCIAEoBRIPCgdzdWNjZXNzGAMgASgIIoABChZQYWdpbmF0ZWROb3Rlc1Jlc3BvbnNlEiEKBW5vdGVzGAEgAygLMhIubW9kbC52MS5Ob3RlRW50cnkSEwoLdG90YWxfY291bnQYAiABKAUSDAoEcGFnZRgDIAEoBRIQCghoYXNfbW9yZRgEIAEoCBIOCgZzdGF0dXMYBSABKAUiiAIKFU9ubGluZVBsYXllcnNSZXNwb25zZRI8CgdwbGF5ZXJzGAEgAygLMisubW9kbC52MS5PbmxpbmVQbGF5ZXJzUmVzcG9uc2UuT25saW5lUGxheWVyEg4KBnN0YXR1cxgCIAEoBRIYCgtuZXh0X2N1cnNvchgDIAEoCUgAiAEBGncKDE9ubGluZVBsYXllchIMCgR1dWlkGAEgASgJEhAKCHVzZXJuYW1lGAIgASgJEhEKCWpvaW5lZF9hdBgDIAEoCRIeChF0b3RhbF9wbGF5dGltZV9tcxgEIAEoA0gAiAEBQhQKEl90b3RhbF9wbGF5dGltZV9tc0IOCgxfbmV4dF9jdXJzb3IisAEKFkxpbmtlZEFjY291bnRzUmVzcG9uc2USKQoPbGlua2VkX2FjY291bnRzGAEgAygLMhAubW9kbC52MS5BY2NvdW50Eg4KBnN0YXR1cxgCIAEoBRIYCgt0b3RhbF9jb3VudBgDIAEoBUgAiAEBEgwKBHBhZ2UYBCABKAUSEAoIaGFzX21vcmUYBSABKAgSEQoJdHJ1bmNhdGVkGAYgASgIQg4KDF90b3RhbF9jb3VudCpmCglWcG5TdGF0dXMSGgoWVlBOX1NUQVRVU19VTlNQRUNJRklFRBAAEhIKDlZQTl9TVEFUVVNfWUVTEAESEQoNVlBOX1NUQVRVU19OTxACEhYKElZQTl9TVEFUVVNfVU5LTk9XThADKmsKDlBsYXllck5vdGVLaW5kEiAKHFBMQVlFUl9OT1RFX0tJTkRfVU5TUEVDSUZJRUQQABIZChVQTEFZRVJfTk9URV9LSU5EX05PVEUQARIcChhQTEFZRVJfTk9URV9LSU5EX1dBUk5JTkcQAkJhChVnZy5tb2RsLnByb3RvLm1vZGwudjFCC1BsYXllclByb3RvUAGiAgNNWFiqAgdNb2RsLlYxygIHTW9kbFxWMeICE01vZGxcVjFcR1BCTWV0YWRhdGHqAghNb2RsOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_struct, file_modl_v1_common, file_modl_v1_punishment]);
 
 /**
  * @generated from message modl.v1.UsernameEntry
@@ -150,48 +150,6 @@ export const NoteEntrySchema: GenMessage<NoteEntry> = /*@__PURE__*/
   messageDesc(file_modl_v1_player, 2);
 
 /**
- * @generated from message modl.v1.BackendNoteEntry
- */
-export type BackendNoteEntry = Message<"modl.v1.BackendNoteEntry"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-
-  /**
-   * @generated from field: string text = 2;
-   */
-  text: string;
-
-  /**
-   * @generated from field: string date = 3;
-   */
-  date: string;
-
-  /**
-   * @generated from field: string issuer_name = 4;
-   */
-  issuerName: string;
-
-  /**
-   * @generated from field: string issuer_id = 5;
-   */
-  issuerId: string;
-
-  /**
-   * @generated from field: modl.v1.PlayerNoteKind kind = 6;
-   */
-  kind: PlayerNoteKind;
-};
-
-/**
- * Describes the message modl.v1.BackendNoteEntry.
- * Use `create(BackendNoteEntrySchema)` to create a new message.
- */
-export const BackendNoteEntrySchema: GenMessage<BackendNoteEntry> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 3);
-
-/**
  * @generated from message modl.v1.Account
  */
 export type Account = Message<"modl.v1.Account"> & {
@@ -226,11 +184,6 @@ export type Account = Message<"modl.v1.Account"> & {
   punishments: PunishmentResponse[];
 
   /**
-   * @generated from field: repeated google.protobuf.Struct pending_notifications = 7;
-   */
-  pendingNotifications: JsonObject[];
-
-  /**
    * @generated from field: google.protobuf.Struct data = 8;
    */
   data?: JsonObject | undefined;
@@ -241,6 +194,48 @@ export type Account = Message<"modl.v1.Account"> & {
  * Use `create(AccountSchema)` to create a new message.
  */
 export const AccountSchema: GenMessage<Account> = /*@__PURE__*/
+  messageDesc(file_modl_v1_player, 3);
+
+/**
+ * @generated from message modl.v1.SyncPlayerNotification
+ */
+export type SyncPlayerNotification = Message<"modl.v1.SyncPlayerNotification"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string message = 2;
+   */
+  message: string;
+
+  /**
+   * @generated from field: string type = 3;
+   */
+  type: string;
+
+  /**
+   * @generated from field: optional string target_player_uuid = 4;
+   */
+  targetPlayerUuid?: string | undefined;
+
+  /**
+   * @generated from field: optional google.protobuf.Struct data = 5;
+   */
+  data?: JsonObject | undefined;
+
+  /**
+   * @generated from field: optional int64 timestamp = 6;
+   */
+  timestamp?: bigint | undefined;
+};
+
+/**
+ * Describes the message modl.v1.SyncPlayerNotification.
+ * Use `create(SyncPlayerNotificationSchema)` to create a new message.
+ */
+export const SyncPlayerNotificationSchema: GenMessage<SyncPlayerNotification> = /*@__PURE__*/
   messageDesc(file_modl_v1_player, 4);
 
 /**
@@ -301,6 +296,16 @@ export type SimplePunishment = Message<"modl.v1.SimplePunishment"> & {
    * @generated from field: bool silent = 11;
    */
   silent: boolean;
+
+  /**
+   * @generated from field: optional bool mutes_chat = 12;
+   */
+  mutesChat?: boolean | undefined;
+
+  /**
+   * @generated from field: bool mutes_voice = 13;
+   */
+  mutesVoice: boolean;
 };
 
 /**
@@ -309,28 +314,6 @@ export type SimplePunishment = Message<"modl.v1.SimplePunishment"> & {
  */
 export const SimplePunishmentSchema: GenMessage<SimplePunishment> = /*@__PURE__*/
   messageDesc(file_modl_v1_player, 5);
-
-/**
- * @generated from message modl.v1.CreatePlayerRequest
- */
-export type CreatePlayerRequest = Message<"modl.v1.CreatePlayerRequest"> & {
-  /**
-   * @generated from field: string minecraft_uuid = 1;
-   */
-  minecraftUuid: string;
-
-  /**
-   * @generated from field: string username = 2;
-   */
-  username: string;
-};
-
-/**
- * Describes the message modl.v1.CreatePlayerRequest.
- * Use `create(CreatePlayerRequestSchema)` to create a new message.
- */
-export const CreatePlayerRequestSchema: GenMessage<CreatePlayerRequest> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 6);
 
 /**
  * @generated from message modl.v1.PlayerLoginRequest
@@ -360,11 +343,6 @@ export type PlayerLoginRequest = Message<"modl.v1.PlayerLoginRequest"> & {
    * @generated from field: optional string server_name = 5;
    */
   serverName?: string | undefined;
-
-  /**
-   * @generated from field: optional string server_instance_id = 7;
-   */
-  serverInstanceId?: string | undefined;
 };
 
 /**
@@ -372,7 +350,7 @@ export type PlayerLoginRequest = Message<"modl.v1.PlayerLoginRequest"> & {
  * Use `create(PlayerLoginRequestSchema)` to create a new message.
  */
 export const PlayerLoginRequestSchema: GenMessage<PlayerLoginRequest> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 7);
+  messageDesc(file_modl_v1_player, 6);
 
 /**
  * @generated from message modl.v1.PlayerDisconnectRequest
@@ -384,14 +362,9 @@ export type PlayerDisconnectRequest = Message<"modl.v1.PlayerDisconnectRequest">
   minecraftUuid: string;
 
   /**
-   * @generated from field: int64 session_duration_ms = 2;
+   * @generated from field: optional int64 session_started_at = 4;
    */
-  sessionDurationMs: bigint;
-
-  /**
-   * @generated from field: optional string server_instance_id = 3;
-   */
-  serverInstanceId?: string | undefined;
+  sessionStartedAt?: bigint | undefined;
 };
 
 /**
@@ -399,7 +372,7 @@ export type PlayerDisconnectRequest = Message<"modl.v1.PlayerDisconnectRequest">
  * Use `create(PlayerDisconnectRequestSchema)` to create a new message.
  */
 export const PlayerDisconnectRequestSchema: GenMessage<PlayerDisconnectRequest> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 8);
+  messageDesc(file_modl_v1_player, 7);
 
 /**
  * @generated from message modl.v1.PlayerLookupRequest
@@ -421,41 +394,7 @@ export type PlayerLookupRequest = Message<"modl.v1.PlayerLookupRequest"> & {
  * Use `create(PlayerLookupRequestSchema)` to create a new message.
  */
 export const PlayerLookupRequestSchema: GenMessage<PlayerLookupRequest> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 9);
-
-/**
- * @generated from message modl.v1.AddPlayerIpRequest
- */
-export type AddPlayerIpRequest = Message<"modl.v1.AddPlayerIpRequest"> & {
-  /**
-   * @generated from field: string ip_address = 1;
-   */
-  ipAddress: string;
-};
-
-/**
- * Describes the message modl.v1.AddPlayerIpRequest.
- * Use `create(AddPlayerIpRequestSchema)` to create a new message.
- */
-export const AddPlayerIpRequestSchema: GenMessage<AddPlayerIpRequest> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 10);
-
-/**
- * @generated from message modl.v1.AddPlayerUsernameRequest
- */
-export type AddPlayerUsernameRequest = Message<"modl.v1.AddPlayerUsernameRequest"> & {
-  /**
-   * @generated from field: string username = 1;
-   */
-  username: string;
-};
-
-/**
- * Describes the message modl.v1.AddPlayerUsernameRequest.
- * Use `create(AddPlayerUsernameRequestSchema)` to create a new message.
- */
-export const AddPlayerUsernameRequestSchema: GenMessage<AddPlayerUsernameRequest> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 11);
+  messageDesc(file_modl_v1_player, 8);
 
 /**
  * @generated from message modl.v1.CreatePlayerNoteRequest
@@ -477,11 +416,6 @@ export type CreatePlayerNoteRequest = Message<"modl.v1.CreatePlayerNoteRequest">
   issuerId?: string | undefined;
 
   /**
-   * @generated from field: optional string date = 4;
-   */
-  date?: string | undefined;
-
-  /**
    * @generated from field: bool console = 5;
    */
   console: boolean;
@@ -497,7 +431,7 @@ export type CreatePlayerNoteRequest = Message<"modl.v1.CreatePlayerNoteRequest">
  * Use `create(CreatePlayerNoteRequestSchema)` to create a new message.
  */
 export const CreatePlayerNoteRequestSchema: GenMessage<CreatePlayerNoteRequest> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 12);
+  messageDesc(file_modl_v1_player, 9);
 
 /**
  * @generated from message modl.v1.UpdatePlayerServerRequest
@@ -512,11 +446,6 @@ export type UpdatePlayerServerRequest = Message<"modl.v1.UpdatePlayerServerReque
    * @generated from field: string server_name = 2;
    */
   serverName: string;
-
-  /**
-   * @generated from field: optional string server_instance_id = 3;
-   */
-  serverInstanceId?: string | undefined;
 };
 
 /**
@@ -524,7 +453,7 @@ export type UpdatePlayerServerRequest = Message<"modl.v1.UpdatePlayerServerReque
  * Use `create(UpdatePlayerServerRequestSchema)` to create a new message.
  */
 export const UpdatePlayerServerRequestSchema: GenMessage<UpdatePlayerServerRequest> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 13);
+  messageDesc(file_modl_v1_player, 10);
 
 /**
  * @generated from message modl.v1.ChatLogEntry
@@ -554,6 +483,16 @@ export type ChatLogEntry = Message<"modl.v1.ChatLogEntry"> & {
    * @generated from field: int64 timestamp = 5;
    */
   timestamp: bigint;
+
+  /**
+   * @generated from field: repeated string rule_hits = 6;
+   */
+  ruleHits: string[];
+
+  /**
+   * @generated from field: bool blocked = 7;
+   */
+  blocked: boolean;
 };
 
 /**
@@ -561,7 +500,7 @@ export type ChatLogEntry = Message<"modl.v1.ChatLogEntry"> & {
  * Use `create(ChatLogEntrySchema)` to create a new message.
  */
 export const ChatLogEntrySchema: GenMessage<ChatLogEntry> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 14);
+  messageDesc(file_modl_v1_player, 11);
 
 /**
  * @generated from message modl.v1.ChatLogBatchRequest
@@ -578,7 +517,7 @@ export type ChatLogBatchRequest = Message<"modl.v1.ChatLogBatchRequest"> & {
  * Use `create(ChatLogBatchRequestSchema)` to create a new message.
  */
 export const ChatLogBatchRequestSchema: GenMessage<ChatLogBatchRequest> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 15);
+  messageDesc(file_modl_v1_player, 12);
 
 /**
  * @generated from message modl.v1.CommandLogEntry
@@ -615,7 +554,7 @@ export type CommandLogEntry = Message<"modl.v1.CommandLogEntry"> & {
  * Use `create(CommandLogEntrySchema)` to create a new message.
  */
 export const CommandLogEntrySchema: GenMessage<CommandLogEntry> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 16);
+  messageDesc(file_modl_v1_player, 13);
 
 /**
  * @generated from message modl.v1.CommandLogBatchRequest
@@ -632,39 +571,66 @@ export type CommandLogBatchRequest = Message<"modl.v1.CommandLogBatchRequest"> &
  * Use `create(CommandLogBatchRequestSchema)` to create a new message.
  */
 export const CommandLogBatchRequestSchema: GenMessage<CommandLogBatchRequest> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 17);
+  messageDesc(file_modl_v1_player, 14);
 
 /**
- * @generated from message modl.v1.PlayerLoginResponse
+ * @generated from message modl.v1.PlayerLoginCheckResponse
  */
-export type PlayerLoginResponse = Message<"modl.v1.PlayerLoginResponse"> & {
+export type PlayerLoginCheckResponse = Message<"modl.v1.PlayerLoginCheckResponse"> & {
   /**
    * @generated from field: repeated modl.v1.SimplePunishment active_punishments = 1;
    */
   activePunishments: SimplePunishment[];
 
   /**
-   * @generated from field: repeated google.protobuf.Struct pending_notifications = 2;
-   */
-  pendingNotifications: JsonObject[];
-
-  /**
-   * @generated from field: repeated modl.v1.PendingStatWipe pending_stat_wipes = 4;
+   * @generated from field: repeated modl.v1.PendingStatWipe pending_stat_wipes = 2;
    */
   pendingStatWipes: PendingStatWipe[];
 
   /**
-   * @generated from field: int32 status = 5;
+   * @generated from field: optional int64 first_seen_at = 4;
    */
-  status: number;
+  firstSeenAt?: bigint | undefined;
 };
 
 /**
- * Describes the message modl.v1.PlayerLoginResponse.
- * Use `create(PlayerLoginResponseSchema)` to create a new message.
+ * Describes the message modl.v1.PlayerLoginCheckResponse.
+ * Use `create(PlayerLoginCheckResponseSchema)` to create a new message.
  */
-export const PlayerLoginResponseSchema: GenMessage<PlayerLoginResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 18);
+export const PlayerLoginCheckResponseSchema: GenMessage<PlayerLoginCheckResponse> = /*@__PURE__*/
+  messageDesc(file_modl_v1_player, 15);
+
+/**
+ * @generated from message modl.v1.PlayerJoinResponse
+ */
+export type PlayerJoinResponse = Message<"modl.v1.PlayerJoinResponse"> & {
+  /**
+   * @generated from field: repeated modl.v1.SimplePunishment active_punishments = 1;
+   */
+  activePunishments: SimplePunishment[];
+
+  /**
+   * @generated from field: optional int64 session_started_at = 3;
+   */
+  sessionStartedAt?: bigint | undefined;
+
+  /**
+   * @generated from field: repeated modl.v1.SyncPlayerNotification player_notifications = 4;
+   */
+  playerNotifications: SyncPlayerNotification[];
+
+  /**
+   * @generated from field: optional int64 first_seen_at = 6;
+   */
+  firstSeenAt?: bigint | undefined;
+};
+
+/**
+ * Describes the message modl.v1.PlayerJoinResponse.
+ * Use `create(PlayerJoinResponseSchema)` to create a new message.
+ */
+export const PlayerJoinResponseSchema: GenMessage<PlayerJoinResponse> = /*@__PURE__*/
+  messageDesc(file_modl_v1_player, 16);
 
 /**
  * @generated from message modl.v1.PlayerGetResponse
@@ -691,7 +657,7 @@ export type PlayerGetResponse = Message<"modl.v1.PlayerGetResponse"> & {
  * Use `create(PlayerGetResponseSchema)` to create a new message.
  */
 export const PlayerGetResponseSchema: GenMessage<PlayerGetResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 19);
+  messageDesc(file_modl_v1_player, 17);
 
 /**
  * @generated from message modl.v1.PlayerNameResponse
@@ -718,7 +684,7 @@ export type PlayerNameResponse = Message<"modl.v1.PlayerNameResponse"> & {
  * Use `create(PlayerNameResponseSchema)` to create a new message.
  */
 export const PlayerNameResponseSchema: GenMessage<PlayerNameResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 20);
+  messageDesc(file_modl_v1_player, 18);
 
 /**
  * @generated from message modl.v1.PlayerLookupResponse
@@ -745,7 +711,7 @@ export type PlayerLookupResponse = Message<"modl.v1.PlayerLookupResponse"> & {
  * Use `create(PlayerLookupResponseSchema)` to create a new message.
  */
 export const PlayerLookupResponseSchema: GenMessage<PlayerLookupResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 21);
+  messageDesc(file_modl_v1_player, 19);
 
 /**
  * @generated from message modl.v1.PlayerLookupResponse.PlayerLookupData
@@ -772,29 +738,9 @@ export type PlayerLookupResponse_PlayerLookupData = Message<"modl.v1.PlayerLooku
   lastSeen: string;
 
   /**
-   * @generated from field: string current_server = 5;
-   */
-  currentServer: string;
-
-  /**
-   * @generated from field: string ip_address = 6;
-   */
-  ipAddress: string;
-
-  /**
-   * @generated from field: string country = 7;
-   */
-  country: string;
-
-  /**
    * @generated from field: string profile_url = 8;
    */
   profileUrl: string;
-
-  /**
-   * @generated from field: string tickets_url = 10;
-   */
-  ticketsUrl: string;
 
   /**
    * @generated from field: repeated string previous_usernames = 11;
@@ -827,17 +773,12 @@ export type PlayerLookupResponse_PlayerLookupData = Message<"modl.v1.PlayerLooku
  * Use `create(PlayerLookupResponse_PlayerLookupDataSchema)` to create a new message.
  */
 export const PlayerLookupResponse_PlayerLookupDataSchema: GenMessage<PlayerLookupResponse_PlayerLookupData> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 21, 0);
+  messageDesc(file_modl_v1_player, 19, 0);
 
 /**
  * @generated from message modl.v1.PlayerLookupResponse.PlayerLookupPunishmentStats
  */
 export type PlayerLookupResponse_PlayerLookupPunishmentStats = Message<"modl.v1.PlayerLookupResponse.PlayerLookupPunishmentStats"> & {
-  /**
-   * @generated from field: string status = 1;
-   */
-  status: string;
-
   /**
    * @generated from field: int32 total_punishments = 2;
    */
@@ -867,11 +808,6 @@ export type PlayerLookupResponse_PlayerLookupPunishmentStats = Message<"modl.v1.
    * @generated from field: int32 warnings = 7;
    */
   warnings: number;
-
-  /**
-   * @generated from field: int32 points = 8;
-   */
-  points: number;
 };
 
 /**
@@ -879,7 +815,7 @@ export type PlayerLookupResponse_PlayerLookupPunishmentStats = Message<"modl.v1.
  * Use `create(PlayerLookupResponse_PlayerLookupPunishmentStatsSchema)` to create a new message.
  */
 export const PlayerLookupResponse_PlayerLookupPunishmentStatsSchema: GenMessage<PlayerLookupResponse_PlayerLookupPunishmentStats> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 21, 1);
+  messageDesc(file_modl_v1_player, 19, 1);
 
 /**
  * @generated from message modl.v1.PlayerLookupResponse.PlayerLookupRecentPunishment
@@ -921,7 +857,7 @@ export type PlayerLookupResponse_PlayerLookupRecentPunishment = Message<"modl.v1
  * Use `create(PlayerLookupResponse_PlayerLookupRecentPunishmentSchema)` to create a new message.
  */
 export const PlayerLookupResponse_PlayerLookupRecentPunishmentSchema: GenMessage<PlayerLookupResponse_PlayerLookupRecentPunishment> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 21, 2);
+  messageDesc(file_modl_v1_player, 19, 2);
 
 /**
  * @generated from message modl.v1.PlayerLookupResponse.PlayerLookupRecentTicket
@@ -963,7 +899,7 @@ export type PlayerLookupResponse_PlayerLookupRecentTicket = Message<"modl.v1.Pla
  * Use `create(PlayerLookupResponse_PlayerLookupRecentTicketSchema)` to create a new message.
  */
 export const PlayerLookupResponse_PlayerLookupRecentTicketSchema: GenMessage<PlayerLookupResponse_PlayerLookupRecentTicket> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 21, 3);
+  messageDesc(file_modl_v1_player, 19, 3);
 
 /**
  * @generated from message modl.v1.PlayerProfileResponse
@@ -995,7 +931,7 @@ export type PlayerProfileResponse = Message<"modl.v1.PlayerProfileResponse"> & {
  * Use `create(PlayerProfileResponseSchema)` to create a new message.
  */
 export const PlayerProfileResponseSchema: GenMessage<PlayerProfileResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 22);
+  messageDesc(file_modl_v1_player, 20);
 
 /**
  * @generated from message modl.v1.PlayerNoteCreateResponse
@@ -1022,7 +958,7 @@ export type PlayerNoteCreateResponse = Message<"modl.v1.PlayerNoteCreateResponse
  * Use `create(PlayerNoteCreateResponseSchema)` to create a new message.
  */
 export const PlayerNoteCreateResponseSchema: GenMessage<PlayerNoteCreateResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 23);
+  messageDesc(file_modl_v1_player, 21);
 
 /**
  * @generated from message modl.v1.PaginatedNotesResponse
@@ -1059,7 +995,7 @@ export type PaginatedNotesResponse = Message<"modl.v1.PaginatedNotesResponse"> &
  * Use `create(PaginatedNotesResponseSchema)` to create a new message.
  */
 export const PaginatedNotesResponseSchema: GenMessage<PaginatedNotesResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 24);
+  messageDesc(file_modl_v1_player, 22);
 
 /**
  * @generated from message modl.v1.OnlinePlayersResponse
@@ -1086,7 +1022,7 @@ export type OnlinePlayersResponse = Message<"modl.v1.OnlinePlayersResponse"> & {
  * Use `create(OnlinePlayersResponseSchema)` to create a new message.
  */
 export const OnlinePlayersResponseSchema: GenMessage<OnlinePlayersResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 25);
+  messageDesc(file_modl_v1_player, 23);
 
 /**
  * @generated from message modl.v1.OnlinePlayersResponse.OnlinePlayer
@@ -1118,7 +1054,7 @@ export type OnlinePlayersResponse_OnlinePlayer = Message<"modl.v1.OnlinePlayersR
  * Use `create(OnlinePlayersResponse_OnlinePlayerSchema)` to create a new message.
  */
 export const OnlinePlayersResponse_OnlinePlayerSchema: GenMessage<OnlinePlayersResponse_OnlinePlayer> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 25, 0);
+  messageDesc(file_modl_v1_player, 23, 0);
 
 /**
  * @generated from message modl.v1.LinkedAccountsResponse
@@ -1160,364 +1096,7 @@ export type LinkedAccountsResponse = Message<"modl.v1.LinkedAccountsResponse"> &
  * Use `create(LinkedAccountsResponseSchema)` to create a new message.
  */
 export const LinkedAccountsResponseSchema: GenMessage<LinkedAccountsResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 26);
-
-/**
- * @generated from message modl.v1.PlayerDetailResponse
- */
-export type PlayerDetailResponse = Message<"modl.v1.PlayerDetailResponse"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-
-  /**
-   * @generated from field: string minecraft_uuid = 2;
-   */
-  minecraftUuid: string;
-
-  /**
-   * @generated from field: repeated modl.v1.UsernameEntry usernames = 3;
-   */
-  usernames: UsernameEntry[];
-
-  /**
-   * @generated from field: repeated modl.v1.BackendNoteEntry notes = 4;
-   */
-  notes: BackendNoteEntry[];
-
-  /**
-   * @generated from field: repeated modl.v1.IPEntry ip_addresses = 5;
-   */
-  ipAddresses: IPEntry[];
-
-  /**
-   * @generated from field: repeated modl.v1.PunishmentResponse punishments = 6;
-   */
-  punishments: PunishmentResponse[];
-
-  /**
-   * @generated from field: google.protobuf.Struct data = 7;
-   */
-  data?: JsonObject | undefined;
-
-  /**
-   * @generated from field: string social = 8;
-   */
-  social: string;
-
-  /**
-   * @generated from field: string gameplay = 9;
-   */
-  gameplay: string;
-
-  /**
-   * @generated from field: int32 social_points = 10;
-   */
-  socialPoints: number;
-
-  /**
-   * @generated from field: int32 gameplay_points = 11;
-   */
-  gameplayPoints: number;
-
-  /**
-   * @generated from field: optional modl.v1.IPEntry latest_ip_data = 12 [json_name = "latestIPData"];
-   */
-  latestIpData?: IPEntry | undefined;
-
-  /**
-   * @generated from field: optional string last_server = 13;
-   */
-  lastServer?: string | undefined;
-
-  /**
-   * @generated from field: double playtime_hours = 14;
-   */
-  playtimeHours: number;
-};
-
-/**
- * Describes the message modl.v1.PlayerDetailResponse.
- * Use `create(PlayerDetailResponseSchema)` to create a new message.
- */
-export const PlayerDetailResponseSchema: GenMessage<PlayerDetailResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 27);
-
-/**
- * @generated from message modl.v1.PlayerSearchResult
- */
-export type PlayerSearchResult = Message<"modl.v1.PlayerSearchResult"> & {
-  /**
-   * @generated from field: string uuid = 1;
-   */
-  uuid: string;
-
-  /**
-   * @generated from field: string username = 2;
-   */
-  username: string;
-
-  /**
-   * @generated from field: string status = 3;
-   */
-  status: string;
-
-  /**
-   * @generated from field: string last_online = 4;
-   */
-  lastOnline: string;
-
-  /**
-   * @generated from field: bool is_online = 5;
-   */
-  isOnline: boolean;
-};
-
-/**
- * Describes the message modl.v1.PlayerSearchResult.
- * Use `create(PlayerSearchResultSchema)` to create a new message.
- */
-export const PlayerSearchResultSchema: GenMessage<PlayerSearchResult> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 28);
-
-/**
- * @generated from message modl.v1.LinkedAccountResponse
- */
-export type LinkedAccountResponse = Message<"modl.v1.LinkedAccountResponse"> & {
-  /**
-   * @generated from field: string minecraft_uuid = 1;
-   */
-  minecraftUuid: string;
-
-  /**
-   * @generated from field: string username = 2;
-   */
-  username: string;
-
-  /**
-   * @generated from field: int32 active_bans = 3;
-   */
-  activeBans: number;
-
-  /**
-   * @generated from field: int32 active_mutes = 4;
-   */
-  activeMutes: number;
-
-  /**
-   * @generated from field: optional string last_linked_update = 5;
-   */
-  lastLinkedUpdate?: string | undefined;
-};
-
-/**
- * Describes the message modl.v1.LinkedAccountResponse.
- * Use `create(LinkedAccountResponseSchema)` to create a new message.
- */
-export const LinkedAccountResponseSchema: GenMessage<LinkedAccountResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 29);
-
-/**
- * @generated from message modl.v1.PanelLinkedAccountsResponse
- */
-export type PanelLinkedAccountsResponse = Message<"modl.v1.PanelLinkedAccountsResponse"> & {
-  /**
-   * @generated from field: repeated modl.v1.LinkedAccountResponse linked_accounts = 1;
-   */
-  linkedAccounts: LinkedAccountResponse[];
-};
-
-/**
- * Describes the message modl.v1.PanelLinkedAccountsResponse.
- * Use `create(PanelLinkedAccountsResponseSchema)` to create a new message.
- */
-export const PanelLinkedAccountsResponseSchema: GenMessage<PanelLinkedAccountsResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 30);
-
-/**
- * @generated from message modl.v1.PanelFindAndLinkAccountsResponse
- */
-export type PanelFindAndLinkAccountsResponse = Message<"modl.v1.PanelFindAndLinkAccountsResponse"> & {
-  /**
-   * @generated from field: bool success = 1;
-   */
-  success: boolean;
-
-  /**
-   * @generated from field: string message = 2;
-   */
-  message: string;
-
-  /**
-   * @generated from field: int32 linked_accounts_found = 3;
-   */
-  linkedAccountsFound: number;
-};
-
-/**
- * Describes the message modl.v1.PanelFindAndLinkAccountsResponse.
- * Use `create(PanelFindAndLinkAccountsResponseSchema)` to create a new message.
- */
-export const PanelFindAndLinkAccountsResponseSchema: GenMessage<PanelFindAndLinkAccountsResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 31);
-
-/**
- * @generated from message modl.v1.PanelLinkedBanEntry
- */
-export type PanelLinkedBanEntry = Message<"modl.v1.PanelLinkedBanEntry"> & {
-  /**
-   * @generated from field: string punishment_id = 1;
-   */
-  punishmentId: string;
-
-  /**
-   * @generated from field: string player_uuid = 2;
-   */
-  playerUuid: string;
-
-  /**
-   * @generated from field: string player_name = 3;
-   */
-  playerName: string;
-
-  /**
-   * @generated from field: bool active = 4;
-   */
-  active: boolean;
-};
-
-/**
- * Describes the message modl.v1.PanelLinkedBanEntry.
- * Use `create(PanelLinkedBanEntrySchema)` to create a new message.
- */
-export const PanelLinkedBanEntrySchema: GenMessage<PanelLinkedBanEntry> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 32);
-
-/**
- * @generated from message modl.v1.PanelLinkedBansResponse
- */
-export type PanelLinkedBansResponse = Message<"modl.v1.PanelLinkedBansResponse"> & {
-  /**
-   * @generated from field: repeated modl.v1.PanelLinkedBanEntry linked_bans = 1;
-   */
-  linkedBans: PanelLinkedBanEntry[];
-};
-
-/**
- * Describes the message modl.v1.PanelLinkedBansResponse.
- * Use `create(PanelLinkedBansResponseSchema)` to create a new message.
- */
-export const PanelLinkedBansResponseSchema: GenMessage<PanelLinkedBansResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 33);
-
-/**
- * @generated from message modl.v1.PlayerReplayResponse
- */
-export type PlayerReplayResponse = Message<"modl.v1.PlayerReplayResponse"> & {
-  /**
-   * @generated from field: string replay_id = 1;
-   */
-  replayId: string;
-
-  /**
-   * @generated from field: string target_uuid = 2;
-   */
-  targetUuid: string;
-
-  /**
-   * @generated from field: string target_name = 3;
-   */
-  targetName: string;
-
-  /**
-   * @generated from field: string mc_version = 4;
-   */
-  mcVersion: string;
-
-  /**
-   * @generated from field: int64 file_size = 5;
-   */
-  fileSize: bigint;
-
-  /**
-   * @generated from field: int64 created_at = 6;
-   */
-  createdAt: bigint;
-
-  /**
-   * @generated from field: string status = 7;
-   */
-  status: string;
-
-  /**
-   * @generated from field: string replay_url = 8;
-   */
-  replayUrl: string;
-
-  /**
-   * @generated from field: string match_source = 9;
-   */
-  matchSource: string;
-};
-
-/**
- * Describes the message modl.v1.PlayerReplayResponse.
- * Use `create(PlayerReplayResponseSchema)` to create a new message.
- */
-export const PlayerReplayResponseSchema: GenMessage<PlayerReplayResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 34);
-
-/**
- * @generated from message modl.v1.PlayerReplaysResponse
- */
-export type PlayerReplaysResponse = Message<"modl.v1.PlayerReplaysResponse"> & {
-  /**
-   * @generated from field: repeated modl.v1.PlayerReplayResponse items = 1;
-   */
-  items: PlayerReplayResponse[];
-};
-
-/**
- * Describes the message modl.v1.PlayerReplaysResponse.
- * Use `create(PlayerReplaysResponseSchema)` to create a new message.
- */
-export const PlayerReplaysResponseSchema: GenMessage<PlayerReplaysResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 35);
-
-/**
- * @generated from message modl.v1.ActivePunishmentsResponse
- */
-export type ActivePunishmentsResponse = Message<"modl.v1.ActivePunishmentsResponse"> & {
-  /**
-   * @generated from field: repeated modl.v1.PunishmentResponse items = 1;
-   */
-  items: PunishmentResponse[];
-};
-
-/**
- * Describes the message modl.v1.ActivePunishmentsResponse.
- * Use `create(ActivePunishmentsResponseSchema)` to create a new message.
- */
-export const ActivePunishmentsResponseSchema: GenMessage<ActivePunishmentsResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 36);
-
-/**
- * @generated from message modl.v1.PlayerSearchResultsResponse
- */
-export type PlayerSearchResultsResponse = Message<"modl.v1.PlayerSearchResultsResponse"> & {
-  /**
-   * @generated from field: repeated modl.v1.PlayerSearchResult items = 1;
-   */
-  items: PlayerSearchResult[];
-};
-
-/**
- * Describes the message modl.v1.PlayerSearchResultsResponse.
- * Use `create(PlayerSearchResultsResponseSchema)` to create a new message.
- */
-export const PlayerSearchResultsResponseSchema: GenMessage<PlayerSearchResultsResponse> = /*@__PURE__*/
-  messageDesc(file_modl_v1_player, 37);
+  messageDesc(file_modl_v1_player, 24);
 
 /**
  * @generated from enum modl.v1.VpnStatus

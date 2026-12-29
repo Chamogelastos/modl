@@ -1,5 +1,11 @@
+import gg.modl.build.jar.ModuleHost
+
 plugins {
     id("modl.cirrus-module")
+}
+
+modlJava {
+    host = ModuleHost.BUNGEECORD
 }
 
 dependencies {

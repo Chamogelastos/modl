@@ -1,13 +1,12 @@
-import { apiFetch } from '@/lib/api';
-import { AssetLoadError } from '../../assets/AssetLibrary';
-import type { LoadedAssets } from '../../assets/loadAssets';
-import { loadPreparedReplay } from '../../engine/loadPreparedReplay';
-import type { PreparedReplay } from '../../engine/PreparedReplay';
-import { type MinecraftVersion, minecraftVersion } from '../../format/MinecraftVersion';
-import { readStream } from '../../format/readStream';
-import { MAX_COMPRESSED_BYTES } from '../../format/ReplayLimits';
-import { ReplayFormatError } from '../../format/ReplayModel';
-import { loadAssets } from '../viewer-core';
+import { apiFetch } from '@/api/api-fetch';
+import { readStream } from '@/lib/read-stream';
+import { AssetLoadError } from '../../assets/asset-library';
+import { loadAssets, type LoadedAssets } from '../../assets/load-assets';
+import { loadPreparedReplay } from '../../engine/load-prepared-replay';
+import type { PreparedReplay } from '../../engine/prepared-replay';
+import { type MinecraftVersion, minecraftVersion } from '../../format/minecraft-version';
+import { MAX_COMPRESSED_BYTES } from '../../format/replay-limits';
+import { ReplayFormatError } from '../../format/replay-model';
 
 export type LoadFailure = 'replay_missing' | 'replay_unreadable' | 'assets_unreachable' | 'unsupported_version' | 'assets_corrupt' | 'failed';
 
@@ -85,9 +84,9 @@ async function downloadReplay(source: SessionSource, signal: AbortSignal, onProg
   const response = await requestReplay(source.replayUrl, source.access, signal);
   if (!response.ok) throw new ReplayDownloadError(response.status);
   const body = response.body;
-  if (body === null) throw new ReplayFormatError('replay download is empty');
+  if (body === null) throw new ReplayFormatError('downloadEmpty');
   const declared = declaredLength(response);
-  const bytes = await readStream(body, MAX_COMPRESSED_BYTES, () => new ReplayFormatError('replay file is too large'), (loaded) => {
+  const bytes = await readStream(body, MAX_COMPRESSED_BYTES, () => new ReplayFormatError('fileTooLarge'), (loaded) => {
     onProgress(loaded, Math.max(declared, loaded));
   });
   return bytes.buffer;
@@ -97,15 +96,28 @@ export interface SessionSource {
   readonly replayUrl: string;
   readonly access: ReplayAccess;
   readonly minecraftVersion: string;
+  readonly formatVersion: number | null;
+}
+
+export function sessionSourceKey(source: SessionSource): string {
+  return JSON.stringify([source.replayUrl, source.access, source.minecraftVersion, source.formatVersion]);
+}
+
+interface ByteCount {
+  readonly loaded: number;
+  readonly total: number;
 }
 
 export async function loadSession(source: SessionSource, outerSignal: AbortSignal, onProgress: (progress: LoadProgress) => void): Promise<LoadedSession> {
   const local = new AbortController();
   const signal = AbortSignal.any([outerSignal, local.signal]);
-  let replayBytes = { loaded: 0, total: 0 };
-  let assetBytes = { loaded: 0, total: 0 };
+  let replayBytes: ByteCount | null = null;
+  let assetBytes: ByteCount | null = null;
   const report = () => {
-    onProgress({ loadedBytes: replayBytes.loaded + assetBytes.loaded, totalBytes: replayBytes.total + assetBytes.total });
+    onProgress({
+      loadedBytes: (replayBytes?.loaded ?? 0) + (assetBytes?.loaded ?? 0),
+      totalBytes: replayBytes === null || assetBytes === null ? 0 : replayBytes.total + assetBytes.total,
+    });
   };
   const assetsFor = async (version: MinecraftVersion) => loadAssets(version, (loaded, total) => {
     assetBytes = { loaded, total };
@@ -114,7 +126,7 @@ export async function loadSession(source: SessionSource, outerSignal: AbortSigna
   const replayPromise = downloadReplay(source, signal, (loaded, total) => {
     replayBytes = { loaded, total };
     report();
-  }).then(async (buffer) => loadPreparedReplay(buffer, signal));
+  }).then(async (buffer) => loadPreparedReplay(buffer, source.formatVersion, signal));
   const announced = minecraftVersion(source.minecraftVersion);
   const earlyAssets = announced === null ? null : assetsFor(announced).catch((error: unknown) => {
     if (signal.aborted) throw error;

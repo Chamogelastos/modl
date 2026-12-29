@@ -3,24 +3,25 @@ package gg.modl.minecraft.core.imports.vanilla;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import gg.modl.minecraft.core.imports.source.ConfigFile;
+import gg.modl.minecraft.core.imports.source.InventoryCounter;
+import gg.modl.minecraft.core.imports.source.KnownNames;
+import gg.modl.minecraft.core.imports.source.LocalTimes;
+import gg.modl.minecraft.core.imports.source.PlayerHistory;
+import gg.modl.minecraft.core.imports.source.PlayerKeys;
+import gg.modl.minecraft.core.imports.source.PlayerLimit;
 import gg.modl.minecraft.core.imports.source.PlayerRecords;
 import gg.modl.minecraft.core.imports.source.PunishmentKind;
 import gg.modl.minecraft.core.imports.source.PunishmentScope;
+import gg.modl.minecraft.core.imports.source.SoleOwners;
 import gg.modl.minecraft.core.imports.source.SourceContext;
 import gg.modl.minecraft.core.imports.source.SourceException;
 import gg.modl.minecraft.core.imports.source.SourceInventory;
 import gg.modl.minecraft.core.imports.source.SourcePlayer;
 import gg.modl.minecraft.core.imports.source.SourcePunishment;
 import gg.modl.minecraft.core.imports.source.SourceReader;
-import gg.modl.minecraft.core.imports.support.ConfigFile;
-import gg.modl.minecraft.core.imports.support.InventoryCounter;
-import gg.modl.minecraft.core.imports.support.LocalTimes;
-import gg.modl.minecraft.core.imports.support.PlayerHistory;
-import gg.modl.minecraft.core.imports.support.PlayerKeys;
-import gg.modl.minecraft.core.imports.support.PlayerLimit;
-import gg.modl.minecraft.core.imports.support.SoleOwners;
-import gg.modl.minecraft.core.imports.support.SourceSupport;
-import gg.modl.minecraft.core.util.Constants;
+import gg.modl.minecraft.core.imports.source.SourceSupport;
+import gg.modl.minecraft.core.punishment.Constants;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -31,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -41,6 +43,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 final class VanillaReader implements SourceReader {
+    private static final String MUTE_END = "timestamps.mute";
+    private static final String EXPIRES = "expires";
     private static final String FOREVER = "forever";
     private static final String UNKNOWN_SOURCE = "(unknown)";
     private static final String USER_FILE = ".yml";
@@ -87,7 +91,7 @@ final class VanillaReader implements SourceReader {
                     Path file = users.next();
                     String uuid = uuidOf(file);
                     if (uuid == null) continue;
-                    SourcePlayer player = userPlayer(uuid, file, bans.remove(uuid));
+                    SourcePlayer player = userPlayer(found, uuid, file, bans.remove(uuid));
                     if (player != null) return player;
                 }
                 Iterator<Map.Entry<String, List<SourcePunishment>>> rest = remaining;
@@ -99,6 +103,7 @@ final class VanillaReader implements SourceReader {
                 Map.Entry<String, List<SourcePunishment>> entry = rest.next();
                 PlayerHistory history = new PlayerHistory();
                 entry.getValue().forEach(history::punished);
+                nameFromBan(found, history, entry.getKey(), entry.getValue());
                 return history.toPlayer(entry.getKey());
             }
         };
@@ -127,7 +132,12 @@ final class VanillaReader implements SourceReader {
                 String address = PlayerKeys.addressOrNull(firstText(user, "ip-address", "ipAddress"));
                 if (address != null && bannedAddresses.contains(address)) created.owners.used(address, uuid);
                 if (address != null || firstText(user, "last-account-name", "lastAccountName") != null) created.logins.add(login);
-                if (mute(uuid, user) != null) created.counts.counted(PunishmentKind.MUTE);
+                if (hasUnreadableMuteEnd(user)) {
+                    created.counts.counted(PunishmentKind.MUTE);
+                    created.counts.unreadableEnd();
+                } else if (mute(uuid, user) != null) {
+                    created.counts.counted(PunishmentKind.MUTE);
+                }
             }
             closeUsers();
         }
@@ -137,14 +147,17 @@ final class VanillaReader implements SourceReader {
         return created;
     }
 
-    private @Nullable SourcePlayer userPlayer(String uuid, Path file, @Nullable List<SourcePunishment> bans) {
+    private @Nullable SourcePlayer userPlayer(Summary found, String uuid, Path file, @Nullable List<SourcePunishment> bans) {
         ConfigFile user = readUser(file);
         PlayerHistory history = new PlayerHistory();
-        if (bans != null) bans.forEach(history::punished);
+        String name = user == null ? null : firstText(user, "last-account-name", "lastAccountName");
+        if (bans != null) {
+            bans.forEach(history::punished);
+            if (name == null) nameFromBan(found, history, uuid, bans);
+        }
         if (user != null) {
             long login = login(user);
-            history.seen(firstText(user, "last-account-name", "lastAccountName"),
-                    PlayerKeys.addressOrNull(firstText(user, "ip-address", "ipAddress")), login);
+            history.seen(name, PlayerKeys.addressOrNull(firstText(user, "ip-address", "ipAddress")), login);
             SourcePunishment mute = mute(uuid, user);
             if (mute != null) history.punished(mute);
         }
@@ -152,10 +165,16 @@ final class VanillaReader implements SourceReader {
         return player.hasHistory() || !player.getPunishments().isEmpty() ? player : null;
     }
 
+    private static void nameFromBan(Summary found, PlayerHistory history, String uuid, List<SourcePunishment> bans) {
+        String listed = found.bannedNames.get(uuid);
+        String name = listed != null ? listed : found.knownNames.nameOf(uuid);
+        if (SourceSupport.isPlayerName(name)) history.seen(name, null, bans.get(0).getIssuedAt());
+    }
+
     private @Nullable SourcePunishment mute(String uuid, ConfigFile user) {
-        if (!user.bool("muted", false)) return null;
+        if (!user.bool("muted", false) || hasUnreadableMuteEnd(user)) return null;
         long now = context.now();
-        long until = number(user, "timestamps.mute", 0);
+        long until = number(user, MUTE_END, 0);
         if (until > 0 && until <= now) return null;
         String reason = firstText(user, "mute-reason", "muteReason");
         return SourcePunishment.builder()
@@ -175,6 +194,12 @@ final class VanillaReader implements SourceReader {
             found.counts.withoutAccount();
             return;
         }
+        if (hasUnreadableEnd(entry)) {
+            found.counts.unreadableEnd();
+            return;
+        }
+        String name = text(entry, "name");
+        if (name != null && SourceSupport.isPlayerName(name)) found.bannedNames.putIfAbsent(uuid, name);
         found.bans.computeIfAbsent(uuid, unseen -> new ArrayList<>())
                 .add(ban(entry, "vanilla-ban-" + uuid.replace("-", ""), PunishmentScope.ACCOUNT));
     }
@@ -189,6 +214,10 @@ final class VanillaReader implements SourceReader {
             found.counts.withoutAccount();
             return;
         }
+        if (hasUnreadableEnd(entry)) {
+            found.counts.unreadableEnd();
+            return;
+        }
         StringBuilder hex = new StringBuilder();
         for (byte part : raw) hex.append(String.format(Locale.ROOT, "%02x", part));
         found.bans.computeIfAbsent(owner, unseen -> new ArrayList<>())
@@ -198,9 +227,7 @@ final class VanillaReader implements SourceReader {
     private SourcePunishment ban(JsonObject entry, String idPrefix, PunishmentScope scope) {
         long now = context.now();
         Long created = LocalTimes.withOffset(text(entry, "created"));
-        String expiresText = text(entry, "expires");
-        Long expires = expiresText == null || FOREVER.equalsIgnoreCase(expiresText.trim()) ? null
-                : LocalTimes.withOffset(expiresText);
+        Long expires = LocalTimes.withOffset(text(entry, EXPIRES));
         long issued = created != null ? created : now;
         boolean lapsed = expires != null && expires <= now;
         return SourcePunishment.builder()
@@ -213,6 +240,18 @@ final class VanillaReader implements SourceReader {
                 .duration(expires != null ? SourcePunishment.durationBetween(issued, expires) : 0)
                 .inForce(!lapsed)
                 .build();
+    }
+
+    private static boolean hasUnreadableMuteEnd(ConfigFile user) {
+        return user.bool("muted", false) && user.value(MUTE_END) != null && wholeNumber(user.value(MUTE_END)) == null;
+    }
+
+    private static boolean hasUnreadableEnd(JsonObject entry) {
+        JsonElement expires = entry.get(EXPIRES);
+        if (expires == null || expires.isJsonNull()) return false;
+        String text = text(entry, EXPIRES);
+        if (text != null && FOREVER.equalsIgnoreCase(text.trim())) return false;
+        return LocalTimes.withOffset(text) == null;
     }
 
     private static @Nullable String issuer(@Nullable String source) {
@@ -294,12 +333,16 @@ final class VanillaReader implements SourceReader {
     }
 
     private static long number(ConfigFile user, String path, long fallback) {
-        Object value = user.value(path);
+        Long value = wholeNumber(user.value(path));
+        return value == null ? fallback : value;
+    }
+
+    private static @Nullable Long wholeNumber(@Nullable Object value) {
         if (value instanceof Number) return ((Number) value).longValue();
         try {
-            return value == null ? fallback : Long.parseLong(String.valueOf(value).trim());
+            return value == null ? null : Long.valueOf(String.valueOf(value).trim());
         } catch (NumberFormatException notNumber) {
-            return fallback;
+            return null;
         }
     }
 
@@ -323,6 +366,8 @@ final class VanillaReader implements SourceReader {
         private final InventoryCounter counts = new InventoryCounter();
         private final SoleOwners owners = new SoleOwners();
         private final Map<String, List<SourcePunishment>> bans = new LinkedHashMap<>();
+        private final Map<String, String> bannedNames = new HashMap<>();
+        private final KnownNames knownNames = KnownNames.fromServer(serverRoot);
         private final Logins logins = new Logins();
         private int users;
 

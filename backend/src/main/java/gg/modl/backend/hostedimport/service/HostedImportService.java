@@ -1,11 +1,12 @@
 package gg.modl.backend.hostedimport.service;
 
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.hostedimport.archive.ArchiveLimits;
 import gg.modl.backend.hostedimport.intake.ImportArchiveFiles;
 import gg.modl.backend.hostedimport.intake.LinkDownloader;
 import gg.modl.backend.hostedimport.intake.LinkPolicy;
 import gg.modl.backend.hostedimport.job.ArchiveSession;
+import gg.modl.backend.hostedimport.job.HostedImportActivity;
 import gg.modl.backend.hostedimport.job.ImportApplier;
 import gg.modl.backend.hostedimport.job.ImportCompletion;
 import gg.modl.backend.hostedimport.job.ImportEligibility;
@@ -19,9 +20,12 @@ import gg.modl.backend.hostedimport.job.ImportWorker;
 import gg.modl.backend.hostedimport.mapping.ArchiveIndex;
 import gg.modl.backend.hostedimport.mapping.RetentionPlanner;
 import gg.modl.backend.hostedimport.mapping.StaffPlan;
+import gg.modl.backend.hostedimport.model.ImportBlocker;
 import gg.modl.backend.hostedimport.model.ImportChoices;
+import gg.modl.backend.hostedimport.model.ImportFailure;
 import gg.modl.backend.hostedimport.model.ImportJob;
 import gg.modl.backend.hostedimport.model.ImportPhase;
+import gg.modl.backend.hostedimport.model.ImportReason;
 import gg.modl.backend.hostedimport.model.ImportSource;
 import gg.modl.backend.hostedimport.model.ImportStatus;
 import gg.modl.backend.hostedimport.model.IssueLog;
@@ -30,15 +34,15 @@ import gg.modl.backend.hostedimport.model.RetentionPlan;
 import gg.modl.backend.hostedimport.repository.HostedImportStateRepository;
 import gg.modl.backend.instance.setup.SetupBlocker;
 import gg.modl.backend.log.service.PanelActionAuditor;
-import gg.modl.backend.migration.service.ConcurrentImport;
-import gg.modl.backend.migration.service.ImportKind;
-import gg.modl.backend.migration.service.ImportExclusion;
+import gg.modl.backend.maintenance.MaintenanceKind;
+import gg.modl.backend.maintenance.MaintenanceOperations;
+import gg.modl.backend.replay.settings.ReplayRetentionSettingsService;
+import gg.modl.backend.retention.settings.DataRetentionSettingsService;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.server.data.SetupStep;
-import gg.modl.backend.settings.service.DataRetentionSettingsService;
-import gg.modl.backend.settings.service.ReplayRetentionSettingsService;
 import gg.modl.backend.storage.service.StorageOwnership;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -52,13 +56,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
-public class HostedImportService implements SetupBlocker, ConcurrentImport {
+public class HostedImportService implements SetupBlocker {
     public static final String IMPORT_ACTIVE = "IMPORT_ACTIVE";
     public static final int MAX_CHUNK_BYTES = 8 * 1024 * 1024;
     private static final Duration PROGRESS_EVERY = Duration.ofSeconds(2);
@@ -78,7 +84,8 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
     private final ImportNotices notices;
     private final ArchiveSession session;
     private final ImportPlanFactory planFactory;
-    private final ImportExclusion exclusion;
+    private final HostedImportActivity activity;
+    private final MaintenanceOperations maintenance;
     private final StorageOwnership storageOwnership;
     private final DataRetentionSettingsService dataRetention;
     private final ReplayRetentionSettingsService replayRetention;
@@ -89,7 +96,7 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
 
     public ImportStateView state(Server server) {
         Optional<ImportJob> job = states.current();
-        List<String> blockers = job.filter(current -> current.status().isInProgress()).isPresent()
+        List<ImportBlocker> blockers = job.filter(current -> current.status().isInProgress()).isPresent()
             ? List.of()
             : eligibility.blockers(server, job);
         return new ImportStateView(job, blockers.isEmpty(), blockers, MAX_CHUNK_BYTES);
@@ -102,7 +109,14 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
         if (files.shortfall(request.sizeBytes()) > 0) {
             throw HostedImportException.diskSpace();
         }
-        return begin(server, ImportSource.UPLOAD, request.fileName(), request.sizeBytes(), request.expectedSha256());
+        ImportJob job = begin(server, ImportSource.UPLOAD, request.fileName(), request.sizeBytes(), request.expectedSha256());
+        try {
+            files.create(job.id());
+        } catch (UncheckedIOException e) {
+            failReceiving(job.id(), ImportReason.UNEXPECTED);
+            throw e;
+        }
+        return job;
     }
 
     public ImportJob startDownload(Server server, ImportRequests.StartDownload request) {
@@ -114,7 +128,7 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
     }
 
     private ImportJob begin(Server server, ImportSource source, @Nullable String fileName, long size, @Nullable String expectedSha256) {
-        ImportJob created = exclusion.exclusively(() -> unitOfWork.write(() -> {
+        return maintenance.startDurable(MaintenanceKind.HOSTED_IMPORT, () -> unitOfWork.write(() -> {
             Optional<ImportJob> current = stateRepository.find().map(HostedImportStateRepository.StoredJob::job);
             if (current.filter(job -> job.status().isInProgress()).isPresent()) {
                 throw HostedImportException.inProgress();
@@ -127,13 +141,11 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
                 expectedSha256 == null ? null : expectedSha256.toLowerCase(Locale.ROOT), clock.instant());
             stateRepository.insert(job);
             unitOfWork.afterCommit(() -> {
-                current.ifPresent(previous -> files.delete(previous.id()));
                 session.forget();
+                current.ifPresent(previous -> files.delete(previous.id()));
             });
             return job;
         }));
-        files.create(created.id());
-        return created;
     }
 
     private void download(String importId, URI link) {
@@ -144,17 +156,29 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
                 Instant now = clock.instant();
                 if (Duration.between(reported.get(), now).compareTo(PROGRESS_EVERY) >= 0) {
                     reported.set(now);
-                    states.transition(importId, ImportStatus.DOWNLOADING,
-                        job -> job.withReceivedBytes(received).withSizeBytes(expected).withUpdatedAt(now));
+                    recordProgress(importId, received, expected, now);
                 }
             });
-            if (states.transition(importId, ImportStatus.DOWNLOADING, job -> job.withReceivedBytes(total).withSizeBytes(total)
-                .withStatus(ImportStatus.VERIFYING).withUpdatedAt(clock.instant())).isPresent()) {
-                verifier.verify(importId);
-            }
-        } catch (RuntimeException e) {
+            outcomes.retryWhileTransient(importId, ImportStatus.DOWNLOADING, stop, () -> states.transition(importId, ImportStatus.DOWNLOADING,
+                job -> job.withReceivedBytes(total).withSizeBytes(total).withReason(null).withStatus(ImportStatus.VERIFYING)
+                    .withUpdatedAt(clock.instant())));
+            verifier.verify(importId);
+        } catch (RuntimeException | VirtualMachineError e) {
             outcomes.failed(importId, ImportStatus.DOWNLOADING, e, stop);
         }
+    }
+
+    private void recordProgress(String importId, long received, long expected, Instant now) {
+        try {
+            states.transition(importId, ImportStatus.DOWNLOADING,
+                job -> job.withReceivedBytes(received).withSizeBytes(expected).withUpdatedAt(now));
+        } catch (RuntimeException e) {
+            log.debug("The progress of the modl.gg archive download could not be stored", e);
+        }
+    }
+
+    private void failReceiving(String importId, ImportReason reason) {
+        states.transition(importId, ImportStatus.RECEIVING, job -> job.failed(reason, clock.instant()));
     }
 
     public ImportJob receiveChunk(String importId, long offset, long length, InputStream body) {
@@ -176,7 +200,7 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
             if (files.shortfall(length) > 0) {
                 throw HostedImportException.diskSpace();
             }
-            long written = files.append(importId, offset, body, length);
+            long written = append(importId, offset, body, length);
             if (written != length) {
                 throw new HostedImportException(HttpStatus.BAD_REQUEST, "IMPORT_UPLOAD_OFFSET", "The chunk ended early");
             }
@@ -185,6 +209,18 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
                 .orElseThrow(HostedImportException::wrongState);
         } finally {
             receiving.unlock();
+        }
+    }
+
+    private long append(String importId, long offset, InputStream body, long length) {
+        try {
+            return files.append(importId, offset, body, length);
+        } catch (ImportFailure failure) {
+            if (failure.reason() == ImportReason.DISK_SPACE) {
+                throw HostedImportException.diskSpace();
+            }
+            failReceiving(importId, failure.reason());
+            throw HostedImportException.wrongState();
         }
     }
 
@@ -227,14 +263,8 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
         return new ReviewedArchive(job, index, plan, issues);
     }
 
-    public List<StaffPlan.Candidate> staffPage(Server server, int offset) {
-        List<StaffPlan.Candidate> candidates = reviewed(server).plan().staff().candidates();
-        int from = Math.clamp(offset, 0, candidates.size());
-        return candidates.subList(from, Math.min(candidates.size(), from + STAFF_PAGE));
-    }
-
-    public static int staffPageSize() {
-        return STAFF_PAGE;
+    public StaffPage staffPage(Server server, int offset) {
+        return StaffPage.of(reviewed(server).plan().staff().candidates(), offset, STAFF_PAGE);
     }
 
     private List<RetentionPlan> retentionPlans(Server server, ReviewedArchive reviewed) {
@@ -246,7 +276,7 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
     }
 
     public ImportJob start(Server server, ImportRequests.Start request) {
-        return exclusion.exclusively(() -> {
+        return maintenance.startDurable(MaintenanceKind.HOSTED_IMPORT, () -> {
             ImportJob job = requireJob(request.importId(), ImportStatus.REVIEW);
             if (!eligibility.dataBlockers(server).isEmpty()) {
                 throw HostedImportException.notAvailable();
@@ -295,23 +325,18 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
     }
 
     public void discard(String importId) {
-        ImportJob job = states.current().filter(current -> current.id().equals(importId))
-            .orElseThrow(HostedImportException::notFound);
-        if (!job.canDiscard()) {
-            throw HostedImportException.wrongState();
-        }
-        worker.cancel(importId);
         unitOfWork.write(() -> {
-            boolean discardable = stateRepository.find()
-                .filter(stored -> stored.job().id().equals(importId) && stored.job().canDiscard())
-                .isPresent();
-            if (!discardable) {
+            ImportJob job = stateRepository.find().map(HostedImportStateRepository.StoredJob::job)
+                .filter(current -> current.id().equals(importId))
+                .orElseThrow(HostedImportException::notFound);
+            if (!job.canDiscard()) {
                 throw HostedImportException.wrongState();
             }
             stateRepository.deleteAll();
             unitOfWork.afterCommit(() -> {
-                files.delete(importId);
+                worker.cancel(importId);
                 session.forget();
+                files.delete(importId);
             });
         });
     }
@@ -327,8 +352,8 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
                 .orElseThrow(HostedImportException::wrongState);
             auditor.recordStaffAction(server, server.getAdminEmail(), "Abandoned the import from modl.gg before staff access was restored");
             unitOfWork.afterCommit(() -> {
-                files.delete(importId);
                 session.forget();
+                files.delete(importId);
             });
             return abandoned;
         });
@@ -339,9 +364,11 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
         if (!job.canFinish()) {
             throw HostedImportException.wrongState();
         }
-        return completion.complete(server, importId, ImportStatus.PAUSED, current -> current.finishedEarly(clock.instant()),
+        ImportJob finished = completion.complete(server, importId, ImportStatus.PAUSED, current -> current.finishedEarly(clock.instant()),
                 "Finished the import from modl.gg export " + exportId(job) + " with the data imported so far")
             .orElseThrow(HostedImportException::wrongState);
+        files.delete(importId);
+        return finished;
     }
 
     private static String exportId(ImportJob job) {
@@ -367,18 +394,8 @@ public class HostedImportService implements SetupBlocker, ConcurrentImport {
         return step == SetupStep.IMPORT ? activeCode() : Optional.empty();
     }
 
-    @Override
-    public ImportKind kind() {
-        return ImportKind.HOSTED;
-    }
-
-    @Override
-    public boolean isInProgress() {
-        return states.current().filter(job -> job.status().isInProgress()).isPresent();
-    }
-
     private Optional<String> activeCode() {
-        return isInProgress() ? Optional.of(IMPORT_ACTIVE) : Optional.empty();
+        return activity.isActive() ? Optional.of(IMPORT_ACTIVE) : Optional.empty();
     }
 
     private ImportJob requireJob(String importId, ImportStatus status) {

@@ -56,6 +56,10 @@ class RateLimitFilterTest {
         assertEquals(429, error.getStatusCode());
         assertEquals("RATE_LIMITED", error.getCode());
         assertEquals("Rate limit exceeded", error.getMessage());
+        assertTrue(error.hasRetryMetadata());
+        assertEquals(2L, error.getRetryMetadata().getRetryAfterSeconds());
+        assertEquals(2000L, error.getRetryMetadata().getRetryAfterMs());
+        assertEquals("2", response.getHeader("Retry-After"));
         assertNull(chain.getRequest());
     }
 
@@ -228,8 +232,8 @@ class RateLimitFilterTest {
     @Test
     void aServerKeyOverItsBudgetIsRefusedWhileAnotherKeyOnTheSameAddressContinues() throws Exception {
         TwoStageLimiter limiter = new TwoStageLimiter();
-        MinecraftCredential lobby = new MinecraftCredential(ServerKeyScope.BEHIND_PROXY, "lobby-key", "lobby");
-        MinecraftCredential survival = new MinecraftCredential(ServerKeyScope.BEHIND_PROXY, "survival-key", "survival");
+        MinecraftCredential lobby = MinecraftCredential.serverKey(ServerKeyScope.BEHIND_PROXY, "lobby-key", "lobby");
+        MinecraftCredential survival = MinecraftCredential.serverKey(ServerKeyScope.BEHIND_PROXY, "survival-key", "survival");
         assertTrue(limiter.config.credentialBucket(RateLimitTier.MINECRAFT_STANDARD, lobby).orElseThrow()
             .tryConsume(RateLimitTier.MINECRAFT_STANDARD.getCapacity()));
 
@@ -252,8 +256,7 @@ class RateLimitFilterTest {
     private static MockHttpServletRequest authenticated(String accountEmail, String firstSessionCookie) {
         MockHttpServletRequest request = anonymous(SHARED_IP);
         request.setCookies(new Cookie("MODL_SESSION", firstSessionCookie), new Cookie("MODL_SESSION", "authenticated-session"));
-        AuthSessionData session = new AuthSessionData();
-        session.setEmail(accountEmail);
+        AuthSessionData session = AuthSessionData.builder().email(accountEmail).build();
         request.setAttribute(RequestAttribute.SESSION, session);
         return request;
     }

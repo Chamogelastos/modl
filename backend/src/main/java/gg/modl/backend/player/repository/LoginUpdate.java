@@ -2,6 +2,7 @@ package gg.modl.backend.player.repository;
 
 import org.jspecify.annotations.Nullable;
 import java.time.Instant;
+import gg.modl.backend.player.address.IpGeo;
 
 public record LoginUpdate(
     String minecraftUuid,
@@ -10,6 +11,7 @@ public record LoginUpdate(
     @Nullable IpGeo geo,
     @Nullable String serverName,
     @Nullable String skinHash,
-    Instant loggedInAt
+    Instant loggedInAt,
+    Presence presence
 ) {
 }

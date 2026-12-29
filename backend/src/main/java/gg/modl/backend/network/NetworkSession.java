@@ -1,11 +1,15 @@
 package gg.modl.backend.network;
 
+import gg.modl.backend.instance.MinecraftCredential;
 import gg.modl.backend.realtime.auth.RealtimePrincipal;
 import gg.modl.backend.realtime.state.RealtimeConnectionState;
 import gg.modl.proto.modl.v1.ServerRole;
 import gg.modl.proto.modl.v1.Topic;
+import gg.modl.update.plugin.PluginUpdateReport;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -16,17 +20,22 @@ public final class NetworkSession {
     private final RealtimeConnectionState state;
     private final RealtimePrincipal principal;
     private final Instant connectedAt;
+    private final SessionRates rates;
+    private final LostReports lostReports;
     private final AtomicReference<@Nullable Boolean> proxyCommandsGrant = new AtomicReference<>();
     private volatile int onlinePlayers;
     private volatile List<ProxyServer> proxyServers = List.of();
     private volatile @Nullable FeatureStatus features;
+    private volatile @Nullable PluginUpdateReport update;
     private volatile boolean welcomed;
 
-    NetworkSession(WebSocketSession socket, RealtimeConnectionState state, RealtimePrincipal principal, Instant connectedAt) {
+    NetworkSession(WebSocketSession socket, RealtimeConnectionState state, RealtimePrincipal principal, Clock clock) {
         this.socket = socket;
         this.state = state;
         this.principal = principal;
-        this.connectedAt = connectedAt;
+        this.connectedAt = clock.instant();
+        this.rates = new SessionRates(clock);
+        this.lostReports = new LostReports(clock);
     }
 
     public String connectionId() {
@@ -61,6 +70,10 @@ public final class NetworkSession {
         return principal.isNetworkCore();
     }
 
+    boolean hearsItsOwnPlayers() {
+        return isCore() && subscribedTo(Topic.TOPIC_NETWORK_VOICE) && !subscribedTo(Topic.TOPIC_NETWORK_MEMBER_ACTIONS);
+    }
+
     public boolean holdsFullCredential() {
         return principal.holdsFullCredential();
     }
@@ -68,6 +81,10 @@ public final class NetworkSession {
     @Nullable
     public String keyId() {
         return principal.credential() != null ? principal.credential().keyId() : null;
+    }
+
+    boolean usesInstanceKey() {
+        return principal.credential() != null && principal.credential().source() == MinecraftCredential.Source.INSTANCE_KEY;
     }
 
     @Nullable
@@ -125,8 +142,20 @@ public final class NetworkSession {
         features = reported;
     }
 
+    void reportUpdate(PluginUpdateReport reported) {
+        update = reported;
+    }
+
     public Instant connectedAt() {
         return connectedAt;
+    }
+
+    SessionRates rates() {
+        return rates;
+    }
+
+    LostReports lostReports() {
+        return lostReports;
     }
 
     WebSocketSession socket() {
@@ -138,7 +167,7 @@ public final class NetworkSession {
     }
 
     LiveNetworkSession toLiveView() {
-        return new LiveNetworkSession(instanceId(), name(), role(), keyName(), pluginVersion(), onlinePlayers, connectedAt,
-            proxyServers, features);
+        return new LiveNetworkSession(instanceId(), name(), role(), Objects.requireNonNull(principal.credential()),
+            pluginVersion(), onlinePlayers, connectedAt, proxyServers, features, update);
     }
 }

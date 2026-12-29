@@ -65,26 +65,13 @@ public interface HomepageSettingsOrBuilder extends
       int index);
 
   /**
-   * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
+   * <code>optional bool enabled = 6 [json_name = "enabled"];</code>
+   * @return Whether the enabled field is set.
    */
-  java.util.List<gg.modl.proto.modl.v1.HomepageCardDraft> 
-      getCardsList();
+  boolean hasEnabled();
   /**
-   * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
+   * <code>optional bool enabled = 6 [json_name = "enabled"];</code>
+   * @return The enabled.
    */
-  gg.modl.proto.modl.v1.HomepageCardDraft getCards(int index);
-  /**
-   * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-   */
-  int getCardsCount();
-  /**
-   * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-   */
-  java.util.List<? extends gg.modl.proto.modl.v1.HomepageCardDraftOrBuilder> 
-      getCardsOrBuilderList();
-  /**
-   * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-   */
-  gg.modl.proto.modl.v1.HomepageCardDraftOrBuilder getCardsOrBuilder(
-      int index);
+  boolean getEnabled();
 }

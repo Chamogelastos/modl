@@ -2,6 +2,7 @@ package gg.modl.backend.backup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import gg.modl.backend.infrastructure.disk.DiskSpaceFloor;
 import gg.modl.backend.infrastructure.disk.FakeFileStore;
@@ -14,6 +15,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +73,26 @@ class StorageArchiveTest {
     }
 
     @Test
+    void restoredObjectsAndTheirMetadataAreReadableOnlyByTheirOwner() throws IOException {
+        assumeTrue(directory.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        Path source = directory.resolve("source");
+        write(source.resolve("modl_instance/tickets/a.png"), "image");
+        write(source.resolve(".meta/modl_instance/tickets/a.png"), "{}");
+        Path archive = directory.resolve("backup.zip");
+        writeArchive(archive, new StorageFolder(source));
+
+        Path target = directory.resolve("target");
+        try (StorageArchive storage = StorageArchive.open(archive);
+             StagedStorage staged = new StorageFolder(target).stage(storage, UNLIMITED_SPACE)) {
+            staged.install().commit();
+        }
+
+        for (String file : List.of("modl_instance/tickets/a.png", ".meta/modl_instance/tickets/a.png")) {
+            assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(target.resolve(file)))).isEqualTo("rw-------");
+        }
+    }
+
+    @Test
     void aRestoredObjectIsServedListedAndDeletable() throws IOException {
         Path source = directory.resolve("source");
         String evidence = "instance/evidence/Pun-1/Clip.png";
@@ -78,7 +100,7 @@ class StorageArchiveTest {
         LocalObjectStorage original = localStorage(source);
         store(original, evidence, "image", "image/png");
         store(original, replay, "replay", "application/octet-stream");
-        original.writeOwnershipMarker("instance", "owner");
+        original.createOwnershipMarker("instance", "owner");
         write(source.resolve(".tmp/object-1.part"), "upload in progress");
         Path archive = directory.resolve("backup.zip");
         writeArchive(archive, new StorageFolder(source));
@@ -91,9 +113,9 @@ class StorageArchiveTest {
 
         LocalObjectStorage restored = localStorage(target);
         assertThat(restored.exists(evidence)).isTrue();
-        assertThat(restored.open(evidence)).hasValueSatisfying(file -> {
-            assertThat(file.metadata().key()).isEqualTo(evidence);
-            assertThat(file.metadata().contentType()).isEqualTo("image/png");
+        assertThat(restored.stat(evidence)).hasValueSatisfying(metadata -> {
+            assertThat(metadata.key()).isEqualTo(evidence);
+            assertThat(metadata.contentType()).isEqualTo("image/png");
         });
         try (InputStream served = restored.read(evidence)) {
             assertThat(new String(served.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo("image");

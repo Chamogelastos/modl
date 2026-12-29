@@ -2,24 +2,25 @@ package gg.modl.backend.knowledgebase.service;
 
 import com.github.slugify.Slugify;
 import gg.modl.backend.content.CappedText;
-import gg.modl.backend.database.TextLimits;
+import gg.modl.backend.database.text.TextLimits;
 import java.util.function.Predicate;
 import org.jooq.TableField;
 
-final class KnowledgebaseSlugs {
+public final class KnowledgebaseSlugs {
     private static final Slugify SLUGIFY = Slugify.builder().build();
 
     private KnowledgebaseSlugs() {
     }
 
-    static String of(String text, TableField<?, String> column) {
-        return fitted(SLUGIFY.slugify(text), "", TextLimits.limit(column));
+    public static String base(String text, String fallback, TableField<?, String> column) {
+        String slugified = SLUGIFY.slugify(text);
+        return fitted(slugified.isBlank() ? fallback : slugified, "", TextLimits.limit(column));
     }
 
-    static String unused(String text, TableField<?, String> column, Predicate<String> taken) {
-        String base = SLUGIFY.slugify(text);
+    static String unused(String text, String fallback, TableField<?, String> column, Predicate<String> taken) {
+        String base = base(text, fallback, column);
         int limit = TextLimits.limit(column);
-        String slug = fitted(base, "", limit);
+        String slug = base;
         for (int suffix = 1; taken.test(slug); suffix++) {
             slug = fitted(base, "-" + suffix, limit);
         }

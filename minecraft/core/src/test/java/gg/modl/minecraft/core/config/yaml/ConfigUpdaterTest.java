@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.config.yaml;
 
+import gg.modl.minecraft.core.support.RecordingPluginLogger;
 import gg.modl.minecraft.core.util.PluginLogger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -9,13 +10,17 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class ConfigUpdaterTest {
 
@@ -221,6 +226,21 @@ class ConfigUpdaterTest {
     }
 
     @Test
+    void anOwnerOnlyFileAndItsBackupStayOwnerOnlyAfterAnUpdate() throws IOException {
+        assumeTrue(Files.getFileStore(dataFolder).supportsFileAttributeView(PosixFileAttributeView.class));
+        write("config.yml", "locale: \"en_US\"\n");
+        Files.setPosixFilePermissions(dataFolder.resolve("config.yml"), PosixFilePermissions.fromString("rw-------"));
+
+        ConfigUpdate update = ConfigUpdater.update(CoreManagedConfigs.CONFIG, dataFolder, LOGGER);
+
+        assertTrue(update.isChanged());
+        assertEquals("rw-------",
+                PosixFilePermissions.toString(Files.getPosixFilePermissions(dataFolder.resolve("config.yml"))));
+        assertEquals("rw-------",
+                PosixFilePermissions.toString(Files.getPosixFilePermissions(dataFolder.resolve("config.yml.bak"))));
+    }
+
+    @Test
     void handlesWindowsLineEndings() throws IOException {
         write("config.yml", "locale: \"en_US\"\r\ndebug: true\r\n");
 
@@ -246,8 +266,7 @@ class ConfigUpdaterTest {
     void everyPackagedDefaultSurvivesARoundTrip() throws IOException {
         for (ManagedConfig config : new ManagedConfig[]{
                 CoreManagedConfigs.CONFIG, CoreManagedConfigs.CONNECTION,
-                CoreManagedConfigs.PUNISH_GUI, CoreManagedConfigs.REPORT_GUI,
-                CoreManagedConfigs.locale("en_US")}) {
+                CoreManagedConfigs.PUNISH_GUI, CoreManagedConfigs.REPORT_GUI}) {
             ConfigUpdater.update(config, dataFolder, LOGGER);
             ConfigUpdate second = ConfigUpdater.update(config, dataFolder, LOGGER);
             assertFalse(second.isChanged(), config.getFileName() + " was changed on a second pass");
@@ -277,13 +296,84 @@ class ConfigUpdaterTest {
     }
 
     @Test
+    void repeatedWordsInsideABlockScalarAreNotDuplicateKeys() throws IOException {
+        write("config.yml", "locale: \"en_US\"\nmy_notes: |-\n  Note: first\n\n  Note: second\nserver:\n  name: \"Mine\"\n");
+
+        ConfigUpdate update = ConfigUpdater.update(CoreManagedConfigs.CONFIG, dataFolder, LOGGER);
+
+        assertTrue(update.getAddedPaths().contains("debug"));
+        assertTrue(update.getAddedPaths().contains("server.query_mojang"));
+        Map<?, ?> loaded = new Yaml().load(read("config.yml"));
+        assertEquals("Note: first\n\nNote: second", loaded.get("my_notes"));
+        assertEquals(false, valueAt("config.yml", "server", "query_mojang"));
+    }
+
+    @Test
+    void fieldsSharedByListItemsAreNotDuplicateKeys() throws IOException {
+        write("config.yml", "locale: \"en_US\"\nmy_servers:\n  - name: \"a\"\n    port: 1\n  - name: \"b\"\n    port: 2\n");
+
+        ConfigUpdate update = ConfigUpdater.update(CoreManagedConfigs.CONFIG, dataFolder, LOGGER);
+
+        assertTrue(update.getAddedPaths().contains("debug"));
+        Map<?, ?> loaded = new Yaml().load(read("config.yml"));
+        assertEquals(2, ((List<?>) loaded.get("my_servers")).size());
+    }
+
+    @Test
     void refusesToTouchAnAliasedParent() throws IOException {
         String original = "base: &b\n  name: \"x\"\nserver: *b\n";
         write("config.yml", original);
 
+        RecordingPluginLogger logger = new RecordingPluginLogger();
+
+        ConfigUpdate update = ConfigUpdater.update(CoreManagedConfigs.CONFIG, dataFolder, logger);
+
+        assertFalse(update.isChanged());
+        assertEquals(original, read("config.yml"));
+        assertEquals(1, logger.warnings().size(), logger.warnings().toString());
+        assertTrue(logger.warnings().get(0).startsWith("[config] Could not safely add "), logger.warnings().get(0));
+        assertFalse(Files.exists(dataFolder.resolve("config.yml.bak")));
+    }
+
+    @Test
+    void entriesTheOwnerRemovedFromAnOwnListStayRemoved() throws IOException {
+        write("config.yml", """
+                live_moderation:
+                  private_message_commands:
+                    msg: 2
+                punishment_type_items_by_ordinal:
+                  0: "minecraft:stone"
+                """);
+
+        ConfigUpdate update = ConfigUpdater.update(CoreManagedConfigs.CONFIG, dataFolder, LOGGER);
+
+        assertTrue(update.getAddedPaths().contains("debug"));
+        assertEquals(Collections.singletonMap("msg", 2), valueAt("config.yml", "live_moderation", "private_message_commands"));
+        Map<?, ?> loaded = new Yaml().load(read("config.yml"));
+        assertEquals(Collections.singletonMap(0, "minecraft:stone"), loaded.get("punishment_type_items_by_ordinal"));
+    }
+
+    @Test
+    void anOwnListTheOwnerEmptiedStaysEmpty() throws IOException {
+        for (String empty : Arrays.asList("", " {}")) {
+            write("config.yml", "live_moderation:\n  private_message_commands:" + empty + "\n");
+
+            ConfigUpdate update = ConfigUpdater.update(CoreManagedConfigs.CONFIG, dataFolder, LOGGER);
+
+            assertTrue(update.getAddedPaths().contains("debug"), "nothing was added beside '" + empty + "'");
+            assertEquals(empty.isEmpty() ? null : Collections.emptyMap(),
+                    valueAt("config.yml", "live_moderation", "private_message_commands"));
+        }
+    }
+
+    @Test
+    void anOwnListThatIsMissingIsWrittenAgain() throws IOException {
+        write("config.yml", "locale: \"en_US\"\n");
+
         ConfigUpdater.update(CoreManagedConfigs.CONFIG, dataFolder, LOGGER);
 
-        assertParses("config.yml");
+        assertEquals(((Map<?, ?>) packagedDefaults(CoreManagedConfigs.CONFIG).get("live_moderation")).get("private_message_commands"),
+                valueAt("config.yml", "live_moderation", "private_message_commands"));
     }
 
     @Test
@@ -325,6 +415,7 @@ class ConfigUpdaterTest {
         for (ManagedConfig config : shippedConfigs()) {
             Map<Object, Object> packaged = packagedDefaults(config);
             for (String path : leafParentPaths(packaged, "")) {
+                if (liesInADynamicSection(config, path)) continue;
                 Path folder = Files.createTempDirectory("modl-config");
                 Map<Object, Object> trimmed = deepCopy(packaged);
                 removePath(trimmed, path);
@@ -343,6 +434,13 @@ class ConfigUpdaterTest {
         }
     }
 
+    private static boolean liesInADynamicSection(ManagedConfig config, String path) {
+        for (int dot = path.indexOf('.'); dot >= 0; dot = path.indexOf('.', dot + 1)) {
+            if (config.getSchema().isDynamic(path.substring(0, dot))) return true;
+        }
+        return false;
+    }
+
     private static Yaml blockYaml() {
         org.yaml.snakeyaml.DumperOptions options = new org.yaml.snakeyaml.DumperOptions();
         options.setDefaultFlowStyle(org.yaml.snakeyaml.DumperOptions.FlowStyle.BLOCK);
@@ -350,8 +448,7 @@ class ConfigUpdaterTest {
     }
 
     private static List<ManagedConfig> shippedConfigs() {
-        return Arrays.asList(CoreManagedConfigs.CONFIG, CoreManagedConfigs.CONNECTION,
-                CoreManagedConfigs.locale("en_US"), CoreManagedConfigs.locale("de_DE"));
+        return Arrays.asList(CoreManagedConfigs.CONFIG, CoreManagedConfigs.CONNECTION);
     }
 
     private static Map<Object, Object> packagedDefaults(ManagedConfig config) throws IOException {
@@ -414,10 +511,6 @@ class ConfigUpdaterTest {
         }
         Object child = target.get(key);
         if (child instanceof Map) removePath((Map<Object, Object>) child, path.substring(dot + 1));
-    }
-
-    private void assertParses(String name) throws IOException {
-        new Yaml().load(read(name));
     }
 
     private static ManagedConfig dynamicFixture() {

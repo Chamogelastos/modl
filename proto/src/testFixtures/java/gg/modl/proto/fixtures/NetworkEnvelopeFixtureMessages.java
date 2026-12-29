@@ -9,6 +9,7 @@ import gg.modl.proto.modl.v1.MemberActionStatus;
 import gg.modl.proto.modl.v1.ModerationStateEvent;
 import gg.modl.proto.modl.v1.NetworkMember;
 import gg.modl.proto.modl.v1.NetworkRosterEvent;
+import gg.modl.proto.modl.v1.PlayerPlacement;
 import gg.modl.proto.modl.v1.ProxiedServer;
 import gg.modl.proto.modl.v1.ProxyServersEvent;
 import gg.modl.proto.modl.v1.RealtimeEnvelope;
@@ -23,12 +24,32 @@ import gg.modl.proto.modl.v1.ServerRole;
 import gg.modl.proto.modl.v1.StaffSession;
 import gg.modl.proto.modl.v1.StatWipePushEvent;
 import gg.modl.proto.modl.v1.SyncPendingStatWipe;
+import gg.modl.proto.modl.v1.VoiceBufferAnswer;
+import gg.modl.proto.modl.v1.VoiceBufferQuery;
+import gg.modl.proto.modl.v1.VoiceBufferRank;
+import gg.modl.proto.modl.v1.VoiceBufferRankRequest;
+import gg.modl.proto.modl.v1.VoiceBufferStatus;
+import gg.modl.proto.modl.v1.VoiceCaptureOutcome;
+import gg.modl.proto.modl.v1.VoiceCaptureReason;
+import gg.modl.proto.modl.v1.VoiceCaptureRequest;
+import gg.modl.proto.modl.v1.VoiceCaptureRequesterKind;
+import gg.modl.proto.modl.v1.VoiceCaptureResult;
+import gg.modl.proto.modl.v1.VoiceCaptureView;
+import gg.modl.proto.modl.v1.VoiceMuteEntry;
+import gg.modl.proto.modl.v1.VoiceMuteRosterEvent;
+import gg.modl.proto.modl.v1.VoiceOfferAnswer;
+import gg.modl.proto.modl.v1.VoiceOfferQuery;
 
 import static gg.modl.proto.fixtures.NetworkEnvelopeFixtures.CORE_INSTANCE;
 import static gg.modl.proto.fixtures.NetworkEnvelopeFixtures.MEMBER_ADDRESS;
 import static gg.modl.proto.fixtures.NetworkEnvelopeFixtures.MEMBER_NAME;
+import static gg.modl.proto.fixtures.NetworkEnvelopeFixtures.NETWORK_VOICE_SOURCE;
 import static gg.modl.proto.fixtures.NetworkEnvelopeFixtures.STAFF;
 import static gg.modl.proto.fixtures.NetworkEnvelopeFixtures.TARGET;
+import static gg.modl.proto.fixtures.NetworkEnvelopeFixtures.VOICE_CLIP_ID;
+import static gg.modl.proto.fixtures.NetworkEnvelopeFixtures.VOICE_EPOCH;
+import static gg.modl.proto.fixtures.NetworkEnvelopeFixtures.VOICE_REQUEST_ID;
+import static gg.modl.proto.fixtures.NetworkEnvelopeFixtures.VOICE_UNTIL_MS;
 
 public final class NetworkEnvelopeFixtureMessages {
     static final String MEMBER_INSTANCE = "lobby-instance";
@@ -78,7 +99,8 @@ public final class NetworkEnvelopeFixtureMessages {
                     .setReplace(true)
                     .addJoinedUuids(STAFF)
                     .setSequence(1)
-                    .setOnlineCount(1)).build();
+                    .setOnlineCount(1)
+                    .setSnapshotComplete(true)).build();
             case MEMBER_HOSTED_PLAYERS -> envelope().setHostedPlayers(HostedPlayersEvent.newBuilder()
                     .setSequence(1)
                     .setOnlineCount(1)).build();
@@ -96,6 +118,39 @@ public final class NetworkEnvelopeFixtureMessages {
                             .setPunishmentId(WIPE_ID))).build();
             case CORE_PROXY_SERVERS -> envelope().setProxyServers(ProxyServersEvent.newBuilder()
                     .addServers(ProxiedServer.newBuilder().setName(MEMBER_NAME).setAddress(MEMBER_ADDRESS))).build();
+            case CORE_HOSTED_PLACEMENTS -> envelope().setHostedPlayers(HostedPlayersEvent.newBuilder()
+                    .addPlacements(PlayerPlacement.newBuilder().setMinecraftUuid(STAFF).setServerName(MEMBER_NAME))
+                    .setSequence(2)
+                    .setOnlineCount(1)
+                    .setSnapshotComplete(true)).build();
+            case CORE_VOICE_ROSTER -> envelope().setVoiceMuteRoster(voiceRoster()).build();
+            case MEMBER_VOICE_ROSTER -> envelope().setVoiceMuteRoster(voiceRoster().setSourceInstanceId(NETWORK_VOICE_SOURCE)).build();
+            case CORE_VOICE_CAPTURE_REQUEST -> envelope().setVoiceCaptureRequest(voiceCaptureRequest()).build();
+            case MEMBER_VOICE_CAPTURE_REQUEST -> envelope().setVoiceCaptureRequest(voiceCaptureRequest()
+                    .setRequesterInstanceId(CORE_INSTANCE)).build();
+            case MEMBER_VOICE_CAPTURE_RESULT, CORE_VOICE_CAPTURE_RESULT -> envelope().setVoiceCaptureResult(VoiceCaptureResult.newBuilder()
+                    .setRequestId(VOICE_REQUEST_ID)
+                    .setOutcome(VoiceCaptureOutcome.VOICE_CAPTURE_OUTCOME_CAPTURED)
+                    .setClipId(VOICE_CLIP_ID)).build();
+            case CORE_VOICE_OFFER_QUERY, MEMBER_VOICE_OFFER_QUERY -> envelope().setVoiceOfferQuery(VoiceOfferQuery.newBuilder()
+                    .setRequestId(VOICE_REQUEST_ID)
+                    .setTargetUuid(TARGET)
+                    .setReporterUuid(STAFF)
+                    .setExpectedServer(MEMBER_NAME)).build();
+            case MEMBER_VOICE_OFFER_ANSWER, CORE_VOICE_OFFER_ANSWER -> envelope().setVoiceOfferAnswer(VoiceOfferAnswer.newBuilder()
+                    .setRequestId(VOICE_REQUEST_ID)
+                    .setHeard(true)).build();
+            case CORE_VOICE_BUFFER_QUERY, MEMBER_VOICE_BUFFER_QUERY -> envelope().setVoiceBufferQuery(VoiceBufferQuery.newBuilder()
+                    .setRequestId(VOICE_REQUEST_ID)
+                    .setTargetUuid(TARGET)
+                    .setExpectedServer(MEMBER_NAME)).build();
+            case MEMBER_VOICE_BUFFER_ANSWER, CORE_VOICE_BUFFER_ANSWER -> envelope().setVoiceBufferAnswer(VoiceBufferAnswer.newBuilder()
+                    .setRequestId(VOICE_REQUEST_ID)
+                    .setStatus(VoiceBufferStatus.VOICE_BUFFER_STATUS_BUFFERED)).build();
+            case CORE_VOICE_BUFFER_RANK, MEMBER_VOICE_BUFFER_RANK -> envelope().setVoiceBufferRank(VoiceBufferRankRequest.newBuilder()
+                    .setTargetUuid(TARGET)
+                    .setExpectedServer(MEMBER_NAME)
+                    .setRank(VoiceBufferRank.VOICE_BUFFER_RANK_REPORTED)).build();
         };
     }
 
@@ -109,6 +164,27 @@ public final class NetworkEnvelopeFixtureMessages {
                 .setRevision(7)
                 .addFrozen(FrozenPlayer.newBuilder().setMinecraftUuid(TARGET).setStaffUuid(STAFF).setFrozenAt(42))
                 .addStaff(StaffSession.newBuilder().setMinecraftUuid(STAFF).setStaffMode(true).setVanished(true).setTargetUuid(TARGET));
+    }
+
+    private static VoiceMuteRosterEvent.Builder voiceRoster() {
+        return VoiceMuteRosterEvent.newBuilder()
+                .setEpoch(VOICE_EPOCH)
+                .setRevision(1)
+                .setPage(0)
+                .setPageCount(1)
+                .addEntries(VoiceMuteEntry.newBuilder().setMinecraftUuid(STAFF));
+    }
+
+    private static VoiceCaptureRequest.Builder voiceCaptureRequest() {
+        return VoiceCaptureRequest.newBuilder()
+                .setRequestId(VOICE_REQUEST_ID)
+                .setTargetUuid(TARGET)
+                .setExpectedServer(MEMBER_NAME)
+                .setRequesterKind(VoiceCaptureRequesterKind.VOICE_CAPTURE_REQUESTER_KIND_CORE)
+                .setReporterUuid(STAFF)
+                .setReason(VoiceCaptureReason.VOICE_CAPTURE_REASON_REPORT)
+                .setView(VoiceCaptureView.VOICE_CAPTURE_VIEW_REPORTER)
+                .setUntilMs(VOICE_UNTIL_MS);
     }
 
     private static MemberActionRequest.Builder memberAction() {

@@ -8,9 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import gg.modl.backend.database.DataDirectoryProperties;
-import gg.modl.backend.database.ExpiringRowsConfiguration;
-import gg.modl.backend.database.WriteAttemptHook;
+import gg.modl.backend.database.expiry.ExpiringRows;
+import gg.modl.backend.database.expiry.ExpiringRowsConfiguration;
+import gg.modl.backend.database.expiry.ShortLivedCredentials;
+import gg.modl.backend.database.unit.WriteAttemptHook;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import gg.modl.backend.infrastructure.scheduling.BulkWorkPause;
 import gg.modl.backend.infrastructure.scheduling.InstanceReadiness;
 import gg.modl.backend.infrastructure.scheduling.ScheduledDatabaseJobs;
 import gg.modl.backend.support.sql.SqlTestDatabase;
@@ -112,6 +115,11 @@ class KernelBootAutoConfigurationTest {
         });
     }
 
+    @Test
+    void everyShortLivedCredentialTableIsSweptForExpiredRows() {
+        runner().run(context -> assertTrue(context.getBeansOfType(ExpiringRows.class).values().containsAll(ShortLivedCredentials.ROWS)));
+    }
+
     private ApplicationContextRunner runner() {
         return new ApplicationContextRunner()
             .withPropertyValues("spring.flyway.enabled=false")
@@ -127,6 +135,7 @@ class KernelBootAutoConfigurationTest {
             .withBean(Clock.class, Clock::systemUTC)
             .withBean(WriteAttemptHook.class, () -> WriteAttemptHook.NONE)
             .withBean(InstanceReadiness.class, () -> SqlTestDatabase.COMMITTED)
+            .withBean(BulkWorkPause.class, () -> BulkWorkPause.NEVER)
             .withUserConfiguration(DataSourceConfiguration.class, FlywayConfiguration.class, JooqConfiguration.class,
                 UnitOfWorkConfiguration.class, ExpiringRowsConfiguration.class, ScheduledDatabaseJobs.class);
     }

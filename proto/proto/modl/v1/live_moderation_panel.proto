@@ -1,0 +1,448 @@
+syntax = "proto3";
+package modl.v1;
+
+import "google/protobuf/timestamp.proto";
+import "buf/validate/validate.proto";
+import "modl/v1/live_moderation.proto";
+import "modl/v1/screening.proto";
+import "modl/v1/settings.proto";
+import "modl/v1/voice.proto";
+
+message LiveScreenThreshold {
+  string category = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  double score = 2 [(buf.validate.field).double = {
+    gte: 0
+    lte: 1
+  }];
+}
+
+message LiveScreenSettings {
+  repeated LiveScreenThreshold thresholds = 1 [(buf.validate.field).repeated.max_items = 32];
+  uint32 window_seconds = 2 [
+    json_name = "windowSeconds",
+    (buf.validate.field).uint32 = {
+      gte: 5
+      lte: 30
+    }
+  ];
+}
+
+message LiveUsageLimits {
+  int32 calls_per_hour = 1 [
+    json_name = "callsPerHour",
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 100000
+    }
+  ];
+  int32 calls_per_day = 2 [
+    json_name = "callsPerDay",
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 1000000
+    }
+  ];
+  int64 tokens_per_day = 3 [
+    json_name = "tokensPerDay",
+    (buf.validate.field).int64 = {
+      gte: 1
+      lte: 1000000000
+    }
+  ];
+  int32 concurrent_calls = 4 [
+    json_name = "concurrentCalls",
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 8
+    }
+  ];
+  int32 player_cooldown_seconds = 5 [
+    json_name = "playerCooldownSeconds",
+    (buf.validate.field).int32 = {
+      gte: 0
+      lte: 86400
+    }
+  ];
+}
+
+message LiveEscalationSettings {
+  bool enabled = 1;
+  LiveUsageLimits limits = 2;
+  uint32 context_lines = 3 [
+    json_name = "contextLines",
+    (buf.validate.field).uint32 = {
+      gte: 1
+      lte: 100
+    }
+  ];
+  uint32 context_seconds = 4 [
+    json_name = "contextSeconds",
+    (buf.validate.field).uint32 = {
+      gte: 10
+      lte: 600
+    }
+  ];
+}
+
+enum LiveOutcomeMode {
+  LIVE_OUTCOME_MODE_UNSPECIFIED = 0;
+  LIVE_OUTCOME_MODE_FLAG = 1;
+  LIVE_OUTCOME_MODE_ACT = 2;
+}
+
+message LiveOutcomeRule {
+  option (buf.validate.message).cel = {
+    id: "live_outcome_rule.act_has_length"
+    message: "an ACT rule needs max_minutes"
+    expression: "this.mode != 2 || has(this.max_minutes)"
+  };
+
+  string outcome_target = 1 [
+    json_name = "outcomeTarget",
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    }
+  ];
+  LiveOutcomeMode mode = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  optional uint32 max_minutes = 3 [
+    json_name = "maxMinutes",
+    (buf.validate.field).uint32 = {
+      gte: 5
+      lte: 60
+    }
+  ];
+}
+
+enum LiveAlertKind {
+  LIVE_ALERT_KIND_UNSPECIFIED = 0;
+  LIVE_ALERT_KIND_SELF_HARM = 1;
+  LIVE_ALERT_KIND_THREATS = 2;
+}
+
+message LiveAlertRule {
+  LiveAlertKind kind = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  bool enabled = 2;
+}
+
+message LiveOutcomeSettings {
+  repeated LiveOutcomeRule rules = 1 [(buf.validate.field).repeated.max_items = 100];
+  repeated LiveAlertRule alerts = 2 [(buf.validate.field).repeated.max_items = 2];
+  uint32 automod_tickets_per_day = 3 [
+    json_name = "automodTicketsPerDay",
+    (buf.validate.field).uint32 = {
+      gte: 1
+      lte: 1000
+    }
+  ];
+  optional double ticket_without_escalation = 4 [
+    json_name = "ticketWithoutEscalation",
+    (buf.validate.field).double = {
+      gte: 0
+      lte: 1
+    }
+  ];
+  bool automod_webhook = 5 [json_name = "automodWebhook"];
+}
+
+message LiveRaidSettings {
+  uint32 flagged_share_percent = 1 [
+    json_name = "flaggedSharePercent",
+    (buf.validate.field).uint32 = {
+      gte: 1
+      lte: 100
+    }
+  ];
+  uint32 flagged_floor_players = 2 [
+    json_name = "flaggedFloorPlayers",
+    (buf.validate.field).uint32 = {
+      gte: 2
+      lte: 1000
+    }
+  ];
+  uint32 flagged_window_seconds = 3 [
+    json_name = "flaggedWindowSeconds",
+    (buf.validate.field).uint32 = {
+      gte: 10
+      lte: 600
+    }
+  ];
+  uint32 repeat_min_characters = 4 [
+    json_name = "repeatMinCharacters",
+    (buf.validate.field).uint32 = {
+      gte: 4
+      lte: 256
+    }
+  ];
+  uint32 repeat_players = 5 [
+    json_name = "repeatPlayers",
+    (buf.validate.field).uint32 = {
+      gte: 2
+      lte: 100
+    }
+  ];
+  uint32 repeat_window_seconds = 6 [
+    json_name = "repeatWindowSeconds",
+    (buf.validate.field).uint32 = {
+      gte: 5
+      lte: 600
+    }
+  ];
+  reserved 7, 8, 9;
+  reserved "action", "slow_mode_seconds", "new_account_chat_hold";
+}
+
+message LiveWatchedCriteria {
+  bool staff_list = 1 [json_name = "staffList"];
+  bool live_text_flags = 2 [json_name = "liveTextFlags"];
+  bool repeated_reports = 3 [json_name = "repeatedReports"];
+  bool recent_mutes = 4 [json_name = "recentMutes"];
+  bool new_accounts = 5 [json_name = "newAccounts"];
+}
+
+message LiveVoiceSettings {
+  LiveVoiceScope scope = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  LiveWatchedCriteria watched = 2;
+}
+
+message LiveModerationSettings {
+  LiveChatMode chat_mode = 1 [json_name = "chatMode"];
+  LiveVoiceMode voice_mode = 2 [json_name = "voiceMode"];
+  LiveRules rules = 3;
+  LiveScreenSettings screen = 4;
+  LiveEscalationSettings escalation = 5;
+  LiveOutcomeSettings outcomes = 6;
+  LiveRaidSettings raid = 7;
+  LiveVoiceSettings voice = 8;
+}
+
+message LiveModerationSettingsEnvelope {
+  reserved 5;
+  reserved "calibration_fingerprint";
+
+  LiveModerationSettings data = 1;
+  SettingsMeta meta = 2 [json_name = "_meta"];
+  optional google.protobuf.Timestamp choice_made_at = 3 [json_name = "choiceMadeAt"];
+  string rules_revision = 4 [json_name = "rulesRevision"];
+  repeated ProcessingAcknowledgement acknowledgements = 6;
+  ScreeningKind screening_kind = 7 [json_name = "screeningKind"];
+  bool escalation_ready = 8 [json_name = "escalationReady"];
+  LiveOutcomeDefaults outcome_defaults = 9 [json_name = "outcomeDefaults"];
+  LiveHeuristicLimits heuristic_limits = 10 [json_name = "heuristicLimits"];
+  bool voice_transcription_ready = 11 [json_name = "voiceTranscriptionReady"];
+  bool voice_everyone_allowed = 12 [json_name = "voiceEveryoneAllowed"];
+  repeated AcknowledgementRequirement acknowledgement_requirements = 13 [json_name = "acknowledgementRequirements"];
+  bool screening_acknowledgement_missing = 14 [json_name = "screeningAcknowledgementMissing"];
+}
+
+message LiveBounds {
+  uint32 min = 1;
+  uint32 max = 2;
+}
+
+message LiveHeuristicBounds {
+  LiveBounds threshold = 1;
+  LiveBounds window_seconds = 2 [json_name = "windowSeconds"];
+}
+
+message LiveHeuristicLimits {
+  LiveHeuristicBounds message_rate = 1 [json_name = "messageRate"];
+  LiveHeuristicBounds repetition = 2;
+  LiveHeuristicBounds similarity = 3;
+  LiveHeuristicBounds caps = 4;
+  LiveHeuristicBounds links = 5;
+  LiveHeuristicBounds ip_addresses = 6 [json_name = "ipAddresses"];
+  LiveHeuristicBounds new_accounts = 7 [json_name = "newAccounts"];
+}
+
+message LiveOutcomeDefaults {
+  uint32 mute_minutes = 1 [json_name = "muteMinutes"];
+  double ticket_without_escalation = 2 [json_name = "ticketWithoutEscalation"];
+}
+
+message UpdateLiveModerationSettingsRequest {
+  int64 expected_version = 1 [
+    json_name = "expectedVersion",
+    (buf.validate.field).int64.gte = 0
+  ];
+  optional LiveChatMode chat_mode = 2 [
+    json_name = "chatMode",
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  optional LiveVoiceMode voice_mode = 3 [
+    json_name = "voiceMode",
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  optional LiveRules rules = 4;
+  optional LiveScreenSettings screen = 5;
+  optional LiveEscalationSettings escalation = 6;
+  optional LiveOutcomeSettings outcomes = 7;
+  optional LiveRaidSettings raid = 8;
+  optional LiveVoiceSettings voice = 9;
+  repeated ProcessingAcknowledgementInput acknowledgements = 10 [(buf.validate.field).repeated.max_items = 8];
+}
+
+message LiveRuleTestRequest {
+  string text = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 512
+  }];
+  optional LiveRules rules = 2;
+}
+
+enum LiveRuleHitKind {
+  LIVE_RULE_HIT_KIND_UNSPECIFIED = 0;
+  LIVE_RULE_HIT_KIND_TERM = 1;
+  LIVE_RULE_HIT_KIND_REGEX = 2;
+  LIVE_RULE_HIT_KIND_HEURISTIC = 3;
+}
+
+message LiveRuleHit {
+  LiveRuleHitKind kind = 1;
+  string rule_id = 2 [json_name = "ruleId"];
+  LiveRuleAction action = 3;
+  optional string outcome_target = 4 [json_name = "outcomeTarget"];
+}
+
+message LiveRuleTestResponse {
+  LiveRuleAction action = 1;
+  repeated LiveRuleHit hits = 2;
+  string normalized = 3;
+}
+
+message LiveOutcomeStats {
+  string outcome_target = 1 [json_name = "outcomeTarget"];
+  int32 decided = 2;
+  int32 agreed = 3;
+  double agreement_lower_bound = 4 [json_name = "agreementLowerBound"];
+  bool ready = 5;
+  int32 pending_flags = 6 [json_name = "pendingFlags"];
+}
+
+message LiveModerationStatsResponse {
+  reserved 2;
+  reserved "calibration_fingerprint";
+
+  repeated LiveOutcomeStats outcomes = 1;
+}
+
+enum LiveLadderState {
+  LIVE_LADDER_STATE_UNSPECIFIED = 0;
+  LIVE_LADDER_STATE_NORMAL = 1;
+  LIVE_LADDER_STATE_SEVERE_ONLY = 2;
+  LIVE_LADDER_STATE_REPORTS_ONLY = 3;
+  LIVE_LADDER_STATE_PAUSED = 4;
+}
+
+enum LiveLane {
+  LIVE_LANE_UNSPECIFIED = 0;
+  LIVE_LANE_REPORT_ANALYSIS = 1;
+  LIVE_LANE_LIVE_ESCALATION = 2;
+  LIVE_LANE_SCREENING = 3;
+  LIVE_LANE_REPORT_TRANSCRIPTION = 4;
+  LIVE_LANE_LIVE_TRANSCRIPTION = 5;
+}
+
+enum LiveBreakerState {
+  LIVE_BREAKER_STATE_UNSPECIFIED = 0;
+  LIVE_BREAKER_STATE_CLOSED = 1;
+  LIVE_BREAKER_STATE_OPEN = 2;
+  LIVE_BREAKER_STATE_HALF_OPEN = 3;
+}
+
+message LiveLaneHealth {
+  LiveLane lane = 1;
+  LiveBreakerState breaker = 2;
+  optional google.protobuf.Timestamp paused_until = 3 [json_name = "pausedUntil"];
+  int32 concurrency = 4;
+}
+
+message LiveModerationHealthResponse {
+  double screened_share = 1 [json_name = "screenedShare"];
+  double transcribed_share = 2 [json_name = "transcribedShare"];
+  int64 dropped_lines_last_hour = 3 [json_name = "droppedLinesLastHour"];
+  int64 dropped_segments_last_hour = 4 [json_name = "droppedSegmentsLastHour"];
+  LiveLadderState ladder = 5;
+  repeated LiveLaneHealth lanes = 6;
+  int32 automod_tickets_today = 7 [json_name = "automodTicketsToday"];
+  bool chat_logging_available = 8 [json_name = "chatLoggingAvailable"];
+  bool voice_watched_only = 9 [json_name = "voiceWatchedOnly"];
+  int64 disruptive_microphones_last_hour = 10 [json_name = "disruptiveMicrophonesLastHour"];
+}
+
+message LiveModerationProjectionResponse {
+  int64 escalations_per_day = 1 [json_name = "escalationsPerDay"];
+  int64 screening_lines_per_day = 2 [json_name = "screeningLinesPerDay"];
+  int64 screening_tokens_per_day = 3 [json_name = "screeningTokensPerDay"];
+  int64 escalation_tokens_per_day = 4 [json_name = "escalationTokensPerDay"];
+  int64 transcription_minutes_per_day = 5 [json_name = "transcriptionMinutesPerDay"];
+  optional double cost_per_day = 6 [json_name = "costPerDay"];
+  int32 measured_days = 7 [json_name = "measuredDays"];
+}
+
+message LiveWatchEntry {
+  string minecraft_uuid = 1 [json_name = "minecraftUuid"];
+  string username = 2;
+  string reason = 3;
+  string added_by = 4 [json_name = "addedBy"];
+  google.protobuf.Timestamp expires_at = 5 [json_name = "expiresAt"];
+}
+
+message LiveWatchListResponse {
+  repeated LiveWatchEntry entries = 1;
+}
+
+message PlayerVoiceLog {
+  string id = 1;
+  VoiceLogKind kind = 2;
+  string server_name = 3 [json_name = "serverName"];
+  google.protobuf.Timestamp started_at = 4 [json_name = "startedAt"];
+  google.protobuf.Timestamp ended_at = 5 [json_name = "endedAt"];
+  optional string text = 6;
+  optional string clip_id = 7 [json_name = "clipId"];
+}
+
+message PlayerVoiceLogsResponse {
+  repeated PlayerVoiceLog entries = 1;
+}
+
+message ModerationProcessingResponse {
+  reserved 2, 6;
+  reserved "voice_window_seconds", "report_transcription";
+
+  bool voice_evidence = 1 [json_name = "voiceEvidence"];
+  uint32 voice_clip_days = 3 [json_name = "voiceClipDays"];
+  uint32 voice_log_days = 4 [json_name = "voiceLogDays"];
+  uint32 chat_log_days = 5 [json_name = "chatLogDays"];
+  optional string transcription_provider = 7 [json_name = "transcriptionProvider"];
+  bool analyze_voice_reports = 8 [json_name = "analyzeVoiceReports"];
+  bool chat_report_analysis = 9 [json_name = "chatReportAnalysis"];
+  optional string ai_provider = 10 [json_name = "aiProvider"];
+  LiveChatMode live_chat_mode = 11 [json_name = "liveChatMode"];
+  LiveVoiceMode live_voice_mode = 12 [json_name = "liveVoiceMode"];
+  optional string screening_provider = 13 [json_name = "screeningProvider"];
+  string privacy_contact = 14 [json_name = "privacyContact"];
+  VoiceContextPolicy voice_context = 15 [json_name = "voiceContext"];
+  uint32 voice_clip_seconds = 16 [json_name = "voiceClipSeconds"];
+  uint32 voice_report_context_speakers = 17 [json_name = "voiceReportContextSpeakers"];
+  bool live_chat_escalation = 18 [json_name = "liveChatEscalation"];
+  bool live_voice_escalation = 19 [json_name = "liveVoiceEscalation"];
+}

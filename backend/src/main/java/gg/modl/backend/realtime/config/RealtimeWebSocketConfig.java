@@ -32,7 +32,6 @@ public class RealtimeWebSocketConfig implements WebSocketConfigurer {
         container.setMaxBinaryMessageBufferSize(properties.getMaxFrameBytes());
         container.setMaxTextMessageBufferSize(properties.getMaxTextFrameBytes());
         container.setMaxSessionIdleTimeout(properties.getIdleTimeoutMs());
-        container.setAsyncSendTimeout(properties.getAsyncSendTimeoutMs());
         return container;
     }
 }

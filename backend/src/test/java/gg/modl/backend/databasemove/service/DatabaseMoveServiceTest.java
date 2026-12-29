@@ -20,12 +20,11 @@ import static org.mockito.Mockito.when;
 import gg.modl.backend.backup.BackupDiskSpace;
 import gg.modl.backend.database.DataDirectoryProperties;
 import gg.modl.backend.database.DatabaseDialect;
-import gg.modl.backend.database.DatabaseUnavailableException;
-import gg.modl.backend.database.WritePause;
 import gg.modl.backend.database.backup.ArchivingDatabaseBackup;
 import gg.modl.backend.database.backup.BackupTestData;
 import gg.modl.backend.database.backup.DatabaseCopy;
 import gg.modl.backend.database.backup.RowCountMismatch;
+import gg.modl.backend.database.failure.DatabaseUnavailableException;
 import gg.modl.backend.database.selection.ArrivalWait;
 import gg.modl.backend.database.selection.DatabaseChoiceFile;
 import gg.modl.backend.database.selection.DatabaseConnection;
@@ -33,26 +32,28 @@ import gg.modl.backend.database.selection.DatabaseSelection;
 import gg.modl.backend.database.selection.MoveFailure;
 import gg.modl.backend.database.selection.PanelDatabaseChoice;
 import gg.modl.backend.database.sql.DatabaseDeparture;
+import gg.modl.backend.database.sql.MissingCopy;
 import gg.modl.backend.database.sql.OfflineDatabase;
 import gg.modl.backend.database.sql.PendingTargetCheck;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
+import gg.modl.backend.database.unit.WritePause;
 import gg.modl.backend.databasemove.repository.DatabaseDepartureRepository;
 import gg.modl.backend.databasemove.repository.JooqDatabaseDepartureRepository;
 import gg.modl.backend.infrastructure.exception.ConflictException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import gg.modl.backend.infrastructure.startup.AttemptProgress;
 import gg.modl.backend.instance.InstanceContext;
 import gg.modl.backend.instance.InstanceSecretsService;
 import gg.modl.backend.log.service.LogService;
 import gg.modl.backend.log.service.PanelActionAuditor;
-import gg.modl.backend.migration.service.ConcurrentImport;
-import gg.modl.backend.migration.service.ImportKind;
-import gg.modl.backend.migration.service.TestImports;
-import gg.modl.backend.migration.service.ImportExclusion;
+import gg.modl.backend.maintenance.MaintenanceConflicts;
+import gg.modl.backend.maintenance.MaintenanceKind;
+import gg.modl.backend.maintenance.MaintenanceLease;
+import gg.modl.backend.maintenance.MaintenanceOperations;
+import gg.modl.backend.maintenance.TestMaintenance;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.server.data.Server;
-import gg.modl.backend.storage.OldCopyRemovals;
-import gg.modl.backend.storage.StorageMoves;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.ExternalDialectTest;
 import gg.modl.backend.support.sql.SqlTestDatabase;
@@ -72,7 +73,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
@@ -91,17 +91,16 @@ class DatabaseMoveServiceTest {
     private final Server server = mock(Server.class);
     private final InstanceRestart restart = mock(InstanceRestart.class);
     private final PanelActionAuditor auditor = mock(PanelActionAuditor.class);
-    private final StorageMoves storageMoves = mock(StorageMoves.class);
-    private final OldCopyRemovals oldCopyRemovals = mock(OldCopyRemovals.class);
+    private final AtomicBoolean importing = new AtomicBoolean();
+    private final AtomicBoolean movingFiles = new AtomicBoolean();
     private final LogService logService = mock(LogService.class);
-    private final ImportExclusion importExclusion = new ImportExclusion();
     private final RealtimeEventPublisher realtime = mock(RealtimeEventPublisher.class);
-    private final List<ConcurrentImport> imports = new ArrayList<>();
     private final List<AutoCloseable> opened = new ArrayList<>();
     private DataDirectoryProperties dataDirectory;
     private SqlTestDatabase live;
     private DatabaseDepartureRepository departures;
     private DatabaseSelection selection;
+    private MaintenanceOperations maintenance;
     private DatabaseMoveService service;
 
     @BeforeEach
@@ -144,7 +143,7 @@ class DatabaseMoveServiceTest {
 
         assertThat(finished.phase()).isEqualTo(DatabaseMovePhase.RESTARTING);
         assertThat(finished.copiedRows()).isPositive();
-        assertThat(service.isMovingDatabase()).isTrue();
+        assertThat(maintenance.active(MaintenanceKind.DATABASE_MOVE)).isTrue();
         verify(restart, timeout(SETTLED.toMillis())).restart();
         verify(auditor).recordStaffAction(eq(server), eq(OWNER), contains("Started moving the database"));
         PanelDatabaseChoice stored = new DatabaseChoiceFile(dataDirectory.root()).read().orElseThrow();
@@ -193,8 +192,8 @@ class DatabaseMoveServiceTest {
         assertThat(live.dsl().fetchCount(DATABASE_DEPARTURE)).isZero();
         String token = new DatabaseChoiceFile(dataDirectory.root()).read().orElseThrow().moveToken();
         assertThat(PendingTargetCheck.check(connection.properties(SqlDatabaseProperties.builtIn()), dataDirectory, token))
-            .as("a choice that reached the disk anyway cannot adopt the copy").isEqualTo(PendingTargetCheck.Result.refused(
-                PendingTargetCheck.NO_COPY));
+            .as("a choice that reached the disk anyway cannot adopt the copy").isEqualTo(PendingTargetCheck.Result.missing(
+                MissingCopy.NO_MOVE_RECORD));
         verify(restart, never()).restart();
     }
 
@@ -231,7 +230,7 @@ class DatabaseMoveServiceTest {
 
         assertThat(settled().phase()).isEqualTo(DatabaseMovePhase.WAITING_FOR_RESTART);
         assertThat(writesAdmitted()).isFalse();
-        assertThat(service.isMovingDatabase()).isTrue();
+        assertThat(maintenance.active(MaintenanceKind.DATABASE_MOVE)).isTrue();
         verify(restart, never()).restart();
     }
 
@@ -281,7 +280,7 @@ class DatabaseMoveServiceTest {
         assertThatThrownBy(() -> service.move(server, OWNER, target, false))
             .isInstanceOfSatisfying(ValidationException.class,
                 refused -> assertThat(refused.getMachineCode()).isEqualTo(DatabaseMoveCodes.RESTART_NOT_ACKNOWLEDGED));
-        assertThat(service.isMovingDatabase()).isFalse();
+        assertThat(maintenance.active(MaintenanceKind.DATABASE_MOVE)).isFalse();
     }
 
     @ExternalDialectTest
@@ -296,24 +295,27 @@ class DatabaseMoveServiceTest {
         assertThat(writesAdmitted()).isFalse();
         assertThatThrownBy(() -> service.move(server, OWNER, connection, true))
             .isInstanceOfSatisfying(ConflictException.class, refused -> assertThat(refused.getMachineCode()).isEqualTo("DATABASE_MOVE_RUNNING"));
+        assertThatThrownBy(() -> maintenance.acquire(MaintenanceKind.UPDATE))
+            .isInstanceOfSatisfying(ConflictException.class,
+                refused -> assertThat(refused.getMachineCode()).isEqualTo(MaintenanceConflicts.UPDATE_DATABASE_MOVING));
     }
 
     @ExternalDialectTest
     void aContainerExitsOnlyAfterTheNewDatabaseIsRecordedWithWritesPaused(DialectTarget target) throws Exception {
         when(restart.mode()).thenReturn(Mode.EXIT);
         DatabaseConnection connection = connectionTo(TestDialects.freshDatabase(target), target.dialect());
-        List<Boolean> recordedAtExit = new CopyOnWriteArrayList<>();
+        CompletableFuture<Boolean> recordedAtExit = new CompletableFuture<>();
         doAnswer(invocation -> {
             PanelDatabaseChoice stored = new DatabaseChoiceFile(dataDirectory.root()).read().orElseThrow();
-            recordedAtExit.add(stored.pending() && stored.selected().equals(connection) && !writesAdmitted());
+            recordedAtExit.complete(stored.pending() && stored.selected().equals(connection) && !writesAdmitted());
             return null;
         }).when(restart).restart();
 
         service.move(server, OWNER, connection, true);
 
         assertThat(settled().phase()).isEqualTo(DatabaseMovePhase.RESTARTING);
-        verify(restart, timeout(SETTLED.toMillis())).restart();
-        assertThat(recordedAtExit).containsExactly(true);
+        assertThat(recordedAtExit.get(SETTLED.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        verify(restart).restart();
         assertThat(service.view().restartMode()).isEqualTo(Mode.EXIT);
     }
 
@@ -329,10 +331,10 @@ class DatabaseMoveServiceTest {
 
         assertThat(failed.phase()).isEqualTo(DatabaseMovePhase.FAILED);
         assertThat(failed.errorCode()).isEqualTo(DatabaseMoveCodes.UNREACHABLE);
-        assertThat(service.isMovingDatabase()).isFalse();
+        assertThat(maintenance.active(MaintenanceKind.DATABASE_MOVE)).isFalse();
         assertThat(writesAdmitted()).isTrue();
         verify(restart, never()).restart();
-        verify(auditor).recordStaffAction(eq(server), eq(OWNER), contains("failed"));
+        verify(auditor, timeout(SETTLED.toMillis())).recordStaffAction(eq(server), eq(OWNER), contains("failed"));
         assertThat(live.dsl().fetchCount(DATABASE_DEPARTURE)).as("a mark left by an earlier attempt is removed").isZero();
     }
 
@@ -342,9 +344,8 @@ class DatabaseMoveServiceTest {
         DatabaseConnection closed = new DatabaseConnection(DatabaseDialect.POSTGRESQL, "127.0.0.1", 1, "modl", false, "modl", "secret");
         List<Boolean> auditedOutsideLocks = new ArrayList<>();
         doAnswer(invocation -> {
-            boolean exclusionFree = CompletableFuture.supplyAsync(() -> importExclusion.exclusively(() -> true))
-                .completeOnTimeout(false, 5, TimeUnit.SECONDS).join();
-            auditedOutsideLocks.add(!Thread.holdsLock(service) && exclusionFree && service.isMovingDatabase());
+            auditedOutsideLocks.add(!Thread.holdsLock(service) && maintenanceRefusesAnUpdateWithoutWaiting()
+                && maintenance.active(MaintenanceKind.DATABASE_MOVE));
             return null;
         }).when(auditor).recordStaffAction(eq(server), eq(OWNER), contains("Started"));
 
@@ -364,7 +365,7 @@ class DatabaseMoveServiceTest {
 
         assertThatThrownBy(() -> service.move(server, OWNER, closed, true)).hasMessage("audit log unavailable");
 
-        assertThat(service.isMovingDatabase()).isFalse();
+        assertThat(maintenance.active(MaintenanceKind.DATABASE_MOVE)).isFalse();
         assertThat(service.view().move()).isEmpty();
         assertThat(writesAdmitted()).isTrue();
     }
@@ -379,20 +380,28 @@ class DatabaseMoveServiceTest {
     @Test
     void aRunningImportOrFileMoveBlocksTheMove() {
         DatabaseConnection target = new DatabaseConnection(DatabaseDialect.MYSQL, "db", 3306, "modl", false, "modl", null);
-        imports.add(TestImports.of(ImportKind.PLUGIN, () -> true));
+        importing.set(true);
 
         assertThatThrownBy(() -> service.move(server, OWNER, target, true))
             .isInstanceOfSatisfying(ConflictException.class, refused -> assertThat(refused.getMachineCode()).isEqualTo("DATABASE_IMPORT_RUNNING"));
 
-        imports.clear();
-        when(storageMoves.isMovingFiles()).thenReturn(true);
+        importing.set(false);
+        movingFiles.set(true);
         assertThatThrownBy(() -> service.move(server, OWNER, target, true))
             .isInstanceOfSatisfying(ConflictException.class, refused -> assertThat(refused.getMachineCode()).isEqualTo("DATABASE_STORAGE_MOVING"));
+        verify(auditor, never()).recordStaffAction(any(), anyString(), anyString());
+        assertThat(maintenance.active(MaintenanceKind.DATABASE_MOVE)).isFalse();
+    }
 
-        when(storageMoves.isMovingFiles()).thenReturn(false);
-        when(oldCopyRemovals.isRemovingOldCopies()).thenReturn(true);
-        assertThatThrownBy(() -> service.move(server, OWNER, target, true))
-            .isInstanceOfSatisfying(ConflictException.class, refused -> assertThat(refused.getMachineCode()).isEqualTo("DATABASE_STORAGE_MOVING"));
+    @Test
+    void anUpdateBeingInstalledBlocksTheMove() {
+        DatabaseConnection target = new DatabaseConnection(DatabaseDialect.MYSQL, "db", 3306, "modl", false, "modl", null);
+        try (MaintenanceLease update = maintenance.acquire(MaintenanceKind.UPDATE)) {
+            assertThatThrownBy(() -> service.move(server, OWNER, target, true))
+                .isInstanceOfSatisfying(ConflictException.class,
+                    refused -> assertThat(refused.getMachineCode()).isEqualTo(MaintenanceConflicts.DATABASE_UPDATE_INSTALLING));
+        }
+        assertThat(maintenance.active(MaintenanceKind.DATABASE_MOVE)).isFalse();
         verify(auditor, never()).recordStaffAction(any(), anyString(), anyString());
     }
 
@@ -409,7 +418,7 @@ class DatabaseMoveServiceTest {
 
     private DatabaseMoveService service(SqlDatabaseProperties configured) {
         selection = DatabaseSelection.resolve(configured, dataDirectory, (database, token) -> PendingTargetCheck.Result.READY,
-            ArrivalWait.atStart(), new OperatorNotice());
+            ArrivalWait.atStart(AttemptProgress.NONE), new OperatorNotice());
         InstanceSecretsService secrets = mock(InstanceSecretsService.class);
         when(secrets.storageSigningKey()).thenReturn(KEY);
         OfflineDatabase source = OfflineDatabase.open(SqlDatabaseProperties.builtIn(), dataDirectory);
@@ -417,10 +426,21 @@ class DatabaseMoveServiceTest {
         ArchivingDatabaseBackup backup = new ArchivingDatabaseBackup(source.source(), dataDirectory.temporary(), BackupDiskSpace.SYSTEM,
             Clock.systemUTC());
         DatabaseCopy copy = new DatabaseCopy(backup, dataDirectory.temporary(), BackupDiskSpace.SYSTEM, Clock.systemUTC());
+        maintenance = TestMaintenance.with(TestMaintenance.activity(MaintenanceKind.PLUGIN_IMPORT, importing::get),
+            TestMaintenance.activity(MaintenanceKind.STORAGE_MOVE, movingFiles::get));
         return new DatabaseMoveService(selection, new DatabaseTargets(selection, dataDirectory, secrets), copy, departures,
-            live.unitOfWork(), live.bean(WritePause.class), restart, importExclusion, TestImports.running(() -> imports), storageMoves,
-            oldCopyRemovals, auditor, logService, mock(InstanceContext.class), realtime,
-            new OperatorNotice(), Clock.systemUTC());
+            live.unitOfWork(), live.bean(WritePause.class), restart, maintenance, auditor, logService, mock(InstanceContext.class),
+            realtime, new OperatorNotice(), Clock.systemUTC());
+    }
+
+    private boolean maintenanceRefusesAnUpdateWithoutWaiting() {
+        return CompletableFuture.supplyAsync(() -> {
+            try (MaintenanceLease update = maintenance.acquire(MaintenanceKind.UPDATE)) {
+                return false;
+            } catch (ConflictException refused) {
+                return MaintenanceConflicts.UPDATE_DATABASE_MOVING.equals(refused.getMachineCode());
+            }
+        }).completeOnTimeout(false, 5, TimeUnit.SECONDS).join();
     }
 
     private DatabaseMove settled() throws InterruptedException {

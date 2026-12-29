@@ -6,8 +6,8 @@ import gg.modl.minecraft.api.http.request.EndImportJobRequest;
 import gg.modl.minecraft.api.http.response.ImportJob;
 import gg.modl.minecraft.core.imports.source.ImportProblem;
 import gg.modl.minecraft.core.imports.source.ImportSource;
-import gg.modl.minecraft.core.imports.source.SourceReader;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.text.ChatText;
 import gg.modl.minecraft.core.util.Java8Collections;
 import gg.modl.minecraft.core.util.PluginLogger;
 import lombok.Builder;
@@ -35,12 +35,12 @@ public final class Imports {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(daemon("modl-import"));
     private final AtomicBoolean busy = new AtomicBoolean();
     private volatile @Nullable ImportRun current;
-    private final AtomicReference<@Nullable SourceReader> previewing = new AtomicReference<>();
+    private final AtomicReference<@Nullable ImportPreview> previewing = new AtomicReference<>();
     private final PreviewedReader previewed;
 
     @Builder
     private Imports(ImportSources sources, ImportBackend backend, LocaleManager localeManager,
-                    Consumer<String> console, PluginLogger logger, Path dataFolder, Supplier<String> serverName) {
+                    Consumer<ChatText> console, PluginLogger logger, Path dataFolder, Supplier<String> serverName) {
         ScheduledExecutorService monitor = Executors.newSingleThreadScheduledExecutor(daemon("modl-import-monitor"));
         ImportTimings timings = ImportTimings.DEFAULT;
         ImportSignal lifecycle = new ImportSignal();
@@ -60,7 +60,7 @@ public final class Imports {
                 .timings(timings)
                 .logger(logger)
                 .serverName(serverName)
-                .warningText(() -> localeManager.getMessage("config.default_reason"))
+                .warningText(() -> localeManager.text("config.default_reason").plainText())
                 .clock(System::currentTimeMillis)
                 .build();
     }
@@ -93,13 +93,21 @@ public final class Imports {
         if (slot == null) return;
         confirmation.disarm();
         previewed.discardLater();
-        inBackground(() -> {
-            runtime.getSources().detect();
-            new ImportPreview(runtime, source, previewing, previewed).show(() -> {
-                confirmation.arm(source.id());
-                slot.release();
-            });
-        }, source, slot);
+        ImportPreview preview = new ImportPreview(runtime, source, previewed);
+        previewing.set(preview);
+        if (!inBackground(() -> {
+            try {
+                runtime.getSources().detect();
+                preview.show(() -> {
+                    confirmation.arm(source.id());
+                    slot.release();
+                });
+            } finally {
+                previewing.compareAndSet(preview, null);
+            }
+        }, source, slot)) {
+            previewing.compareAndSet(preview, null);
+        }
     }
 
     public void confirm(String sourceId, @Nullable String scopedWord, @Nullable String historyWord) {
@@ -140,13 +148,25 @@ public final class Imports {
     }
 
     public void cancel() {
-        stopPreviewLater();
-        ImportRun local = current;
-        boolean cancelledHere = local != null && local.cancelBeforeAcceptance();
+        if (cancelPreview()) {
+            reporter.say("import.cancelling");
+            return;
+        }
+        boolean cancelledHere = cancelRunBeforeAcceptance();
         if (cancelledHere) reporter.say("import.cancelling");
         request(ImportApi::getImportStatus)
                 .thenAccept(response -> cancelActive(response.getJob(), cancelledHere))
                 .exceptionally(this::requestFailed);
+    }
+
+    private boolean cancelPreview() {
+        ImportPreview preview = previewing.get();
+        return preview != null && preview.cancel();
+    }
+
+    private boolean cancelRunBeforeAcceptance() {
+        ImportRun local = current;
+        return local != null && local.cancelBeforeAcceptance();
     }
 
     private void cancelActive(ImportJob job, boolean cancelledHere) {
@@ -173,31 +193,13 @@ public final class Imports {
 
     public void shutdown() {
         runtime.getLifecycle().set();
-        stopPreviewLater();
+        ImportPreview preview = previewing.get();
+        if (preview != null) preview.stop();
         previewed.discardLater();
         ImportRun running = current;
         if (running != null) running.stop();
         worker.shutdown();
         runtime.getMonitor().shutdown();
-    }
-
-    private void stopPreviewLater() {
-        if (previewing.get() == null) return;
-        try {
-            runtime.getMonitor().execute(this::stopPreview);
-        } catch (RejectedExecutionException stopped) {
-            runtime.getLogger().debug("The import monitor has already stopped");
-        }
-    }
-
-    private void stopPreview() {
-        SourceReader reader = previewing.get();
-        if (reader == null) return;
-        try {
-            reader.cancelRunning();
-        } catch (RuntimeException failure) {
-            runtime.getLogger().debug("The import preview query could not be cancelled: " + failure);
-        }
     }
 
     private @Nullable ImportSource knownSource(String sourceId) {

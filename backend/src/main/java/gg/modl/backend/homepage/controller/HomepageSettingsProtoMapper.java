@@ -9,6 +9,7 @@ import gg.modl.backend.homepage.data.HomepageCard;
 import gg.modl.backend.homepage.data.HomepageCardAction;
 import gg.modl.backend.homepage.data.HomepageCardEdit;
 import gg.modl.backend.homepage.data.HomepageLayout;
+import gg.modl.backend.homepage.data.HomepageLayoutEdit;
 import gg.modl.backend.homepage.data.PublishedHomepage;
 import gg.modl.backend.homepage.service.HomepageCardService;
 import gg.modl.backend.homepage.service.HomepageCardService.EnrichedCard;
@@ -20,23 +21,28 @@ import gg.modl.proto.modl.v1.HomepageFooterLinkKind;
 import gg.modl.proto.modl.v1.HomepageSettings;
 import gg.modl.proto.modl.v1.HomepageSettingsEnvelope;
 import gg.modl.proto.modl.v1.PublicHomepageResponse;
+import gg.modl.proto.modl.v1.UpdateHomepageSettingsRequest;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 final class HomepageSettingsProtoMapper {
     private HomepageSettingsProtoMapper() {
     }
 
     static HomepageSettingsEnvelope toEnvelope(VersionedSettings<HomepageLayout> settings, List<EnrichedCard> cards) {
-        HomepageSettings.Builder data = toProto(settings.data()).toBuilder();
-        cards.forEach(card -> data.addCards(toProto(card)));
-        return HomepageSettingsEnvelope.newBuilder()
-            .setData(data)
-            .setMeta(toSettingsMeta(settings))
-            .build();
+        HomepageSettingsEnvelope.Builder envelope = HomepageSettingsEnvelope.newBuilder()
+            .setData(toProto(settings.data()))
+            .setMeta(toSettingsMeta(settings));
+        cards.forEach(card -> envelope.addCards(toProto(card)));
+        return envelope.build();
     }
 
-    static List<HomepageCardEdit> cardsOf(HomepageSettings settings) {
-        return settings.getCardsList().stream().map(HomepageSettingsProtoMapper::fromProto).toList();
+    static @Nullable List<HomepageCardEdit> cardsOf(UpdateHomepageSettingsRequest request) {
+        return request.hasCardsUpdate() ? editsOf(request.getCardsUpdate().getCardsList()) : null;
+    }
+
+    private static List<HomepageCardEdit> editsOf(List<HomepageCardDraft> drafts) {
+        return drafts.stream().map(HomepageSettingsProtoMapper::fromProto).toList();
     }
 
     private static HomepageCardDraft toProto(EnrichedCard enriched) {
@@ -86,8 +92,9 @@ final class HomepageSettingsProtoMapper {
         return response.build();
     }
 
-    static HomepageLayout layoutOf(HomepageSettings settings) {
-        return new HomepageLayout(
+    static HomepageLayoutEdit editOf(HomepageSettings settings) {
+        return new HomepageLayoutEdit(
+            settings.hasEnabled() ? settings.getEnabled() : null,
             settings.getTagline(),
             settings.getServerAddress(),
             settings.getShowPlayerCount(),
@@ -96,6 +103,7 @@ final class HomepageSettingsProtoMapper {
 
     private static HomepageSettings toProto(HomepageLayout settings) {
         HomepageSettings.Builder proto = HomepageSettings.newBuilder()
+            .setEnabled(settings.enabled())
             .setTagline(settings.tagline())
             .setServerAddress(settings.serverAddress())
             .setShowPlayerCount(settings.showPlayerCount());

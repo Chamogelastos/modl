@@ -8,15 +8,11 @@ import gg.modl.backend.realtime.dispatch.InProcessRealtimeEventDispatcher;
 import gg.modl.backend.realtime.dispatch.RealtimeDispatchExecutor;
 import gg.modl.backend.realtime.dispatch.RealtimeOutboundEvent;
 import gg.modl.backend.realtime.dispatch.RealtimeTopicPayloadValidator;
-import gg.modl.backend.realtime.lifecycle.RealtimeConnectionCleanup;
-import gg.modl.backend.realtime.metrics.RealtimeMetrics;
-import gg.modl.backend.realtime.rate.PluginInboundBudget;
-import gg.modl.backend.realtime.rate.RealtimeMessageRateLimiter;
 import gg.modl.backend.realtime.state.RealtimeConnectionRegistry;
 import gg.modl.backend.realtime.state.RealtimeConnectionState;
-import gg.modl.backend.server.data.Server;
+import gg.modl.backend.realtime.support.RealtimeTestGraph;
 import gg.modl.backend.support.TestServers;
-import gg.modl.proto.modl.v1.PunishmentNotificationEvent;
+import gg.modl.proto.modl.v1.PunishmentPushEvent;
 import gg.modl.proto.modl.v1.RealtimeEnvelope;
 import gg.modl.proto.modl.v1.Topic;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -31,6 +27,7 @@ import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
@@ -53,7 +50,6 @@ import org.springframework.web.socket.adapter.standard.StandardWebSocketSession;
 import org.springframework.web.socket.handler.BinaryWebSocketHandler;
 
 class RealtimeStoppedReaderSocketTest {
-    private static final String SERVER_ID = "instance";
     private static final String PATH = "/realtime";
     private static final int EVENTS = 300;
     private static final int EVENT_PAYLOAD_CHARACTERS = 30_000;
@@ -82,12 +78,10 @@ class RealtimeStoppedReaderSocketTest {
         RealtimeProperties properties = new RealtimeProperties();
         properties.setOutboxMaxMessages(EVENTS);
         properties.setOutboxMaxBytes(1024 * 1024);
-        RealtimeConnectionRegistry registry = new RealtimeConnectionRegistry(properties);
-        RealtimeMetrics metrics = new RealtimeMetrics(new SimpleMeterRegistry());
-        RealtimeConnectionCleanup cleanup = new RealtimeConnectionCleanup(registry, new RealtimeMessageRateLimiter(properties), new PluginInboundBudget(), metrics, event -> { });
-        RealtimeSessionOperations operations = new RealtimeSessionOperations(registry, cleanup, metrics, outbound);
-        InProcessRealtimeEventDispatcher dispatcher = new InProcessRealtimeEventDispatcher(registry, new RealtimeCodec(properties),
-            metrics, operations, new RealtimeTopicPayloadValidator(), inlineDispatch(properties));
+        RealtimeTestGraph graph = RealtimeTestGraph.create(properties, Clock.systemUTC(), outbound);
+        RealtimeConnectionRegistry registry = graph.registry();
+        InProcessRealtimeEventDispatcher dispatcher = new InProcessRealtimeEventDispatcher(registry, new RealtimeCodec(properties, Clock.systemUTC()),
+            graph.metrics(), graph.operations(), new RealtimeTopicPayloadValidator(), inlineDispatch(properties));
         List<RealtimeConnectionState> connections = new CopyOnWriteArrayList<>();
         CountDownLatch stoppedReaderConnected = new CountDownLatch(1);
         CountDownLatch readerConnected = new CountDownLatch(2);
@@ -101,7 +95,7 @@ class RealtimeStoppedReaderSocketTest {
 
             @Override
             public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-                cleanup.unregister(session, status);
+                graph.cleanup().unregister(session, status);
             }
         });
         URI uri = URI.create("ws://127.0.0.1:" + port + PATH);
@@ -115,7 +109,7 @@ class RealtimeStoppedReaderSocketTest {
         long publishingNanos = 0;
         for (int index = 0; index < EVENTS; index++) {
             long started = System.nanoTime();
-            dispatcher.publish(new RealtimeOutboundEvent(SERVER_ID, Topic.TOPIC_MINECRAFT_PUNISHMENTS, event(index)));
+            dispatcher.publish(new RealtimeOutboundEvent(Topic.TOPIC_MINECRAFT_PUNISHMENTS, event(index)));
             publishingNanos += System.nanoTime() - started;
             if ((index + 1) % BURST == 0) {
                 assertThat(reader.awaitAtLeast(index + 1)).isTrue();
@@ -172,10 +166,7 @@ class RealtimeStoppedReaderSocketTest {
 
     private static RealtimeConnectionState subscribe(RealtimeConnectionRegistry registry, WebSocketSession session) {
         RealtimeConnectionState state = registry.register(session);
-        Server server = TestServers.server("server", "admin@example.com");
-        server.setId(SERVER_ID);
-        state.authenticate(RealtimePrincipal.minecraft(server));
-        registry.onAuthenticated(session);
+        state.authenticate(RealtimePrincipal.minecraft(TestServers.server("server", "admin@example.com")));
         state.subscribe(Topic.TOPIC_MINECRAFT_PUNISHMENTS);
         return state;
     }
@@ -183,17 +174,17 @@ class RealtimeStoppedReaderSocketTest {
     private static RealtimeEnvelope event(int index) {
         return RealtimeEnvelope.newBuilder()
             .setEventId("event-" + index)
-            .setPunishmentNotification(PunishmentNotificationEvent.newBuilder()
-                .setPunishmentId("PUNISH" + index)
-                .setUsername("x".repeat(EVENT_PAYLOAD_CHARACTERS)))
+            .setPunishmentPush(PunishmentPushEvent.newBuilder()
+                .setServerName("PUNISH" + index + "x".repeat(EVENT_PAYLOAD_CHARACTERS)))
             .build();
     }
 
     private static RealtimeDispatchExecutor inlineDispatch(RealtimeProperties properties) {
         return new RealtimeDispatchExecutor(properties, new SimpleMeterRegistry()) {
             @Override
-            public void execute(String serverId, Runnable task) {
+            public boolean tryExecute(Runnable task) {
                 task.run();
+                return true;
             }
         };
     }

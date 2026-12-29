@@ -1,4 +1,4 @@
-import { SETUP_STEPS } from "../lib/contract";
+import { SETUP_STEPS } from "../lib/panel/setup-choices";
 import { EXAMPLE_PLAYER } from "../seed/dataset";
 
 export type ScreenAccess = "owner" | "anonymous";
@@ -6,11 +6,14 @@ export type ScreenAccess = "owner" | "anonymous";
 export interface ScreenContext {
   reportTicketId: string | null;
   publicTicketPath: string | null;
+  voiceClipId: string | null;
+  automodTicketId: string | null;
 }
 
 export interface Screen {
   id: string;
   access: ScreenAccess;
+  tab?: string;
   path(context: ScreenContext): string | null;
 }
 
@@ -31,7 +34,7 @@ export const SETTINGS_PAGES = [
   "profile", "security",
   "panel", "minecraft-servers", "email", "webhooks",
   "members", "roles", "sign-in",
-  "punishment-types", "escalation", "player-addresses", "replays",
+  "punishment-types", "escalation", "player-addresses", "replays", "transcription", "voice-chat", "live-moderation",
   "forms", "labels", "quick-replies", "ai-moderation",
   "homepage", "knowledgebase", "theme", "custom-css",
   "storage", "database", "data-retention", "updates", "status",
@@ -48,13 +51,27 @@ export const PANEL_SCREENS: readonly Screen[] = [
   fixed("player-page", "owner", `/panel/player/${EXAMPLE_PLAYER.uuid}`),
   fixed("tickets", "owner", "/panel/tickets"),
   { id: "ticket-report", access: "owner", path: (context) => (context.reportTicketId === null ? null : `/panel/tickets/${encodeURIComponent(context.reportTicketId)}`) },
+  {
+    id: "voice-clip",
+    access: "owner",
+    path: (context) => (context.reportTicketId === null || context.voiceClipId === null
+      ? null
+      : `/panel/tickets/${encodeURIComponent(context.reportTicketId)}?voice=${encodeURIComponent(context.voiceClipId)}`),
+  },
+  {
+    id: "ticket-automod",
+    access: "owner",
+    path: (context) => (context.automodTicketId === null ? null : `/panel/tickets/${encodeURIComponent(context.automodTicketId)}`),
+  },
   fixed("audit", "owner", "/panel/audit"),
+  { ...fixed("audit-log", "owner", "/panel/audit"), tab: "audit.tabLog" },
   ...SETTINGS_PAGES.map((page) => fixed(`settings-${page}`, "owner", `/panel/settings/${page}`)),
   fixed("public-home", "anonymous", "/"),
   fixed("public-knowledgebase", "anonymous", "/knowledgebase"),
   fixed("public-article", "anonymous", "/article/server-rules"),
   fixed("public-appeal", "anonymous", "/appeal"),
   fixed("public-submit-ticket", "anonymous", "/submit-ticket"),
+  fixed("public-privacy", "anonymous", "/privacy/moderation"),
   { id: "public-ticket", access: "anonymous", path: (context) => context.publicTicketPath },
   fixed("sign-in", "anonymous", "/panel/auth"),
 ];
@@ -71,8 +88,8 @@ export function shotFile(screen: string, variant: Variant): string {
   return `${screen}.${variant.id}.png`;
 }
 
-export const SCREENS_WITH_A_PERMANENT_SPINNER: ReadonlySet<string> = new Set(["setup-servers", "settings-minecraft-servers"]);
 export const SCREENS_THAT_POLL: ReadonlySet<string> = new Set(["panel-home", "setup-account"]);
+export const SCREENS_WITH_A_PERMANENT_SPINNER: ReadonlySet<string> = new Set(["setup-servers", "settings-minecraft-servers"]);
 
 export interface StableText {
   pattern: RegExp;

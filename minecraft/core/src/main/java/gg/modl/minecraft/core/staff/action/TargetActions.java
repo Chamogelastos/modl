@@ -3,7 +3,7 @@ package gg.modl.minecraft.core.staff.action;
 import gg.modl.minecraft.api.AbstractPlayer;
 import gg.modl.minecraft.core.Platform;
 import gg.modl.minecraft.core.network.ModerationChange;
-import gg.modl.minecraft.core.util.Permissions;
+import gg.modl.minecraft.core.staff.Permissions;
 import lombok.RequiredArgsConstructor;
 
 import java.util.UUID;
@@ -29,6 +29,10 @@ public final class TargetActions {
             context.reply(actor, "target.cannot_target_self");
             return;
         }
+        if (!context.getPlatform().isOnline(targetUuid)) {
+            context.reply(actor, "target.not_online");
+            return;
+        }
         connectToTargetServerIfNeeded(actor, staff, targetUuid, target.getName());
         if (!staffModeActions.enable(actor)) return;
         if (context.getModeration().setTarget(staff, targetUuid) != ModerationChange.NOT_IN_STAFF_MODE) {
@@ -47,8 +51,8 @@ public final class TargetActions {
         String staffServer = platform.getPlayerServer(staff);
         String targetServer = platform.getPlayerServer(target);
         if (targetServer == null || targetServer.equals(staffServer)) return;
-        platform.connectToServer(staff, targetServer);
-        actor.reply(context.getLocaleManager().getMessage("target.connecting",
+        if (!platform.connectToServer(staff, targetServer)) return;
+        actor.reply(context.getLocaleManager().text("target.connecting",
                 mapOf("player", targetName, "server", targetServer)));
     }
 }

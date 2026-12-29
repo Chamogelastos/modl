@@ -1,8 +1,7 @@
 package gg.modl.backend.storage.service;
 
-import gg.modl.backend.server.data.Server;
 import gg.modl.backend.storage.MediaCategory;
-import gg.modl.backend.storage.StorageFolders;
+import gg.modl.backend.storage.StorageFolder;
 import gg.modl.backend.storage.StorageKeySegments;
 import gg.modl.backend.storage.StorageNamespace;
 import org.jspecify.annotations.Nullable;
@@ -14,11 +13,17 @@ public final class StorageKeyUtils {
     private static final Pattern DISALLOWED_CHARACTERS = Pattern.compile("[^a-zA-Z0-9._-]");
     private static final Pattern LEADING_DOTS = Pattern.compile("^\\.+");
     private static final int MAX_SEGMENT_LENGTH = 128;
+    private static final int MAX_EXTENSION_LENGTH = 16;
+    private static final String UNCATEGORIZED = "other";
 
     private StorageKeyUtils() {
     }
 
-    public static String buildKey(Server server, String uploadType, String fileName, @Nullable String entityId) {
+    public static String buildKey(MediaCategory category, String fileName, @Nullable String entityId) {
+        return buildKey(category.writeFolder(), fileName, entityId);
+    }
+
+    public static String buildKey(String uploadType, String fileName, @Nullable String entityId) {
         String safeUploadType = sanitizeSegment(uploadType, "other");
         String safeFileName = sanitizeFileName(fileName);
 
@@ -30,56 +35,57 @@ public final class StorageKeyUtils {
         }
 
         int dotIndex = safeFileName.lastIndexOf('.');
-        String extension = dotIndex >= 0 ? safeFileName.substring(dotIndex) : "";
-        return folderPrefix(server, uploadType) + UUID.randomUUID() + extension;
+        return uniqueKey(uploadType, dotIndex >= 0 ? safeFileName.substring(dotIndex) : "");
     }
 
-    public static String folderPrefix(Server server, String uploadType) {
+    public static String uniqueKey(String uploadType, String extension) {
+        return folderPrefix(uploadType) + UUID.randomUUID() + extension;
+    }
+
+    public static String folderPrefix(String uploadType) {
         return StorageNamespace.KEY_PREFIX + sanitizeSegment(uploadType, "other") + "/";
     }
 
-    public static String folderOf(String key) {
-        String[] segments = key.split("/");
-        return segments.length >= 2 ? segments[1] : "";
+    public static Optional<MediaCategory> categoryOf(String key) {
+        return namespaceFolder(key).flatMap(MediaCategory::fromKeyFolder);
     }
 
-    public static Optional<MediaCategory> mediaCategoryOf(String key) {
-        return MediaCategory.fromUploadType(normalizeUploadType(folderOf(key)));
+    public static boolean inFolder(String key, StorageFolder folder) {
+        return namespaceFolder(key).filter(folder.folderName()::equalsIgnoreCase).isPresent();
+    }
+
+    public static boolean belongsTo(String key, MediaCategory category) {
+        return categoryOf(key).filter(category::equals).isPresent();
+    }
+
+    public static String recordedCategory(String key) {
+        return categoryOf(key).map(MediaCategory::uploadType).orElse(UNCATEGORIZED);
     }
 
     public static String parentPrefix(String key) {
         return key.substring(0, key.lastIndexOf('/') + 1);
     }
 
+    public static String siblingKey(String key) {
+        String fileName = extractFileName(key);
+        int dotIndex = fileName.lastIndexOf('.');
+        return parentPrefix(key) + UUID.randomUUID() + (dotIndex >= 0 ? fileName.substring(dotIndex) : "");
+    }
+
     public static String extractFileName(String key) {
         return key.substring(key.lastIndexOf("/") + 1);
     }
 
-    public static String categorizeFile(String key) {
-        if (key.contains("/evidence/")) {
-            return "evidence";
-        }
-        if (key.contains("/tickets/") || key.contains("/ticket/")) {
-            return "ticket";
-        }
-        if (key.contains("/logs/")) {
-            return "logs";
-        }
-        if (key.contains("/backup/")) {
-            return "backup";
-        }
-        if (key.contains("/" + StorageFolders.REPLAYS + "/")) {
-            return "replay";
-        }
-        return "other";
-    }
-
-    public static String normalizeUploadType(String uploadType) {
-        return MediaCategory.TICKET.entityFolder().equals(uploadType) ? MediaCategory.TICKET.uploadType() : uploadType;
-    }
-
     public static String stripLeadingSlash(String key) {
         return key.startsWith("/") ? key.substring(1) : key;
+    }
+
+    private static Optional<String> namespaceFolder(String key) {
+        if (!key.startsWith(StorageNamespace.KEY_PREFIX)) {
+            return Optional.empty();
+        }
+        int folderEnd = key.indexOf('/', StorageNamespace.KEY_PREFIX.length());
+        return folderEnd < 0 ? Optional.empty() : Optional.of(key.substring(StorageNamespace.KEY_PREFIX.length(), folderEnd));
     }
 
     private static String sanitizeFileName(String fileName) {
@@ -93,7 +99,18 @@ public final class StorageKeyUtils {
             basename = basename.substring(slashIndex + 1);
         }
 
-        return sanitizeAllowed(basename, "upload.bin");
+        String sanitized = allowedCharacters(basename);
+        if (sanitized.isBlank()) {
+            return "upload.bin";
+        }
+        String extension = shortExtensionOf(sanitized);
+        String base = sanitized.substring(0, sanitized.length() - extension.length());
+        return withoutDeviceName(capped(base, MAX_SEGMENT_LENGTH - extension.length()) + extension);
+    }
+
+    private static String shortExtensionOf(String fileName) {
+        int dotIndex = fileName.lastIndexOf('.');
+        return dotIndex > 0 && fileName.length() - dotIndex <= MAX_EXTENSION_LENGTH ? fileName.substring(dotIndex) : "";
     }
 
     private static String sanitizeSegment(String value, String fallback) {
@@ -101,15 +118,19 @@ public final class StorageKeyUtils {
             return fallback;
         }
 
-        return sanitizeAllowed(value, fallback);
+        String sanitized = allowedCharacters(value);
+        return sanitized.isBlank() ? fallback : withoutDeviceName(capped(sanitized, MAX_SEGMENT_LENGTH));
     }
 
-    private static String sanitizeAllowed(String value, String fallback) {
-        String sanitized = LEADING_DOTS.matcher(DISALLOWED_CHARACTERS.matcher(value).replaceAll("_")).replaceFirst("");
-        if (sanitized.isBlank()) {
-            return fallback;
-        }
-        String bounded = sanitized.length() > MAX_SEGMENT_LENGTH ? sanitized.substring(0, MAX_SEGMENT_LENGTH) : sanitized;
-        return StorageKeySegments.isWindowsDeviceName(bounded) ? "_" + bounded : bounded;
+    private static String allowedCharacters(String value) {
+        return LEADING_DOTS.matcher(DISALLOWED_CHARACTERS.matcher(value).replaceAll("_")).replaceFirst("");
+    }
+
+    private static String capped(String value, int maxLength) {
+        return value.length() > maxLength ? value.substring(0, maxLength) : value;
+    }
+
+    private static String withoutDeviceName(String segment) {
+        return StorageKeySegments.isWindowsDeviceName(segment) ? "_" + segment : segment;
     }
 }

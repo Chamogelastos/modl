@@ -4,14 +4,20 @@ import static gg.modl.backend.database.jooq.Tables.KNOWLEDGEBASE_CATEGORIES;
 
 import gg.modl.backend.content.ContentRows;
 import gg.modl.backend.database.InClauseChunks;
-import gg.modl.backend.database.TextLimits;
+import gg.modl.backend.database.InsertIfAbsent;
+import gg.modl.backend.database.failure.ConcurrentUpdateException;
+import gg.modl.backend.database.jooq.Indexes;
 import gg.modl.backend.database.jooq.tables.records.KnowledgebaseCategoriesRecord;
+import gg.modl.backend.database.text.ColumnLookups;
+import gg.modl.backend.database.text.TextLimits;
 import gg.modl.backend.knowledgebase.data.KnowledgebaseCategory;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -27,6 +33,7 @@ public class JooqKnowledgebaseCategoryRepository implements KnowledgebaseCategor
     private static final int NO_ORDINAL = -1;
 
     private final DSLContext dsl;
+    private final InsertIfAbsent insertIfAbsent;
 
     @Override
     public void insert(KnowledgebaseCategory category) {
@@ -39,12 +46,9 @@ public class JooqKnowledgebaseCategoryRepository implements KnowledgebaseCategor
         row.setIsVisible(category.isVisible());
         row.setCreatedAt(category.getCreatedAt());
         row.setUpdatedAt(category.getUpdatedAt());
-        dsl.insertInto(KNOWLEDGEBASE_CATEGORIES).set(row).execute();
-    }
-
-    @Override
-    public boolean hasAny() {
-        return dsl.fetchExists(KNOWLEDGEBASE_CATEGORIES);
+        if (!insertIfAbsent.on(KNOWLEDGEBASE_CATEGORIES, Indexes.UQ_KNOWLEDGEBASE_CATEGORIES_SLUG).insert(row)) {
+            throw new ConcurrentUpdateException("Another category took the slug " + category.getSlug());
+        }
     }
 
     @Override
@@ -67,18 +71,20 @@ public class JooqKnowledgebaseCategoryRepository implements KnowledgebaseCategor
     @Override
     public Optional<KnowledgebaseCategory> findById(String id) {
         return dsl.selectFrom(KNOWLEDGEBASE_CATEGORIES)
-            .where(KNOWLEDGEBASE_CATEGORIES.ID.eq(id))
+            .where(ColumnLookups.matches(KNOWLEDGEBASE_CATEGORIES.ID, id))
             .fetchOptional()
             .map(JooqKnowledgebaseCategoryRepository::toCategory);
     }
 
     @Override
-    public List<KnowledgebaseCategory> findByIds(Collection<String> ids) {
-        return InClauseChunks.<String, KnowledgebaseCategory>collect(ids, chunk -> dsl.selectFrom(KNOWLEDGEBASE_CATEGORIES)
-            .where(KNOWLEDGEBASE_CATEGORIES.ID.in(chunk))
-            .orderBy(DISPLAY_ORDER)
-            .fetch()
-            .map(JooqKnowledgebaseCategoryRepository::toCategory));
+    public Map<String, KnowledgebaseCategory> findByIds(Collection<String> ids) {
+        return InClauseChunks.<String, KnowledgebaseCategory>collect(ColumnLookups.matchable(KNOWLEDGEBASE_CATEGORIES.ID, ids),
+                chunk -> dsl.selectFrom(KNOWLEDGEBASE_CATEGORIES)
+                    .where(KNOWLEDGEBASE_CATEGORIES.ID.in(chunk))
+                    .fetch()
+                    .map(JooqKnowledgebaseCategoryRepository::toCategory))
+            .stream()
+            .collect(Collectors.toMap(KnowledgebaseCategory::getId, Function.identity()));
     }
 
     @Override
@@ -90,22 +96,25 @@ public class JooqKnowledgebaseCategoryRepository implements KnowledgebaseCategor
     }
 
     @Override
+    public boolean existsBySlug(String slug) {
+        return dsl.fetchExists(KNOWLEDGEBASE_CATEGORIES, ColumnLookups.matches(KNOWLEDGEBASE_CATEGORIES.SLUG, slug));
+    }
+
+    @Override
     public Optional<KnowledgebaseCategory> update(String id, KnowledgebaseCategoryPatch patch) {
         Map<Field<?>, Object> changes = new LinkedHashMap<>();
         changes.put(KNOWLEDGEBASE_CATEGORIES.UPDATED_AT, patch.updatedAt());
         ContentRows.putIfPresent(changes, KNOWLEDGEBASE_CATEGORIES.NAME,
             TextLimits.requireIfPresent(KNOWLEDGEBASE_CATEGORIES.NAME, patch.name()));
-        ContentRows.putIfPresent(changes, KNOWLEDGEBASE_CATEGORIES.SLUG,
-            TextLimits.requireIfPresent(KNOWLEDGEBASE_CATEGORIES.SLUG, patch.slug()));
         ContentRows.putIfPresent(changes, KNOWLEDGEBASE_CATEGORIES.DESCRIPTION, patch.description());
         ContentRows.putIfPresent(changes, KNOWLEDGEBASE_CATEGORIES.IS_VISIBLE, patch.visible());
-        dsl.update(KNOWLEDGEBASE_CATEGORIES).set(changes).where(KNOWLEDGEBASE_CATEGORIES.ID.eq(id)).execute();
+        dsl.update(KNOWLEDGEBASE_CATEGORIES).set(changes).where(ColumnLookups.matches(KNOWLEDGEBASE_CATEGORIES.ID, id)).execute();
         return findById(id);
     }
 
     @Override
     public boolean deleteById(String id) {
-        return dsl.deleteFrom(KNOWLEDGEBASE_CATEGORIES).where(KNOWLEDGEBASE_CATEGORIES.ID.eq(id)).execute() > 0;
+        return dsl.deleteFrom(KNOWLEDGEBASE_CATEGORIES).where(ColumnLookups.matches(KNOWLEDGEBASE_CATEGORIES.ID, id)).execute() > 0;
     }
 
     @Override

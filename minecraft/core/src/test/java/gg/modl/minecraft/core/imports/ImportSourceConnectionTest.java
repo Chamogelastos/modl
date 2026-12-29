@@ -79,6 +79,20 @@ class ImportSourceConnectionTest {
     }
 
     @Test
+    void theSourceIsClosedOnceEverythingIsReadAndNotHeldDuringTheUpload() throws Exception {
+        List<Integer> closesAtUpload = new CopyOnWriteArrayList<>();
+        backend.beforeEachUpload(() -> closesAtUpload.add(opened.get(0).closes()));
+        imports = imports();
+        previewed();
+
+        confirmed();
+        await(() -> console.contains("import.completed"));
+
+        assertEquals(Collections.singletonList(1), closesAtUpload);
+        assertEquals(1, opened.get(0).closes());
+    }
+
+    @Test
     void aConnectionThatCannotBeOpenedAgainEndsWithoutStartingAJob() throws Exception {
         imports = imports();
         previewed();
@@ -135,7 +149,7 @@ class ImportSourceConnectionTest {
                 .sources(new ImportSources(Collections.singletonList(new SlowSqlSource())))
                 .backend(backend)
                 .localeManager(new MapLocaleManager().withFallback(path -> path))
-                .console(console::add)
+                .console(message -> console.add(message.legacyText()))
                 .logger(new RecordingPluginLogger())
                 .dataFolder(dataFolder)
                 .serverName(() -> "proxy")
@@ -210,7 +224,7 @@ class ImportSourceConnectionTest {
                 Map<String, SourcePlayer> loaded = new HashMap<>();
                 for (String uuid : batch) {
                     loaded.put(uuid, new SourcePlayer(uuid,
-                            Collections.singletonList(new SourcePlayer.Username("Player" + uuid.charAt(7), 1L)),
+                            Collections.singletonList(new SourcePlayer.Username("Player" + uuid.charAt(7), 1L, 1L)),
                             Collections.emptyList(), Collections.emptyList()));
                 }
                 return loaded;

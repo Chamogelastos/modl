@@ -1,11 +1,9 @@
 package gg.modl.minecraft.core.cache;
 
-import gg.modl.minecraft.api.http.response.PunishmentTypesResponse;
-import gg.modl.minecraft.api.http.response.SyncResponse;
+import gg.modl.minecraft.core.staff.SuperAdminRole;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -23,6 +21,7 @@ public class Cache {
     private static final int TEXTURE_CACHE_MAX_SIZE = 500;
 
     @Getter private final CachedProfileRegistry registry;
+    @Getter private final PlayerCooldowns cooldowns = new PlayerCooldowns(System::currentTimeMillis);
     private final Map<UUID, StaffPermissions> staffPermissionsCache = new ConcurrentHashMap<>();
     private final Object skinTextureLock = new Object();
     private final Map<UUID, CachedTexture> skinTextureCache =
@@ -32,10 +31,7 @@ public class Cache {
                     return size() > TEXTURE_CACHE_MAX_SIZE;
                 }
             };
-    @Getter private volatile @Nullable PunishmentTypesResponse cachedPunishmentTypes;
     private volatile Map<Integer, String> punishmentTypeItems = Collections.emptyMap();
-
-    @Getter @Setter private boolean queryMojang;
 
     public Map<Integer, String> getPunishmentTypeItems() {
         return punishmentTypeItems;
@@ -86,34 +82,15 @@ public class Cache {
         }
     }
 
-    private @Nullable StaffPermissions profileStaffPermissions(UUID playerUuid) {
-        CachedProfile profile = registry.getProfile(playerUuid);
-        if (profile == null) return null;
-        SyncResponse.ActiveStaffMember staff = profile.getStaffMember();
-        if (staff == null) return null;
-        return new StaffPermissions(staff.getStaffUsername(), staff.getStaffId(), staff.getStaffRole(), staff.getPermissions());
-    }
-
-    private @Nullable StaffPermissions cachedStaffPermissions(UUID playerUuid) {
-        return staffPermissionsCache.get(playerUuid);
-    }
-
     public @Nullable String getStaffDisplayName(UUID playerUuid) {
-        StaffPermissions profileView = profileStaffPermissions(playerUuid);
-        if (profileView != null && !profileView.getStaffUsername().isEmpty()) return profileView.getStaffUsername();
-
-        StaffPermissions cachedView = cachedStaffPermissions(playerUuid);
-        if (cachedView != null && cachedView.getStaffUsername() != null && !cachedView.getStaffUsername().isEmpty()) return cachedView.getStaffUsername();
-        return null;
+        StaffPermissions staff = staffPermissionsCache.get(playerUuid);
+        if (staff == null || staff.getStaffUsername() == null || staff.getStaffUsername().isEmpty()) return null;
+        return staff.getStaffUsername();
     }
 
     public @Nullable String getStaffId(UUID playerUuid) {
-        StaffPermissions profileView = profileStaffPermissions(playerUuid);
-        if (profileView != null) return profileView.getStaffId();
-
-        StaffPermissions cachedView = cachedStaffPermissions(playerUuid);
-        if (cachedView != null && cachedView.getStaffId() != null) return cachedView.getStaffId();
-        return null;
+        StaffPermissions staff = staffPermissionsCache.get(playerUuid);
+        return staff == null ? null : staff.getStaffId();
     }
 
     public String getDisplayName(UUID playerUuid, String fallback) {
@@ -122,46 +99,27 @@ public class Cache {
     }
 
     public boolean hasPermission(UUID playerUuid, String permission) {
-        StaffPermissions staff = currentStaffPermissions(playerUuid);
-        return staff != null && checkRoleAndPermissions(staff.getStaffRole(), staff.getPermissions(), permission);
+        StaffPermissions staff = staffPermissionsCache.get(playerUuid);
+        return staff != null && (staff.isSuperAdmin() || staff.getPermissions().contains(permission));
     }
 
     public boolean hasAnyPermissionWithPrefix(UUID playerUuid, String prefix) {
-        StaffPermissions staff = currentStaffPermissions(playerUuid);
+        StaffPermissions staff = staffPermissionsCache.get(playerUuid);
         if (staff == null) return false;
-        if (isSuperAdminRole(staff.getStaffRole())) return true;
+        if (staff.isSuperAdmin()) return true;
         for (String held : staff.getPermissions())
             if (held.startsWith(prefix)) return true;
         return false;
     }
 
-    private @Nullable StaffPermissions currentStaffPermissions(UUID playerUuid) {
-        StaffPermissions cachedView = cachedStaffPermissions(playerUuid);
-        return cachedView != null ? cachedView : profileStaffPermissions(playerUuid);
-    }
-
-    private static boolean isSuperAdminRole(String role) {
-        return "Super Admin".equalsIgnoreCase(role);
-    }
-
-    private boolean checkRoleAndPermissions(String role, List<String> permissions, String requested) {
-        return isSuperAdminRole(role) || permissions.contains(requested);
-    }
-
-    public void cacheStaffPermissions(UUID playerUuid, String staffUsername, String staffId, String staffRole, List<String> permissions) {
+    public void cacheStaffPermissions(UUID playerUuid, String staffUsername, String staffId, String staffRole,
+                                      @Nullable Boolean superAdmin, List<String> permissions) {
         List<String> cachedPermissions = Collections.unmodifiableList(new ArrayList<>(permissions));
-        staffPermissionsCache.put(playerUuid, new StaffPermissions(staffUsername, staffId, staffRole, cachedPermissions));
-    }
-
-    public void removeStaffPermissions(UUID playerUuid) {
-        staffPermissionsCache.remove(playerUuid);
+        staffPermissionsCache.put(playerUuid, new StaffPermissions(staffUsername, staffId, staffRole, superAdmin, cachedPermissions));
     }
 
     public void retainStaff(Set<UUID> currentStaff) {
         staffPermissionsCache.keySet().retainAll(currentStaff);
-        for (CachedProfile profile : registry.getAllProfiles()) {
-            if (!currentStaff.contains(profile.getUuid())) profile.setStaffMember(null);
-        }
     }
 
     public boolean isStaffMemberByPermissions(UUID playerUuid) {
@@ -169,8 +127,9 @@ public class Cache {
     }
 
     public @Nullable String getStaffRole(UUID playerUuid) {
-        StaffPermissions cachedView = cachedStaffPermissions(playerUuid);
-        return cachedView != null ? cachedView.getStaffRole() : null;
+        StaffPermissions staff = staffPermissionsCache.get(playerUuid);
+        if (staff == null || staff.getStaffRole() == null || staff.getStaffRole().isEmpty()) return null;
+        return staff.getStaffRole();
     }
 
     public void endPunishment(String punishmentId) {
@@ -180,14 +139,11 @@ public class Cache {
     @Getter @RequiredArgsConstructor
     public static class StaffPermissions {
         private final String staffUsername, staffId, staffRole;
+        private final @Nullable Boolean superAdmin;
         private final List<String> permissions;
-    }
 
-    public void cachePunishmentTypes(PunishmentTypesResponse response) {
-        this.cachedPunishmentTypes = response;
-    }
-
-    public void clearPunishmentTypes() {
-        this.cachedPunishmentTypes = null;
+        public boolean isSuperAdmin() {
+            return SuperAdminRole.is(superAdmin, staffRole);
+        }
     }
 }

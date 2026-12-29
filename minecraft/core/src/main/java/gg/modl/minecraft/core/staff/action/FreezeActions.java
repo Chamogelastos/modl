@@ -1,11 +1,11 @@
 package gg.modl.minecraft.core.staff.action;
 
 import gg.modl.minecraft.api.AbstractPlayer;
+import gg.modl.minecraft.core.network.Freeze;
 import gg.modl.minecraft.core.network.ModerationChange;
 import gg.modl.minecraft.core.network.NetworkAvailability;
+import gg.modl.minecraft.core.staff.Permissions;
 import gg.modl.minecraft.core.staff.StaffCommandUtil.StaffDisplay;
-import gg.modl.minecraft.core.util.CommandUtil;
-import gg.modl.minecraft.core.util.Permissions;
 import lombok.RequiredArgsConstructor;
 
 import java.util.UUID;
@@ -24,12 +24,13 @@ public final class FreezeActions {
     public void toggle(StaffActor actor, AbstractPlayer target) {
         UUID targetUuid = target.getUuid();
         String targetName = target.getName();
-        if (!context.getPlatform().isOnline(targetUuid)) {
-            context.reply(actor, "freeze.target_offline", targetName);
+        if (!actor.isConsole() && targetUuid.equals(actor.uuid())) {
+            context.reply(actor, "freeze.cannot_freeze_self");
             return;
         }
         if (context.getModeration().isFrozen(targetUuid)) unfreeze(actor, targetUuid, targetName);
-        else freeze(actor, targetUuid, targetName);
+        else if (context.getPlatform().isOnline(targetUuid)) freeze(actor, targetUuid, targetName);
+        else context.reply(actor, "freeze.target_offline", targetName);
     }
 
     private void unfreeze(StaffActor actor, UUID targetUuid, String targetName) {
@@ -38,7 +39,7 @@ public final class FreezeActions {
     }
 
     private void freeze(StaffActor actor, UUID targetUuid, String targetName) {
-        UUID staff = actor.isConsole() ? CommandUtil.CONSOLE_UUID : actor.uuid();
+        UUID staff = actor.isConsole() ? Freeze.BY_CONSOLE : actor.uuid();
         ModerationChange change = context.getModeration().freeze(targetUuid, staff);
         if (change == ModerationChange.LIMIT_REACHED) {
             context.reply(actor, "freeze.limit_reached");

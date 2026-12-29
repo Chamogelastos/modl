@@ -3,31 +3,27 @@ package gg.modl.backend.realtime.dispatch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import gg.modl.backend.realtime.auth.RealtimePrincipal;
 import gg.modl.backend.realtime.config.RealtimeProperties;
-import gg.modl.backend.realtime.lifecycle.RealtimeConnectionCleanup;
-import gg.modl.backend.realtime.metrics.RealtimeMetrics;
-import gg.modl.backend.realtime.rate.PluginInboundBudget;
-import gg.modl.backend.realtime.rate.RealtimeMessageRateLimiter;
 import gg.modl.backend.realtime.state.RealtimeConnectionRegistry;
 import gg.modl.backend.realtime.state.RealtimeConnectionState;
+import gg.modl.backend.realtime.support.RealtimeSockets;
+import gg.modl.backend.realtime.support.RealtimeTestGraph;
 import gg.modl.backend.realtime.transport.RealtimeCodec;
 import gg.modl.backend.realtime.transport.RealtimeOutboundExecutor;
 import gg.modl.backend.realtime.transport.RealtimeSessionOperations;
-import gg.modl.backend.server.data.Server;
 import gg.modl.backend.support.TestServers;
-import gg.modl.proto.modl.v1.PunishmentNotificationEvent;
+import gg.modl.proto.modl.v1.PunishmentPushEvent;
 import gg.modl.proto.modl.v1.RealtimeCloseCode;
 import gg.modl.proto.modl.v1.RealtimeEnvelope;
 import gg.modl.proto.modl.v1.Topic;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -38,7 +34,6 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
 class RealtimeSlowConsumerTest {
-    private static final String SERVER_ID = "instance";
     private static final int EVENTS = 200;
     private static final int OUTBOX_MESSAGES = 32;
     private static final int BURST = 16;
@@ -57,18 +52,16 @@ class RealtimeSlowConsumerTest {
     void aClientThatStopsReadingNeitherDelaysOtherConnectionsNorGrowsMemoryAndIsClosedAsASlowConsumer() throws Exception {
         RealtimeProperties properties = new RealtimeProperties();
         properties.setOutboxMaxMessages(OUTBOX_MESSAGES);
-        RealtimeConnectionRegistry registry = new RealtimeConnectionRegistry(properties);
-        RealtimeMetrics metrics = new RealtimeMetrics(new SimpleMeterRegistry());
-        RealtimeConnectionCleanup cleanup = new RealtimeConnectionCleanup(registry, new RealtimeMessageRateLimiter(properties), new PluginInboundBudget(), metrics, event -> { });
-        RealtimeSessionOperations operations = new RealtimeSessionOperations(registry, cleanup, metrics, outbound);
-        InProcessRealtimeEventDispatcher dispatcher = new InProcessRealtimeEventDispatcher(registry, new RealtimeCodec(properties),
-            metrics, operations, new RealtimeTopicPayloadValidator(), inlineDispatch(properties));
-        WebSocketSession stopped = session("stopped-reading");
+        RealtimeTestGraph graph = RealtimeTestGraph.create(properties, Clock.systemUTC(), outbound);
+        RealtimeConnectionRegistry registry = graph.registry();
+        InProcessRealtimeEventDispatcher dispatcher = new InProcessRealtimeEventDispatcher(registry, new RealtimeCodec(properties, Clock.systemUTC()),
+            graph.metrics(), graph.operations(), new RealtimeTopicPayloadValidator(), inlineDispatch(properties));
+        WebSocketSession stopped = RealtimeSockets.open("stopped-reading");
         doAnswer(call -> {
             clientStartsReading.await();
             return null;
         }).when(stopped).sendMessage(any(BinaryMessage.class));
-        WebSocketSession reading = session("reading");
+        WebSocketSession reading = RealtimeSockets.open("reading");
         AtomicInteger received = new AtomicInteger();
         doAnswer(call -> received.incrementAndGet()).when(reading).sendMessage(any(BinaryMessage.class));
         RealtimeConnectionState stoppedState = connect(registry, stopped);
@@ -77,7 +70,7 @@ class RealtimeSlowConsumerTest {
         long publishingNanos = 0;
         for (int index = 0; index < EVENTS; index++) {
             long started = System.nanoTime();
-            dispatcher.publish(new RealtimeOutboundEvent(SERVER_ID, Topic.TOPIC_MINECRAFT_PUNISHMENTS, event(index)));
+            dispatcher.publish(new RealtimeOutboundEvent(Topic.TOPIC_MINECRAFT_PUNISHMENTS, event(index)));
             publishingNanos += System.nanoTime() - started;
             if ((index + 1) % BURST == 0) {
                 awaitAtLeast(received, index + 1);
@@ -109,10 +102,7 @@ class RealtimeSlowConsumerTest {
 
     private RealtimeConnectionState connect(RealtimeConnectionRegistry registry, WebSocketSession session) {
         RealtimeConnectionState state = registry.register(session);
-        Server server = TestServers.server("server", "admin@example.com");
-        server.setId(SERVER_ID);
-        state.authenticate(RealtimePrincipal.minecraft(server));
-        registry.onAuthenticated(session);
+        state.authenticate(RealtimePrincipal.minecraft(TestServers.server("server", "admin@example.com")));
         state.subscribe(Topic.TOPIC_MINECRAFT_PUNISHMENTS);
         return state;
     }
@@ -120,23 +110,16 @@ class RealtimeSlowConsumerTest {
     private static RealtimeEnvelope event(int index) {
         return RealtimeEnvelope.newBuilder()
             .setEventId("event-" + index)
-            .setPunishmentNotification(PunishmentNotificationEvent.getDefaultInstance())
+            .setPunishmentPush(PunishmentPushEvent.getDefaultInstance())
             .build();
-    }
-
-    private static WebSocketSession session(String id) {
-        WebSocketSession session = mock(WebSocketSession.class);
-        when(session.getId()).thenReturn(id);
-        when(session.isOpen()).thenReturn(true);
-        when(session.getAttributes()).thenReturn(new ConcurrentHashMap<>());
-        return session;
     }
 
     private static RealtimeDispatchExecutor inlineDispatch(RealtimeProperties properties) {
         return new RealtimeDispatchExecutor(properties, new SimpleMeterRegistry()) {
             @Override
-            public void execute(String serverId, Runnable task) {
+            public boolean tryExecute(Runnable task) {
                 task.run();
+                return true;
             }
         };
     }

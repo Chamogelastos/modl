@@ -32,31 +32,31 @@ class PlayerFacingReasonMessagesTest {
         LOGIN_BAN(2, 10) {
             @Override
             String render(PunishmentMessageService messages, SimplePunishment punishment) {
-                return messages.formatBanMessage(punishment, PunishmentMessageContext.LOGIN);
+                return messages.formatBanMessage(punishment, PunishmentMessageContext.LOGIN).legacyText();
             }
         },
         SYNC_BAN(2, 10) {
             @Override
             String render(PunishmentMessageService messages, SimplePunishment punishment) {
-                return messages.formatBanMessage(punishment, PunishmentMessageContext.SYNC);
+                return messages.formatBanMessage(punishment, PunishmentMessageContext.SYNC).legacyText();
             }
         },
         KICK(0, 18) {
             @Override
             String render(PunishmentMessageService messages, SimplePunishment punishment) {
-                return messages.formatKickMessage(punishment, PunishmentMessageContext.SYNC);
+                return messages.formatKickMessage(punishment, PunishmentMessageContext.SYNC).legacyText();
             }
         },
         MUTE(1, 6) {
             @Override
             String render(PunishmentMessageService messages, SimplePunishment punishment) {
-                return messages.getMuteMessage(punishment);
+                return messages.getMuteMessage(punishment).legacyText();
             }
         },
         BROADCAST(2, 4) {
             @Override
             String render(PunishmentMessageService messages, SimplePunishment punishment) {
-                return messages.formatPunishmentBroadcast("Player", punishment);
+                return messages.formatPunishmentBroadcast("Player", punishment).legacyText();
             }
         };
 
@@ -77,8 +77,7 @@ class PlayerFacingReasonMessagesTest {
         TempConfigs.write(overrides,
                 "punishment_types:",
                 template(0), template(1), template(2), template(4), template(6), template(10), template(18));
-        LocaleManager locale = new LocaleManager();
-        locale.loadFromFile(overrides);
+        LocaleManager locale = new LocaleManager("en_US", overrides);
         locale.setConfigValues(Collections.singletonMap("default_reason", DEFAULT_REASON));
         messages = new PunishmentMessageService(locale,
                 PanelUrl.of("https://panel.example.com"));
@@ -132,6 +131,6 @@ class PlayerFacingReasonMessagesTest {
 
     private static SimplePunishment punishment(int ordinal, String description, String typeDescription) {
         return new SimplePunishment("Punishment", null, null, description, "ABCD1234", "Admin", null, typeDescription,
-                true, ordinal, false);
+                true, ordinal, false, true, false);
     }
 }

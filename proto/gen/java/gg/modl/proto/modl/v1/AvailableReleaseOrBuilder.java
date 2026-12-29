@@ -62,12 +62,6 @@ public interface AvailableReleaseOrBuilder extends
       getReleaseUrlBytes();
 
   /**
-   * <code>bool requires_plugin_update = 6 [json_name = "requiresPluginUpdate"];</code>
-   * @return The requiresPluginUpdate.
-   */
-  boolean getRequiresPluginUpdate();
-
-  /**
    * <code>.modl.v1.InstallAvailability install_availability = 7 [json_name = "installAvailability"];</code>
    * @return The enum numeric value on the wire for installAvailability.
    */
@@ -107,4 +101,21 @@ public interface AvailableReleaseOrBuilder extends
    */
   com.google.protobuf.ByteString
       getImageReferenceBytes();
+
+  /**
+   * <code>optional string required_version = 13 [json_name = "requiredVersion"];</code>
+   * @return Whether the requiredVersion field is set.
+   */
+  boolean hasRequiredVersion();
+  /**
+   * <code>optional string required_version = 13 [json_name = "requiredVersion"];</code>
+   * @return The requiredVersion.
+   */
+  java.lang.String getRequiredVersion();
+  /**
+   * <code>optional string required_version = 13 [json_name = "requiredVersion"];</code>
+   * @return The bytes for requiredVersion.
+   */
+  com.google.protobuf.ByteString
+      getRequiredVersionBytes();
 }

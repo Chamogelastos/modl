@@ -11,6 +11,7 @@ import static gg.modl.backend.database.jooq.Tables.PUNISHMENTS;
 
 import gg.modl.backend.database.InClauseChunks;
 import gg.modl.backend.database.JsonColumns;
+import gg.modl.backend.database.expiry.ExpiringRows;
 import gg.modl.backend.database.jooq.tables.records.PlayerIpsRecord;
 import gg.modl.backend.database.jooq.tables.records.PlayerNotesRecord;
 import gg.modl.backend.database.jooq.tables.records.PlayerNotificationsRecord;
@@ -25,7 +26,11 @@ import gg.modl.backend.player.data.Player;
 import gg.modl.backend.player.data.PlayerDataKeys;
 import gg.modl.backend.player.data.PlayerNoteKind;
 import gg.modl.backend.player.data.UsernameEntry;
-import gg.modl.backend.player.data.punishment.Punishment;
+import gg.modl.backend.player.notification.PlayerNotification;
+import gg.modl.backend.punishment.data.Punishment;
+import gg.modl.backend.punishment.repository.PunishmentChildren;
+import gg.modl.backend.punishment.repository.PunishmentRows;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -48,14 +53,18 @@ final class PlayerReader {
     private final DSLContext dsl;
     private final JsonColumns json;
     private final PunishmentChildren punishmentChildren;
+    private final ExpiringRows notificationRows;
+    private final Clock clock;
 
-    PlayerReader(DSLContext dsl, JsonColumns json) {
+    PlayerReader(DSLContext dsl, JsonColumns json, ExpiringRows notificationRows, Clock clock) {
         this.dsl = dsl;
         this.json = json;
+        this.notificationRows = notificationRows;
+        this.clock = clock;
         this.punishmentChildren = new PunishmentChildren(dsl, new PunishmentRows(json));
     }
 
-    List<Player> assemble(List<PlayersRecord> headers, Instant now, PlayerParts... requested) {
+    List<Player> assemble(List<PlayersRecord> headers, PlayerParts... requested) {
         if (headers.isEmpty()) {
             return List.of();
         }
@@ -67,15 +76,16 @@ final class PlayerReader {
             parts.contains(PlayerParts.NOTES) ? notes(ids) : Map.of(),
             parts.contains(PlayerParts.IPS) ? addresses(ids) : Map.of(),
             parts.contains(PlayerParts.LINKS) ? linkedUuids(ids) : Map.of(),
-            parts.contains(PlayerParts.NOTIFICATIONS) ? notifications(ids, now) : Map.of(),
+            parts.contains(PlayerParts.NOTIFICATIONS) ? notifications(ids) : Map.of(),
             parts.contains(PlayerParts.PUNISHMENTS) ? punishments(ids) : Map.of());
         return headers.stream().map(header -> toPlayer(header, children)).toList();
     }
 
-    Map<String, List<PlayerNotification>> notifications(Collection<String> playerIds, Instant now) {
+    Map<String, List<PlayerNotification>> notifications(Collection<String> playerIds) {
+        Instant now = clock.instant();
         return byPlayer(playerIds, chunk -> dsl.selectFrom(PLAYER_NOTIFICATIONS)
                 .where(PLAYER_NOTIFICATIONS.PLAYER_ID.in(chunk))
-                .and(PLAYER_NOTIFICATIONS.EXPIRES_AT.gt(now))
+                .and(notificationRows.keptAt(now))
                 .orderBy(PLAYER_NOTIFICATIONS.PLAYER_ID, PLAYER_NOTIFICATIONS.CREATED_AT, PLAYER_NOTIFICATIONS.ID)
                 .fetch(),
             PlayerNotificationsRecord::getPlayerId, this::toNotification);
@@ -156,6 +166,7 @@ final class PlayerReader {
             .notes(new ArrayList<>(children.notes().getOrDefault(id, List.of())))
             .ipAddresses(new ArrayList<>(children.addresses().getOrDefault(id, List.of())))
             .punishments(new ArrayList<>(children.punishments().getOrDefault(id, List.of())))
+            .pendingNotifications(new ArrayList<>(children.notifications().getOrDefault(id, List.of())))
             .data(data(header, children))
             .build();
     }
@@ -183,11 +194,6 @@ final class PlayerReader {
         if (linked != null) {
             data.put(PlayerDataKeys.LINKED_ACCOUNTS, List.copyOf(linked));
         }
-        List<PlayerNotification> notifications = children.notifications().get(header.getId());
-        if (notifications != null) {
-            data.put(PlayerDataKeys.PENDING_NOTIFICATIONS,
-                notifications.stream().map(PlayerNotification::payload).toList());
-        }
         return data;
     }
 
@@ -198,9 +204,9 @@ final class PlayerReader {
     }
 
     private PlayerNotification toNotification(PlayerNotificationsRecord row) {
-        Map<String, Object> payload = new LinkedHashMap<>(json.readMap(row.getPayloadJson()));
-        payload.put("id", row.getId());
-        return new PlayerNotification(row.getId(), payload, row.getCreatedAt(), row.getExpiresAt());
+        String data = row.getDataJson();
+        return new PlayerNotification(row.getId(), row.getType(), row.getMessage(),
+            data == null ? Map.of() : json.readMap(data), row.getCreatedAt());
     }
 
     private static NoteEntry toNote(PlayerNotesRecord row) {

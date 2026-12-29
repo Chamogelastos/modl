@@ -15,16 +15,16 @@ import gg.modl.backend.hostedimport.model.ImportChoices;
 import gg.modl.backend.hostedimport.model.IssueLog;
 import gg.modl.backend.hostedimport.repository.ImportTargetRepository;
 import gg.modl.backend.hostedimport.storage.ImportedUrls;
-import gg.modl.backend.player.config.IpHistoryPolicy;
+import gg.modl.backend.player.address.IpHistoryPolicy;
+import gg.modl.backend.player.notification.NotificationExpiry;
+import gg.modl.backend.punishment.type.PunishmentTypeService;
 import gg.modl.backend.role.service.PermissionService;
+import gg.modl.backend.role.service.RoleService;
 import gg.modl.backend.server.data.Server;
-import gg.modl.backend.settings.service.PunishmentTypeService;
 import gg.modl.backend.storage.ObjectStorage;
-import gg.modl.backend.ticket.config.NotificationExpiry;
 import jakarta.validation.Validator;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -36,8 +36,6 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ImportPlanFactory {
-    static final List<String> REPLACED_DEFAULT_ROLES = List.of("admin", "moderator", "helper");
-
     private final ObjectStorage objectStorage;
     private final PermissionService permissionService;
     private final PunishmentTypeService punishmentTypeService;
@@ -61,7 +59,7 @@ public class ImportPlanFactory {
             new TicketIds(ids, ticketAliases), new ImportedIssuers(Map.of(), Map.of()), settings.types(), urls, issues, fit,
             exportTime, acceptedAt, ipHistory.cutoff(acceptedAt), keepsIpHistory, notificationExpiry.lifetime());
         RoleMapper roles = new RoleMapper(base, permissionService.getBasePermissions(),
-            targets.roleNamesLowerExcept(REPLACED_DEFAULT_ROLES));
+            targets.roleNamesLowerExcept(RoleService.REPLACEABLE_DEFAULT_ROLE_IDS));
         StaffPlan staff = StaffPlan.of(index, ids, server.getAdminEmail(), roles);
         Map<String, String> restored = choices == null || ownerStaffId == null
             ? Map.of()

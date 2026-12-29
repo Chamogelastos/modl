@@ -11,9 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mockConstruction;
 
 import com.zaxxer.hikari.HikariDataSource;
-import gg.modl.backend.database.DatabaseUnavailableException;
-import gg.modl.backend.database.TransactionalUnitOfWork;
+import gg.modl.backend.database.failure.DatabaseUnavailableException;
 import gg.modl.backend.database.jooq.tables.records.SettingsRecord;
+import gg.modl.backend.database.unit.TransactionalUnitOfWork;
 import gg.modl.backend.support.sql.SqlTestDatabase;
 import gg.modl.backend.support.sql.TestDialects;
 import java.nio.file.Files;
@@ -35,6 +35,7 @@ class DatabaseLifecycleTest {
     private static final Duration SHORT_DRAIN_BUDGET = DatabaseLifecycle.CANCEL_MARGIN.plusMillis(50);
     private static final Duration SHORT_WAIT = Duration.ofMillis(500);
     private static final Duration AWAIT_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration POLL = Duration.ofMillis(5);
     private static final int BACKUP_MEBIBYTES = 256;
     private static final String HELD_SETTINGS = "held";
     private static final String HOLD_WRITER_SQL = "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n "
@@ -150,11 +151,10 @@ class DatabaseLifecycleTest {
     }
 
     @Test
-    void aConnectionStillOpenAtCloseKeepsTheLockAndItsMarker() throws SQLException {
+    void aConnectionStillOpenAtCloseKeepsTheLockAndItsMarkerUntilItCloses() throws SQLException {
         ConnectionTracker tracker;
         HikariDataSource writer;
         HikariDataSource reader;
-        int retainedBefore = RetainedLocks.size();
         SqlTestDatabase database = start();
         try (Connection held = pools(database).writer().getConnection()) {
             tracker = database.connectionTracker();
@@ -165,7 +165,6 @@ class DatabaseLifecycleTest {
 
             assertTrue(tracker.openConnections() > 0);
             assertNotNull(System.getProperty(marker()));
-            assertEquals(retainedBefore + 1, RetainedLocks.size());
             assertFalse(writer.isClosed());
             assertTrue(reader.isClosed());
             IllegalStateException refused = assertThrows(IllegalStateException.class,
@@ -174,10 +173,14 @@ class DatabaseLifecycleTest {
             assertTrue(refused.getMessage().contains("has not released its database"), refused.getMessage());
         }
         writer.close();
+
+        FileInstanceLock.acquire(dataDirectory.resolve("database"),
+            new LockRelease(new ConnectionTracker(), ClassLoader.getPlatformClassLoader()), Duration.ZERO).destroy();
+        assertNull(System.getProperty(marker()));
     }
 
     private SqlTestDatabase start() {
-        return SqlTestDatabase.start(TestDialects.SQLITE, dataDirectory);
+        return SqlTestDatabase.startUnmigrated(TestDialects.SQLITE, dataDirectory);
     }
 
     private int settingsRowsAfterRestart() {
@@ -237,7 +240,16 @@ class DatabaseLifecycleTest {
             if (System.nanoTime() >= deadline) {
                 throw new IllegalStateException("The condition did not hold within " + AWAIT_TIMEOUT);
             }
-            Thread.onSpinWait();
+            pause();
+        }
+    }
+
+    private static void pause() {
+        try {
+            Thread.sleep(POLL);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
         }
     }
 

@@ -4,14 +4,23 @@ import gg.modl.minecraft.core.boot.PlatformType;
 import gg.modl.minecraft.core.boot.VersionMismatchFailure;
 import gg.modl.minecraft.core.boot.VersionMismatchReports;
 import gg.modl.minecraft.core.plugin.PluginInfo;
-import gg.modl.update.CompatibilityHeaders;
-import gg.modl.update.VersionCompatibility;
+import gg.modl.minecraft.core.selfupdate.SelfUpdate;
+import gg.modl.minecraft.core.support.RecordingSelfUpdate;
+import gg.modl.update.plugin.PluginServerRole;
+import gg.modl.update.plugin.PluginUpdateReport;
+import gg.modl.update.plugin.PluginUpdateStatus;
+import gg.modl.update.plugin.PluginUpdateTarget;
+import gg.modl.update.version.CompatibilityHeaders;
+import gg.modl.update.version.ReleaseVersion;
+import gg.modl.update.version.VersionCompatibility;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -27,7 +36,7 @@ class BackendConnectionsTest {
 
     private final VersionMismatchReports mismatches = new VersionMismatchReports();
     private final BackendConnections connections = new BackendConnections(BackendEndpoint.of(BASE_URL, "modl_key"),
-            BackendClientIdentity.newBoot(PlatformType.VELOCITY), mismatches);
+            BackendClientIdentity.newBoot(PlatformType.VELOCITY, PluginServerRole.CORE), mismatches, SelfUpdate.NONE);
 
     @Test
     void everyRequestCarriesTheKeyAndThisBootsCompatibilityHeaders() {
@@ -37,16 +46,28 @@ class BackendConnectionsTest {
         assertEquals("modl-minecraft/" + PluginInfo.VERSION, headers.get("User-Agent"));
         assertEquals(PluginInfo.VERSION, headers.get(CompatibilityHeaders.PLUGIN_VERSION));
         assertEquals("VELOCITY", headers.get(CompatibilityHeaders.PLATFORM));
+        assertEquals("CORE", headers.get(CompatibilityHeaders.SERVER_ROLE));
         assertEquals(headers.get(CompatibilityHeaders.BOOT_ID), connections.requestHeaders().get(CompatibilityHeaders.BOOT_ID));
     }
 
     @Test
     void everyBootHasItsOwnBootId() {
         BackendConnections otherBoot = new BackendConnections(BackendEndpoint.of(BASE_URL, "modl_key"),
-                BackendClientIdentity.newBoot(PlatformType.VELOCITY), mismatches);
+                BackendClientIdentity.newBoot(PlatformType.VELOCITY, PluginServerRole.CORE), mismatches, SelfUpdate.NONE);
 
         assertNotEquals(connections.requestHeaders().get(CompatibilityHeaders.BOOT_ID),
                 otherBoot.requestHeaders().get(CompatibilityHeaders.BOOT_ID));
+    }
+
+    @Test
+    void anOpenedConnectionNeverFollowsARedirect() throws IOException {
+        HttpURLConnection connection = connections.open("/v2/minecraft/startup");
+        try {
+            assertFalse(connection.getInstanceFollowRedirects());
+            assertEquals("modl_key", connection.getRequestProperty("X-API-Key"));
+        } finally {
+            connection.disconnect();
+        }
     }
 
     @Test
@@ -79,6 +100,54 @@ class BackendConnectionsTest {
         assertEquals(1, own.size());
         assertEquals(VersionCompatibility.SERVER_OLDER, own.get(0).compatibility());
         assertTrue(other.isEmpty());
+    }
+
+    @Test
+    void everyRequestSendsTheUpdateReportAndEveryAnswerMayNameTheVersionToRun() throws MalformedURLException {
+        RecordingSelfUpdate updates = new RecordingSelfUpdate();
+        PluginUpdateReport ready = PluginUpdateReport.of(PluginUpdateStatus.RESTART, ReleaseVersion.parse("3.1.0"));
+        updates.reports(ready, null);
+        BackendConnections following = new BackendConnections(BackendEndpoint.of(BASE_URL, "modl_key"),
+                BackendClientIdentity.newBoot(PlatformType.VELOCITY, PluginServerRole.CORE), mismatches, updates);
+
+        following.answered(answer(200, Collections.singletonMap(CompatibilityHeaders.PLUGIN_TARGET, "version=3.1.0;install=false;attempt=2")));
+        following.answered(answer(409, Collections.singletonMap(CompatibilityHeaders.SERVER_VERSION, "3.1.4")));
+        following.answered(answer(200, Collections.<String, String>emptyMap()));
+
+        assertEquals(ready.toHeader(), following.requestHeaders().get(CompatibilityHeaders.PLUGIN_UPDATE));
+        assertEquals(Arrays.asList(new PluginUpdateTarget(ReleaseVersion.parse("3.1.0"), false, 2),
+                new PluginUpdateTarget(ReleaseVersion.parse("3.1.4"), true, 0)), updates.targets());
+    }
+
+    @Test
+    void anUnauthenticatedAnswerReportsTheRejectedKeyAndNoMismatch() throws MalformedURLException {
+        List<VersionMismatchFailure> refusals = new ArrayList<>();
+        List<String> rejections = new ArrayList<>();
+        mismatches.listen(refusals::add);
+        Runnable stopListening = connections.onKeyRejected(() -> rejections.add("rejected"));
+
+        connections.reportIfRefused(answer(401, Collections.<String, String>emptyMap()), 401);
+        connections.reportIfRefused(answer(403, Collections.<String, String>emptyMap()), 403);
+        stopListening.run();
+        connections.reportIfRefused(answer(401, Collections.<String, String>emptyMap()), 401);
+
+        assertEquals(Collections.singletonList("rejected"), rejections);
+        assertTrue(refusals.isEmpty());
+    }
+
+    @Test
+    void aRenewedKeyIsSentFromTheNextRequestOnWithTheSameAddressAndBoot() {
+        String bootId = connections.requestHeaders().get(CompatibilityHeaders.BOOT_ID);
+        List<String> accepted = new ArrayList<>();
+        connections.onKeyAccepted(() -> accepted.add("accepted"));
+
+        connections.useApiKey("renewed_key");
+        connections.reportKeyAccepted();
+
+        assertEquals("renewed_key", connections.requestHeaders().get("X-API-Key"));
+        assertEquals(bootId, connections.requestHeaders().get(CompatibilityHeaders.BOOT_ID));
+        assertEquals(BASE_URL + "/v2/minecraft/startup", connections.resolve("/v2/minecraft/startup"));
+        assertEquals(Collections.singletonList("accepted"), accepted);
     }
 
     private static Map<String, String> compatibility(String value) {

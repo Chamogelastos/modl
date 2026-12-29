@@ -1,18 +1,23 @@
 package gg.modl.backend.player.repository;
 
-import gg.modl.backend.player.data.punishment.PunishmentIssuerKind;
+import gg.modl.backend.punishment.data.PunishmentIssuerKind;
 import gg.modl.backend.database.EntityIds;
-import gg.modl.backend.player.data.punishment.Punishment;
-import gg.modl.backend.player.data.punishment.PunishmentDataView;
-import gg.modl.backend.player.data.punishment.ResolvedCategory;
+import gg.modl.backend.player.data.Player;
+import gg.modl.backend.punishment.data.Punishment;
+import gg.modl.backend.punishment.data.PunishmentDataView;
+import gg.modl.backend.punishment.data.ResolvedCategory;
 import gg.modl.backend.support.sql.SqlTestDatabase;
 import org.jspecify.annotations.Nullable;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
+import gg.modl.backend.player.address.IpGeo;
+import gg.modl.backend.punishment.repository.PunishmentRepository;
 
 public final class PlayerFixtures {
     public static final Instant NOW = SqlTestDatabase.START;
@@ -29,7 +34,12 @@ public final class PlayerFixtures {
     }
 
     public static String login(PlayerRepository players, String name, @Nullable String ip, @Nullable IpGeo geo, Instant at) {
-        return players.recordLogin(new LoginUpdate(uuid(name).toString(), name, ip, geo, null, null, at)).playerId();
+        return players.recordLogin(new LoginUpdate(uuid(name).toString(), name, ip, geo, null, null, at, Presence.OPEN)).playerId();
+    }
+
+    public static void seed(PlayerRepositories repositories, Player player) {
+        repositories.imports().importSnapshots(List.of(new PlayerSnapshot(player, NOW)), UnaryOperator.identity(),
+            ImportedAddressRetention.STANDARD);
     }
 
     public static IpGeo proxy() {

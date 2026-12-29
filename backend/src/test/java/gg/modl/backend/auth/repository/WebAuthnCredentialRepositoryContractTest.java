@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import gg.modl.backend.auth.data.WebAuthnCredential;
-import gg.modl.backend.database.DuplicateRowException;
-import gg.modl.backend.database.ValueTooLongException;
+import gg.modl.backend.database.failure.DuplicateRowException;
+import gg.modl.backend.database.failure.ValueTooLongException;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.SqlContractTest;
 import gg.modl.backend.support.sql.SqlTestDatabase;
@@ -36,7 +36,7 @@ class WebAuthnCredentialRepositoryContractTest {
             assertThat(credentials.findByCredentialId("Abc-_xyz")).contains(credential);
             assertThat(credentials.findByEmail(" Mod@Example.com ")).containsExactly(credential);
             assertThat(credentials.findByUserHandle("handle")).contains(credential);
-            assertThat(credentials.existsByEmail("MOD@example.com")).isTrue();
+            assertThat(credentials.countByEmail("MOD@example.com")).isEqualTo(1);
         }
     }
 
@@ -63,7 +63,7 @@ class WebAuthnCredentialRepositoryContractTest {
                 .isInstanceOf(DuplicateRowException.class);
 
             assertThat(credentials.findByCredentialId("shared")).contains(credential("id-1", EMAIL, "shared", 3));
-            assertThat(credentials.existsByEmail(OTHER)).isFalse();
+            assertThat(credentials.countByEmail(OTHER)).isZero();
         }
     }
 
@@ -153,8 +153,8 @@ class WebAuthnCredentialRepositoryContractTest {
             credentials.insertIfAbsent(credential("id-3", OTHER, "theirs", 0));
 
             assertThat(credentials.deleteAllByEmail("MOD@example.com")).isEqualTo(2);
-            assertThat(credentials.existsByEmail(EMAIL)).isFalse();
-            assertThat(credentials.existsByEmail(OTHER)).isTrue();
+            assertThat(credentials.countByEmail(EMAIL)).isZero();
+            assertThat(credentials.countByEmail(OTHER)).isEqualTo(1);
         }
     }
 
@@ -162,10 +162,10 @@ class WebAuthnCredentialRepositoryContractTest {
     void overlongColumnsAreRefused(DialectTarget target) {
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             WebAuthnCredentialRepository credentials = AuthRepositories.on(database).credentials();
-            WebAuthnCredential longName = credential("id-1", EMAIL, "name", 0);
-            longName.setName("n".repeat(256));
-            WebAuthnCredential longHandle = credential("id-1", EMAIL, "handle", 0);
-            longHandle.setUserHandle("h".repeat(256));
+            WebAuthnCredential longName =
+                new WebAuthnCredential("id-1", EMAIL, "name", PUBLIC_KEY, 0, "handle", "n".repeat(256), NOW, NOW);
+            WebAuthnCredential longHandle =
+                new WebAuthnCredential("id-1", EMAIL, "handle", PUBLIC_KEY, 0, "h".repeat(256), "Passkey", NOW, NOW);
 
             assertThatThrownBy(() -> credentials.insertIfAbsent(longName)).isInstanceOf(ValueTooLongException.class);
             assertThatThrownBy(() -> credentials.insertIfAbsent(longHandle)).isInstanceOf(ValueTooLongException.class);

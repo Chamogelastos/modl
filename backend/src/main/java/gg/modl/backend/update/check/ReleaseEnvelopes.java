@@ -1,9 +1,9 @@
 package gg.modl.backend.update.check;
 
-import gg.modl.backend.update.JacksonJsonMaps;
-import gg.modl.update.ReleaseKeys;
-import gg.modl.update.ReleaseVerificationException;
-import gg.modl.update.SignedRelease;
+import gg.modl.update.release.ReleaseVerificationException;
+import gg.modl.update.release.SignedRelease;
+import gg.modl.update.state.ReleaseTrust;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -15,14 +15,14 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @RequiredArgsConstructor
 public class ReleaseEnvelopes {
-    private final ReleaseKeys keys;
+    private final ReleaseTrust trust;
 
-    public SignedRelease verify(byte[] envelope) throws ReleaseVerificationException {
-        return SignedRelease.verify(envelope, keys, JacksonJsonMaps.INSTANCE);
+    public SignedRelease verify(byte[] envelope) throws ReleaseVerificationException, IOException {
+        return trust.verify(envelope);
     }
 
     public Optional<SignedRelease> reverify(@Nullable String storedEnvelope) {
-        if (storedEnvelope == null || keys.isEmpty()) {
+        if (storedEnvelope == null || !hasKeys()) {
             return Optional.empty();
         }
         try {
@@ -30,14 +30,22 @@ public class ReleaseEnvelopes {
         } catch (ReleaseVerificationException e) {
             log.warn("Ignored a stored release that no longer verifies: {}", e.getMessage());
             return Optional.empty();
+        } catch (IOException e) {
+            log.warn("Ignored a stored release, because the release key state could not be read: {}", e.getMessage());
+            return Optional.empty();
         }
     }
 
     public boolean hasKeys() {
-        return !keys.isEmpty();
+        try {
+            return trust.offersUpdates();
+        } catch (IOException e) {
+            log.warn("The release key state could not be read: {}", e.getMessage());
+            return false;
+        }
     }
 
-    static String text(byte[] envelope) {
+    public static String text(byte[] envelope) {
         return new String(envelope, StandardCharsets.UTF_8);
     }
 }

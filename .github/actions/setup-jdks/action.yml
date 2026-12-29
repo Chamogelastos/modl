@@ -1,0 +1,37 @@
+name: Set up the JDKs
+description: Installs the JDK that runs Gradle (toolchainVersion in gradle/gradle-daemon-jvm.properties), the JDK of the build toolchain (modl.serverJava in gradle.properties), and the oldest Java the plugin runs on (modl.minecraftJava in gradle.properties), and makes Gradle find all three
+
+runs:
+  using: composite
+  steps:
+    - name: Read the Java releases the build needs
+      id: releases
+      shell: bash
+      run: .github/scripts/java-releases.sh >> "$GITHUB_OUTPUT"
+
+    - id: minecraft
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: ${{ steps.releases.outputs.minecraft }}
+
+    - id: toolchain
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: ${{ steps.releases.outputs.toolchain }}
+
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: ${{ steps.releases.outputs.gradle }}
+
+    - name: Point Gradle at the toolchain JDKs
+      shell: bash
+      env:
+        TOOLCHAIN_JDK: ${{ steps.toolchain.outputs.path }}
+        MINECRAFT_JDK: ${{ steps.minecraft.outputs.path }}
+      run: |
+        gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+        mkdir -p "$gradle_home"
+        printf 'org.gradle.java.installations.paths=%s,%s\n' "$TOOLCHAIN_JDK" "$MINECRAFT_JDK" >> "$gradle_home/gradle.properties"

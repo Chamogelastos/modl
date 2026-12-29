@@ -1,5 +1,6 @@
 package gg.modl.backend.ai.usage;
 
+import gg.modl.backend.ai.capability.UsageGuard;
 import gg.modl.backend.ai.model.AiAttemptGate;
 import gg.modl.backend.ai.model.AiFailureKind;
 import gg.modl.backend.ai.model.AiUsageLimits;
@@ -14,30 +15,26 @@ import org.springframework.stereotype.Component;
 public class AiUsageGuard {
     private final AiRuntimeState runtime;
     private final AiReporterLimiter reporterLimiter;
-    private final AiConcurrencyLimiter concurrencyLimiter;
-    private final AiBudgetLedger ledger;
     private final Clock clock;
 
-    public Admission admit(@Nullable String reporterUuid, AiUsageLimits limits) {
-        if (!runtime.admitsCalls()) {
-            return Admission.paused();
+    public Admission admit(@Nullable String reporterUuid, String ticketId, AiUsageLimits limits) {
+        UsageGuard.Admission admission = runtime.admit(limits);
+        Optional<UsageGuard.Admitted> admitted = admission.granted();
+        if (admitted.isEmpty()) {
+            return admission.paused() ? Admission.paused() : Admission.refused(AiFailureKind.BUSY);
         }
-        Optional<AiConcurrencyLimiter.Permit> permit = concurrencyLimiter.acquire(limits.concurrentCalls());
-        if (permit.isEmpty()) {
-            return Admission.refused(AiFailureKind.BUSY);
-        }
-        if (!reporterLimiter.tryAcquire(reporterUuid, limits.reportsPerReporterPerHour(), clock.instant())) {
-            permit.get().close();
+        if (!reporterLimiter.tryAcquire(reporterUuid, ticketId, limits.reportsPerReporterPerHour(), clock.instant())) {
+            admitted.get().close();
             return Admission.refused(AiFailureKind.REPORTER_LIMIT);
         }
-        return Admission.admitted(permit.get());
+        return Admission.admitted(new Admitted(admitted.get()));
     }
 
     public AiAttemptGate meteredSends(AiUsageLimits limits) {
-        return () -> ledger.tryConsume(limits, clock.instant());
+        return () -> runtime.meter(limits);
     }
 
-    public record Admission(Optional<AiConcurrencyLimiter.Permit> permit, @Nullable AiFailureKind refusal) {
+    public record Admission(Optional<Admitted> admitted, @Nullable AiFailureKind refusal) {
         static Admission paused() {
             return new Admission(Optional.empty(), null);
         }
@@ -46,8 +43,21 @@ public class AiUsageGuard {
             return new Admission(Optional.empty(), kind);
         }
 
-        static Admission admitted(AiConcurrencyLimiter.Permit permit) {
-            return new Admission(Optional.of(permit), null);
+        static Admission admitted(Admitted admitted) {
+            return new Admission(Optional.of(admitted), null);
+        }
+    }
+
+    public static final class Admitted implements AutoCloseable {
+        private final UsageGuard.Admitted admitted;
+
+        private Admitted(UsageGuard.Admitted admitted) {
+            this.admitted = admitted;
+        }
+
+        @Override
+        public void close() {
+            admitted.close();
         }
     }
 }

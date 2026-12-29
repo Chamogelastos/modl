@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { ReplayPlayerInfo } from '../../engine/ReplayPlayer';
+import type { ReplayPlayerInfo } from '../../engine/replay-player';
 import { playerHudSubject } from './hud-visibility.ts';
 
 const viewed: ReplayPlayerInfo = {
   entityId: 7,
   uuid: '069a79f4-44e9-4726-a5be-fca90e38aaf5',
   name: 'Armored',
-  skinHash: null,
+  skin: null,
   slim: false,
   isTarget: true,
   present: true,

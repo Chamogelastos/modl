@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -65,6 +66,54 @@ class BackupSeriesTest {
     }
 
     @Test
+    void aBackupThatCannotBeRemovedIsNamedAndNeitherFailsTheNewOneNorKeepsTheOthers() throws IOException {
+        seed("20261101", "20261102", "20261103", "20261104");
+        IOException refused = new IOException("still open");
+        BackupFiles files = new BackupFiles(directory, CLOCK, ZoneOffset.UTC, archive -> {
+            if (archive.endsWith("modl-backup-20261102-040000.zip")) {
+                throw refused;
+            }
+            Files.delete(archive);
+        });
+
+        WrittenBackup backup = new BackupSeries(files, plentyOfSpace(), PREFIX, 2).write(ESTIMATE, BackupSeriesTest::writeArchive);
+
+        assertThat(backup.archive()).hasFileName("modl-backup-20261121-040000.zip").exists();
+        assertThat(backup.notRemoved()).singleElement().satisfies(kept -> {
+            assertThat(kept.description()).contains("modl-backup-20261102-040000.zip");
+            assertThat(kept.cause()).isSameAs(refused);
+        });
+        assertThat(archiveNames()).containsExactly(
+            "modl-backup-20261102-040000.zip", "modl-backup-20261104-040000.zip", "modl-backup-20261121-040000.zip");
+    }
+
+    @Test
+    void aProtectedBackupIsNeitherExpiredNorRemovedToMakeRoom() throws IOException {
+        seed("20261101", "20261102", "20261103");
+        Path oldest = directory.resolve("modl-backup-20261101-040000.zip");
+
+        WrittenBackup backup = series(shortBy(50), 1).protecting(Set.of(oldest)).write(ESTIMATE, BackupSeriesTest::writeArchive);
+
+        assertThat(backup.removedToMakeRoom()).extracting(path -> path.getFileName().toString())
+            .containsExactly("modl-backup-20261102-040000.zip");
+        assertThat(archiveNames()).containsExactly("modl-backup-20261101-040000.zip", "modl-backup-20261121-040000.zip");
+    }
+
+    @Test
+    void aProtectedBackupIsRecognizedThroughAnotherPathToTheSameFolder() throws IOException {
+        seed("20261101", "20261102");
+        Path link = Files.createSymbolicLink(directory.resolveSibling(directory.getFileName() + "-link"), directory);
+        try {
+            series(plentyOfSpace(), 1).protecting(Set.of(link.resolve("modl-backup-20261101-040000.zip")))
+                .write(ESTIMATE, BackupSeriesTest::writeArchive);
+        } finally {
+            Files.delete(link);
+        }
+
+        assertThat(archiveNames()).containsExactly("modl-backup-20261101-040000.zip", "modl-backup-20261121-040000.zip");
+    }
+
+    @Test
     void alwaysKeepsTheNewestBackup() throws IOException {
         seed("20261101");
         BackupSeries series = series(shortBy(1), 7);
@@ -108,7 +157,7 @@ class BackupSeriesTest {
     }
 
     private BackupSeries series(BackupDiskSpace diskSpace, int retained) {
-        return new BackupSeries(new BackupFiles(directory, CLOCK), diskSpace, PREFIX, retained);
+        return new BackupSeries(new BackupFiles(directory, CLOCK, ZoneOffset.UTC), diskSpace, PREFIX, retained);
     }
 
     private BackupDiskSpace plentyOfSpace() {

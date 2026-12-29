@@ -67,12 +67,6 @@ public interface AccountSecurityResponseOrBuilder extends
   boolean getSecondFactorRequired();
 
   /**
-   * <code>bool session_verified = 8 [json_name = "sessionVerified"];</code>
-   * @return The sessionVerified.
-   */
-  boolean getSessionVerified();
-
-  /**
    * <code>.modl.v1.SecondFactorState state = 9 [json_name = "state"];</code>
    * @return The enum numeric value on the wire for state.
    */
@@ -82,4 +76,15 @@ public interface AccountSecurityResponseOrBuilder extends
    * @return The state.
    */
   gg.modl.proto.modl.v1.SecondFactorState getState();
+
+  /**
+   * <code>.modl.v1.EmailChangeProof email_change_proof = 10 [json_name = "emailChangeProof"];</code>
+   * @return The enum numeric value on the wire for emailChangeProof.
+   */
+  int getEmailChangeProofValue();
+  /**
+   * <code>.modl.v1.EmailChangeProof email_change_proof = 10 [json_name = "emailChangeProof"];</code>
+   * @return The emailChangeProof.
+   */
+  gg.modl.proto.modl.v1.EmailChangeProof getEmailChangeProof();
 }

@@ -10,20 +10,24 @@ import static org.mockito.Mockito.when;
 
 import gg.modl.backend.audit.dto.response.AuditPunishmentTypeResponse;
 import gg.modl.backend.infrastructure.exception.ValidationException;
-import gg.modl.backend.player.data.punishment.Punishment;
-import gg.modl.backend.player.data.punishment.PunishmentPhase;
-import gg.modl.backend.player.repository.IssuerMatch;
-import gg.modl.backend.player.repository.PunishmentListCursor;
-import gg.modl.backend.player.repository.PunishmentListPage;
-import gg.modl.backend.player.repository.PunishmentListQuery;
-import gg.modl.backend.player.repository.PunishmentRecord;
-import gg.modl.backend.player.repository.PunishmentRepository;
-import gg.modl.backend.player.service.IssuerNameResolver;
+import gg.modl.backend.punishment.data.Punishment;
+import gg.modl.backend.punishment.data.PunishmentIssuerKind;
+import gg.modl.backend.punishment.data.PunishmentPhase;
+import gg.modl.backend.punishment.repository.IssuerCount;
+import gg.modl.backend.punishment.repository.IssuerMatch;
+import gg.modl.backend.punishment.repository.PunishmentListCursor;
+import gg.modl.backend.punishment.repository.PunishmentListPage;
+import gg.modl.backend.punishment.repository.PunishmentListQuery;
+import gg.modl.backend.punishment.repository.PunishmentRecord;
+import gg.modl.backend.punishment.repository.PunishmentRepository;
+import gg.modl.backend.punishment.type.PunishmentType;
+import gg.modl.backend.punishment.type.PunishmentTypeService;
+import gg.modl.backend.punishment.view.IssuerNameResolver;
 import gg.modl.backend.server.data.Server;
-import gg.modl.backend.settings.data.PunishmentType;
-import gg.modl.backend.settings.service.PunishmentTypeService;
 import gg.modl.backend.staff.dto.response.StaffResponse;
 import gg.modl.backend.staff.service.StaffService;
+import gg.modl.backend.storage.ObjectStorage;
+import gg.modl.backend.storage.service.StoredMediaLinks;
 import gg.modl.backend.support.TestServers;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -33,6 +37,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -49,7 +54,7 @@ class PunishmentAuditQueryServiceTest {
     private final IssuerNameResolver issuers = mock(IssuerNameResolver.class);
     private final StaffService staff = mock(StaffService.class);
     private final PunishmentAuditQueryService service = new PunishmentAuditQueryService(punishments, types, issuers,
-        staff, Clock.fixed(NOW, ZoneOffset.UTC));
+        staff, Clock.fixed(NOW, ZoneOffset.UTC), new StoredMediaLinks(mock(ObjectStorage.class)));
 
     @Test
     void deletedTypesAndOpaqueIssuerIdsAreResolved() {
@@ -57,6 +62,7 @@ class PunishmentAuditQueryServiceTest {
         punishment.setId("BAN00001");
         punishment.setTypeOrdinal(18);
         punishment.setIssuerId("k7m2qz9xv4b8c1d3");
+        punishment.setIssuerKind(PunishmentIssuerKind.STAFF);
         punishment.setIssued(NOW);
         when(punishments.pageListed(DEFAULT_QUERY, NOW, null, 200))
             .thenReturn(new PunishmentListPage(List.of(new PunishmentRecord("internal", "uuid", "Target", punishment, 0)), null));
@@ -122,6 +128,21 @@ class PunishmentAuditQueryServiceTest {
             new AuditPunishmentTypeResponse(21, "Spam (deleted)", 0, 2));
     }
 
+    @Test
+    void theStaffFilterNamesEveryStaffIssuerOnceUnderTheCurrentName() {
+        when(punishments.countByIssuer(Instant.EPOCH)).thenReturn(List.of(
+            new IssuerCount(PunishmentIssuerKind.STAFF, "renamed", "OldName", 4),
+            new IssuerCount(PunishmentIssuerKind.STAFF, null, "newname", 1),
+            new IssuerCount(PunishmentIssuerKind.STAFF, "removed", "Bob", 2),
+            new IssuerCount(PunishmentIssuerKind.STAFF, null, "alice", 1),
+            new IssuerCount(PunishmentIssuerKind.STAFF, "nameless", null, 1),
+            new IssuerCount(PunishmentIssuerKind.CONSOLE, null, "Console", 9),
+            new IssuerCount(PunishmentIssuerKind.AUTOMATED, null, "Automod", 3)));
+        when(issuers.batchResolve(Set.of("renamed", "removed", "nameless"), server)).thenReturn(Map.of("renamed", "NewName"));
+
+        assertThat(service.getPunishmentStaff(server)).containsExactly("alice", "Bob", "NewName");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"ISSUED:d:nocolon", "ISSUED:d:abc:id", "ISSUED:d:9223372036854775808:id", "ISSUED:d::id", "ISSUED:d:5:",
         "5:id", "DURATION:d:5:id", "ISSUED:a:5:id"})
@@ -138,6 +159,6 @@ class PunishmentAuditQueryServiceTest {
     }
 
     private static StaffResponse staffNamed(String id) {
-        return new StaffResponse(id, "alice@example.com", "Alice", "Moderator", "active", null, null, NOW);
+        return new StaffResponse(id, "alice@example.com", "Alice", "Moderator", StaffResponse.Kind.ACTIVE, null, null, NOW, List.of());
     }
 }

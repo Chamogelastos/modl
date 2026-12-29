@@ -12,26 +12,31 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import gg.modl.backend.infrastructure.exception.ForbiddenException;
-import gg.modl.backend.iplookup.service.AddressForwardingMonitor;
-import gg.modl.backend.iplookup.service.IpLookupService;
-import gg.modl.backend.player.PlayerService;
+import gg.modl.backend.instance.PublicUrls;
 import gg.modl.backend.player.data.Player;
 import gg.modl.backend.player.data.PlayerNoteKind;
 import gg.modl.backend.player.dto.response.CreateNoteResult;
-import gg.modl.backend.player.dto.response.PardonResult;
+import gg.modl.backend.player.notification.PlayerNotificationLinks;
 import gg.modl.backend.player.repository.PlayerParts;
 import gg.modl.backend.player.repository.PlayerRepository;
-import gg.modl.backend.player.repository.PunishmentRepository;
+import gg.modl.backend.player.sync.SyncProtoFactory;
+import gg.modl.backend.punishment.dto.response.PardonResult;
+import gg.modl.backend.punishment.enforcement.PlayerStatusCalculator;
+import gg.modl.backend.punishment.service.PunishmentLifecycleService;
+import gg.modl.backend.punishment.type.PunishmentTypeService;
+import gg.modl.backend.punishment.view.IssuerNameResolver;
+import gg.modl.backend.punishment.view.MinecraftPunishmentViews;
+import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.role.service.MinecraftIssuer;
 import gg.modl.backend.role.service.MinecraftIssuerAuthorizer;
 import gg.modl.backend.role.service.PermissionService;
 import gg.modl.backend.role.service.RoleAuthorization;
 import gg.modl.backend.role.service.RoleAuthorization.PerformerAuthority;
 import gg.modl.backend.server.data.Server;
-import gg.modl.backend.settings.service.PunishmentTypeService;
+import gg.modl.backend.support.ImmediateUnitOfWork;
 import gg.modl.backend.support.MutableClock;
 import gg.modl.backend.support.TestServers;
-import gg.modl.backend.ticket.repository.TicketRepository;
+import gg.modl.backend.ticket.service.MinecraftTicketService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -51,20 +56,24 @@ class MinecraftPlayerActionAuthorizationTest {
     private final PunishmentLifecycleService lifecycle = mock(PunishmentLifecycleService.class);
     private final RoleAuthorization roles = mock(RoleAuthorization.class);
     private final PermissionService permissions = mock(PermissionService.class);
+    private final PlayerNotes playerNotes =
+        new PlayerNotes(playerRepository, new ImmediateUnitOfWork(), mock(RealtimeEventPublisher.class));
     private final MinecraftPlayerService players = new MinecraftPlayerService(
         playerService,
         playerRepository,
-        mock(PunishmentRepository.class),
-        mock(TicketRepository.class),
+        mock(MinecraftTicketService.class),
         mock(PlayerStatusCalculator.class),
         mock(PunishmentTypeService.class),
         lifecycle,
-        mock(AccountLinkingService.class),
         mock(IssuerNameResolver.class),
-        mock(IpLookupService.class),
-        mock(AddressForwardingMonitor.class),
         new MinecraftIssuerAuthorizer(roles, permissions),
-        new MutableClock(Instant.parse("2026-01-01T00:00:00Z")));
+        new MutableClock(Instant.parse("2026-01-01T00:00:00Z")),
+        mock(MinecraftPunishmentViews.class),
+        playerNotes,
+        new PlayerWarnings(playerRepository, playerNotes, new ImmediateUnitOfWork(), mock(IssuerNameResolver.class),
+            mock(RealtimeEventPublisher.class), new SyncProtoFactory(), new PlayerNotificationLinks(mock(PublicUrls.class)),
+            new MutableClock(Instant.parse("2026-01-01T00:00:00Z"))),
+        new PlayerPresence(new ImmediateUnitOfWork(), playerRepository, mock(RealtimeEventPublisher.class)));
 
     @ParameterizedTest
     @EnumSource(PlayerNoteKind.class)
@@ -133,7 +142,7 @@ class MinecraftPlayerActionAuthorizationTest {
     @Test
     void theParentPermissionAllowsAPlayerPardon() {
         staffHolding(PermissionService.PUNISHMENT_MODIFY);
-        when(playerService.findBestByUsername(server, "Steve", PlayerParts.PUNISHMENTS))
+        when(playerService.findBestByUsername("Steve", PlayerParts.PUNISHMENTS))
             .thenReturn(Optional.of(Player.builder().id("player-id").minecraftUuid(PLAYER).punishments(List.of()).build()));
 
         PardonResult result = players.pardonPlayer(server, "Steve", null, "Mod", staff(), null);
@@ -143,7 +152,7 @@ class MinecraftPlayerActionAuthorizationTest {
 
     @Test
     void anUnknownStaffIdIsRefused() {
-        when(roles.minecraftPerformer(server, STAFF)).thenReturn(PerformerAuthority.unidentified());
+        when(roles.staffPerformer(server, STAFF)).thenReturn(PerformerAuthority.unidentified());
 
         assertThatThrownBy(() -> players.pardonPlayer(server, "Steve", null, "Mod", staff(), null))
             .isInstanceOf(ForbiddenException.class);
@@ -161,7 +170,7 @@ class MinecraftPlayerActionAuthorizationTest {
 
     private void staffHolding(String... held) {
         List<String> granted = List.of(held);
-        when(roles.minecraftPerformer(server, STAFF)).thenReturn(new PerformerAuthority("mod@example.com", ROLE, false, true));
+        when(roles.staffPerformer(server, STAFF)).thenReturn(new PerformerAuthority("mod@example.com", ROLE, false, true));
         when(permissions.hasPermission(eq(server), eq(ROLE), anyString())).thenAnswer(call ->
             granted.stream().anyMatch(permission -> RoleAuthorization.permissionImplies(permission, call.getArgument(2))));
     }

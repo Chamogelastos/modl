@@ -1,0 +1,107 @@
+GET /v1/minecraft/migration/jobs/latest
+GET /v1/minecraft/migration/jobs/{jobId}
+GET /v1/minecraft/players/{uuid}/chat-logs
+GET /v1/minecraft/players/{uuid}/command-logs
+GET /v1/minecraft/players/{uuid}/standing
+GET /v2/minecraft/compatibility
+GET /v3/minecraft/live-moderation/rules
+GET /v3/minecraft/players
+GET /v3/minecraft/players/by-name
+GET /v3/minecraft/players/online
+GET /v3/minecraft/players/{uuid}
+GET /v3/minecraft/players/{uuid}/linked-accounts
+GET /v3/minecraft/players/{uuid}/notes
+GET /v3/minecraft/players/{uuid}/punishments
+GET /v3/minecraft/players/{uuid}/reports
+GET /v3/minecraft/punishments/preview
+GET /v3/minecraft/punishments/recent
+GET /v3/minecraft/punishments/types
+GET /v3/minecraft/punishments/{punishmentId}
+GET /v3/minecraft/reports
+GET /v3/minecraft/reports/player/{uuid}
+GET /v3/minecraft/roles
+GET /v3/minecraft/roles/{id}
+GET /v3/minecraft/staff
+GET /v3/minecraft/staff/permissions
+GET /v3/minecraft/status
+GET /v3/minecraft/tickets
+GET /v3/minecraft/tickets/player/{uuid}
+GET /v3/minecraft/tickets/{id}
+POST /v1/minecraft/migration/jobs
+POST /v1/minecraft/migration/jobs/{jobId}/end
+POST /v1/minecraft/migration/jobs/{jobId}/progress
+POST /v1/minecraft/panel/link-account
+POST /v1/minecraft/panel/login-link
+POST /v1/minecraft/replays/confirm/{replayId}
+POST /v1/minecraft/replays/upload
+POST /v1/minecraft/staff/2fa/generate
+POST /v2/minecraft/players/sync
+POST /v2/minecraft/startup
+POST /v3/minecraft/notifications/acknowledge
+POST /v3/minecraft/players/chat-log
+POST /v3/minecraft/players/command-log
+POST /v3/minecraft/players/disconnect
+POST /v3/minecraft/players/join
+POST /v3/minecraft/players/login-check
+POST /v3/minecraft/players/lookup
+POST /v3/minecraft/players/lookup-profile
+POST /v3/minecraft/players/pardon
+POST /v3/minecraft/players/sync
+POST /v3/minecraft/players/update-server
+POST /v3/minecraft/players/{uuid}/notes
+POST /v3/minecraft/players/{uuid}/voice-capture
+POST /v3/minecraft/players/{uuid}/watch
+POST /v3/minecraft/punishments/acknowledge
+POST /v3/minecraft/punishments/create
+POST /v3/minecraft/punishments/dynamic
+POST /v3/minecraft/punishments/{punishmentId}/duration
+POST /v3/minecraft/punishments/{punishmentId}/evidence
+POST /v3/minecraft/punishments/{punishmentId}/note
+POST /v3/minecraft/punishments/{punishmentId}/pardon
+POST /v3/minecraft/punishments/{punishmentId}/stat-wipe-acknowledge
+POST /v3/minecraft/punishments/{punishmentId}/tickets
+POST /v3/minecraft/punishments/{punishmentId}/toggle
+POST /v3/minecraft/punishments/{punishmentId}/upload-token
+POST /v3/minecraft/reports/{id}/dismiss
+POST /v3/minecraft/reports/{id}/resolve
+POST /v3/minecraft/staff/disconnect
+POST /v3/minecraft/tickets
+POST /v3/minecraft/tickets/by-ids
+POST /v3/minecraft/tickets/unfinished
+POST /v3/minecraft/tickets/{id}/claim
+POST /v3/minecraft/tickets/{ticketId}/evidence
+POST /v3/minecraft/voice-clips/upload
+POST /v3/minecraft/voice-clips/{clipId}/confirm
+POST /v3/minecraft/voice/activity
+POST /v3/minecraft/voice/exemptions
+POST /v3/minecraft/voice/segments
+PUT /v1/minecraft/migration/jobs/{jobId}/file
+PUT /v3/minecraft/roles/{id}/permissions
+PUT /v3/minecraft/staff/{id}/role
+RESPONSE POST /v1/minecraft/replays/upload method
+RESPONSE POST /v1/minecraft/replays/upload replayId
+RESPONSE POST /v1/minecraft/replays/upload requiredHeaders
+RESPONSE POST /v1/minecraft/replays/upload status
+RESPONSE POST /v1/minecraft/replays/upload uploadUrl
+RESPONSE POST /v1/minecraft/replays/confirm/{replayId} message
+RESPONSE POST /v1/minecraft/replays/confirm/{replayId} status
+RESPONSE POST /v1/minecraft/replays/confirm/{replayId} success
+TOPIC SERVER_ROLE_CORE TOPIC_MINECRAFT_PERMISSIONS 10
+TOPIC SERVER_ROLE_CORE TOPIC_MINECRAFT_PUNISHMENT_TYPES 11
+TOPIC SERVER_ROLE_CORE TOPIC_MINECRAFT_STAFF_NOTIFICATIONS 12
+TOPIC SERVER_ROLE_CORE TOPIC_MINECRAFT_PUNISHMENTS 14
+TOPIC SERVER_ROLE_CORE TOPIC_MINECRAFT_PLAYER_NOTIFICATIONS 15
+TOPIC SERVER_ROLE_CORE TOPIC_MINECRAFT_STAFF_2FA 16
+TOPIC SERVER_ROLE_CORE TOPIC_NETWORK_MEMBER_ACTIONS 26
+TOPIC SERVER_ROLE_CORE TOPIC_NETWORK_REPLAY_CAPTURE 27
+TOPIC SERVER_ROLE_CORE TOPIC_NETWORK_ROSTER 28
+TOPIC SERVER_ROLE_CORE TOPIC_MINECRAFT_FEATURE_SETTINGS 29
+TOPIC SERVER_ROLE_CORE TOPIC_NETWORK_VOICE 30
+TOPIC SERVER_ROLE_CORE TOPIC_NETWORK_MODERATION_PAGES 31
+TOPIC SERVER_ROLE_CORE TOPIC_MINECRAFT_SERVER_UPDATE 32
+TOPIC SERVER_ROLE_MEMBER TOPIC_NETWORK_MODERATION 25
+TOPIC SERVER_ROLE_MEMBER TOPIC_NETWORK_REPLAY_CAPTURE 27
+TOPIC SERVER_ROLE_MEMBER TOPIC_MINECRAFT_FEATURE_SETTINGS 29
+TOPIC SERVER_ROLE_MEMBER TOPIC_NETWORK_VOICE 30
+TOPIC SERVER_ROLE_MEMBER TOPIC_NETWORK_MODERATION_PAGES 31
+TOPIC SERVER_ROLE_MEMBER TOPIC_MINECRAFT_SERVER_UPDATE 32

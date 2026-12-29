@@ -11,12 +11,6 @@ public interface PublicSettingsResponseOrBuilder extends
     com.google.protobuf.MessageOrBuilder {
 
   /**
-   * <code>bool server_exists = 1 [json_name = "serverExists"];</code>
-   * @return The serverExists.
-   */
-  boolean getServerExists();
-
-  /**
    * <code>string server_display_name = 2 [json_name = "serverDisplayName"];</code>
    * @return The serverDisplayName.
    */
@@ -51,21 +45,6 @@ public interface PublicSettingsResponseOrBuilder extends
    */
   com.google.protobuf.ByteString
       getHomepageIconUrlBytes();
-
-  /**
-   * <code>.google.protobuf.Struct ticket_forms = 5 [json_name = "ticketForms"];</code>
-   * @return Whether the ticketForms field is set.
-   */
-  boolean hasTicketForms();
-  /**
-   * <code>.google.protobuf.Struct ticket_forms = 5 [json_name = "ticketForms"];</code>
-   * @return The ticketForms.
-   */
-  com.google.protobuf.Struct getTicketForms();
-  /**
-   * <code>.google.protobuf.Struct ticket_forms = 5 [json_name = "ticketForms"];</code>
-   */
-  com.google.protobuf.StructOrBuilder getTicketFormsOrBuilder();
 
   /**
    * <code>string default_language = 8 [json_name = "defaultLanguage"];</code>
@@ -122,4 +101,37 @@ public interface PublicSettingsResponseOrBuilder extends
    */
   com.google.protobuf.ByteString
       getCustomCssRevisionBytes();
+
+  /**
+   * <code>string passkey_rp_id = 14 [json_name = "passkeyRpId"];</code>
+   * @return The passkeyRpId.
+   */
+  java.lang.String getPasskeyRpId();
+  /**
+   * <code>string passkey_rp_id = 14 [json_name = "passkeyRpId"];</code>
+   * @return The bytes for passkeyRpId.
+   */
+  com.google.protobuf.ByteString
+      getPasskeyRpIdBytes();
+
+  /**
+   * <code>.modl.v1.TicketFormSettings ticket_form_settings = 15 [json_name = "ticketFormSettings"];</code>
+   * @return Whether the ticketFormSettings field is set.
+   */
+  boolean hasTicketFormSettings();
+  /**
+   * <code>.modl.v1.TicketFormSettings ticket_form_settings = 15 [json_name = "ticketFormSettings"];</code>
+   * @return The ticketFormSettings.
+   */
+  gg.modl.proto.modl.v1.TicketFormSettings getTicketFormSettings();
+  /**
+   * <code>.modl.v1.TicketFormSettings ticket_form_settings = 15 [json_name = "ticketFormSettings"];</code>
+   */
+  gg.modl.proto.modl.v1.TicketFormSettingsOrBuilder getTicketFormSettingsOrBuilder();
+
+  /**
+   * <code>bool homepage_enabled = 16 [json_name = "homepageEnabled"];</code>
+   * @return The homepageEnabled.
+   */
+  boolean getHomepageEnabled();
 }

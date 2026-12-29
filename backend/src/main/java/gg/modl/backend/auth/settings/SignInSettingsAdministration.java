@@ -7,7 +7,7 @@ import gg.modl.backend.auth.session.AuthSessionData;
 import gg.modl.backend.auth.signin.AccountFactors;
 import gg.modl.backend.auth.staffsecurity.StaffSecurityEntry;
 import gg.modl.backend.auth.staffsecurity.StaffSecurityService;
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.log.service.PanelActionAuditor;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.settings.service.VersionedSettings;
@@ -61,7 +61,7 @@ public class SignInSettingsAdministration {
         List<StaffSecurityEntry> entries = staffSecurityService.list(server);
         int withoutPassword = (int) entries.stream().filter(entry -> !entry.hasPassword()).count();
         int withoutSecondFactor = (int) entries.stream().filter(entry -> !entry.hasSecondFactor()).count();
-        return new SignInSettingsOverview(state.data(), state.version(), entries.size(), withoutPassword, withoutSecondFactor);
+        return new SignInSettingsOverview(state.data(), state.version(), withoutPassword, withoutSecondFactor);
     }
 
     private static String describeChange(SignInSettings current, SignInSettings requested) {

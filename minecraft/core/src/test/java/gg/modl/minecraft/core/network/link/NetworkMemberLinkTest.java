@@ -5,12 +5,13 @@ import gg.modl.minecraft.core.network.MemberActionKind;
 import gg.modl.minecraft.core.network.MemberActionOutcome;
 import gg.modl.minecraft.core.network.ModerationSnapshot;
 import gg.modl.minecraft.core.network.ModerationSnapshotListener;
-import gg.modl.minecraft.core.service.ActiveRecording;
-import gg.modl.minecraft.core.service.RecordingOrigin;
-import gg.modl.minecraft.core.service.ReplayCaptureStatus;
-import gg.modl.minecraft.core.service.ReplayMemory;
-import gg.modl.minecraft.core.service.ReplayRecordingOutcome;
-import gg.modl.minecraft.core.service.ReplayRecordingResult;
+import gg.modl.minecraft.core.realtime.TerminationReason;
+import gg.modl.minecraft.core.replay.ActiveRecording;
+import gg.modl.minecraft.core.replay.RecordingOrigin;
+import gg.modl.minecraft.core.replay.ReplayCaptureStatus;
+import gg.modl.minecraft.core.replay.ReplayMemory;
+import gg.modl.minecraft.core.replay.ReplayRecordingOutcome;
+import gg.modl.minecraft.core.replay.ReplayRecordingResult;
 import gg.modl.minecraft.core.support.RecordingPluginLogger;
 import gg.modl.proto.modl.v1.ModerationStateEvent;
 import gg.modl.proto.modl.v1.RealtimeEnvelope;
@@ -55,13 +56,6 @@ class NetworkMemberLinkTest {
     @AfterEach
     void stop() {
         link.shutdown();
-    }
-
-    @Test
-    void aReplacedSessionNamesTheServerAndTheFix() {
-        assertEquals("[network] Another server connected to the modl network as lobby with this server key, so this server was "
-                + "disconnected; reconnecting in 60 seconds. Give every server its own key "
-                + "(Panel > Settings > General > Minecraft servers > Add server).", NetworkMemberLink.replacedNotice("lobby"));
     }
 
     @Test
@@ -115,6 +109,18 @@ class NetworkMemberLinkTest {
     }
 
     @Test
+    void aPagedSnapshotReachesTheReconcilerOnceItIsComplete() {
+        ModerationStateEvent.Builder page = ModerationStateEvent.newBuilder().setSourceInstanceId("proxy-1").setEpoch("e")
+                .setRevision(3).setPageCount(2);
+
+        link.onModeration(page.setPage(0).build());
+        assertTrue(events.isEmpty());
+        link.onModeration(page.setPage(1).build());
+
+        assertEquals(Collections.singletonList("accept hub:proxy-1 3"), events);
+    }
+
+    @Test
     void statWipesWithAnInvalidPlayerIdAreSkipped() {
         link.onStatWipes(StatWipePushEvent.newBuilder()
                 .addStatWipes(SyncPendingStatWipe.newBuilder().setMinecraftUuid("bad").setUsername("Steve").setPunishmentId("p1"))
@@ -134,11 +140,14 @@ class NetworkMemberLinkTest {
     }
 
     @Test
-    void theConsoleLinesNameTheServerAndTheRemedy() {
-        assertEquals("[network] Connected to the modl network at https://panel.example as lobby.",
-                NetworkMemberLink.connectedNotice("https://panel.example", "lobby"));
-        assertEquals("[network] Connected to the modl network at https://panel.example.",
-                NetworkMemberLink.connectedNotice("https://panel.example", ""));
+    void anEndedNetworkLinkSaysStaffToolsStayOffUntilARestart() {
+        assertEquals("[network] Staff tools on this server stay off: the modl server ended live updates "
+                + "(protocol violation). Restart this server once it is fixed.",
+                NetworkMemberLink.endedNotice(TerminationReason.PROTOCOL_VIOLATION));
+    }
+
+    @Test
+    void aRejectedKeyNamesTheConfigFile() {
         assertTrue(NetworkMemberLink.rejectedKeyNotice("plugins/modl/connection.yml").endsWith("plugins/modl/connection.yml."));
     }
 

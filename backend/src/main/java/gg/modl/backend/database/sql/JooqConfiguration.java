@@ -1,9 +1,11 @@
 package gg.modl.backend.database.sql;
 
-import gg.modl.backend.database.ConstraintViolations;
 import gg.modl.backend.database.DatabaseDialect;
-import gg.modl.backend.database.DiskFullNotice;
+import gg.modl.backend.database.failure.ConstraintViolations;
+import gg.modl.backend.database.failure.DiskFullNotice;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import java.sql.Connection;
+import java.time.Clock;
 import javax.sql.DataSource;
 import org.jooq.DSLContext;
 import org.jooq.ExecuteListenerProvider;
@@ -19,8 +21,8 @@ import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 @Configuration(proxyBeanMethods = false)
 public class JooqConfiguration {
     @Bean
-    DiskFullNotice diskFullNotice(OperatorNotice notice) {
-        return new DiskFullNotice(notice);
+    DiskFullNotice diskFullNotice(OperatorNotice notice, Clock clock) {
+        return new DiskFullNotice(notice, clock);
     }
 
     @Bean
@@ -58,6 +60,10 @@ public class JooqConfiguration {
         return new Settings()
             .withRenderSchema(false)
             .withExecuteLogging(false);
+    }
+
+    static DSLContext unlistened(Connection connection, DatabaseDialect dialect) {
+        return DSL.using(connection, dialect.sqlDialect(), settings());
     }
 
     private static ExecuteListenerProvider[] listeners(StatementDeadline statementDeadline, ConstraintViolations violations) {

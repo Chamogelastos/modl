@@ -1,7 +1,9 @@
 package gg.modl.minecraft.spigot.features.command;
 
+import gg.modl.minecraft.features.FeaturesReloadPolicy;
 import gg.modl.minecraft.features.FeaturesReloadPresenter;
-import gg.modl.minecraft.spigot.Colors;
+import gg.modl.minecraft.spigot.SpigotChat;
+import gg.modl.minecraft.spigot.command.SpigotCommandOrigins;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -18,18 +20,20 @@ public class ModlServerCommand implements CommandExecutor, TabCompleter {
     private static final String RELOAD_PERMISSION = "modl.server.reload";
 
     private final FeaturesReloadPresenter presenter;
+    private final SpigotCommandOrigins origins;
+    private final SpigotChat chat;
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!sender.hasPermission(RELOAD_PERMISSION)) {
-            sender.sendMessage(Colors.get(presenter.noPermission()));
+        if (!FeaturesReloadPolicy.admits(origins.of(sender), () -> sender.hasPermission(RELOAD_PERMISSION))) {
+            chat.send(sender, presenter.noPermission());
             return true;
         }
         if (args.length != 1 || !RELOAD_ARGUMENT.equalsIgnoreCase(args[0])) {
-            sender.sendMessage(Colors.get(presenter.usage()));
+            chat.send(sender, presenter.usage());
             return true;
         }
-        presenter.reload(message -> sender.sendMessage(Colors.get(message)));
+        presenter.reload(line -> chat.send(sender, line));
         return true;
     }
 

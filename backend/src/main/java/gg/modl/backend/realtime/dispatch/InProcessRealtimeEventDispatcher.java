@@ -15,7 +15,7 @@ import org.springframework.web.socket.WebSocketSession;
 @Component
 @RequiredArgsConstructor
 public class InProcessRealtimeEventDispatcher implements RealtimeEventDispatcher {
-    private static final RealtimeDispatchResult ACCEPTED = new RealtimeDispatchResult(0, 0, 0);
+    private static final String DISPATCH_OVERFLOW_REASON = "dispatch_overflow";
 
     private final RealtimeConnectionRegistry connectionRegistry;
     private final RealtimeCodec codec;
@@ -25,16 +25,28 @@ public class InProcessRealtimeEventDispatcher implements RealtimeEventDispatcher
     private final RealtimeDispatchExecutor dispatchExecutor;
 
     @Override
-    public RealtimeDispatchResult publish(RealtimeOutboundEvent event) {
-        dispatchExecutor.execute(event.serverId(), () -> dispatch(event));
-        return ACCEPTED;
+    public void publish(RealtimeOutboundEvent event) {
+        if (dispatchExecutor.tryExecute(() -> dispatch(event))) {
+            metrics.recordDispatchAccepted();
+            return;
+        }
+        metrics.recordDispatchOverflow();
+        closeMissedSubscribers(event);
+    }
+
+    private void closeMissedSubscribers(RealtimeOutboundEvent event) {
+        for (RealtimeConnectionRegistry.RealtimeConnectionSnapshot snapshot : connectionRegistry.snapshot()) {
+            if (matches(event, snapshot.state(), snapshot.session())) {
+                sessionOperations.closeOverloaded(snapshot.session(), snapshot.state(), DISPATCH_OVERFLOW_REASON);
+            }
+        }
     }
 
     private void dispatch(RealtimeOutboundEvent event) {
         try {
             fanOut(event);
         } catch (RuntimeException exception) {
-            log.warn("Failed to fan out realtime event topic={} server={}", event.topic(), event.serverId(), exception);
+            log.warn("Failed to fan out realtime event topic={}", event.topic(), exception);
         }
     }
 
@@ -45,19 +57,17 @@ public class InProcessRealtimeEventDispatcher implements RealtimeEventDispatcher
         }
 
         byte[] payload = codec.outboundPayload(event.envelope());
-        for (RealtimeConnectionRegistry.RealtimeConnectionSnapshot snapshot : connectionRegistry.snapshotByServer(event.serverId())) {
+        for (RealtimeConnectionRegistry.RealtimeConnectionSnapshot snapshot : connectionRegistry.snapshot()) {
             RealtimeConnectionState state = snapshot.state();
             WebSocketSession session = snapshot.session();
             if (!matches(event, state, session)) {
                 continue;
             }
 
-            state.recordDeliveryAttempt();
             metrics.recordSendAttempt(state, event);
             if (sessionOperations.deliver(session, state, new BinaryMessage(payload))) {
                 metrics.recordSendSuccess(state, event);
             } else {
-                state.recordDeliveryFailure();
                 metrics.recordSendFailure(state, event, new IllegalStateException("Realtime delivery failed"));
             }
         }
@@ -68,8 +78,6 @@ public class InProcessRealtimeEventDispatcher implements RealtimeEventDispatcher
             && !state.isClosing()
             && !connectionRegistry.isTerminal(session)
             && state.isAuthenticated()
-            && event.serverId().equals(state.getServerId())
             && state.isSubscribedTo(event.topic());
     }
-
 }

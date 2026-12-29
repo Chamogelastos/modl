@@ -11,8 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class Libraries {
-    public static final String BUNDLED_DIRECTORY = "modl-libs";
-    public static final LibraryRecord PROTO = LibraryVersions.PROTO.bundledIn(BUNDLED_DIRECTORY);
+    public static final LibraryRecord PROTO = LibraryVersions.PROTO.bundledIn(PluginJarLayout.BUNDLED_LIBRARIES_DIRECTORY);
     public static final LibraryRecord IMPORT_HSQLDB = LibraryVersions.IMPORT_HSQLDB;
     public static final LibraryRecord IMPORT_H2_LEGACY = LibraryVersions.IMPORT_H2_LEGACY;
     public static final LibraryRecord IMPORT_SQLITE = LibraryVersions.IMPORT_SQLITE;
@@ -27,7 +26,7 @@ public final class Libraries {
             LibraryVersions.JAVA_WEBSOCKET,
             LibraryVersions.LAMP_COMMON,
             LibraryVersions.LAMP_BRIGADIER,
-            LibraryVersions.SLF4J_API
+            LibraryVersions.RE2J
     ));
 
     private static final Map<PlatformType, List<LibraryRecord>> BY_PLATFORM = byPlatform();
@@ -42,10 +41,22 @@ public final class Libraries {
 
     private static Map<PlatformType, List<LibraryRecord>> byPlatform() {
         Map<PlatformType, List<LibraryRecord>> libraries = new EnumMap<>(PlatformType.class);
-        libraries.put(PlatformType.SPIGOT, onEveryPlatformAnd(LibraryVersions.LAMP_BUKKIT, LibraryVersions.SLF4J_SIMPLE));
-        libraries.put(PlatformType.BUNGEECORD, onEveryPlatformAnd(LibraryVersions.LAMP_BUNGEE));
-        libraries.put(PlatformType.VELOCITY, onEveryPlatformAnd(LibraryVersions.LAMP_VELOCITY));
+        libraries.put(PlatformType.SPIGOT,
+                onEveryPlatformAnd(LibraryVersions.SLF4J_API, LibraryVersions.LAMP_BUKKIT, LibraryVersions.SLF4J_SIMPLE));
+        libraries.put(PlatformType.BUNGEECORD, onEveryPlatformAnd(LibraryVersions.SLF4J_API, LibraryVersions.LAMP_BUNGEE));
+        libraries.put(PlatformType.VELOCITY, onEveryPlatformAnd(LibraryVersions.SLF4J_API, LibraryVersions.LAMP_VELOCITY));
+        libraries.put(PlatformType.FABRIC, relocatedForSharedClassLoader(EVERY_PLATFORM));
+        libraries.put(PlatformType.NEOFORGE, Collections.<LibraryRecord>emptyList());
+        libraries.put(PlatformType.FORGE, Collections.<LibraryRecord>emptyList());
         return Collections.unmodifiableMap(libraries);
+    }
+
+    private static List<LibraryRecord> relocatedForSharedClassLoader(List<LibraryRecord> platformLibraries) {
+        List<LibraryRecord> libraries = new ArrayList<>();
+        for (LibraryRecord library : platformLibraries) {
+            libraries.add(library.relocatedBy(LibraryVersions.SHARED_CLASS_LOADER_RELOCATIONS));
+        }
+        return Collections.unmodifiableList(libraries);
     }
 
     private static List<LibraryRecord> onEveryPlatformAnd(LibraryRecord... platformLibraries) {

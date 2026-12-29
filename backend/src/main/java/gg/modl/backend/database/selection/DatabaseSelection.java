@@ -1,9 +1,11 @@
 package gg.modl.backend.database.selection;
 
 import gg.modl.backend.database.DataDirectoryProperties;
+import gg.modl.backend.database.sql.MissingCopy;
 import gg.modl.backend.database.sql.PendingTargetCheck;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import gg.modl.backend.infrastructure.startup.StartRefusedException;
 import gg.modl.backend.instance.PanelLocations;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -47,9 +49,9 @@ public final class DatabaseSelection {
     public static DatabaseSelection resolve(SqlDatabaseProperties configured, DataDirectoryProperties dataDirectory,
                                             PendingTargetProbe probe, ArrivalWait wait, OperatorNotice notice) {
         DatabaseChoiceFile file = new DatabaseChoiceFile(dataDirectory.root());
+        discardUnfinishedWrite(file);
         if (configured.externalUrl().isPresent()) {
-            retireOverridden(file, notice);
-            return new DatabaseSelection(configured, configured, Source.CONFIGURATION, file, PanelDatabaseChoice.initial());
+            return new DatabaseSelection(configured, configured, Source.CONFIGURATION, file, overriddenChoice(file, notice));
         }
         PanelDatabaseChoice stored = readRequired(file).orElseGet(PanelDatabaseChoice::initial);
         if (stored.pending()) {
@@ -121,6 +123,13 @@ public final class DatabaseSelection {
         update(choice.adopted());
     }
 
+    synchronized void retireOverridden(OperatorNotice notice) {
+        if (managed()) {
+            retire(file, notice);
+            choice = PanelDatabaseChoice.initial();
+        }
+    }
+
     public synchronized Optional<StartReport> settleStart() {
         if (managed() || choice.pending() || choice.settled()) {
             return Optional.empty();
@@ -134,8 +143,8 @@ public final class DatabaseSelection {
         return report;
     }
 
-    public synchronized DatabaseConnection abandonPending(String reason) {
-        update(choice.fellBack(new MoveFailure(COPY_MISSING_CODE, COPY_MISSING_MESSAGE, reason)));
+    public synchronized DatabaseConnection abandonPending(MissingCopy missing) {
+        update(choice.fellBack(new MoveFailure(COPY_MISSING_CODE, COPY_MISSING_MESSAGE, missing.reason())));
         return choice.selected();
     }
 
@@ -168,7 +177,7 @@ public final class DatabaseSelection {
                                                     SqlDatabaseProperties configured, ArrivalWait wait, OperatorNotice notice) {
         String token = stored.moveToken();
         if (token == null) {
-            return PendingTargetCheck.Result.refused(PendingTargetCheck.NO_COPY);
+            return PendingTargetCheck.Result.missing(MissingCopy.NO_MOVE_RECORD);
         }
         SqlDatabaseProperties target = stored.selected().properties(configured);
         long started = wait.now();
@@ -214,12 +223,38 @@ public final class DatabaseSelection {
         try {
             return file.read();
         } catch (IOException e) {
-            throw new IllegalStateException(e.getMessage() + ". Restore it, or remove it to use the built-in SQLite database again;"
+            throw new StartRefusedException(e.getMessage() + ". Restore it, or remove it to use the built-in SQLite database again;"
                 + " MODL_DATABASE_URL also overrides it.", e);
         }
     }
 
-    private static void retireOverridden(DatabaseChoiceFile file, OperatorNotice notice) {
+    private static PanelDatabaseChoice overriddenChoice(DatabaseChoiceFile file, OperatorNotice notice) {
+        Optional<PanelDatabaseChoice> moving = readTolerantly(file).filter(PanelDatabaseChoice::pending);
+        if (moving.isPresent()) {
+            return PanelDatabaseChoice.overridden(moving.get());
+        }
+        retire(file, notice);
+        return PanelDatabaseChoice.initial();
+    }
+
+    private static Optional<PanelDatabaseChoice> readTolerantly(DatabaseChoiceFile file) {
+        try {
+            return file.read();
+        } catch (IOException e) {
+            log.warn("Could not read {}, which the configured database overrides: {}", file.path(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static void discardUnfinishedWrite(DatabaseChoiceFile file) {
+        try {
+            file.discardUnfinishedWrite();
+        } catch (IOException e) {
+            log.warn("Could not remove the leftovers of an unfinished write beside {}: {}", file.path(), e.getMessage());
+        }
+    }
+
+    private static void retire(DatabaseChoiceFile file, OperatorNotice notice) {
         try {
             file.retire().ifPresent(kept -> notice.publish("The database is set by MODL_DATABASE_URL or connection.yml, so modl no"
                 + " longer uses the one chosen in the panel. Its choice was kept as {}.", kept));

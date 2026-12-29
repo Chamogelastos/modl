@@ -7,8 +7,8 @@ import gg.modl.backend.role.repository.StaffRoleRepository;
 import gg.modl.backend.staff.data.Staff;
 import gg.modl.backend.staff.repository.StaffRepository;
 import gg.modl.backend.server.data.Server;
-import gg.modl.backend.settings.data.PunishmentType;
-import gg.modl.backend.settings.service.PunishmentTypeService;
+import gg.modl.backend.punishment.type.PunishmentType;
+import gg.modl.backend.punishment.type.PunishmentTypeService;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -79,6 +79,11 @@ public class PermissionService {
     public static final String STAFF_INTERCEPT = "staff.intercept";
     public static final String STAFF_CHATLOGS = "staff.chatlogs";
     public static final String STAFF_COMMANDLOGS = "staff.commandlogs";
+    public static final String VOICE_LISTEN = "voice.listen";
+    public static final String VOICE_CAPTURE = "voice.capture";
+    public static final String VOICE_WATCH = "voice.watch";
+    public static final String VOICE_SHARE = "voice.share";
+    public static final String STAFF_VOICELOGS = "staff.voicelogs";
 
     private static final List<Permission> BASE_PERMISSIONS = List.of(
         new Permission(ADMIN_SETTINGS_VIEW, "View Settings", "View all system settings (includes all sub-permissions)", "admin"),
@@ -104,7 +109,7 @@ public class PermissionService {
         new Permission(PUNISHMENT_MODIFY_DURATION, "Modify Duration", "Change punishment duration", "punishment", PUNISHMENT_MODIFY),
         new Permission(PUNISHMENT_MODIFY_NOTE, "Add Notes", "Add staff notes to punishments", "punishment", PUNISHMENT_MODIFY),
         new Permission(PUNISHMENT_MODIFY_EVIDENCE, "Manage Evidence", "Add and view evidence on punishments", "punishment", PUNISHMENT_MODIFY),
-        new Permission(PUNISHMENT_MODIFY_OPTIONS, "Toggle Options", "Toggle alt-blocking and stat-wipe options", "punishment", PUNISHMENT_MODIFY),
+        new Permission(PUNISHMENT_MODIFY_OPTIONS, "Toggle Options", "Toggle alt-blocking, stat-wipe, and voice options", "punishment", PUNISHMENT_MODIFY),
         new Permission(PUNISHMENT_MODIFY_TICKETS, "Manage Linked Tickets", "Attach and detach tickets on punishments", "punishment", PUNISHMENT_MODIFY),
         new Permission(PLAYER_NOTE, "Add Player Notes", "Add staff notes to player profiles", "player"),
         new Permission(PLAYER_WARN, "Warn Players", "Warn players with /warn", "player"),
@@ -120,11 +125,16 @@ public class PermissionService {
         new Permission(TICKET_VIEW_ALL_NOTES, "View Staff Notes", "View internal staff notes on tickets (granted on its own)", "ticket"),
         new Permission(TICKET_REPLY_ALL, "Reply to All Tickets", "Reply to all ticket types, without adding internal staff notes", "ticket"),
         new Permission(TICKET_REPLY_ALL_NOTES, "Add Staff Notes", "Add internal staff notes to tickets (granted on its own)", "ticket"),
-        new Permission(APPEAL_MODIFY, "Modify Appeals", "Reply to and update appeals", "ticket"),
-        new Permission(TICKET_CLOSE_ALL, "Close/Reopen All Tickets", "Close and reopen all ticket types (includes all sub-permissions)", "ticket"),
+        new Permission(APPEAL_MODIFY, "Modify Appeals", "Decide appeals, with the matching punishment permission", "ticket"),
+        new Permission(TICKET_CLOSE_ALL, "Close/Reopen All Tickets", "Close, reopen, and lock tickets, and apply AI suggestions", "ticket"),
         new Permission(TICKET_MANAGE, "Manage Tickets", "Advanced ticket management (includes all sub-permissions)", "ticket"),
         new Permission(TICKET_MANAGE_TAGS, "Manage Tags", "Add and remove tags from tickets", "ticket", TICKET_MANAGE),
-        new Permission(TICKET_MANAGE_HIDE, "Hide Tickets", "Hide tickets from public view", "ticket", TICKET_MANAGE)
+        new Permission(TICKET_MANAGE_HIDE, "Hide Tickets", "Hide tickets from public view", "ticket", TICKET_MANAGE),
+        new Permission(VOICE_LISTEN, "Listen to Voice Clips", "Play voice clips and read their transcripts", "voice"),
+        new Permission(VOICE_CAPTURE, "Capture Voice", "Capture a player's recent voice chat", "voice"),
+        new Permission(VOICE_WATCH, "Watch Players Live", "Add players to the live moderation watch list", "voice"),
+        new Permission(VOICE_SHARE, "Share Voice Clips", "Create and revoke public links to voice clips", "voice"),
+        new Permission(STAFF_VOICELOGS, "View Voice Logs", "View flagged voice transcripts and disruptive microphone activity of players", "staff")
     );
 
     private static final Set<String> SUPER_ADMIN_ONLY_PERMISSION_IDS = BASE_PERMISSIONS.stream()
@@ -137,7 +147,8 @@ public class PermissionService {
         "player", "Player Permissions",
         "ticket", "Ticket Permissions",
         "admin", "Administrative Permissions",
-        "staff", "Staff Tool Permissions"
+        "staff", "Staff Tool Permissions",
+        "voice", "Voice Permissions"
     );
 
     public List<Permission> getBasePermissions() {
@@ -153,19 +164,31 @@ public class PermissionService {
     }
 
     public List<Permission> getAllPermissions(Server server) {
+        return allPermissions(getPunishmentPermissions(server));
+    }
+
+    private static List<Permission> allPermissions(List<Permission> punishmentPermissions) {
         List<Permission> all = new ArrayList<>(BASE_PERMISSIONS);
-        all.addAll(getPunishmentPermissions(server));
+        all.addAll(punishmentPermissions);
         return all;
     }
 
     public List<Permission> getGrantablePermissions(Server server) {
-        return getAllPermissions(server).stream()
-            .filter(permission -> !permission.superAdminOnly())
-            .toList();
+        return grantable(getAllPermissions(server));
     }
 
     public List<String> getGrantablePermissionIds(Server server) {
         return getGrantablePermissions(server).stream().map(Permission::id).toList();
+    }
+
+    public static List<String> grantablePermissionIds(List<PunishmentType> punishmentTypes) {
+        return grantable(allPermissions(punishmentPermissions(punishmentTypes))).stream().map(Permission::id).toList();
+    }
+
+    private static List<Permission> grantable(List<Permission> permissions) {
+        return permissions.stream()
+            .filter(permission -> !permission.superAdminOnly())
+            .toList();
     }
 
     public static boolean isSuperAdminOnly(String permissionId) {
@@ -176,16 +199,11 @@ public class PermissionService {
         return SUPER_ADMIN_ONLY_PERMISSION_IDS;
     }
 
-    public static List<String> grantedPermissionIds(StaffRole role) {
-        List<String> permissions = role.getPermissions();
-        if (permissions == null) {
-            return List.of();
-        }
-        return permissions.stream().filter(permissionId -> !isSuperAdminOnly(permissionId)).toList();
+    public List<Permission> getPunishmentPermissions(Server server) {
+        return punishmentPermissions(punishmentTypeService.getPunishmentTypes(server));
     }
 
-    public List<Permission> getPunishmentPermissions(Server server) {
-        List<PunishmentType> punishmentTypes = punishmentTypeService.getPunishmentTypes(server);
+    public static List<Permission> punishmentPermissions(List<PunishmentType> punishmentTypes) {
         List<Permission> permissions = new ArrayList<>();
 
         punishmentTypes.forEach(type -> {
@@ -236,18 +254,15 @@ public class PermissionService {
 
         String trimmedRole = roleId.trim();
         String cacheKey = server.getId() + ":" + trimmedRole + ":prefix:" + prefix;
-        return permissionCache.get(cacheKey, () -> computeHasPermissionWithPrefix(trimmedRole, prefix));
+        return permissionCache.get(cacheKey, () -> computeHasPermissionWithPrefix(server, trimmedRole, prefix));
     }
 
-    private boolean computeHasPermissionWithPrefix(String roleId, String prefix) {
-        StaffRole role = staffRoleRepository.findById(roleId).orElse(null);
-        if (role == null) {
-            return false;
-        }
-        if (RoleAuthorization.isSuperAdminRole(role)) {
-            return true;
-        }
-        return role.getPermissions().stream().anyMatch(p -> p.startsWith(prefix));
+    private boolean computeHasPermissionWithPrefix(Server server, String roleId, String prefix) {
+        return staffRoleRepository.findById(roleId)
+            .map(role -> getGrantablePermissionIds(server).stream()
+                .filter(permissionId -> permissionId.startsWith(prefix))
+                .anyMatch(permissionId -> RoleAuthorization.roleGrants(role, permissionId)))
+            .orElse(false);
     }
 
     public void evictPermissionCache() {
@@ -270,6 +285,10 @@ public class PermissionService {
         return staffRoleRepository.findById(roleId.trim());
     }
 
+    public List<StaffRole> getRolesByRank(Server server) {
+        return staffRoleRepository.findAllOrdered();
+    }
+
     public Map<String, StaffRole> getRolesByIds(Server server, Collection<String> roleIds) {
         Set<String> ids = roleIds.stream()
             .filter(id -> id != null && !id.isBlank())
@@ -285,10 +304,6 @@ public class PermissionService {
         Map<String, String> names = new LinkedHashMap<>();
         getRolesByIds(server, roleIds).forEach((id, role) -> names.put(id, role.getName()));
         return names;
-    }
-
-    public String assignedRoleName(Server server, Staff staff) {
-        return resolveRoleName(server, staff.getRoleId());
     }
 
     public String effectiveRoleName(Server server, Staff staff) {

@@ -73,11 +73,11 @@ public final class PlayerDataView {
     public long playtimeSecondsAt(Instant now) {
         Number stored = totalPlaytimeSeconds();
         long total = stored != null ? Math.max(0L, stored.longValue()) : 0L;
-        Instant joined = lastLogin();
-        if (!isOnline() || joined == null) {
+        Instant countedFrom = PlayerSessions.countedFrom(lastLogin(), lastLogout());
+        if (!isOnline() || countedFrom == null) {
             return total;
         }
-        return total + PlayerSessions.countedSeconds(Duration.between(joined, now));
+        return total + PlayerSessions.countedSeconds(Duration.between(countedFrom, now));
     }
 
     @Nullable
@@ -130,10 +130,6 @@ public final class PlayerDataView {
         return data != null ? StoredInstants.of(data.get(PlayerDataKeys.LAST_LINKED_UPDATE)) : null;
     }
 
-    public void setLastLinkedUpdate(Instant lastLinkedUpdate) {
-        mutable().put(PlayerDataKeys.LAST_LINKED_UPDATE, lastLinkedUpdate);
-    }
-
     public Map<String, Object> extra() {
         if (data == null) {
             return Map.of();
@@ -153,17 +149,4 @@ public final class PlayerDataView {
             .toList();
     }
 
-    public List<Map<String, Object>> pendingNotifications() {
-        if (data == null || !(data.get(PlayerDataKeys.PENDING_NOTIFICATIONS) instanceof List<?> list)) {
-            return List.of();
-        }
-        return list.stream()
-            .filter(Map.class::isInstance)
-            .map(entry -> {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> notification = (Map<String, Object>) entry;
-                return notification;
-            })
-            .toList();
-    }
 }

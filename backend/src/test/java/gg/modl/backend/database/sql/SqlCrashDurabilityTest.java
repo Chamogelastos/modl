@@ -5,9 +5,9 @@ import static gg.modl.backend.database.jooq.Tables.PLAYERS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import gg.modl.backend.database.jooq.Tables;
-import gg.modl.backend.player.data.punishment.Punishment;
 import gg.modl.backend.player.repository.PlayerRepositories;
-import gg.modl.backend.player.repository.PunishmentRecord;
+import gg.modl.backend.punishment.data.Punishment;
+import gg.modl.backend.punishment.repository.PunishmentRecord;
 import gg.modl.backend.support.sql.SqlTestDatabase;
 import gg.modl.backend.support.sql.TestDialects;
 import java.nio.file.Path;
@@ -29,7 +29,7 @@ class SqlCrashDurabilityTest {
             CrashingEngineProcess.killRightAfterTheAcknowledgement(directory, CrashWorkload.PUNISH, ban);
         }
 
-        try (SqlTestDatabase database = SqlTestDatabase.start(TestDialects.SQLITE, directory)) {
+        try (SqlTestDatabase database = SqlTestDatabase.startUnmigrated(TestDialects.SQLITE, directory)) {
             PlayerRepositories repositories = PlayerRepositories.on(database);
             assertThat(database.dsl().select(Tables.INSTANCE.SERVER_NAME).from(Tables.INSTANCE).fetch(Tables.INSTANCE.SERVER_NAME))
                 .containsExactly(CLAIMED_SERVER);

@@ -3,29 +3,23 @@ package gg.modl.backend.log.repository;
 import static gg.modl.backend.database.jooq.Tables.AUDIT_LOGS;
 
 import gg.modl.backend.audit.data.AuditLog;
-import gg.modl.backend.database.ColumnLookups;
 import gg.modl.backend.database.JsonColumns;
 import gg.modl.backend.database.Sequencer;
-import gg.modl.backend.database.TextLimits;
-import gg.modl.backend.database.UnitOfWork;
 import gg.modl.backend.database.jooq.tables.records.AuditLogsRecord;
+import gg.modl.backend.database.text.TextLimits;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.retention.repository.SequencerIdRetention;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
-import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class JooqAuditLogRepository implements AuditLogRepository {
-    private static final String LEVEL_INFO = "info";
-    private static final List<String> EVIDENCE_WORDS = List.of("evidence", "upload", "file");
-    private static final List<String> INFO_EVIDENCE_WORDS = List.of("uploaded", "attachment");
-
     private final DSLContext dsl;
     private final UnitOfWork unitOfWork;
     private final Sequencer sequencer;
@@ -55,35 +49,17 @@ public class JooqAuditLogRepository implements AuditLogRepository {
     }
 
     @Override
-    public List<AuditLog> findRecent(int limit) {
-        return newestFirst(DSL.noCondition(), limit);
-    }
-
-    @Override
-    public long countEvidenceUploads(String username, @Nullable Instant startDate) {
-        Condition uploads = mentionsAny(EVIDENCE_WORDS)
-            .or(AUDIT_LOGS.LEVEL.eq(LEVEL_INFO).and(mentionsAny(INFO_EVIDENCE_WORDS)));
-        return dsl.selectCount()
-            .from(AUDIT_LOGS)
-            .where(ColumnLookups.matches(AUDIT_LOGS.SOURCE, username))
-            .and(startDate != null ? createdSince(startDate) : DSL.noCondition())
-            .and(uploads)
-            .fetchSingle()
-            .value1()
-            .longValue();
+    public List<AuditLog> findNewest(@Nullable Long before, int limit) {
+        return dsl.selectFrom(AUDIT_LOGS)
+            .where(before == null ? DSL.noCondition() : AUDIT_LOGS.ID.lt(before))
+            .orderBy(AUDIT_LOGS.ID.desc())
+            .limit(limit)
+            .fetch(this::toAuditLog);
     }
 
     @Override
     public long deleteOldestBatch(Instant createdBefore, int batchSize) {
         return retention.deleteOldestBatch(createdBefore, batchSize);
-    }
-
-    private List<AuditLog> newestFirst(Condition condition, int limit) {
-        return dsl.selectFrom(AUDIT_LOGS)
-            .where(condition)
-            .orderBy(AUDIT_LOGS.ID.desc())
-            .limit(limit)
-            .fetch(this::toAuditLog);
     }
 
     private AuditLog toAuditLog(AuditLogsRecord row) {
@@ -95,15 +71,5 @@ public class JooqAuditLogRepository implements AuditLogRepository {
             .description(row.getDescription())
             .metadata(new HashMap<>(jsonColumns.readMap(row.getMetadataJson())))
             .build();
-    }
-
-    private static Condition createdSince(Instant start) {
-        return AUDIT_LOGS.ID.ge(Sequencer.floorAt(start)).and(AUDIT_LOGS.CREATED_AT.ge(start));
-    }
-
-    private static Condition mentionsAny(List<String> lowerCaseWords) {
-        return DSL.or(lowerCaseWords.stream()
-            .<Condition>map(word -> DSL.lower(AUDIT_LOGS.DESCRIPTION).like("%" + word + "%"))
-            .toList());
     }
 }

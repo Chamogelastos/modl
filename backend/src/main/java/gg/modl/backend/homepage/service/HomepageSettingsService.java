@@ -1,9 +1,11 @@
 package gg.modl.backend.homepage.service;
 
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.homepage.data.HomepageCardEdit;
 import gg.modl.backend.homepage.data.HomepageLayout;
+import gg.modl.backend.homepage.data.HomepageLayoutEdit;
 import gg.modl.backend.homepage.data.PublishedHomepage;
+import gg.modl.backend.knowledgebase.service.KnowledgebaseCategoryDeletionListener;
 import gg.modl.backend.log.service.PanelActionAuditor;
 import gg.modl.backend.server.connection.OnlinePlayerCount;
 import gg.modl.backend.server.data.Server;
@@ -12,15 +14,18 @@ import gg.modl.backend.settings.service.CachedSettingsDocument;
 import gg.modl.backend.settings.service.FieldChanges;
 import gg.modl.backend.settings.service.SettingsCodec;
 import gg.modl.backend.settings.service.SettingsDocumentService;
+import gg.modl.backend.settings.service.SettingsWrite;
 import gg.modl.backend.settings.service.VersionedSettings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 @Service
-public class HomepageSettingsService {
+public class HomepageSettingsService implements KnowledgebaseCategoryDeletionListener {
     private static final FieldChanges<HomepageLayout> CHANGES = FieldChanges.<HomepageLayout>summarizedAs("Changed the homepage: ")
+        .compare("shown", HomepageLayout::enabled)
         .compare("tagline", HomepageLayout::tagline)
         .compare("server address", HomepageLayout::serverAddress)
         .compare("player count", HomepageLayout::showPlayerCount)
@@ -38,7 +43,7 @@ public class HomepageSettingsService {
     public HomepageSettingsService(SettingsDocumentService documents, UnitOfWork unitOfWork, PanelActionAuditor auditor,
                                    OnlinePlayerCount onlinePlayers, HomepageCardService cardService) {
         this.document = new CachedSettingsDocument<>(SettingsType.PUBLIC_HOMEPAGE,
-            SettingsCodec.of(HomepageLayout.class, () -> HomepageLayout.DEFAULT), documents, unitOfWork);
+            SettingsCodec.withDefaults(HomepageLayout.class, () -> HomepageLayout.DEFAULT), documents, unitOfWork);
         this.unitOfWork = unitOfWork;
         this.cardService = cardService;
         this.auditor = auditor;
@@ -59,24 +64,29 @@ public class HomepageSettingsService {
     }
 
     public VersionedSettings<HomepageLayout> change(Server server, String actorEmail, long expectedVersion,
-                                                      HomepageLayout requested, List<HomepageCardEdit> cards) {
-        HomepageLayout validated = HomepageSettingsValues.validated(requested);
-        List<HomepageCardEdit> validCards = HomepageCardValues.validated(cards);
-        HomepageLayout previous = current();
-        SavedHomepage saved = unitOfWork.write(() -> {
-            boolean cardsChanged = cardService.replaceWith(validCards);
-            VersionedSettings<HomepageLayout> settings = document.updateExpecting(expectedVersion, stored -> validated.withCardsRevision(
+                                                      HomepageLayoutEdit requested, @Nullable List<HomepageCardEdit> cards) {
+        HomepageLayoutEdit validated = HomepageSettingsValues.validated(requested);
+        @Nullable List<HomepageCardEdit> validCards = cards == null ? null : HomepageCardValues.validated(cards);
+        return unitOfWork.write(() -> {
+            document.requireVersion(expectedVersion);
+            boolean cardsChanged = validCards != null && cardService.replaceWith(validCards);
+            SettingsWrite<HomepageLayout> written = document.changeExpecting(expectedVersion, stored -> validated.over(stored,
                 cardsChanged ? stored.cardsRevision() + 1 : stored.cardsRevision()));
-            return new SavedHomepage(settings, cardsChanged);
+            List<String> changed = new ArrayList<>(CHANGES.between(written.before(), written.after().data()));
+            if (cardsChanged) {
+                changed.add(CARDS_LABEL);
+            }
+            CHANGES.summarize(changed).ifPresent(summary -> auditor.recordStaffAction(server, actorEmail, summary));
+            return written.after();
         });
-        List<String> changed = new ArrayList<>(CHANGES.between(previous, saved.settings().data()));
-        if (saved.cardsChanged()) {
-            changed.add(CARDS_LABEL);
-        }
-        CHANGES.summarize(changed).ifPresent(summary -> auditor.recordStaffAction(server, actorEmail, summary));
-        return saved.settings();
     }
 
-    private record SavedHomepage(VersionedSettings<HomepageLayout> settings, boolean cardsChanged) {
+    @Override
+    public void beforeCategoryDeleted(String categoryId) {
+        unitOfWork.write(() -> {
+            if (cardService.removeCardsOf(categoryId)) {
+                document.change(stored -> stored.withCardsRevision(stored.cardsRevision() + 1));
+            }
+        });
     }
 }

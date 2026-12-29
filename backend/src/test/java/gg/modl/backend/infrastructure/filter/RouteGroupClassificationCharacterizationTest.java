@@ -90,8 +90,11 @@ class RouteGroupClassificationCharacterizationTest {
         put(matrix, "/v1/realtime/ws", RouteGroup.REALTIME, ApiVersion.V1, "/v1/realtime/ws");
         put(matrix, "/v1/realtime/ws/extra", RouteGroup.OTHER_API, ApiVersion.V1, "/v1/realtime/ws/extra");
         put(matrix, "/v1/health", RouteGroup.HEALTH, ApiVersion.V1, "/v1/health");
-        put(matrix, "/actuator", RouteGroup.ACTUATOR, ApiVersion.NONE, "/actuator");
+        put(matrix, "/actuator", RouteGroup.OTHER_API, ApiVersion.NONE, "/actuator");
         put(matrix, "/actuator/health", RouteGroup.ACTUATOR, ApiVersion.NONE, "/actuator/health");
+        put(matrix, "/actuator/health/liveness", RouteGroup.ACTUATOR, ApiVersion.NONE, "/actuator/health/liveness");
+        put(matrix, "/actuator/env", RouteGroup.OTHER_API, ApiVersion.NONE, "/actuator/env");
+        put(matrix, "/actuator/healthx", RouteGroup.OTHER_API, ApiVersion.NONE, "/actuator/healthx");
         put(matrix, "/actuatorx", RouteGroup.STATIC_CONTENT, ApiVersion.NONE, "/actuatorx");
         put(matrix, "/v1/storage/objects", RouteGroup.OTHER_API, ApiVersion.V1, "/v1/storage/objects");
         put(matrix, "/v1/storage/objects/evidence/file.png", RouteGroup.STORAGE_OBJECT, ApiVersion.V1, "/v1/storage/objects/evidence/file.png");
@@ -264,9 +267,11 @@ class RouteGroupClassificationCharacterizationTest {
         assertEquals(RateLimitTier.PANEL_STANDARD, tier(config, "/v1/panelfoo", "GET"));
         assertEquals(RateLimitTier.PUBLIC_TICKET_CREATE, tier(config, "/v1/public/tickets", "POST"));
         assertEquals(RateLimitTier.PUBLIC_MEDIA_UPLOAD, tier(config, "/v1/public/media/presign", "POST"));
+        assertEquals(RateLimitTier.PUBLIC_MEDIA_UPLOAD, tier(config, "/v1/public/evidence-upload/token/presign", "POST"));
         assertEquals(RateLimitTier.PANEL_STANDARD, tier(config, "/v1/public", "GET"));
         assertEquals(RateLimitTier.PANEL_STANDARD, tier(config, "/v1/publicfoo", "GET"));
-        assertEquals(RateLimitTier.MINECRAFT_LOGIN, tier(config, "/v1/minecraft/players/login", "POST"));
+        assertEquals(RateLimitTier.MINECRAFT_LOGIN, tier(config, "/v3/minecraft/players/login-check", "POST"));
+        assertEquals(RateLimitTier.MINECRAFT_LOGIN, tier(config, "/v3/minecraft/players/join", "POST"));
         assertEquals(RateLimitTier.MINECRAFT_STANDARD, tier(config, "/v1/minecraft/players/sync", "POST"));
         assertEquals(RateLimitTier.MINECRAFT_PANEL_LINK, tier(config, "/v1/minecraft/panel/login-link", "POST"));
         assertEquals(RateLimitTier.MINECRAFT_PANEL_LINK, tier(config, "/v1/minecraft/panel/link-account", "POST"));
@@ -280,6 +285,7 @@ class RouteGroupClassificationCharacterizationTest {
         assertEquals(RateLimitTier.AUTH_LOGIN_LINK, tier(config, "/v1/panel/auth/link", "POST"));
         assertEquals(RateLimitTier.AUTH_SEND_CODE, tier(config, "/v1/panel/auth/send-email-code", "POST"));
         assertEquals(RateLimitTier.AUTH_SEND_CODE, tier(config, "/v1/panel/auth/email/send-code", "POST"));
+        assertEquals(RateLimitTier.AUTH_SEND_CODE, tier(config, "/v1/panel/auth/reauthentication/code", "POST"));
         assertEquals(RateLimitTier.AUTH, tier(config, "/v1/panel/auth/verify-email-code", "POST"));
         assertEquals(RateLimitTier.AUTH, tier(config, "/v1/panel/auth/webauthn/login/verify", "POST"));
         assertEquals(RateLimitTier.AUTH, tier(config, "/v1/panel/auth/webauthn/login/start", "POST"));
@@ -310,7 +316,7 @@ class RouteGroupClassificationCharacterizationTest {
         assertEquals(RateLimitTier.AUTH_SEND_CODE, tier(config, "/v1/panel/auth/send-email-code;x=1", "POST"));
         assertEquals(RateLimitTier.AUTH_SEND_CODE, tier(config, "/%761/panel/auth/%73end-email-code", "POST"));
         assertEquals(RateLimitTier.SETUP_CLAIM, tier(config, "//v1/public/setup/claim/", "POST"));
-        assertEquals(RateLimitTier.MINECRAFT_LOGIN, tier(config, "/%761/minecraft/players/login", "POST"));
+        assertEquals(RateLimitTier.MINECRAFT_LOGIN, tier(config, "/%763/minecraft/players/login-check", "POST"));
         for (String path : ENCODED_INVITATION_ACCEPT_PATHS) {
             assertEquals(RateLimitTier.INVITATION_ACCEPT, tier(config, path, "POST"), () -> "path=" + path);
         }
@@ -324,6 +330,17 @@ class RouteGroupClassificationCharacterizationTest {
         assertFalse(gate.isExempt(request("POST", "/v1/public/staff/invitations/accept")));
         for (String path : ENCODED_INVITATION_ACCEPT_PATHS) {
             assertFalse(gate.isExempt(request("POST", path)), () -> "path=" + path);
+        }
+    }
+
+    @Test
+    void onlyHealthChecksAreOperationalAndEveryOtherActuatorPathIsAnUnknownApi() {
+        assertTrue(RouteGroups.classifyPath("/actuator/health").isOperational());
+        assertTrue(RouteGroups.classifyPath("/v1/health").isOperational());
+        for (String path : List.of("/actuator", "/actuator/env", "/actuator/healthx", "/v1/nope", "/v2/nope", "/v3/nope")) {
+            ClassifiedRoute route = RouteGroups.classifyPath(path);
+            assertFalse(route.isOperational(), () -> "path=" + path);
+            assertTrue(route.isUnknownApi(), () -> "path=" + path);
         }
     }
 

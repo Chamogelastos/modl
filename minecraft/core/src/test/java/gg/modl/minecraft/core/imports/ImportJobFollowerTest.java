@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.imports;
 
+import gg.modl.minecraft.api.http.ApiClientException;
 import gg.modl.minecraft.core.support.MapLocaleManager;
 import gg.modl.minecraft.core.support.RecordingPluginLogger;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,18 @@ class ImportJobFollowerTest {
     }
 
     @Test
+    void aJobTheServerNoLongerKnowsIsForgotten() throws IOException {
+        backend.withJob(ImportJobs.PROCESSING).failing(FakeImportBackend.Call.JOB, new ApiClientException(404, "gone"));
+        ImportFiles files = leftBehind();
+
+        for (String job : files.discardExportsAndListInterruptedJobs()) follower(files).resume(job);
+
+        assertEquals("import.job_gone", console.get(console.size() - 1));
+        assertTrue(backend.ends().isEmpty());
+        assertTrue(files.discardExportsAndListInterruptedJobs().isEmpty());
+    }
+
+    @Test
     void aStopDuringProcessingLeavesTheMarkerForTheNextStart() throws IOException {
         backend.withJob(ImportJobs.PROCESSING);
         ImportFiles files = leftBehind();
@@ -77,7 +90,7 @@ class ImportJobFollowerTest {
     }
 
     private ImportJobFollower follower(ImportFiles files, ImportSignal lifecycle) {
-        ImportReporter reporter = new ImportReporter(new MapLocaleManager().withFallback(path -> path), console::add,
+        ImportReporter reporter = new ImportReporter(new MapLocaleManager().withFallback(path -> path), message -> console.add(message.legacyText()),
                 new ImportSources(Collections.emptyList()));
         return new ImportJobFollower(new ImportCalls(backend, 0), files, reporter, lifecycle, ImportTimings.DEFAULT);
     }

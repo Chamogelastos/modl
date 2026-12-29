@@ -142,21 +142,6 @@ public interface RealtimeEnvelopeOrBuilder extends
   gg.modl.proto.modl.v1.SubscribeOrBuilder getSubscribeOrBuilder();
 
   /**
-   * <code>.modl.v1.Unsubscribe unsubscribe = 16 [json_name = "unsubscribe"];</code>
-   * @return Whether the unsubscribe field is set.
-   */
-  boolean hasUnsubscribe();
-  /**
-   * <code>.modl.v1.Unsubscribe unsubscribe = 16 [json_name = "unsubscribe"];</code>
-   * @return The unsubscribe.
-   */
-  gg.modl.proto.modl.v1.Unsubscribe getUnsubscribe();
-  /**
-   * <code>.modl.v1.Unsubscribe unsubscribe = 16 [json_name = "unsubscribe"];</code>
-   */
-  gg.modl.proto.modl.v1.UnsubscribeOrBuilder getUnsubscribeOrBuilder();
-
-  /**
    * <code>.modl.v1.ReconnectAdvice reconnect_advice = 17 [json_name = "reconnectAdvice"];</code>
    * @return Whether the reconnectAdvice field is set.
    */
@@ -170,36 +155,6 @@ public interface RealtimeEnvelopeOrBuilder extends
    * <code>.modl.v1.ReconnectAdvice reconnect_advice = 17 [json_name = "reconnectAdvice"];</code>
    */
   gg.modl.proto.modl.v1.ReconnectAdviceOrBuilder getReconnectAdviceOrBuilder();
-
-  /**
-   * <code>.modl.v1.TicketChangedEvent ticket_changed = 30 [json_name = "ticketChanged"];</code>
-   * @return Whether the ticketChanged field is set.
-   */
-  boolean hasTicketChanged();
-  /**
-   * <code>.modl.v1.TicketChangedEvent ticket_changed = 30 [json_name = "ticketChanged"];</code>
-   * @return The ticketChanged.
-   */
-  gg.modl.proto.modl.v1.TicketChangedEvent getTicketChanged();
-  /**
-   * <code>.modl.v1.TicketChangedEvent ticket_changed = 30 [json_name = "ticketChanged"];</code>
-   */
-  gg.modl.proto.modl.v1.TicketChangedEventOrBuilder getTicketChangedOrBuilder();
-
-  /**
-   * <code>.modl.v1.AssignedTicketSubscriptionChangedEvent assigned_ticket_subscription_changed = 31 [json_name = "assignedTicketSubscriptionChanged"];</code>
-   * @return Whether the assignedTicketSubscriptionChanged field is set.
-   */
-  boolean hasAssignedTicketSubscriptionChanged();
-  /**
-   * <code>.modl.v1.AssignedTicketSubscriptionChangedEvent assigned_ticket_subscription_changed = 31 [json_name = "assignedTicketSubscriptionChanged"];</code>
-   * @return The assignedTicketSubscriptionChanged.
-   */
-  gg.modl.proto.modl.v1.AssignedTicketSubscriptionChangedEvent getAssignedTicketSubscriptionChanged();
-  /**
-   * <code>.modl.v1.AssignedTicketSubscriptionChangedEvent assigned_ticket_subscription_changed = 31 [json_name = "assignedTicketSubscriptionChanged"];</code>
-   */
-  gg.modl.proto.modl.v1.AssignedTicketSubscriptionChangedEventOrBuilder getAssignedTicketSubscriptionChangedOrBuilder();
 
   /**
    * <code>.modl.v1.PermissionInvalidatedEvent permission_invalidated = 50 [json_name = "permissionInvalidated"];</code>
@@ -230,111 +185,6 @@ public interface RealtimeEnvelopeOrBuilder extends
    * <code>.modl.v1.PunishmentTypeInvalidatedEvent punishment_type_invalidated = 51 [json_name = "punishmentTypeInvalidated"];</code>
    */
   gg.modl.proto.modl.v1.PunishmentTypeInvalidatedEventOrBuilder getPunishmentTypeInvalidatedOrBuilder();
-
-  /**
-   * <code>.modl.v1.StaffNotificationEvent staff_notification = 52 [json_name = "staffNotification"];</code>
-   * @return Whether the staffNotification field is set.
-   */
-  boolean hasStaffNotification();
-  /**
-   * <code>.modl.v1.StaffNotificationEvent staff_notification = 52 [json_name = "staffNotification"];</code>
-   * @return The staffNotification.
-   */
-  gg.modl.proto.modl.v1.StaffNotificationEvent getStaffNotification();
-  /**
-   * <code>.modl.v1.StaffNotificationEvent staff_notification = 52 [json_name = "staffNotification"];</code>
-   */
-  gg.modl.proto.modl.v1.StaffNotificationEventOrBuilder getStaffNotificationOrBuilder();
-
-  /**
-   * <code>.modl.v1.PresenceSnapshotEvent presence_snapshot = 53 [json_name = "presenceSnapshot"];</code>
-   * @return Whether the presenceSnapshot field is set.
-   */
-  boolean hasPresenceSnapshot();
-  /**
-   * <code>.modl.v1.PresenceSnapshotEvent presence_snapshot = 53 [json_name = "presenceSnapshot"];</code>
-   * @return The presenceSnapshot.
-   */
-  gg.modl.proto.modl.v1.PresenceSnapshotEvent getPresenceSnapshot();
-  /**
-   * <code>.modl.v1.PresenceSnapshotEvent presence_snapshot = 53 [json_name = "presenceSnapshot"];</code>
-   */
-  gg.modl.proto.modl.v1.PresenceSnapshotEventOrBuilder getPresenceSnapshotOrBuilder();
-
-  /**
-   * <code>.modl.v1.PresenceDeltaEvent presence_delta = 54 [json_name = "presenceDelta"];</code>
-   * @return Whether the presenceDelta field is set.
-   */
-  boolean hasPresenceDelta();
-  /**
-   * <code>.modl.v1.PresenceDeltaEvent presence_delta = 54 [json_name = "presenceDelta"];</code>
-   * @return The presenceDelta.
-   */
-  gg.modl.proto.modl.v1.PresenceDeltaEvent getPresenceDelta();
-  /**
-   * <code>.modl.v1.PresenceDeltaEvent presence_delta = 54 [json_name = "presenceDelta"];</code>
-   */
-  gg.modl.proto.modl.v1.PresenceDeltaEventOrBuilder getPresenceDeltaOrBuilder();
-
-  /**
-   * <code>.modl.v1.PresenceInvalidatedEvent presence_invalidated = 55 [json_name = "presenceInvalidated"];</code>
-   * @return Whether the presenceInvalidated field is set.
-   */
-  boolean hasPresenceInvalidated();
-  /**
-   * <code>.modl.v1.PresenceInvalidatedEvent presence_invalidated = 55 [json_name = "presenceInvalidated"];</code>
-   * @return The presenceInvalidated.
-   */
-  gg.modl.proto.modl.v1.PresenceInvalidatedEvent getPresenceInvalidated();
-  /**
-   * <code>.modl.v1.PresenceInvalidatedEvent presence_invalidated = 55 [json_name = "presenceInvalidated"];</code>
-   */
-  gg.modl.proto.modl.v1.PresenceInvalidatedEventOrBuilder getPresenceInvalidatedOrBuilder();
-
-  /**
-   * <code>.modl.v1.PunishmentNotificationEvent punishment_notification = 56 [json_name = "punishmentNotification"];</code>
-   * @return Whether the punishmentNotification field is set.
-   */
-  boolean hasPunishmentNotification();
-  /**
-   * <code>.modl.v1.PunishmentNotificationEvent punishment_notification = 56 [json_name = "punishmentNotification"];</code>
-   * @return The punishmentNotification.
-   */
-  gg.modl.proto.modl.v1.PunishmentNotificationEvent getPunishmentNotification();
-  /**
-   * <code>.modl.v1.PunishmentNotificationEvent punishment_notification = 56 [json_name = "punishmentNotification"];</code>
-   */
-  gg.modl.proto.modl.v1.PunishmentNotificationEventOrBuilder getPunishmentNotificationOrBuilder();
-
-  /**
-   * <code>.modl.v1.PlayerNotificationEvent player_notification = 57 [json_name = "playerNotification"];</code>
-   * @return Whether the playerNotification field is set.
-   */
-  boolean hasPlayerNotification();
-  /**
-   * <code>.modl.v1.PlayerNotificationEvent player_notification = 57 [json_name = "playerNotification"];</code>
-   * @return The playerNotification.
-   */
-  gg.modl.proto.modl.v1.PlayerNotificationEvent getPlayerNotification();
-  /**
-   * <code>.modl.v1.PlayerNotificationEvent player_notification = 57 [json_name = "playerNotification"];</code>
-   */
-  gg.modl.proto.modl.v1.PlayerNotificationEventOrBuilder getPlayerNotificationOrBuilder();
-
-  /**
-   * <code>.modl.v1.StaffTwoFactorEvent staff_two_factor = 58 [json_name = "staffTwoFactor"];</code>
-   * @return Whether the staffTwoFactor field is set.
-   */
-  boolean hasStaffTwoFactor();
-  /**
-   * <code>.modl.v1.StaffTwoFactorEvent staff_two_factor = 58 [json_name = "staffTwoFactor"];</code>
-   * @return The staffTwoFactor.
-   */
-  gg.modl.proto.modl.v1.StaffTwoFactorEvent getStaffTwoFactor();
-  /**
-   * <code>.modl.v1.StaffTwoFactorEvent staff_two_factor = 58 [json_name = "staffTwoFactor"];</code>
-   */
-  gg.modl.proto.modl.v1.StaffTwoFactorEventOrBuilder getStaffTwoFactorOrBuilder();
 
   /**
    * <code>.modl.v1.PanelInvalidatedEvent panel_invalidated = 60 [json_name = "panelInvalidated"];</code>
@@ -425,21 +275,6 @@ public interface RealtimeEnvelopeOrBuilder extends
    * <code>.modl.v1.Staff2faPushEvent staff_2fa_push = 65 [json_name = "staff2faPush"];</code>
    */
   gg.modl.proto.modl.v1.Staff2faPushEventOrBuilder getStaff2FaPushOrBuilder();
-
-  /**
-   * <code>.modl.v1.ActiveStaffPushEvent active_staff_push = 67 [json_name = "activeStaffPush"];</code>
-   * @return Whether the activeStaffPush field is set.
-   */
-  boolean hasActiveStaffPush();
-  /**
-   * <code>.modl.v1.ActiveStaffPushEvent active_staff_push = 67 [json_name = "activeStaffPush"];</code>
-   * @return The activeStaffPush.
-   */
-  gg.modl.proto.modl.v1.ActiveStaffPushEvent getActiveStaffPush();
-  /**
-   * <code>.modl.v1.ActiveStaffPushEvent active_staff_push = 67 [json_name = "activeStaffPush"];</code>
-   */
-  gg.modl.proto.modl.v1.ActiveStaffPushEventOrBuilder getActiveStaffPushOrBuilder();
 
   /**
    * <code>.modl.v1.SyncRequestedEvent sync_requested = 68 [json_name = "syncRequested"];</code>
@@ -605,6 +440,186 @@ public interface RealtimeEnvelopeOrBuilder extends
    * <code>.modl.v1.ServerFeatureStatus feature_status = 79 [json_name = "featureStatus"];</code>
    */
   gg.modl.proto.modl.v1.ServerFeatureStatusOrBuilder getFeatureStatusOrBuilder();
+
+  /**
+   * <code>.modl.v1.VoiceMuteRosterEvent voice_mute_roster = 80 [json_name = "voiceMuteRoster"];</code>
+   * @return Whether the voiceMuteRoster field is set.
+   */
+  boolean hasVoiceMuteRoster();
+  /**
+   * <code>.modl.v1.VoiceMuteRosterEvent voice_mute_roster = 80 [json_name = "voiceMuteRoster"];</code>
+   * @return The voiceMuteRoster.
+   */
+  gg.modl.proto.modl.v1.VoiceMuteRosterEvent getVoiceMuteRoster();
+  /**
+   * <code>.modl.v1.VoiceMuteRosterEvent voice_mute_roster = 80 [json_name = "voiceMuteRoster"];</code>
+   */
+  gg.modl.proto.modl.v1.VoiceMuteRosterEventOrBuilder getVoiceMuteRosterOrBuilder();
+
+  /**
+   * <code>.modl.v1.VoiceCaptureRequest voice_capture_request = 81 [json_name = "voiceCaptureRequest"];</code>
+   * @return Whether the voiceCaptureRequest field is set.
+   */
+  boolean hasVoiceCaptureRequest();
+  /**
+   * <code>.modl.v1.VoiceCaptureRequest voice_capture_request = 81 [json_name = "voiceCaptureRequest"];</code>
+   * @return The voiceCaptureRequest.
+   */
+  gg.modl.proto.modl.v1.VoiceCaptureRequest getVoiceCaptureRequest();
+  /**
+   * <code>.modl.v1.VoiceCaptureRequest voice_capture_request = 81 [json_name = "voiceCaptureRequest"];</code>
+   */
+  gg.modl.proto.modl.v1.VoiceCaptureRequestOrBuilder getVoiceCaptureRequestOrBuilder();
+
+  /**
+   * <code>.modl.v1.VoiceCaptureResult voice_capture_result = 82 [json_name = "voiceCaptureResult"];</code>
+   * @return Whether the voiceCaptureResult field is set.
+   */
+  boolean hasVoiceCaptureResult();
+  /**
+   * <code>.modl.v1.VoiceCaptureResult voice_capture_result = 82 [json_name = "voiceCaptureResult"];</code>
+   * @return The voiceCaptureResult.
+   */
+  gg.modl.proto.modl.v1.VoiceCaptureResult getVoiceCaptureResult();
+  /**
+   * <code>.modl.v1.VoiceCaptureResult voice_capture_result = 82 [json_name = "voiceCaptureResult"];</code>
+   */
+  gg.modl.proto.modl.v1.VoiceCaptureResultOrBuilder getVoiceCaptureResultOrBuilder();
+
+  /**
+   * <code>.modl.v1.LiveWatchListEvent live_watch_list = 83 [json_name = "liveWatchList"];</code>
+   * @return Whether the liveWatchList field is set.
+   */
+  boolean hasLiveWatchList();
+  /**
+   * <code>.modl.v1.LiveWatchListEvent live_watch_list = 83 [json_name = "liveWatchList"];</code>
+   * @return The liveWatchList.
+   */
+  gg.modl.proto.modl.v1.LiveWatchListEvent getLiveWatchList();
+  /**
+   * <code>.modl.v1.LiveWatchListEvent live_watch_list = 83 [json_name = "liveWatchList"];</code>
+   */
+  gg.modl.proto.modl.v1.LiveWatchListEventOrBuilder getLiveWatchListOrBuilder();
+
+  /**
+   * <code>.modl.v1.VoiceOfferQuery voice_offer_query = 85 [json_name = "voiceOfferQuery"];</code>
+   * @return Whether the voiceOfferQuery field is set.
+   */
+  boolean hasVoiceOfferQuery();
+  /**
+   * <code>.modl.v1.VoiceOfferQuery voice_offer_query = 85 [json_name = "voiceOfferQuery"];</code>
+   * @return The voiceOfferQuery.
+   */
+  gg.modl.proto.modl.v1.VoiceOfferQuery getVoiceOfferQuery();
+  /**
+   * <code>.modl.v1.VoiceOfferQuery voice_offer_query = 85 [json_name = "voiceOfferQuery"];</code>
+   */
+  gg.modl.proto.modl.v1.VoiceOfferQueryOrBuilder getVoiceOfferQueryOrBuilder();
+
+  /**
+   * <code>.modl.v1.VoiceOfferAnswer voice_offer_answer = 86 [json_name = "voiceOfferAnswer"];</code>
+   * @return Whether the voiceOfferAnswer field is set.
+   */
+  boolean hasVoiceOfferAnswer();
+  /**
+   * <code>.modl.v1.VoiceOfferAnswer voice_offer_answer = 86 [json_name = "voiceOfferAnswer"];</code>
+   * @return The voiceOfferAnswer.
+   */
+  gg.modl.proto.modl.v1.VoiceOfferAnswer getVoiceOfferAnswer();
+  /**
+   * <code>.modl.v1.VoiceOfferAnswer voice_offer_answer = 86 [json_name = "voiceOfferAnswer"];</code>
+   */
+  gg.modl.proto.modl.v1.VoiceOfferAnswerOrBuilder getVoiceOfferAnswerOrBuilder();
+
+  /**
+   * <code>.modl.v1.VoiceBufferRankRequest voice_buffer_rank = 87 [json_name = "voiceBufferRank"];</code>
+   * @return Whether the voiceBufferRank field is set.
+   */
+  boolean hasVoiceBufferRank();
+  /**
+   * <code>.modl.v1.VoiceBufferRankRequest voice_buffer_rank = 87 [json_name = "voiceBufferRank"];</code>
+   * @return The voiceBufferRank.
+   */
+  gg.modl.proto.modl.v1.VoiceBufferRankRequest getVoiceBufferRank();
+  /**
+   * <code>.modl.v1.VoiceBufferRankRequest voice_buffer_rank = 87 [json_name = "voiceBufferRank"];</code>
+   */
+  gg.modl.proto.modl.v1.VoiceBufferRankRequestOrBuilder getVoiceBufferRankOrBuilder();
+
+  /**
+   * <code>.modl.v1.VoiceBufferQuery voice_buffer_query = 88 [json_name = "voiceBufferQuery"];</code>
+   * @return Whether the voiceBufferQuery field is set.
+   */
+  boolean hasVoiceBufferQuery();
+  /**
+   * <code>.modl.v1.VoiceBufferQuery voice_buffer_query = 88 [json_name = "voiceBufferQuery"];</code>
+   * @return The voiceBufferQuery.
+   */
+  gg.modl.proto.modl.v1.VoiceBufferQuery getVoiceBufferQuery();
+  /**
+   * <code>.modl.v1.VoiceBufferQuery voice_buffer_query = 88 [json_name = "voiceBufferQuery"];</code>
+   */
+  gg.modl.proto.modl.v1.VoiceBufferQueryOrBuilder getVoiceBufferQueryOrBuilder();
+
+  /**
+   * <code>.modl.v1.VoiceBufferAnswer voice_buffer_answer = 89 [json_name = "voiceBufferAnswer"];</code>
+   * @return Whether the voiceBufferAnswer field is set.
+   */
+  boolean hasVoiceBufferAnswer();
+  /**
+   * <code>.modl.v1.VoiceBufferAnswer voice_buffer_answer = 89 [json_name = "voiceBufferAnswer"];</code>
+   * @return The voiceBufferAnswer.
+   */
+  gg.modl.proto.modl.v1.VoiceBufferAnswer getVoiceBufferAnswer();
+  /**
+   * <code>.modl.v1.VoiceBufferAnswer voice_buffer_answer = 89 [json_name = "voiceBufferAnswer"];</code>
+   */
+  gg.modl.proto.modl.v1.VoiceBufferAnswerOrBuilder getVoiceBufferAnswerOrBuilder();
+
+  /**
+   * <code>.modl.v1.NetworkResendRequest network_resend = 90 [json_name = "networkResend"];</code>
+   * @return Whether the networkResend field is set.
+   */
+  boolean hasNetworkResend();
+  /**
+   * <code>.modl.v1.NetworkResendRequest network_resend = 90 [json_name = "networkResend"];</code>
+   * @return The networkResend.
+   */
+  gg.modl.proto.modl.v1.NetworkResendRequest getNetworkResend();
+  /**
+   * <code>.modl.v1.NetworkResendRequest network_resend = 90 [json_name = "networkResend"];</code>
+   */
+  gg.modl.proto.modl.v1.NetworkResendRequestOrBuilder getNetworkResendOrBuilder();
+
+  /**
+   * <code>.modl.v1.ServerUpdateTarget server_update_target = 91 [json_name = "serverUpdateTarget"];</code>
+   * @return Whether the serverUpdateTarget field is set.
+   */
+  boolean hasServerUpdateTarget();
+  /**
+   * <code>.modl.v1.ServerUpdateTarget server_update_target = 91 [json_name = "serverUpdateTarget"];</code>
+   * @return The serverUpdateTarget.
+   */
+  gg.modl.proto.modl.v1.ServerUpdateTarget getServerUpdateTarget();
+  /**
+   * <code>.modl.v1.ServerUpdateTarget server_update_target = 91 [json_name = "serverUpdateTarget"];</code>
+   */
+  gg.modl.proto.modl.v1.ServerUpdateTargetOrBuilder getServerUpdateTargetOrBuilder();
+
+  /**
+   * <code>.modl.v1.ServerUpdateReport server_update_report = 92 [json_name = "serverUpdateReport"];</code>
+   * @return Whether the serverUpdateReport field is set.
+   */
+  boolean hasServerUpdateReport();
+  /**
+   * <code>.modl.v1.ServerUpdateReport server_update_report = 92 [json_name = "serverUpdateReport"];</code>
+   * @return The serverUpdateReport.
+   */
+  gg.modl.proto.modl.v1.ServerUpdateReport getServerUpdateReport();
+  /**
+   * <code>.modl.v1.ServerUpdateReport server_update_report = 92 [json_name = "serverUpdateReport"];</code>
+   */
+  gg.modl.proto.modl.v1.ServerUpdateReportOrBuilder getServerUpdateReportOrBuilder();
 
   gg.modl.proto.modl.v1.RealtimeEnvelope.PayloadCase getPayloadCase();
 }

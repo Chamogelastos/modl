@@ -17,7 +17,7 @@ class ImportTallyTest {
 
         ImportTally carried = analysis.tally().carriedIntoApply();
 
-        assertThat(carried.count(ImportSubject.PUNISHMENTS)).isEqualTo(new SubjectCount(10, 0, 0, 0));
+        assertThat(carried.count(ImportSubject.PUNISHMENTS)).isEqualTo(new SubjectCount(10, 0, 0));
         assertThat(carried.issues()).containsKeys(IssueCode.COLLECTION_UNKNOWN, IssueCode.FILE_KEY_RENAMED)
             .doesNotContainKey(IssueCode.PUNISHMENT_ROLLBACK_ENDS);
 
@@ -27,7 +27,7 @@ class ImportTallyTest {
         ImportTally finished = carried.plus(apply.tally());
 
         assertThat(finished.issues().get(IssueCode.PUNISHMENT_ROLLBACK_ENDS).count()).isEqualTo(1);
-        assertThat(finished.count(ImportSubject.PUNISHMENTS)).isEqualTo(new SubjectCount(10, 1, 0, 0));
+        assertThat(finished.count(ImportSubject.PUNISHMENTS)).isEqualTo(new SubjectCount(10, 1, 0));
     }
 
     @Test
@@ -38,8 +38,47 @@ class ImportTallyTest {
 
         ImportTally tally = new JsonColumns().read(stored, ImportTally.class);
 
-        assertThat(tally.count(ImportSubject.ROLES)).isEqualTo(new SubjectCount(2, 2, 0, 0));
+        assertThat(tally.count(ImportSubject.ROLES)).isEqualTo(new SubjectCount(2, 2, 0));
         assertThat(tally.issues()).containsOnlyKeys(IssueCode.ROLE_RENAMED);
+    }
+
+    @Test
+    void aRejectedItemSkipsEverythingItWouldHaveImported() {
+        IssueLog item = new IssueLog();
+        item.imported(ImportSubject.PLAYERS);
+        item.imported(ImportSubject.PUNISHMENTS, 40);
+        item.imported(ImportSubject.NOTIFICATIONS, 3);
+        item.skipped(ImportSubject.PUNISHMENTS);
+        item.report(IssueCode.ID_REMAPPED, "p1");
+
+        ImportTally rejected = item.tally().rejectedItem(ImportSubject.PLAYERS, "players:7");
+
+        assertThat(rejected.count(ImportSubject.PLAYERS)).isEqualTo(new SubjectCount(0, 0, 1));
+        assertThat(rejected.count(ImportSubject.PUNISHMENTS)).isEqualTo(new SubjectCount(0, 0, 41));
+        assertThat(rejected.count(ImportSubject.NOTIFICATIONS)).isEqualTo(new SubjectCount(0, 0, 3));
+        assertThat(rejected.issues()).containsKey(IssueCode.ID_REMAPPED);
+        assertThat(rejected.issues().get(IssueCode.RECORD_REJECTED)).isEqualTo(IssueEntry.of("players:7"));
+    }
+
+    @Test
+    void aRejectedItemThatCountedNothingAtMapTimeIsSkippedOnce() {
+        ImportTally rejected = ImportTally.EMPTY.rejectedItem(ImportSubject.LINKS, "players:3");
+
+        assertThat(rejected.count(ImportSubject.LINKS)).isEqualTo(new SubjectCount(0, 0, 1));
+        assertThat(rejected.issues()).containsOnlyKeys(IssueCode.RECORD_REJECTED);
+    }
+
+    @Test
+    void aRecordRejectedWhileWritingTurnsItsImportIntoASkip() {
+        IssueLog mapped = new IssueLog();
+        mapped.imported(ImportSubject.TICKETS);
+        IssueLog written = new IssueLog();
+        written.rejected(ImportSubject.TICKETS, "imp-ticket");
+
+        ImportTally tally = mapped.tally().plus(written.tally());
+
+        assertThat(tally.count(ImportSubject.TICKETS)).isEqualTo(new SubjectCount(0, 0, 1));
+        assertThat(tally.issues().get(IssueCode.RECORD_REJECTED).count()).isEqualTo(1);
     }
 
     @Test

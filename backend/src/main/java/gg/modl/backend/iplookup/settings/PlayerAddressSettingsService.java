@@ -1,5 +1,6 @@
 package gg.modl.backend.iplookup.settings;
 
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.iplookup.model.IpLookupAccess;
 import gg.modl.backend.iplookup.model.IpLookupProvider;
@@ -7,6 +8,7 @@ import gg.modl.backend.log.service.PanelActionAuditor;
 import gg.modl.backend.server.data.Server;
 import java.time.Clock;
 import java.util.Arrays;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -25,50 +27,58 @@ public class PlayerAddressSettingsService {
 
     private final PlayerAddressSettingsStore store;
     private final PanelActionAuditor auditor;
+    private final UnitOfWork unitOfWork;
     private final Clock clock;
 
     public PlayerAddressSettingsView view() {
         return viewOf(store.current());
     }
 
-    public PlayerAddressSettingsView selectProvider(Server server, String actorEmail, @Nullable String providerId) {
+    public PlayerAddressSettingsView update(Server server, String actorEmail, Optional<String> providerId,
+                                            Optional<Integer> sharedAccountLimit) {
+        unitOfWork.write(() -> {
+            providerId.ifPresent(id -> selectProvider(server, actorEmail, id));
+            sharedAccountLimit.ifPresent(limit -> setSharedAccountLimit(server, actorEmail, limit));
+        });
+        return view();
+    }
+
+    PlayerAddressSettingsView selectProvider(Server server, String actorEmail, @Nullable String providerId) {
         IpLookupProvider selected = providerId == null || providerId.isBlank() ? null : provider(providerId);
         PlayerAddressSettings saved = store.update(current -> {
             if (selected != null && !current.canUse(selected)) {
                 throw new ValidationException("Save a key for this provider first", KEY_MISSING);
             }
             return current.withProvider(selected).withChoiceMade(clock.instant());
-        });
-        auditor.recordStaffAction(server, actorEmail, selected == null
+        }, write -> auditor.recordStaffAction(server, actorEmail, selected == null
             ? "Turned player IP lookups off"
-            : "Chose " + selected.id() + " for player IP lookups");
+            : "Chose " + selected.id() + " for player IP lookups"));
         return viewOf(saved);
     }
 
     public PlayerAddressSettingsView saveKey(Server server, String actorEmail, String providerId, @Nullable String key) {
         IpLookupProvider target = keyedProvider(providerId);
         String validKey = requireValidKey(key);
-        PlayerAddressSettings saved = store.update(current -> current.withKey(target, validKey));
-        auditor.recordStaffAction(server, actorEmail, "Saved the " + target.id() + " IP lookup key");
+        PlayerAddressSettings saved = store.update(current -> current.withKey(target, validKey),
+            write -> auditor.recordStaffAction(server, actorEmail, "Saved the " + target.id() + " IP lookup key"));
         return viewOf(saved);
     }
 
     public PlayerAddressSettingsView deleteKey(Server server, String actorEmail, String providerId) {
         IpLookupProvider target = keyedProvider(providerId);
-        PlayerAddressSettings saved = store.update(current -> current.withoutKey(target));
-        auditor.recordStaffAction(server, actorEmail, "Removed the " + target.id() + " IP lookup key");
+        PlayerAddressSettings saved = store.update(current -> current.withoutKey(target),
+            write -> auditor.recordStaffAction(server, actorEmail, "Removed the " + target.id() + " IP lookup key"));
         return viewOf(saved);
     }
 
-    public PlayerAddressSettingsView setSharedAccountLimit(Server server, String actorEmail, int limit) {
+    PlayerAddressSettingsView setSharedAccountLimit(Server server, String actorEmail, int limit) {
         if (!PlayerAddressSettings.validSharedAccountLimit(limit)) {
             throw new ValidationException("The limit must be between " + PlayerAddressSettings.MIN_SHARED_ACCOUNT_LIMIT
                 + " and " + PlayerAddressSettings.MAX_SHARED_ACCOUNT_LIMIT, LIMIT_INVALID);
         }
-        int previous = store.current().effectiveSharedAccountLimit();
-        PlayerAddressSettings saved = store.update(current -> current.withSharedAccountLimit(limit));
-        auditor.recordStaffAction(server, actorEmail,
-            "Changed the shared-address linking limit from " + previous + " to " + limit + " accounts");
+        PlayerAddressSettings saved = store.update(current -> current.withSharedAccountLimit(limit),
+            write -> auditor.recordStaffAction(server, actorEmail, "Changed the shared-address linking limit from "
+                + write.before().effectiveSharedAccountLimit() + " to " + limit + " accounts"));
         return viewOf(saved);
     }
 

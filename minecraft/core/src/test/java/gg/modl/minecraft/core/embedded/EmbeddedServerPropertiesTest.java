@@ -1,6 +1,10 @@
 package gg.modl.minecraft.core.embedded;
 
-import gg.modl.minecraft.core.connection.*;
+import gg.modl.minecraft.core.connection.config.AiSettings;
+import gg.modl.minecraft.core.connection.config.DatabaseSettings;
+import gg.modl.minecraft.core.connection.config.EmbeddedSettings;
+import gg.modl.minecraft.core.connection.config.SmtpSettings;
+import gg.modl.minecraft.core.connection.config.TunnelSettings;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -72,11 +76,30 @@ class EmbeddedServerPropertiesTest {
         Map<String, String> properties = EmbeddedServerProperties.of(settings, paths, "internal-key", Collections.emptyMap());
 
         assertEquals("cloudflare", properties.get("MODL_TUNNEL"));
-        assertEquals("tunnel-token", properties.get("MODL_TUNNEL_TOKEN"));
+        assertEquals(" tunnel-token ", properties.get("MODL_TUNNEL_TOKEN"));
         assertEquals("127.0.0.1", properties.get("MODL_BIND_ADDRESS"));
         assertEquals("true", properties.get("MODL_TRUST_PROXY_HEADERS"));
         assertEquals("loopback", properties.get("MODL_TRUSTED_PROXY"));
         assertFalse(settings.toString().contains("tunnel-token"));
+    }
+
+    @Test
+    void secretsAreForwardedVerbatimAndBlankOnesNotAtAll() {
+        EmbeddedSettings settings = EmbeddedSettings.builder()
+                .database(DatabaseSettings.builder().password(" db secret ").build())
+                .smtp(SmtpSettings.builder().host(" smtp.example.com ").password(" s3cret ").build())
+                .build();
+        EmbeddedSettings blank = EmbeddedSettings.builder()
+                .smtp(SmtpSettings.builder().host("smtp.example.com").password("   ").build())
+                .build();
+
+        Map<String, String> properties = EmbeddedServerProperties.of(settings, paths, "key", Collections.emptyMap());
+
+        assertEquals(" s3cret ", properties.get("MODL_SMTP_PASSWORD"));
+        assertEquals(" db secret ", properties.get("MODL_DATABASE_PASSWORD"));
+        assertEquals("smtp.example.com", properties.get("MODL_SMTP_HOST"));
+        assertFalse(EmbeddedServerProperties.of(blank, paths, "key", Collections.emptyMap())
+                .containsKey("MODL_SMTP_PASSWORD"));
     }
 
     @Test
@@ -107,11 +130,33 @@ class EmbeddedServerPropertiesTest {
         Map<String, String> properties = EmbeddedServerProperties.of(settings, paths, "internal-key", Collections.emptyMap());
 
         assertEquals("ollama", properties.get("MODL_AI_PROVIDER"));
-        assertEquals("sk-secret", properties.get("MODL_AI_API_KEY"));
+        assertEquals(" sk-secret ", properties.get("MODL_AI_API_KEY"));
         assertEquals("llama", properties.get("MODL_AI_MODEL"));
         assertEquals("http://10.0.0.5:11434/v1", properties.get("MODL_AI_BASE_URL"));
         assertFalse(properties.containsKey("MODL_GEMINI_API_KEY"));
         assertFalse(settings.toString().contains("sk-secret"));
+    }
+
+    @Test
+    void forwardsTheTranscriptionAndScreeningConnections() {
+        EmbeddedSettings settings = EmbeddedSettings.builder()
+                .transcription(AiSettings.builder().provider("speaches").apiKey("tr-secret").model("tiny").baseUrl("http://10.0.0.6:8000/v1")
+                        .build())
+                .screening(AiSettings.builder().provider("moderation-api").apiKey("sc-secret").build())
+                .build();
+
+        Map<String, String> properties = EmbeddedServerProperties.of(settings, paths, "internal-key", Collections.emptyMap());
+
+        assertEquals("speaches", properties.get("MODL_TRANSCRIPTION_PROVIDER"));
+        assertEquals("tr-secret", properties.get("MODL_TRANSCRIPTION_API_KEY"));
+        assertEquals("tiny", properties.get("MODL_TRANSCRIPTION_MODEL"));
+        assertEquals("http://10.0.0.6:8000/v1", properties.get("MODL_TRANSCRIPTION_BASE_URL"));
+        assertEquals("moderation-api", properties.get("MODL_SCREENING_KIND"));
+        assertEquals("sc-secret", properties.get("MODL_SCREENING_API_KEY"));
+        assertFalse(properties.containsKey("MODL_SCREENING_MODEL"));
+        assertFalse(properties.containsKey("MODL_SCREENING_BASE_URL"));
+        assertFalse(settings.toString().contains("tr-secret"));
+        assertFalse(settings.toString().contains("sc-secret"));
     }
 
     @Test
@@ -130,6 +175,8 @@ class EmbeddedServerPropertiesTest {
         assertFalse(properties.containsKey("MODL_AI_MODEL"));
         assertFalse(properties.containsKey("MODL_AI_BASE_URL"));
         assertFalse(properties.containsKey("MODL_GEMINI_API_KEY"));
+        assertFalse(properties.containsKey("MODL_TRANSCRIPTION_PROVIDER"));
+        assertFalse(properties.containsKey("MODL_SCREENING_KIND"));
         assertFalse(properties.containsKey("MODL_SMTP_HOST"));
         assertFalse(properties.containsKey("MODL_SMTP_PORT"));
         assertFalse(properties.containsKey("MODL_SERVER_NAME"));

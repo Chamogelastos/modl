@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import gg.modl.backend.database.TextLimits;
-import gg.modl.backend.database.ValueTooLongException;
+import gg.modl.backend.database.failure.ValueTooLongException;
 import gg.modl.backend.database.jooq.tables.records.KnowledgebaseCategoriesRecord;
+import gg.modl.backend.database.text.TextLimits;
 import gg.modl.backend.homepage.data.HomepageCard;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.SqlContractTest;
@@ -38,11 +38,9 @@ class JooqHomepageCardRepositoryContractTest {
                 .title("Règles 📘")
                 .description("description")
                 .icon("BookOpen")
-                .iconColor("#8b5cf6")
                 .actionType("category_dropdown")
                 .actionUrl("/knowledgebase")
                 .categoryId("category")
-                .backgroundColor("#ffffff")
                 .ordinal(4)
                 .isEnabled(false)
                 .createdAt(NOW)
@@ -52,7 +50,6 @@ class JooqHomepageCardRepositoryContractTest {
             database.unitOfWork().write(() -> repository.insert(card));
 
             assertThat(repository.findById("card")).contains(card);
-            assertThat(repository.hasAny()).isTrue();
             assertThat(repository.findById("missing")).isEmpty();
         }
     }
@@ -61,8 +58,6 @@ class JooqHomepageCardRepositoryContractTest {
     void cardsWithEqualOrdinalsComeBackByCreationThenId(DialectTarget target) {
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             JooqHomepageCardRepository repository = new JooqHomepageCardRepository(database.dsl());
-            assertThat(repository.hasAny()).isFalse();
-            assertThat(repository.findMaxOrdinal()).isEqualTo(-1);
             database.unitOfWork().write(() -> {
                 repository.insert(card("late", 1, LATER, true, null));
                 repository.insert(card("b", 1, NOW, false, null));
@@ -72,7 +67,6 @@ class JooqHomepageCardRepositoryContractTest {
 
             assertThat(repository.findAllOrdered()).extracting(HomepageCard::getId).containsExactly("first", "a", "b", "late");
             assertThat(repository.findVisibleOrdered()).extracting(HomepageCard::getId).containsExactly("first", "a", "late");
-            assertThat(repository.findMaxOrdinal()).isEqualTo(1);
         }
     }
 
@@ -160,6 +154,28 @@ class JooqHomepageCardRepositoryContractTest {
 
             assertThat(database.unitOfWork().write(() -> repository.deleteById("card")).booleanValue()).isTrue();
             assertThat(database.unitOfWork().write(() -> repository.deleteById("card")).booleanValue()).isFalse();
+        }
+    }
+
+    @SqlContractTest
+    void deletingByCategoryRemovesOnlyThatCategorysCards(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            JooqHomepageCardRepository repository = new JooqHomepageCardRepository(database.dsl());
+            insertCategory(database, "guides");
+            insertCategory(database, "rules");
+            database.unitOfWork().write(() -> {
+                repository.insert(card("guides-1", 0, NOW, true, "guides"));
+                repository.insert(card("rules", 1, NOW, true, "rules"));
+                repository.insert(card("guides-2", 2, NOW, false, "guides"));
+                repository.insert(card("link", 3, NOW, true, null));
+            });
+            String overLong = "x".repeat(TextLimits.limit(HOMEPAGE_CARDS.CATEGORY_ID) + 1);
+
+            assertThat(database.unitOfWork().write(() -> repository.deleteByCategoryId("guides")).intValue()).isEqualTo(2);
+            assertThat(database.unitOfWork().write(() -> repository.deleteByCategoryId("guides")).intValue()).isZero();
+            assertThat(database.unitOfWork().write(() -> repository.deleteByCategoryId(overLong)).intValue()).isZero();
+
+            assertThat(repository.findAllOrdered()).extracting(HomepageCard::getId).containsExactly("rules", "link");
         }
     }
 

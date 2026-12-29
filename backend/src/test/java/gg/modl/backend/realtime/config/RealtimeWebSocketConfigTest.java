@@ -15,7 +15,6 @@ class RealtimeWebSocketConfigTest {
         properties.setMaxFrameBytes(32_768);
         properties.setMaxTextFrameBytes(512);
         properties.setIdleTimeoutMs(70_000);
-        properties.setAsyncSendTimeoutMs(8_000);
         RealtimeWebSocketConfig config = new RealtimeWebSocketConfig(
             mock(RealtimeWebSocketHandler.class),
             mock(RealtimeConnectionLimitHandshakeInterceptor.class),
@@ -28,6 +27,5 @@ class RealtimeWebSocketConfigTest {
         assertEquals(32_768, container.getMaxBinaryMessageBufferSize());
         assertEquals(512, container.getMaxTextMessageBufferSize());
         assertEquals(70_000, container.getMaxSessionIdleTimeout());
-        assertEquals(8_000, container.getAsyncSendTimeout());
     }
 }

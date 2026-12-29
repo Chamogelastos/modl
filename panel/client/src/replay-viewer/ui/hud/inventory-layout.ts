@@ -1,4 +1,4 @@
-import type { ItemStackView, ReplayPlayerInfo } from '../../engine/ReplayPlayer';
+import type { ItemStackView, ReplayPlayerInfo } from '../../engine/replay-player';
 import { sameList } from '../gui/same-list.ts';
 
 export const INVENTORY_WIDTH = 176;
@@ -61,6 +61,20 @@ export function emptySlotHints(player: ReplayPlayerInfo, hasOffhandSlot: boolean
     : []));
   if (hasOffhandSlot && player.offhand === null) hints.push({ sprite: 'container/slot/shield', texture: 'item/empty_armor_slot_shield', x: 77, y: 62 });
   return hints;
+}
+
+export const TOOLTIP_OFFSET = 12;
+const TOOLTIP_EDGE = 4;
+
+export interface TooltipBounds {
+  readonly left: number;
+  readonly right: number;
+}
+
+export function tooltipContentLeft(pointerX: number, contentWidth: number, bounds: TooltipBounds): number {
+  const besideCursor = pointerX + TOOLTIP_OFFSET;
+  if (besideCursor + contentWidth + TOOLTIP_EDGE <= bounds.right) return besideCursor;
+  return Math.max(bounds.left + TOOLTIP_EDGE, pointerX - TOOLTIP_OFFSET - contentWidth);
 }
 
 export function stackAt(stacks: readonly PlacedStack[], x: number, y: number): PlacedStack | null {

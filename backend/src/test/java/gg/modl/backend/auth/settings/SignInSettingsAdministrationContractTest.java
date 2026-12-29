@@ -15,7 +15,7 @@ import gg.modl.backend.auth.AuthFailures;
 import gg.modl.backend.auth.CredentialServices;
 import gg.modl.backend.auth.session.AuthMethod;
 import gg.modl.backend.auth.session.AuthSessionData;
-import gg.modl.backend.database.StaleClientVersionException;
+import gg.modl.backend.database.failure.StaleClientVersionException;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.RetryInjection;
 import gg.modl.backend.support.sql.SqlContractTest;
@@ -38,7 +38,7 @@ class SignInSettingsAdministrationContractTest {
             services.addPasskey(MOD);
 
             assertThat(services.administration().overview(services.server()))
-                .isEqualTo(new SignInSettingsOverview(SignInSettings.DEFAULTS, 0, 3, 2, 2));
+                .isEqualTo(new SignInSettingsOverview(SignInSettings.DEFAULTS, 0, 2, 2));
         }
     }
 

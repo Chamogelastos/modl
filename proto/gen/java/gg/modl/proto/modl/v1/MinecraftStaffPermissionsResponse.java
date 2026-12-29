@@ -35,7 +35,6 @@ private static final long serialVersionUID = 0L;
     staffRole_ = "";
     permissions_ =
         com.google.protobuf.LazyStringArrayList.emptyList();
-    email_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -56,6 +55,7 @@ private static final long serialVersionUID = 0L;
             gg.modl.proto.modl.v1.MinecraftStaffPermissionsResponse.class, gg.modl.proto.modl.v1.MinecraftStaffPermissionsResponse.Builder.class);
   }
 
+  private int bitField0_;
   public static final int MINECRAFT_UUID_FIELD_NUMBER = 1;
   @SuppressWarnings("serial")
   private volatile java.lang.Object minecraftUuid_ = "";
@@ -288,43 +288,23 @@ private static final long serialVersionUID = 0L;
     return permissions_.getByteString(index);
   }
 
-  public static final int EMAIL_FIELD_NUMBER = 7;
-  @SuppressWarnings("serial")
-  private volatile java.lang.Object email_ = "";
+  public static final int SUPER_ADMIN_FIELD_NUMBER = 8;
+  private boolean superAdmin_ = false;
   /**
-   * <code>string email = 7 [json_name = "email"];</code>
-   * @return The email.
+   * <code>optional bool super_admin = 8 [json_name = "superAdmin"];</code>
+   * @return Whether the superAdmin field is set.
    */
   @java.lang.Override
-  public java.lang.String getEmail() {
-    java.lang.Object ref = email_;
-    if (ref instanceof java.lang.String) {
-      return (java.lang.String) ref;
-    } else {
-      com.google.protobuf.ByteString bs = 
-          (com.google.protobuf.ByteString) ref;
-      java.lang.String s = bs.toStringUtf8();
-      email_ = s;
-      return s;
-    }
+  public boolean hasSuperAdmin() {
+    return ((bitField0_ & 0x00000001) != 0);
   }
   /**
-   * <code>string email = 7 [json_name = "email"];</code>
-   * @return The bytes for email.
+   * <code>optional bool super_admin = 8 [json_name = "superAdmin"];</code>
+   * @return The superAdmin.
    */
   @java.lang.Override
-  public com.google.protobuf.ByteString
-      getEmailBytes() {
-    java.lang.Object ref = email_;
-    if (ref instanceof java.lang.String) {
-      com.google.protobuf.ByteString b = 
-          com.google.protobuf.ByteString.copyFromUtf8(
-              (java.lang.String) ref);
-      email_ = b;
-      return b;
-    } else {
-      return (com.google.protobuf.ByteString) ref;
-    }
+  public boolean getSuperAdmin() {
+    return superAdmin_;
   }
 
   private byte memoizedIsInitialized = -1;
@@ -359,8 +339,8 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < permissions_.size(); i++) {
       com.google.protobuf.GeneratedMessage.writeString(output, 6, permissions_.getRaw(i));
     }
-    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(email_)) {
-      com.google.protobuf.GeneratedMessage.writeString(output, 7, email_);
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeBool(8, superAdmin_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -389,8 +369,9 @@ private static final long serialVersionUID = 0L;
       size += dataSize;
       size += 1 * getPermissionsList().size();
     }
-    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(email_)) {
-      size += com.google.protobuf.GeneratedMessage.computeStringSize(7, email_);
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(8, superAdmin_);
     }
     return size;
   }
@@ -428,8 +409,11 @@ private static final long serialVersionUID = 0L;
         .equals(other.getStaffRole())) return false;
     if (!getPermissionsList()
         .equals(other.getPermissionsList())) return false;
-    if (!getEmail()
-        .equals(other.getEmail())) return false;
+    if (hasSuperAdmin() != other.hasSuperAdmin()) return false;
+    if (hasSuperAdmin()) {
+      if (getSuperAdmin()
+          != other.getSuperAdmin()) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -455,8 +439,11 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + PERMISSIONS_FIELD_NUMBER;
       hash = (53 * hash) + getPermissionsList().hashCode();
     }
-    hash = (37 * hash) + EMAIL_FIELD_NUMBER;
-    hash = (53 * hash) + getEmail().hashCode();
+    if (hasSuperAdmin()) {
+      hash = (37 * hash) + SUPER_ADMIN_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+          getSuperAdmin());
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -595,7 +582,7 @@ private static final long serialVersionUID = 0L;
       staffRole_ = "";
       permissions_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
-      email_ = "";
+      superAdmin_ = false;
       return this;
     }
 
@@ -648,9 +635,12 @@ private static final long serialVersionUID = 0L;
         permissions_.makeImmutable();
         result.permissions_ = permissions_;
       }
+      int to_bitField0_ = 0;
       if (((from_bitField0_ & 0x00000040) != 0)) {
-        result.email_ = email_;
+        result.superAdmin_ = superAdmin_;
+        to_bitField0_ |= 0x00000001;
       }
+      result.bitField0_ |= to_bitField0_;
     }
 
     @java.lang.Override
@@ -700,10 +690,8 @@ private static final long serialVersionUID = 0L;
         }
         onChanged();
       }
-      if (!other.getEmail().isEmpty()) {
-        email_ = other.email_;
-        bitField0_ |= 0x00000040;
-        onChanged();
+      if (other.hasSuperAdmin()) {
+        setSuperAdmin(other.getSuperAdmin());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -759,11 +747,11 @@ private static final long serialVersionUID = 0L;
               permissions_.add(input.readStringRequireUtf8());
               break;
             } // case 50
-            case 58: {
-              email_ = input.readStringRequireUtf8();
+            case 64: {
+              superAdmin_ = input.readBool();
               bitField0_ |= 0x00000040;
               break;
-            } // case 58
+            } // case 64
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1252,74 +1240,42 @@ private static final long serialVersionUID = 0L;
       return this;
     }
 
-    private java.lang.Object email_ = "";
+    private boolean superAdmin_ ;
     /**
-     * <code>string email = 7 [json_name = "email"];</code>
-     * @return The email.
+     * <code>optional bool super_admin = 8 [json_name = "superAdmin"];</code>
+     * @return Whether the superAdmin field is set.
      */
-    public java.lang.String getEmail() {
-      java.lang.Object ref = email_;
-      if (!(ref instanceof java.lang.String)) {
-        com.google.protobuf.ByteString bs =
-            (com.google.protobuf.ByteString) ref;
-        java.lang.String s = bs.toStringUtf8();
-        email_ = s;
-        return s;
-      } else {
-        return (java.lang.String) ref;
-      }
+    @java.lang.Override
+    public boolean hasSuperAdmin() {
+      return ((bitField0_ & 0x00000040) != 0);
     }
     /**
-     * <code>string email = 7 [json_name = "email"];</code>
-     * @return The bytes for email.
+     * <code>optional bool super_admin = 8 [json_name = "superAdmin"];</code>
+     * @return The superAdmin.
      */
-    public com.google.protobuf.ByteString
-        getEmailBytes() {
-      java.lang.Object ref = email_;
-      if (ref instanceof String) {
-        com.google.protobuf.ByteString b = 
-            com.google.protobuf.ByteString.copyFromUtf8(
-                (java.lang.String) ref);
-        email_ = b;
-        return b;
-      } else {
-        return (com.google.protobuf.ByteString) ref;
-      }
+    @java.lang.Override
+    public boolean getSuperAdmin() {
+      return superAdmin_;
     }
     /**
-     * <code>string email = 7 [json_name = "email"];</code>
-     * @param value The email to set.
+     * <code>optional bool super_admin = 8 [json_name = "superAdmin"];</code>
+     * @param value The superAdmin to set.
      * @return This builder for chaining.
      */
-    public Builder setEmail(
-        java.lang.String value) {
-      java.util.Objects.requireNonNull(value);
-      email_ = value;
+    public Builder setSuperAdmin(boolean value) {
+
+      superAdmin_ = value;
       bitField0_ |= 0x00000040;
       onChanged();
       return this;
     }
     /**
-     * <code>string email = 7 [json_name = "email"];</code>
+     * <code>optional bool super_admin = 8 [json_name = "superAdmin"];</code>
      * @return This builder for chaining.
      */
-    public Builder clearEmail() {
-      email_ = getDefaultInstance().getEmail();
+    public Builder clearSuperAdmin() {
       bitField0_ = (bitField0_ & ~0x00000040);
-      onChanged();
-      return this;
-    }
-    /**
-     * <code>string email = 7 [json_name = "email"];</code>
-     * @param value The bytes for email to set.
-     * @return This builder for chaining.
-     */
-    public Builder setEmailBytes(
-        com.google.protobuf.ByteString value) {
-      java.util.Objects.requireNonNull(value);
-      checkByteStringIsUtf8(value);
-      email_ = value;
-      bitField0_ |= 0x00000040;
+      superAdmin_ = false;
       onChanged();
       return this;
     }

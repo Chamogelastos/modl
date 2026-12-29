@@ -1,10 +1,8 @@
 {
   "extends": "../tsconfig.strict.json",
-  "include": ["client/src/**/*", "shared/**/*"],
+  "include": ["client/src/**/*"],
   "exclude": ["node_modules", "build", "dist", "**/*.test.ts"],
   "compilerOptions": {
-    "incremental": true,
-    "tsBuildInfoFile": "./node_modules/.cache/tsbuildinfo",
     "noEmit": true,
     "target": "ES2022",
     "module": "ESNext",
@@ -17,7 +15,6 @@
     "types": ["vite/client"],
     "paths": {
       "@/*": ["./client/src/*"],
-      "@shared/*": ["./shared/*"],
       "@proto/*": ["../proto/gen/ts/*"]
     }
   }

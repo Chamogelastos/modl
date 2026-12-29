@@ -14,7 +14,8 @@ public record StorageBackendSettings(
     List<String> formerPublicBaseUrls,
     List<StorageBackendAddress> oldCopies
 ) {
-    public static final StorageBackendSettings DEFAULTS = managedBy(StorageType.LOCAL);
+    public static final StorageBackendSettings DEFAULTS =
+        new StorageBackendSettings(StorageType.LOCAL, null, StorageProperties.S3.EMPTY, List.of(), List.of());
     static final int MAX_FORMER_PUBLIC_BASE_URLS = 10;
     static final int MAX_OLD_COPIES = 4;
 
@@ -25,24 +26,17 @@ public record StorageBackendSettings(
         oldCopies = oldCopies == null ? List.of() : List.copyOf(oldCopies);
     }
 
-    public static StorageBackendSettings managedBy(StorageType type) {
-        return new StorageBackendSettings(type, null, StorageProperties.S3.EMPTY, List.of(), List.of());
-    }
-
     public Optional<StorageType> migrationTarget() {
         return Optional.ofNullable(migratingTo);
     }
 
-    public boolean holdsEveryUploadInTheLocalFolder() {
-        return active == StorageType.LOCAL && migratingTo == null;
+    public boolean holdsEveryUploadInTheLocalFolder(Optional<StorageType> managed) {
+        return managed.orElse(active) == StorageType.LOCAL
+            && liveAddresses().stream().allMatch(address -> address.kind() == StorageType.LOCAL);
     }
 
     public boolean usesS3() {
         return active == StorageType.S3 || migratingTo == StorageType.S3;
-    }
-
-    public boolean usesLocalFolder() {
-        return active == StorageType.LOCAL || migratingTo == StorageType.LOCAL;
     }
 
     StorageBackendAddress activeAddress() {
@@ -61,7 +55,11 @@ public record StorageBackendSettings(
     }
 
     StorageBackendSettings withS3(StorageProperties.S3 connection) {
-        return new StorageBackendSettings(active, migratingTo, connection, formerPublicBaseUrls, oldCopies);
+        boolean movesTheBaseOfTheBucketInUse = usesS3() && s3.bucket() != null && s3.sameBucket(connection)
+            && !s3.publicBaseUrl().equals(connection.publicBaseUrl());
+        List<String> former = movesTheBaseOfTheBucketInUse ? remembering(s3.publicBaseUrl()) : formerPublicBaseUrls;
+        return new StorageBackendSettings(active, migratingTo, connection, former,
+            oldCopies.stream().map(copy -> copy.reachedThrough(connection)).toList());
     }
 
     StorageBackendSettings migrating(StorageType source, StorageType target) {
@@ -73,18 +71,21 @@ public record StorageBackendSettings(
         if (target == null) {
             return this;
         }
-        List<String> former = new ArrayList<>(formerPublicBaseUrls);
-        if (previousPublicBaseUrl != null && !previousPublicBaseUrl.isEmpty() && !former.contains(previousPublicBaseUrl)) {
-            former.addFirst(previousPublicBaseUrl);
-        }
         StorageBackendAddress moved = StorageBackendAddress.of(target, s3);
         StorageBackendAddress left = activeAddress();
         List<StorageBackendAddress> copies = new ArrayList<>(oldCopies.stream()
             .filter(copy -> !copy.sameBackend(moved) && !copy.sameBackend(left))
             .toList());
         copies.addFirst(left);
-        return new StorageBackendSettings(target, null, s3, former.subList(0, Math.min(former.size(), MAX_FORMER_PUBLIC_BASE_URLS)),
-            copies);
+        return new StorageBackendSettings(target, null, s3, remembering(previousPublicBaseUrl), copies);
+    }
+
+    private List<String> remembering(@Nullable String previousPublicBaseUrl) {
+        List<String> former = new ArrayList<>(formerPublicBaseUrls);
+        if (previousPublicBaseUrl != null && !previousPublicBaseUrl.isEmpty() && !former.contains(previousPublicBaseUrl)) {
+            former.addFirst(previousPublicBaseUrl);
+        }
+        return former.subList(0, Math.min(former.size(), MAX_FORMER_PUBLIC_BASE_URLS));
     }
 
     StorageBackendSettings withoutOldCopy(StorageBackendAddress removed) {

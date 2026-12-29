@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import gg.modl.backend.auth.session.AuthMethod;
 import gg.modl.backend.auth.session.SessionPublicId;
-import gg.modl.backend.database.DuplicateRowException;
 import gg.modl.backend.database.InClauseChunks;
-import gg.modl.backend.database.ValueTooLongException;
+import gg.modl.backend.database.failure.DuplicateRowException;
+import gg.modl.backend.database.failure.ValueTooLongException;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.SqlContractTest;
 import gg.modl.backend.support.sql.SqlTestDatabase;
@@ -118,7 +118,7 @@ class PanelSessionRepositoryContractTest {
     }
 
     @SqlContractTest
-    void activeIdsAndDeletionWorkAcrossChunks(DialectTarget target) {
+    void activeIdsAreFoundAcrossChunks(DialectTarget target) {
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             PanelSessionRepository sessions = AuthRepositories.on(database).sessions();
             List<String> ids = IntStream.range(0, InClauseChunks.CHUNK_SIZE + 2).mapToObj(index -> "session-" + index).toList();
@@ -129,9 +129,6 @@ class PanelSessionRepositoryContractTest {
 
             assertThat(sessions.findActivePublicIds(asked, NOW, false)).containsExactlyInAnyOrderElementsOf(ids);
             assertThat(sessions.findActivePublicIds(List.of(), NOW, false)).isEmpty();
-
-            assertThat(sessions.deleteByPublicIds(asked)).isEqualTo(ids.size() + 1);
-            assertThat(database.dsl().fetch(PANEL_SESSIONS).getValues(PANEL_SESSIONS.ID_HASH)).containsExactly("kept");
         }
     }
 

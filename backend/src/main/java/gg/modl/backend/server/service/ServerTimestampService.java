@@ -1,6 +1,6 @@
 package gg.modl.backend.server.service;
 
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.instance.InstanceContext;
 import gg.modl.backend.instance.repository.InstanceRepository;
 import gg.modl.backend.realtime.dispatch.RealtimeEventDispatcher;
@@ -65,7 +65,7 @@ public class ServerTimestampService {
             RealtimeEnvelope.Builder envelope = RealtimeEnvelope.newBuilder()
                 .setEventId(eventId(server, timestampField, timestamp));
             payloadSetter.accept(envelope);
-            realtimeEventDispatcher.publish(new RealtimeOutboundEvent(server.getId(), topic, envelope.build()));
+            realtimeEventDispatcher.publish(new RealtimeOutboundEvent(topic, envelope.build()));
         } catch (Exception e) {
             log.warn(failureMessage, e);
         }

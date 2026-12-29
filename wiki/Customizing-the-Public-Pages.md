@@ -1,6 +1,8 @@
 # Customizing the Public Pages
 
-The public pages are the homepage, the knowledgebase and its articles, the ticket and appeal forms, the player ticket view, and evidence upload. The staff panel, sign-in, and setup pages always keep the default look.
+The public pages are the homepage, the knowledgebase and its articles, the ticket and appeal forms, the player ticket view, evidence upload, and the moderation privacy page. The staff panel, sign-in, and setup pages always keep the default look.
+
+Search engines may index the homepage, the knowledgebase, the ticket and appeal forms, and the moderation privacy page. Every other page is sent with `X-Robots-Tag: noindex`.
 
 https://github.com/user-attachments/assets/db97adcc-5b50-4aef-bc37-4eb4ea7f3427
 
@@ -15,10 +17,11 @@ Panel > Settings > Public site > Homepage. Viewing needs `admin.settings.view.co
 
 | Setting | Values | Effect |
 |---|---|---|
+| Show homepage | on (default), off | off sends `/` to the panel (or its sign-in) and hides the article page's link back to the homepage; the knowledgebase, articles, appeal, ticket, and shared replay pages stay reachable by their own links, and the other homepage settings stay editable |
 | Tagline | one line, at most 160 characters | line under the server name |
 | Server address | at most 255 characters, no spaces | address chip; a click copies it |
 | Show player count | off (default), on | players online on every proxy or standalone server connected to modl right now (servers behind a proxy are counted once, through the proxy), refreshed every 30 seconds; no names are shown |
-| Cards | at most 50; title, optional description, icon, a link (`http:`, `https:`, or a path such as `/appeal`), or a knowledgebase category, shown or hidden | rows under the search, two columns on wide screens; a category row opens its article list in place; without cards the homepage shows Appeal punishment, Apply for staff, and Contact us |
+| Cards | at most 50; title, optional description, icon, a link (`http:`, `https:`, or a path such as `/appeal`), or a knowledgebase category (deleting the category also deletes its cards), shown or hidden | rows under the search, two columns on wide screens; a category row opens its article list in place; without cards the homepage shows Appeal punishment, Apply for staff, and Contact us |
 | Footer links | at most 8; label (at most 48 characters), `http:` or `https:` address, type Discord, Store, Website, Vote, or Other | footer links with the icon of their type, next to the server name |
 
 A refused save names `HOMEPAGE_TEXT_INVALID` (multi-line or too long text), `HOMEPAGE_LINK_URL_INVALID` (a footer link that is not an `http:` or `https:` address), `HOMEPAGE_TOO_MANY_LINKS` or `HOMEPAGE_CARD_INVALID` (a card without a title, or a link card without a valid address, or a category card without a category). Another staff member's save in between answers 409; reload to see it.
@@ -47,13 +50,13 @@ Panel > Settings > Public site > Custom CSS (owner only) changes anything the ho
 
 Select elements only by these attributes. Class names and markup change between releases; the hooks are contract version 1: new hooks can arrive in any release, and a hook is renamed or removed only in a new major version, named in its release notes.
 
-The `page` element carries `data-modl-page`: `home`, `knowledgebase`, `article`, `appeal`, `submit-ticket`, `ticket`, or `upload-evidence`. Every `message` carries `data-modl-sender`: `player`, `staff`, or `system`.
+The `page` element carries `data-modl-page`: `home`, `knowledgebase`, `article`, `appeal`, `submit-ticket`, `ticket`, `upload-evidence`, or `privacy`. Every `message` carries `data-modl-sender`: `player`, `staff`, or `system`.
 
 | Hook (`data-modl`) | Element | Pages |
 |---|---|---|
 | `page` | page root | all |
 | `footer` | source code link; on the homepage also the server name and footer links, when footer links are set | all |
-| `page-title` | main heading | knowledgebase, appeal, ticket, upload-evidence |
+| `page-title` | main heading | knowledgebase, appeal, ticket, upload-evidence, privacy |
 | `home-actions` | theme toggle and staff button | home |
 | `theme-toggle` | light and dark toggle | home |
 | `staff-link` | staff sign-in or panel button | home |
@@ -79,7 +82,7 @@ The `page` element carries `data-modl-page`: `home`, `knowledgebase`, `article`,
 | `kb-category` | category section | knowledgebase |
 | `kb-category-title` | category title | knowledgebase |
 | `kb-category-description` | category text | knowledgebase |
-| `back-link` | link back to the homepage | article |
+| `back-link` | link back to the homepage, absent while the homepage is off | article |
 | `article` | article | article |
 | `article-title` | article title | article |
 | `article-updated` | last updated date | article |
@@ -94,13 +97,13 @@ The `page` element carries `data-modl-page`: `home`, `knowledgebase`, `article`,
 | `submit-button` | main button of a form or reply | submit-ticket, appeal, ticket, upload-evidence |
 | `appeal-lookup` | punishment ID lookup | appeal |
 | `appeal-punishment` | punishment details | appeal |
-| `appeal-status` | appeal status and conversation | appeal |
+| `appeal-status` | status of an existing appeal | appeal |
 | `ticket-verification` | email verification | ticket |
 | `ticket` | ticket conversation | ticket |
 | `ticket-header` | ticket subject and details | ticket |
-| `message-list` | conversation | ticket, appeal |
-| `message` | one message | ticket, appeal |
-| `reply` | reply box | ticket, appeal |
+| `message-list` | conversation | ticket |
+| `message` | one message | ticket |
+| `reply` | reply box | ticket |
 | `evidence-dropzone` | file drop area | upload-evidence |
 | `evidence-files` | uploaded files | upload-evidence |
 

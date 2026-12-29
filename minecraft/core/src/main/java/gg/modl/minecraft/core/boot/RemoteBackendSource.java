@@ -4,13 +4,15 @@ import gg.modl.minecraft.core.connection.BackendEndpoint;
 import gg.modl.minecraft.core.connection.BackendEndpointResolver;
 import gg.modl.minecraft.core.connection.PanelLocations;
 import gg.modl.minecraft.core.connection.PlainHttpNotice;
-import gg.modl.minecraft.core.connection.RemoteSettings;
+import gg.modl.minecraft.core.connection.config.RemoteSettings;
 import gg.modl.minecraft.core.util.PluginLogger;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 
 final class RemoteBackendSource implements BackendSource {
     private static final String CHECK_THREAD_NAME = "modl-remote-endpoint";
@@ -25,19 +27,24 @@ final class RemoteBackendSource implements BackendSource {
     private final PluginLogger logger;
     private final PlainHttpNotice plainHttpNotice;
     private final Executor checkExecutor;
+    private final Supplier<Optional<String>> apiKeyOnDisk;
     private @Nullable CompletableFuture<BackendEndpoint> checkedEndpoint;
 
-    RemoteBackendSource(RemoteSettings settings, BackendEndpointResolver resolver, String configPath, PluginLogger logger) {
-        this(settings, resolver, coreRemedy(configPath), logger, PlainHttpNotice.processWide(), OWN_THREAD);
+    RemoteBackendSource(RemoteSettings settings, BackendEndpointResolver resolver, String configPath, PluginLogger logger,
+                        Supplier<Optional<String>> apiKeyOnDisk) {
+        this(settings, resolver, coreRemedy(configPath), logger, PlainHttpNotice.processWide(), OWN_THREAD,
+                apiKeyOnDisk);
     }
 
     RemoteBackendSource(RemoteSettings settings, BackendEndpointResolver resolver, String rejectedCredentialsRemedy,
-                        PluginLogger logger, PlainHttpNotice plainHttpNotice, Executor checkExecutor) {
+                        PluginLogger logger, PlainHttpNotice plainHttpNotice, Executor checkExecutor,
+                        Supplier<Optional<String>> apiKeyOnDisk) {
         this.endpoint = resolver.remote(settings, logger);
         this.rejectedCredentialsRemedy = rejectedCredentialsRemedy;
         this.logger = logger;
         this.plainHttpNotice = plainHttpNotice;
         this.checkExecutor = checkExecutor;
+        this.apiKeyOnDisk = apiKeyOnDisk;
     }
 
     static String coreRemedy(String configPath) {
@@ -49,7 +56,7 @@ final class RemoteBackendSource implements BackendSource {
     }
 
     @Override
-    public void start() {
+    public void start(BackendAvailability availability) {
         beginCheck();
     }
 
@@ -71,6 +78,11 @@ final class RemoteBackendSource implements BackendSource {
     @Override
     public String rejectedCredentialsRemedy() {
         return rejectedCredentialsRemedy;
+    }
+
+    @Override
+    public Optional<String> configuredApiKey() {
+        return apiKeyOnDisk.get();
     }
 
     @Override

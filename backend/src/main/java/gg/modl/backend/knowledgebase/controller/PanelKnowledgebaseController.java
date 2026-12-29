@@ -4,8 +4,10 @@ import gg.modl.backend.infrastructure.authorization.RequiresPanelPermission;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
 import gg.modl.backend.knowledgebase.data.KnowledgebaseArticle;
+import gg.modl.backend.knowledgebase.repository.KnowledgebaseArticleSummary;
 import gg.modl.backend.knowledgebase.service.KnowledgebaseArticleService;
 import gg.modl.backend.knowledgebase.service.KnowledgebaseCategoryService;
+import gg.modl.backend.knowledgebase.service.KnowledgebaseNotFound;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.role.service.PermissionService;
 import gg.modl.backend.server.data.Server;
@@ -50,8 +52,7 @@ public class PanelKnowledgebaseController {
     public ResponseEntity<PanelKnowledgebaseCategoriesResponse> getCategories(HttpServletRequest request) {
         Server server = RequestUtil.getRequestServer(request);
         var categories = categoryService.getAllCategories(server);
-        Map<String, List<KnowledgebaseArticle>> articlesByCategory =
-            articleService.getAllArticlesGroupedByCategory(server);
+        Map<String, List<KnowledgebaseArticleSummary>> articlesByCategory = articleService.getAllArticlesGroupedByCategory();
 
         return ResponseEntity.ok(mapper.toPanelCategoriesResponse(
             categories,
@@ -81,7 +82,7 @@ public class PanelKnowledgebaseController {
                 publisher.invalidatePanel(server, PanelResource.PANEL_RESOURCE_KNOWLEDGEBASE, category.getId());
                 return ResponseEntity.ok(mapper.toCategoryResponse(category));
             })
-            .orElseGet(() -> ResponseEntity.notFound().build());
+            .orElseThrow(KnowledgebaseNotFound::category);
     }
 
     @DeleteMapping("/categories/{id}")
@@ -95,7 +96,7 @@ public class PanelKnowledgebaseController {
             publisher.invalidatePanel(server, PanelResource.PANEL_RESOURCE_KNOWLEDGEBASE, id);
             return ResponseEntity.ok(mapper.message("Category deleted"));
         }
-        return ResponseEntity.notFound().build();
+        throw KnowledgebaseNotFound.category();
     }
 
     @PutMapping("/categories/reorder")
@@ -126,9 +127,9 @@ public class PanelKnowledgebaseController {
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
-        return articleService.getArticleById(server, articleId)
+        return articleService.getArticle(server, categoryId, articleId)
             .map(article -> ResponseEntity.ok(mapper.toArticleResponse(article)))
-            .orElseGet(() -> ResponseEntity.notFound().build());
+            .orElseThrow(KnowledgebaseNotFound::article);
     }
 
     @PostMapping("/categories/{categoryId}/articles")
@@ -151,12 +152,12 @@ public class PanelKnowledgebaseController {
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
-        return articleService.updateArticle(server, articleId, updateRequest)
+        return articleService.updateArticle(server, categoryId, articleId, updateRequest)
             .map(article -> {
                 publisher.invalidatePanel(server, PanelResource.PANEL_RESOURCE_KNOWLEDGEBASE, article.getId());
                 return ResponseEntity.ok(mapper.toArticleResponse(article));
             })
-            .orElseGet(() -> ResponseEntity.notFound().build());
+            .orElseThrow(KnowledgebaseNotFound::article);
     }
 
     @DeleteMapping("/categories/{categoryId}/articles/{articleId}")
@@ -166,12 +167,12 @@ public class PanelKnowledgebaseController {
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
-        boolean deleted = articleService.deleteArticle(server, articleId);
+        boolean deleted = articleService.deleteArticle(server, categoryId, articleId);
         if (deleted) {
             publisher.invalidatePanel(server, PanelResource.PANEL_RESOURCE_KNOWLEDGEBASE, articleId);
             return ResponseEntity.ok(mapper.message("Article deleted"));
         }
-        return ResponseEntity.notFound().build();
+        throw KnowledgebaseNotFound.article();
     }
 
     @PutMapping("/categories/{categoryId}/articles/reorder")

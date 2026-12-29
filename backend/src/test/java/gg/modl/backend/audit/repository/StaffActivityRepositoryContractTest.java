@@ -2,16 +2,20 @@ package gg.modl.backend.audit.repository;
 
 import static gg.modl.backend.analytics.repository.ReadModelRows.NOW;
 import static gg.modl.backend.database.jooq.Tables.PUNISHMENTS;
+import static gg.modl.backend.database.jooq.Tables.PUNISHMENT_EVIDENCE;
 import static gg.modl.backend.database.jooq.Tables.TICKET_REPLIES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import gg.modl.backend.analytics.repository.ReadModelRows;
-import gg.modl.backend.database.TextLimits;
-import gg.modl.backend.player.repository.JooqPunishmentRepository;
-import gg.modl.backend.player.repository.PunishmentRecord;
+import gg.modl.backend.database.jooq.tables.records.TicketRepliesRecord;
+import gg.modl.backend.database.text.TextLimits;
+import gg.modl.backend.punishment.data.PunishmentIssuerKind;
+import gg.modl.backend.punishment.repository.JooqPunishmentRepository;
+import gg.modl.backend.punishment.repository.PunishmentRecord;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.SqlContractTest;
 import gg.modl.backend.support.sql.SqlTestDatabase;
+import gg.modl.backend.ticket.content.TicketMessages;
 import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.data.TicketStatus;
 import java.nio.file.Path;
@@ -44,8 +48,8 @@ class StaffActivityRepositoryContractTest {
                 ReadModelRows.log(6, "info", "alice", "Old", START.minusMillis(1)));
 
             assertThat(repository(database).summarizeLogActivityBySource(START)).containsExactly(
-                new StaffActionSummary("alice", 3, 1, 2, NOW),
-                new StaffActionSummary("bob", 1, 0, 0, YESTERDAY));
+                new StaffActionSummary("alice", 3),
+                new StaffActionSummary("bob", 1));
         }
     }
 
@@ -64,12 +68,12 @@ class StaffActivityRepositoryContractTest {
             JooqStaffActivityRepository repository = repository(database);
 
             assertThat(repository.countTicketResponsesByStaff(START)).containsExactly(Map.entry("alice", 3L));
-            assertThat(repository.averageResponseMinutesByStaff(START))
-                .containsExactly(Map.entry("alice", (int) Duration.between(START, YESTERDAY).toMinutes()));
+            assertThat(repository.averageResponseMinutesOf("aLiCe", START))
+                .isEqualTo((int) Duration.between(START, YESTERDAY).toMinutes());
             assertThat(repository.findTicketDetails("aLiCe", START)).containsExactly(
                 new StaffTicketDetail("T-1", null, TicketCategory.SUPPORT, TicketStatus.OPEN, START, YESTERDAY, NOW),
                 new StaffTicketDetail("T-2", null, TicketCategory.BUG, TicketStatus.CLOSED, START,
-                    YESTERDAY.plusSeconds(1), YESTERDAY.plusSeconds(1)));
+                    START.minusMillis(1), YESTERDAY.plusSeconds(1)));
             assertThat(repository.countTicketResponsesByDay("Alice", START))
                 .containsExactly(Map.entry(YESTERDAY, 2L), Map.entry(NOW, 1L));
         }
@@ -88,12 +92,53 @@ class StaffActivityRepositoryContractTest {
                 ReadModelRows.reply("T-2", 2, "Player", false, YESTERDAY.plusSeconds(1)),
                 ReadModelRows.reply("T-2", 3, null, true, YESTERDAY.plusSeconds(1)));
 
-            assertThat(repository(database).averageResponseMinutesByStaff(START))
-                .containsExactly(Map.entry("alice", 5), Map.entry("bob", 1));
-            assertThat(repository(database).averageResponseMinutesByStaff(NOW)).isEmpty();
+            assertThat(repository(database).averageResponseMinutesOf("alice", NOW)).isZero();
             assertThat(repository(database).averageResponseMinutesOf("BOB", START)).isEqualTo(1);
             assertThat(repository(database).averageResponseMinutesOf("alice", START)).isEqualTo(5);
             assertThat(repository(database).averageResponseMinutesOf("carol", START)).isZero();
+        }
+    }
+
+    @SqlContractTest
+    void responseTimesCountFromTheFirstAnswerEverGivenNotTheFirstInThePeriod(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            Instant opened = START.minus(Duration.ofDays(1));
+            ReadModelRows.insert(database,
+                ReadModelRows.ticket("T-OLD", "support", "open", opened, NOW),
+                ReadModelRows.ticket("T-NEW", "support", "open", YESTERDAY, NOW),
+                ReadModelRows.reply("T-OLD", 1, "Alice", true, opened.plusSeconds(120)),
+                ReadModelRows.reply("T-OLD", 2, "Alice", true, NOW),
+                ReadModelRows.reply("T-NEW", 1, "Alice", true, YESTERDAY.plusSeconds(300)));
+            JooqStaffActivityRepository repository = repository(database);
+
+            assertThat(repository.averageResponseMinutesOf("alice", START)).isEqualTo(5);
+            assertThat(repository.findTicketDetails("alice", START)).containsExactly(
+                new StaffTicketDetail("T-OLD", null, TicketCategory.SUPPORT, TicketStatus.OPEN, opened, opened.plusSeconds(120), NOW),
+                new StaffTicketDetail("T-NEW", null, TicketCategory.SUPPORT, TicketStatus.OPEN, YESTERDAY,
+                    YESTERDAY.plusSeconds(300), YESTERDAY.plusSeconds(300)));
+        }
+    }
+
+    @SqlContractTest
+    void statusLinesWrittenUnderAStaffNameAreNoAnswers(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            TicketRepliesRecord closed = ReadModelRows.reply("T-CLOSED", 1, "Alice", true, YESTERDAY.plusSeconds(60));
+            closed.setType(TicketMessages.SYSTEM_TYPE);
+            TicketRepliesRecord locked = ReadModelRows.reply("T-ANSWERED", 1, "Alice", true, YESTERDAY.plusSeconds(60));
+            locked.setType(TicketMessages.SYSTEM_TYPE);
+            TicketRepliesRecord untyped = ReadModelRows.reply("T-ANSWERED", 2, "Alice", true, YESTERDAY.plusSeconds(600));
+            untyped.setType(null);
+            ReadModelRows.insert(database,
+                ReadModelRows.ticket("T-CLOSED", "support", "closed", YESTERDAY, NOW),
+                ReadModelRows.ticket("T-ANSWERED", "support", "open", YESTERDAY, NOW),
+                closed, locked, untyped);
+            JooqStaffActivityRepository repository = repository(database);
+
+            assertThat(repository.countTicketResponsesByStaff(START)).containsExactly(Map.entry("alice", 1L));
+            assertThat(repository.countTicketResponsesByDay("Alice", START).values()).containsExactly(1L);
+            assertThat(repository.averageResponseMinutesOf("Alice", START)).isEqualTo(10);
+            assertThat(repository.findTicketDetails("Alice", START)).containsExactly(new StaffTicketDetail("T-ANSWERED", null,
+                TicketCategory.SUPPORT, TicketStatus.OPEN, YESTERDAY, YESTERDAY.plusSeconds(600), YESTERDAY.plusSeconds(600)));
         }
     }
 
@@ -122,6 +167,50 @@ class StaffActivityRepositoryContractTest {
             assertThat(repository.countPunishmentsByDay(ALICE_NAMES, STAFF_ID, START))
                 .containsExactly(Map.entry(YESTERDAY, 2L), Map.entry(NOW, 1L));
             assertThat(repository.countPunishmentsByType(List.of("Alice"), null, START)).containsExactly(Map.entry(18, 1L));
+        }
+    }
+
+    @SqlContractTest
+    void consoleAndAutomatedRowsSharingTheStaffNameAreNotCounted(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            ReadModelRows.insert(database,
+                ReadModelRows.player("p1", null),
+                ReadModelRows.punishment("staff", "p1", 18, "Console", STAFF_ID, YESTERDAY, NOW),
+                ReadModelRows.issuedAs(ReadModelRows.punishment("console", "p1", 2, "Console", null, YESTERDAY, NOW),
+                    PunishmentIssuerKind.CONSOLE),
+                ReadModelRows.issuedAs(ReadModelRows.punishment("automated", "p1", 2, "console", null, NOW, NOW),
+                    PunishmentIssuerKind.AUTOMATED));
+            JooqStaffActivityRepository repository = repository(database);
+            List<String> names = List.of("Console");
+
+            assertThat(repository.findPunishmentDetails(names, STAFF_ID, START))
+                .extracting(found -> found.punishment().getId())
+                .containsExactly("staff");
+            assertThat(repository.countPunishmentsByType(names, STAFF_ID, START)).containsExactly(Map.entry(18, 1L));
+            assertThat(repository.countPunishmentsByDay(names, STAFF_ID, START)).containsExactly(Map.entry(YESTERDAY, 1L));
+            assertThat(repository.countPunishmentsByType(names, null, START)).containsExactly(Map.entry(18, 1L));
+        }
+    }
+
+    @SqlContractTest
+    void evidenceFilesAndLinksAreCountedByUploaderIdInTheWindow(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            ReadModelRows.insert(database,
+                ReadModelRows.player("p1", null),
+                ReadModelRows.punishment("ban", "p1", 18, null, STAFF_ID, YESTERDAY, NOW),
+                ReadModelRows.evidence("ban", 1, "/v1/storage/objects/shot.png", STAFF_ID, YESTERDAY),
+                ReadModelRows.evidence("ban", 2, "https://example.com/clip", STAFF_ID, NOW),
+                ReadModelRows.evidence("ban", 3, null, STAFF_ID, NOW),
+                ReadModelRows.evidence("ban", 4, "/v1/storage/objects/old.png", STAFF_ID, START.minusMillis(1)),
+                ReadModelRows.evidence("ban", 5, "/v1/storage/objects/other.png", "staff-2", NOW),
+                ReadModelRows.log(1, "info", "alice", "Started moving uploaded files to S3", NOW));
+            JooqStaffActivityRepository repository = repository(database);
+
+            assertThat(repository.countEvidenceFilesAndLinks(STAFF_ID, START)).isEqualTo(2);
+            assertThat(repository.countEvidenceFilesAndLinks("staff-2", START)).isEqualTo(1);
+            assertThat(repository.countEvidenceFilesAndLinks(null, START)).isZero();
+            assertThat(repository.countEvidenceFilesAndLinks("i".repeat(TextLimits.limit(PUNISHMENT_EVIDENCE.UPLOADED_BY_ID) + 1), START))
+                .isZero();
         }
     }
 

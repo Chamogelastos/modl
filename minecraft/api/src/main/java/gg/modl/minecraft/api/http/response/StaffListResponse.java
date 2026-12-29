@@ -15,10 +15,11 @@ public class StaffListResponse extends StatusResponse {
 
     @Getter @NoArgsConstructor @AllArgsConstructor
     public static class StaffEntry {
-        private String id, username, email, role, minecraftUuid, minecraftUsername, lastServer;
-        private List<String> permissions;
+        private String id, username, role;
+        private @Nullable String minecraftUuid, minecraftUsername, lastServer;
         private @Nullable Instant lastSeen;
         private Long totalPlaytimeMs;
         private int punishmentsIssuedCount;
+        private @Nullable Boolean superAdmin;
     }
 }

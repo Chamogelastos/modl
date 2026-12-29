@@ -4,9 +4,12 @@ import gg.modl.minecraft.core.network.MemberAction;
 import gg.modl.minecraft.core.network.MemberActionKind;
 import gg.modl.minecraft.core.network.MemberActionOutcome;
 import gg.modl.minecraft.core.network.MemberActionSender;
+import gg.modl.minecraft.core.text.ChatText;
+import gg.modl.minecraft.core.text.MarkupTemplate;
 import gg.modl.minecraft.core.util.PluginLogger;
 import gg.modl.minecraft.features.FeatureScheduler;
 import gg.modl.minecraft.features.FeatureTask;
+import gg.modl.minecraft.features.config.HotbarAction;
 import gg.modl.minecraft.features.config.StaffModeConfig;
 import gg.modl.minecraft.features.config.StaffModeConfig.HotbarItem;
 import gg.modl.minecraft.features.config.StaffModeConfig.ScoreboardConfig;
@@ -23,6 +26,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -40,24 +44,10 @@ import java.util.stream.Collectors;
 import static gg.modl.minecraft.core.util.Java8Collections.mapOf;
 
 public class StaffModeCore {
-    private static final int SCOREBOARD_MAX_LINE_LENGTH = 40;
-    private static final int HOTBAR_MIN_SLOT = 0;
-    private static final int HOTBAR_MAX_SLOT = 8;
     private static final long RESPAWN_SETTLE_TICKS = 1;
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("MM/dd/yyyy");
 
-    private static final String ACTION_TARGET_SELECTOR = "target_selector";
-    private static final String ACTION_VANISH_TOGGLE = "vanish_toggle";
-    private static final String ACTION_STAFF_MENU = "staff_menu";
-    private static final String ACTION_RANDOM_TELEPORT = "random_teleport";
-    private static final String ACTION_FREEZE_TARGET = "freeze_target";
-    private static final String ACTION_STOP_TARGET = "stop_target";
-    private static final String ACTION_INSPECT_TARGET = "inspect_target";
-    private static final String ACTION_OPEN_INVENTORY = "open_inventory";
-    private static final String ACTION_TELEPORT_TO_TARGET = "teleport_to_target";
-    private static final String ACTION_HACKREPORT_TARGET = "hackreport_target";
-
-    private static final Map<String, MemberActionKind> FORWARDED_ACTIONS = forwardedActions();
+    private static final Map<HotbarAction, MemberActionKind> FORWARDED_ACTIONS = forwardedActions();
     private static final Set<MemberActionOutcome> CORE_UNREACHABLE =
             Collections.unmodifiableSet(EnumSet.of(MemberActionOutcome.NO_CORE, MemberActionOutcome.RATE_LIMITED));
 
@@ -67,6 +57,7 @@ public class StaffModeCore {
     private final FeatureScheduler scheduler;
     private final FrozenPlayers frozenPlayers;
     private final StaffModeOps ops;
+    private final BelongingsPort belongings;
     private final MemberActionSender actions;
     private final Supplier<String> serverName;
     private final StartingLocationReturns startingLocations;
@@ -77,9 +68,13 @@ public class StaffModeCore {
     private final Set<UUID> vanished = ConcurrentHashMap.newKeySet();
     private final Set<UUID> scoreboardActive = ConcurrentHashMap.newKeySet();
     private final Set<UUID> unreportedRefusals = ConcurrentHashMap.newKeySet();
-    private final Map<String, Consumer<UUID>> localActions = buildLocalActions();
+    private final Set<UUID> awaitingRespawn = ConcurrentHashMap.newKeySet();
+    private final Map<HotbarAction, Consumer<UUID>> localActions = buildLocalActions();
 
-    private @Nullable FeatureTask scoreboardTimer;
+    private volatile Set<UUID> vanishedOnArrival = Collections.emptySet();
+    private volatile Consumer<UUID> targetChanged = player -> {
+    };
+    private @Nullable FeatureTask timer;
 
     public StaffModeCore(StaffModeConfig staffModeConfig, FeaturesLocaleManager localeManager, PluginLogger logger,
                          FeatureScheduler scheduler, FrozenPlayers frozenPlayers, StaffModeOps ops,
@@ -91,6 +86,7 @@ public class StaffModeCore {
         this.scheduler = scheduler;
         this.frozenPlayers = frozenPlayers;
         this.ops = new GuardedStaffModeOps(ops, logger);
+        this.belongings = belongings;
         this.actions = actions;
         this.serverName = serverName;
         this.custody = new StaffCustody(belongings, persistence.getCustody(), scheduler, logger, new CustodyEvents());
@@ -105,15 +101,13 @@ public class StaffModeCore {
             });
         }
         startingLocations.load(this::returnOnlinePlayers);
-        scoreboardTimer = scheduler.runTimerAsync(this::tickScoreboards, 1, 1, TimeUnit.SECONDS);
+        timer = scheduler.runTimerAsync(this::tick, 1, 1, TimeUnit.SECONDS);
     }
 
     public void shutdown() {
-        FeatureTask timer = scoreboardTimer;
-        if (timer != null) {
-            timer.cancel();
-            scoreboardTimer = null;
-        }
+        FeatureTask running = timer;
+        timer = null;
+        if (running != null) running.cancel();
         startingLocations.stop();
         custody.stop();
         Set<UUID> holdingCustody = new HashSet<>(staffModeActive);
@@ -134,10 +128,11 @@ public class StaffModeCore {
                 unvanish(uuid);
             }
         }
+        awaitingRespawn.clear();
         scoreboardActive.clear();
         staffModeActive.clear();
         vanished.clear();
-        targetByStaff.clear();
+        for (UUID staff : new ArrayList<>(targetByStaff.keySet())) untarget(staff);
         ops.clearScoreboards();
         custody.close();
         startingLocations.close();
@@ -155,12 +150,45 @@ public class StaffModeCore {
         return custody.holdsBelongings(uuid);
     }
 
+    public boolean isRestricted(UUID uuid) {
+        return isInStaffMode(uuid) || holdsBelongings(uuid);
+    }
+
+    public boolean locksInventory(UUID uuid) {
+        return isRestricted(uuid) || frozenPlayers.isFrozen(uuid);
+    }
+
     public boolean isVanished(UUID uuid) {
         return vanished.contains(uuid);
     }
 
+    public boolean announcesAdvancements(UUID uuid) {
+        return !vanished.contains(uuid) && !staffModeActive.contains(uuid);
+    }
+
+    public boolean arrivesVanished(UUID uuid) {
+        return vanished.contains(uuid) || vanishedOnArrival.contains(uuid);
+    }
+
+    public void expectVanishedOnArrival(Set<UUID> players) {
+        vanishedOnArrival = Collections.unmodifiableSet(new HashSet<>(players));
+    }
+
     public @Nullable UUID targetOf(UUID staff) {
         return targetByStaff.get(staff);
+    }
+
+    public boolean isTargeted(UUID player) {
+        return targetByStaff.containsValue(player);
+    }
+
+    public void listenToTargets(Consumer<UUID> listener) {
+        targetChanged = listener;
+    }
+
+    private void untarget(UUID staff) {
+        UUID previous = targetByStaff.remove(staff);
+        if (previous != null) targetChanged.accept(previous);
     }
 
     public Set<UUID> sessionPlayers() {
@@ -188,24 +216,23 @@ public class StaffModeCore {
     }
 
     private void setUpOrRollBack(UUID uuid) {
-        boolean applied = false;
         try {
             ops.currentLocation(uuid).ifPresent(location -> startingLocations.remember(uuid, location));
             applyStaffModeSetup(uuid);
-            applied = true;
-        } finally {
-            if (!applied) {
-                staffModeActive.remove(uuid);
-                releaseStaffMode(uuid);
-                refuse(uuid);
+        } catch (RuntimeException | LinkageError failure) {
+            logger.warning("[staff-mode] Could not set up staff mode for " + uuid, failure);
+            abandonStaffMode(uuid);
+            if (!custody.holdsBelongings(uuid)) {
+                ops.sendMessage(uuid, localeManager.text("staff_mode.setup_failed"));
             }
+            refuse(uuid);
         }
     }
 
     public void exitStaffMode(UUID uuid) {
         if (unreportedRefusals.remove(uuid) && !staffModeActive.contains(uuid)) return;
         staffModeActive.remove(uuid);
-        targetByStaff.remove(uuid);
+        untarget(uuid);
 
         if (!ops.isOnline(uuid)) {
             scoreboardActive.remove(uuid);
@@ -214,9 +241,18 @@ public class StaffModeCore {
 
         scheduler.runForPlayer(uuid, () -> {
             if (!ops.isOnline(uuid)) return;
-            releaseStaffMode(uuid);
-            hideVanishedPlayersFrom(uuid);
+            leaveStaffMode(uuid);
         });
+    }
+
+    private void abandonStaffMode(UUID uuid) {
+        staffModeActive.remove(uuid);
+        leaveStaffMode(uuid);
+    }
+
+    private void leaveStaffMode(UUID uuid) {
+        releaseStaffMode(uuid);
+        hideVanishedPlayersFrom(uuid);
     }
 
     public void applyVanish(UUID uuid, boolean vanish) {
@@ -233,12 +269,17 @@ public class StaffModeCore {
     }
 
     public void setTarget(UUID staff, UUID target) {
-        if (target.equals(targetByStaff.put(staff, target))) return;
+        UUID previous = targetByStaff.put(staff, target);
+        if (target.equals(previous)) return;
+        if (previous != null) targetChanged.accept(previous);
+        targetChanged.accept(target);
         showTarget(staff, target);
     }
 
     public void clearTarget(UUID staff) {
-        if (targetByStaff.remove(staff) == null) return;
+        UUID previous = targetByStaff.remove(staff);
+        if (previous == null) return;
+        targetChanged.accept(previous);
 
         scheduler.runForPlayer(staff, () -> {
             if (!ops.isOnline(staff) || !hasStaffInventory(staff)) return;
@@ -261,20 +302,19 @@ public class StaffModeCore {
     public void handleHotbarAction(UUID staffUuid, int heldSlot) {
         if (!hasStaffInventory(staffUuid)) return;
         HotbarItem item = getActiveHotbar(staffUuid).get(heldSlot);
-        if (item != null && item.getAction() != null && !item.getAction().isEmpty()) {
-            executeAction(staffUuid, item);
-        }
+        if (item != null && item.getAction() != null) executeAction(staffUuid, item.getAction());
     }
 
     public void handleTargetSelect(UUID staffUuid, int heldSlot, UUID clickedUuid) {
         if (!hasStaffInventory(staffUuid)) return;
         HotbarItem item = getActiveHotbar(staffUuid).get(heldSlot);
-        if (item != null && ACTION_TARGET_SELECTOR.equals(item.getAction())) {
+        if (item != null && item.getAction() == HotbarAction.TARGET_SELECTOR) {
             forward(staffUuid, MemberAction.playerAction(MemberActionKind.SELECT_TARGET, staffUuid, clickedUuid));
         }
     }
 
     public void handlePlayerJoin(UUID uuid) {
+        if (vanishedOnArrival.contains(uuid)) vanished.add(uuid);
         if (!hasStaffInventory(uuid)) custody.playerJoined(uuid);
 
         if (!staffModeActive.contains(uuid)) {
@@ -287,24 +327,40 @@ public class StaffModeCore {
 
     public void handlePlayerQuit(UUID uuid) {
         unreportedRefusals.remove(uuid);
+        awaitingRespawn.remove(uuid);
         staffModeActive.remove(uuid);
         removeActiveScoreboard(uuid);
         if (vanished.contains(uuid)) unvanish(uuid);
         custody.playerLeft(uuid);
-        targetByStaff.remove(uuid);
+        untarget(uuid);
         discardScoreboard(uuid);
     }
 
+    public void handlePlayerDeath(UUID uuid) {
+        awaitingRespawn.add(uuid);
+    }
+
     public void handlePlayerRespawn(UUID uuid) {
-        scheduler.runForPlayerLater(uuid, () -> {
-            if (!ops.isOnline(uuid)) return;
-            if (hasStaffInventory(uuid)) {
-                ops.setGameMode(uuid, StaffGameMode.CREATIVE);
-                setupHotbar(uuid, getActiveHotbar(uuid));
-            } else {
-                continueAfterCustody(uuid);
-            }
-        }, RESPAWN_SETTLE_TICKS);
+        awaitingRespawn.remove(uuid);
+        scheduler.runForPlayerLater(uuid, () -> resumeAfterDeath(uuid), RESPAWN_SETTLE_TICKS);
+    }
+
+    private void resumeRespawnedPlayers() {
+        for (UUID uuid : awaitingRespawn) {
+            scheduler.runForPlayer(uuid, () -> {
+                if (belongings.isAlive(uuid) && awaitingRespawn.remove(uuid)) resumeAfterDeath(uuid);
+            });
+        }
+    }
+
+    private void resumeAfterDeath(UUID uuid) {
+        if (!ops.isOnline(uuid)) return;
+        if (hasStaffInventory(uuid)) {
+            ops.setGameMode(uuid, StaffGameMode.CREATIVE);
+            setupHotbar(uuid, getActiveHotbar(uuid));
+        } else {
+            continueAfterCustody(uuid);
+        }
     }
 
     private void applyStaffModeSetup(UUID uuid) {
@@ -320,18 +376,16 @@ public class StaffModeCore {
         boolean isVanished = vanished.contains(uuid);
 
         for (Map.Entry<Integer, HotbarItem> entry : hotbar.entrySet()) {
-            int slot = entry.getKey();
-            if (slot < HOTBAR_MIN_SLOT || slot > HOTBAR_MAX_SLOT) continue;
             HotbarItem item = entry.getValue();
-            boolean useToggle = ACTION_VANISH_TOGGLE.equals(item.getAction())
+            boolean useToggle = item.getAction() == HotbarAction.VANISH_TOGGLE
                     && !isVanished && item.getToggleItem() != null;
-            applyHotbarSlot(uuid, slot, item, useToggle);
+            applyHotbarSlot(uuid, entry.getKey(), item, useToggle);
         }
     }
 
     private void updateVanishHotbarItem(UUID uuid, boolean nowVanished) {
         for (Map.Entry<Integer, HotbarItem> entry : getActiveHotbar(uuid).entrySet()) {
-            if (ACTION_VANISH_TOGGLE.equals(entry.getValue().getAction())) {
+            if (entry.getValue().getAction() == HotbarAction.VANISH_TOGGLE) {
                 boolean useToggle = !nowVanished && entry.getValue().getToggleItem() != null;
                 applyHotbarSlot(uuid, entry.getKey(), entry.getValue(), useToggle);
                 return;
@@ -344,9 +398,8 @@ public class StaffModeCore {
         String name = useToggle && item.getToggleName() != null ? item.getToggleName() : item.getName();
         List<String> lore = useToggle && !item.getToggleLore().isEmpty() ? item.getToggleLore() : item.getLore();
 
-        String displayName = localeManager.colorize(name);
-        List<String> colorizedLore = lore.stream().map(localeManager::colorize).collect(Collectors.toList());
-        ops.setHotbarSlot(uuid, slot, materialId, displayName, colorizedLore);
+        List<ChatText> loreLines = lore.stream().map(localeManager::markup).collect(Collectors.toList());
+        ops.setHotbarSlot(uuid, slot, materialId, localeManager.markup(name), loreLines);
     }
 
     private Map<Integer, HotbarItem> getActiveHotbar(UUID uuid) {
@@ -372,18 +425,25 @@ public class StaffModeCore {
     }
 
     private void hideVanishedPlayersFrom(UUID viewer) {
-        for (UUID vanishedUuid : vanished) {
-            if (!vanishedUuid.equals(viewer) && ops.isOnline(vanishedUuid)) {
-                ops.hidePlayer(viewer, vanishedUuid);
-            }
-        }
+        forEachVanishedOnItsOwnThread(viewer, vanishedUuid -> {
+            if (!staffModeActive.contains(viewer)) ops.hidePlayer(viewer, vanishedUuid);
+        });
     }
 
     private void showVanishedPlayersTo(UUID viewer) {
+        forEachVanishedOnItsOwnThread(viewer, vanishedUuid -> {
+            if (staffModeActive.contains(viewer)) ops.showPlayer(viewer, vanishedUuid);
+        });
+    }
+
+    private void forEachVanishedOnItsOwnThread(UUID viewer, Consumer<UUID> visibilityChange) {
         for (UUID vanishedUuid : vanished) {
-            if (!vanishedUuid.equals(viewer) && ops.isOnline(vanishedUuid)) {
-                ops.showPlayer(viewer, vanishedUuid);
-            }
+            if (vanishedUuid.equals(viewer) || !ops.isOnline(vanishedUuid)) continue;
+            scheduler.runForPlayer(vanishedUuid, () -> {
+                if (ops.isOnline(viewer) && ops.isOnline(vanishedUuid) && vanished.contains(vanishedUuid)) {
+                    visibilityChange.accept(vanishedUuid);
+                }
+            });
         }
     }
 
@@ -393,32 +453,32 @@ public class StaffModeCore {
         return ops.isOnline(targetUuid) ? targetUuid : null;
     }
 
-    private static Map<String, MemberActionKind> forwardedActions() {
-        Map<String, MemberActionKind> forwarded = new HashMap<>();
-        forwarded.put(ACTION_VANISH_TOGGLE, MemberActionKind.TOGGLE_VANISH);
-        forwarded.put(ACTION_STAFF_MENU, MemberActionKind.OPEN_STAFF_MENU);
-        forwarded.put(ACTION_FREEZE_TARGET, MemberActionKind.TOGGLE_FREEZE_TARGET);
-        forwarded.put(ACTION_STOP_TARGET, MemberActionKind.CLEAR_TARGET);
-        forwarded.put(ACTION_INSPECT_TARGET, MemberActionKind.INSPECT_TARGET);
-        forwarded.put(ACTION_HACKREPORT_TARGET, MemberActionKind.HACKREPORT_TARGET);
+    private static Map<HotbarAction, MemberActionKind> forwardedActions() {
+        Map<HotbarAction, MemberActionKind> forwarded = new EnumMap<>(HotbarAction.class);
+        forwarded.put(HotbarAction.VANISH_TOGGLE, MemberActionKind.TOGGLE_VANISH);
+        forwarded.put(HotbarAction.STAFF_MENU, MemberActionKind.OPEN_STAFF_MENU);
+        forwarded.put(HotbarAction.FREEZE_TARGET, MemberActionKind.TOGGLE_FREEZE_TARGET);
+        forwarded.put(HotbarAction.STOP_TARGET, MemberActionKind.CLEAR_TARGET);
+        forwarded.put(HotbarAction.INSPECT_TARGET, MemberActionKind.INSPECT_TARGET);
+        forwarded.put(HotbarAction.HACKREPORT_TARGET, MemberActionKind.HACKREPORT_TARGET);
         return Collections.unmodifiableMap(forwarded);
     }
 
-    private Map<String, Consumer<UUID>> buildLocalActions() {
-        Map<String, Consumer<UUID>> handlers = new HashMap<>();
-        handlers.put(ACTION_RANDOM_TELEPORT, this::handleRandomTeleport);
-        handlers.put(ACTION_OPEN_INVENTORY, this::handleOpenInventory);
-        handlers.put(ACTION_TELEPORT_TO_TARGET, this::handleTeleportToTarget);
+    private Map<HotbarAction, Consumer<UUID>> buildLocalActions() {
+        Map<HotbarAction, Consumer<UUID>> handlers = new EnumMap<>(HotbarAction.class);
+        handlers.put(HotbarAction.RANDOM_TELEPORT, this::handleRandomTeleport);
+        handlers.put(HotbarAction.OPEN_INVENTORY, this::handleOpenInventory);
+        handlers.put(HotbarAction.TELEPORT_TO_TARGET, this::handleTeleportToTarget);
         return handlers;
     }
 
-    private void executeAction(UUID uuid, HotbarItem item) {
-        MemberActionKind forwarded = FORWARDED_ACTIONS.get(item.getAction());
+    private void executeAction(UUID uuid, HotbarAction action) {
+        MemberActionKind forwarded = FORWARDED_ACTIONS.get(action);
         if (forwarded != null) {
             forward(uuid, MemberAction.playerAction(forwarded, uuid, null));
             return;
         }
-        Consumer<UUID> handler = localActions.get(item.getAction());
+        Consumer<UUID> handler = localActions.get(action);
         if (handler != null) {
             handler.accept(uuid);
         }
@@ -440,7 +500,7 @@ public class StaffModeCore {
     private void forward(UUID actor, MemberAction action) {
         actions.send(action, outcome -> {
             if (CORE_UNREACHABLE.contains(outcome)) {
-                scheduler.runForPlayer(actor, () -> ops.sendMessage(actor, localeManager.getMessage("network.unavailable")));
+                scheduler.runForPlayer(actor, () -> ops.sendMessage(actor, localeManager.text("network.unavailable")));
             }
         });
     }
@@ -454,13 +514,13 @@ public class StaffModeCore {
         }
 
         if (candidates.isEmpty()) {
-            ops.sendMessage(uuid, localeManager.getMessage("staff_mode.random_teleport.no_players"));
+            ops.sendMessage(uuid, localeManager.text("staff_mode.random_teleport.no_players"));
             return;
         }
 
         UUID target = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
         ops.teleportToPlayer(uuid, target);
-        ops.sendMessage(uuid, localeManager.getMessage("staff_mode.random_teleport.teleported",
+        ops.sendMessage(uuid, localeManager.text("staff_mode.random_teleport.teleported",
                 mapOf("player", displayName(target))));
     }
 
@@ -475,10 +535,10 @@ public class StaffModeCore {
         UUID target = resolveTarget(uuid);
         if (target != null) {
             ops.teleportToPlayer(uuid, target);
-            ops.sendMessage(uuid, localeManager.getMessage("staff_mode.teleport.teleported",
+            ops.sendMessage(uuid, localeManager.text("staff_mode.teleport.teleported",
                     mapOf("player", displayName(target))));
         } else {
-            ops.sendMessage(uuid, localeManager.getMessage("staff_mode.teleport.target_offline"));
+            ops.sendMessage(uuid, localeManager.text("staff_mode.teleport.target_offline"));
         }
     }
 
@@ -539,109 +599,90 @@ public class StaffModeCore {
         ops.discardScoreboard(uuid);
     }
 
-    private void tickScoreboards() {
+    private void tick() {
         try {
-            renderActiveScoreboards();
+            resumeRespawnedPlayers();
+            reconcileScoreboards();
         } catch (RuntimeException | LinkageError e) {
-            logger.warning("[staff-mode] Scoreboard tick failed", e);
+            logger.warning("[staff-mode] The check of the players in staff mode failed", e);
         }
     }
 
-    private void renderActiveScoreboards() {
-        for (UUID uuid : scoreboardActive) {
+    private void reconcileScoreboards() {
+        Set<UUID> players = new HashSet<>(staffModeActive);
+        players.addAll(scoreboardActive);
+        for (UUID uuid : players) {
             if (!ops.isOnline(uuid)) {
-                discardScoreboard(uuid);
+                if (scoreboardActive.contains(uuid)) discardScoreboard(uuid);
                 continue;
             }
-            scheduler.runForPlayer(uuid, () -> renderScoreboard(uuid));
+            scheduler.runForPlayer(uuid, () -> reconcileScoreboard(uuid));
         }
     }
 
-    private void renderScoreboard(UUID uuid) {
-        if (!scoreboardActive.contains(uuid)) return;
+    private void reconcileScoreboard(UUID uuid) {
         if (!ops.isOnline(uuid)) {
             discardScoreboard(uuid);
             return;
         }
-        ops.updateScoreboard(uuid, buildContent(uuid, getScoreboardConfig(uuid)));
+        ScoreboardConfig config = getScoreboardConfig(uuid);
+        if (!hasStaffInventory(uuid) || !config.isEnabled()) {
+            removeActiveScoreboard(uuid);
+        } else if (scoreboardActive.contains(uuid)) {
+            ops.updateScoreboard(uuid, buildContent(uuid, config));
+        } else {
+            createScoreboard(uuid);
+        }
     }
 
     private ScoreboardContent buildContent(UUID uuid, ScoreboardConfig config) {
-        String title = localeManager.colorize(replacePlaceholders(config.getTitle(), uuid));
-
-        List<String> configLines = config.getLines();
+        Map<String, Object> values = scoreboardValues(uuid, config);
+        List<MarkupTemplate> configLines = config.getLines();
         List<ScoreboardContent.Line> lines = new ArrayList<>();
         int score = configLines.size();
-        Set<String> usedEntries = new HashSet<>();
-
-        for (String line : configLines) {
-            String resolved = localeManager.colorize(replacePlaceholders(line, uuid));
-            String entry = uniqueEntry(truncateColorSafe(resolved, SCOREBOARD_MAX_LINE_LENGTH), usedEntries);
-            usedEntries.add(entry);
-            lines.add(new ScoreboardContent.Line(entry, score--));
-        }
-        return new ScoreboardContent(title, lines);
+        for (MarkupTemplate line : configLines) lines.add(new ScoreboardContent.Line(line.render(values), score--));
+        return new ScoreboardContent(config.getTitle().render(values), lines);
     }
 
-    private static String uniqueEntry(String resolved, Set<String> usedEntries) {
-        String candidate = resolved;
-        StringBuilder suffix = new StringBuilder();
-        while (usedEntries.contains(candidate) && suffix.length() < SCOREBOARD_MAX_LINE_LENGTH) {
-            suffix.append('§').append('r');
-            candidate = truncateColorSafe(resolved, SCOREBOARD_MAX_LINE_LENGTH - suffix.length()) + suffix;
-        }
-        return candidate;
-    }
-
-    private static String truncateColorSafe(String s, int n) {
-        if (s == null || s.length() <= n) return s;
-        if (n > 0 && s.charAt(n - 1) == '§') return s.substring(0, n - 1);
-        return s.substring(0, n);
-    }
-
-    private String replacePlaceholders(String line, UUID uuid) {
+    private Map<String, Object> scoreboardValues(UUID uuid, ScoreboardConfig config) {
         boolean isVanished = vanished.contains(uuid);
-        ScoreboardConfig config = getScoreboardConfig(uuid);
-
-        String result = line
-                .replace("{player_name}", displayName(uuid))
-                .replace("{server}", serverName.get())
-                .replace("{online}", String.valueOf(ops.onlinePlayerCount()))
-                .replace("{max_players}", String.valueOf(ops.maxPlayerCount()))
-                .replace("{date}", LocalDate.now(ZoneId.systemDefault()).format(DATE_FORMAT))
-                .replace("{vanish}", isVanished ? config.getVanish() : "")
-                .replace("{vanish_status}", scoreboardWord(isVanished ? "vanish_on" : "vanish_off"))
-                .replace("{vanished}", scoreboardWord(isVanished ? "vanished" : "visible"))
-                .replace("{staff_online}", String.valueOf(staffModeActive.size()));
-        return replaceTargetPlaceholders(result, uuid);
+        Map<String, Object> values = new HashMap<>();
+        values.put("player_name", displayName(uuid));
+        values.put("server", serverName.get());
+        values.put("online", String.valueOf(ops.onlinePlayerCount()));
+        values.put("max_players", String.valueOf(ops.maxPlayerCount()));
+        values.put("date", LocalDate.now(ZoneId.systemDefault()).format(DATE_FORMAT));
+        values.put("vanish", isVanished ? config.getVanish() : ChatText.empty());
+        values.put("vanish_status", scoreboardWord(isVanished ? "vanish_on" : "vanish_off"));
+        values.put("vanished", scoreboardWord(isVanished ? "vanished" : "visible"));
+        values.put("staff_online", String.valueOf(staffModeActive.size()));
+        putTargetValues(values, uuid);
+        return values;
     }
 
-    private String replaceTargetPlaceholders(String result, UUID staffUuid) {
+    private void putTargetValues(Map<String, Object> values, UUID staffUuid) {
         UUID targetUuid = targetByStaff.get(staffUuid);
-
         if (targetUuid != null && ops.isOnline(targetUuid)) {
-            return result
-                    .replace("{target_name}", displayName(targetUuid))
-                    .replace("{target_health}", String.format("%.1f", ops.playerHealth(targetUuid)))
-                    .replace("{target_ping}", String.valueOf(ops.playerPing(targetUuid)))
-                    .replace("{freeze_status}", scoreboardWord(frozenPlayers.isFrozen(targetUuid) ? "frozen_yes" : "frozen_no"));
+            values.put("target_name", displayName(targetUuid));
+            values.put("target_health", String.format("%.1f", ops.playerHealth(targetUuid)));
+            values.put("target_ping", String.valueOf(ops.playerPing(targetUuid)));
+            values.put("freeze_status", scoreboardWord(frozenPlayers.isFrozen(targetUuid) ? "frozen_yes" : "frozen_no"));
+            return;
         }
-
-        String notAvailable = scoreboardWord("not_available");
-        return result
-                .replace("{target_name}", scoreboardWord(targetUuid != null ? "target_offline" : "no_target"))
-                .replace("{target_health}", notAvailable)
-                .replace("{target_ping}", notAvailable)
-                .replace("{freeze_status}", notAvailable);
+        ChatText notAvailable = scoreboardWord("not_available");
+        values.put("target_name", scoreboardWord(targetUuid != null ? "target_offline" : "no_target"));
+        values.put("target_health", notAvailable);
+        values.put("target_ping", notAvailable);
+        values.put("freeze_status", notAvailable);
     }
 
-    private String scoreboardWord(String key) {
-        return localeManager.getMessage("staff_mode.scoreboard." + key);
+    private ChatText scoreboardWord(String key) {
+        return localeManager.text("staff_mode.scoreboard." + key);
     }
 
-    private String displayName(UUID uuid) {
+    private Object displayName(UUID uuid) {
         String playerName = ops.playerName(uuid);
-        return playerName != null ? playerName : localeManager.getMessage("staff_mode.unknown_player");
+        return playerName != null ? playerName : localeManager.text("staff_mode.unknown_player");
     }
 
     private ScoreboardConfig getScoreboardConfig(UUID uuid) {
@@ -667,15 +708,14 @@ public class StaffModeCore {
 
         @Override
         public void staffModeRefused(UUID player, CustodyNotice notice) {
-            staffModeActive.remove(player);
-            releaseStaffMode(player);
+            abandonStaffMode(player);
             notifyPlayer(player, notice);
             refuse(player);
         }
 
         @Override
         public void notifyPlayer(UUID player, CustodyNotice notice) {
-            ops.sendMessage(player, localeManager.getMessage(notice.localeKey()));
+            ops.sendMessage(player, localeManager.text(notice.localeKey()));
         }
     }
 }

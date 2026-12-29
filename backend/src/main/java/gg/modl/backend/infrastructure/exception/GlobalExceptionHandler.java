@@ -1,18 +1,19 @@
 package gg.modl.backend.infrastructure.exception;
 
-import gg.modl.backend.database.ConcurrentUpdateException;
-import gg.modl.backend.database.DatabaseBusyException;
-import gg.modl.backend.database.DatabaseUnavailableException;
-import gg.modl.backend.database.DuplicateRowException;
-import gg.modl.backend.database.ReferenceViolationException;
-import gg.modl.backend.database.StaleClientVersionException;
-import gg.modl.backend.database.UnstorableTextException;
-import gg.modl.backend.database.ValueTooLongException;
+import gg.modl.backend.database.failure.ConcurrentUpdateException;
+import gg.modl.backend.database.failure.DatabaseBusyException;
+import gg.modl.backend.database.failure.DatabaseUnavailableException;
+import gg.modl.backend.database.failure.DuplicateRowException;
+import gg.modl.backend.database.failure.ReferenceViolationException;
+import gg.modl.backend.database.failure.StaleClientVersionException;
+import gg.modl.backend.database.failure.UnstorableTextException;
+import gg.modl.backend.database.failure.ValueTooLongException;
+import gg.modl.backend.infrastructure.filter.RequestBodyTooLargeException;
+import gg.modl.backend.infrastructure.proto.ProtoFieldViolation;
 import gg.modl.backend.infrastructure.proto.ProtoValidationException;
 import gg.modl.backend.infrastructure.proto.ProtobufErrorResponseWriter;
-import gg.modl.backend.infrastructure.proto.ProtobufMediaTypes;
-import gg.modl.backend.ticket.controller.PublicVerificationProtoMapper;
-import gg.modl.backend.ticket.service.RecordAccessRequiredException;
+import gg.modl.backend.ticket.access.PublicVerificationProtoMapper;
+import gg.modl.backend.ticket.access.RecordAccessRequiredException;
 import gg.modl.proto.modl.v1.ApiError;
 import gg.modl.proto.modl.v1.FieldViolation;
 import gg.modl.proto.modl.v1.RetryMetadata;
@@ -20,11 +21,14 @@ import gg.modl.proto.modl.v1.TicketVerificationRequiredResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,6 +41,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
@@ -50,12 +55,19 @@ public class GlobalExceptionHandler {
     private static final String CONFLICT_MESSAGE = "The request conflicts with an existing record.";
     private static final String DATABASE_BUSY_CODE = "DATABASE_BUSY";
     private static final long MILLIS_PER_SECOND = 1000;
+    private static final int NAMED_VIOLATIONS = 3;
+    private static final int MAX_CAUSE_DEPTH = 10;
+
     private final ProtobufErrorResponseWriter protobufErrorResponseWriter;
 
     @ExceptionHandler(RecordAccessRequiredException.class)
-    public ResponseEntity<TicketVerificationRequiredResponse> handleRecordAccessRequired(RecordAccessRequiredException ex) {
-        return ResponseEntity.status(ex.getStatus()).body(PublicVerificationProtoMapper.toVerificationRequiredResponse(
-            ex.getRecordId(), ex.getEmailHint(), ex.userMessage()));
+    public ResponseEntity<?> handleRecordAccessRequired(RecordAccessRequiredException ex, HttpServletRequest request) {
+        TicketVerificationRequiredResponse body = PublicVerificationProtoMapper.toVerificationRequiredResponse(
+            ex.getRecordId(), ex.getEmailHint(), ex.userMessage());
+        if (protobufErrorResponseWriter.shouldWriteProtobuf(request)) {
+            return ErrorBodies.protobuf(ResponseEntity.status(ex.getStatus()), body);
+        }
+        return ErrorBodies.json(ResponseEntity.status(ex.getStatus()), body);
     }
 
     @ExceptionHandler(RetryableApplicationException.class)
@@ -65,6 +77,20 @@ public class GlobalExceptionHandler {
             return handleApplicationException(ex, request);
         }
         return respondRetryingAfter(request, ex.getStatus(), ex.getMachineCode(), ex.userMessage(), retryAfterSeconds(retryAfter.get()));
+    }
+
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<?> handleFieldValidation(FieldValidationException ex, HttpServletRequest request) {
+        if (protobufErrorResponseWriter.shouldWriteProtobuf(request)) {
+            ApiError.Builder error = apiError(ex.getStatus(), ex.getMachineCode(), ex.userMessage());
+            ex.problems().forEach(problem -> error.addFieldViolations(FieldViolation.newBuilder()
+                .setField(problem.field())
+                .setMessage(problem.message())
+                .setCode(problem.code())));
+            return protobufError(ex.getStatus(), error.build());
+        }
+        return ErrorBodies.json(ResponseEntity.status(ex.getStatus()),
+            ErrorResponseDTO.of(ex.getStatus().value(), ex.userMessage(), ex.getMachineCode()).withFieldViolations(ex.problems()));
     }
 
     @ExceptionHandler(BaseApplicationException.class)
@@ -89,7 +115,7 @@ public class GlobalExceptionHandler {
         if (protobufErrorResponseWriter.shouldWriteProtobuf(request)) {
             return protobufError(HttpStatus.CONFLICT, "CONFLICT", ex.userMessage());
         }
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+        return ErrorBodies.json(ResponseEntity.status(HttpStatus.CONFLICT), Map.of(
             "status", HttpStatus.CONFLICT.value(),
             "error", ex.userMessage(),
             "message", ex.userMessage(),
@@ -125,12 +151,6 @@ public class GlobalExceptionHandler {
         return respond(request, HttpStatus.SERVICE_UNAVAILABLE, ex.code(), ex.userMessage());
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<?> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
-        log.warn("Unhandled IllegalArgumentException. Consider replacing with a typed exception at the throw site", ex);
-        return respond(request, HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "Invalid argument");
-    }
-
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<?> handleMissingParam(
         MissingServletRequestParameterException ex,
@@ -159,6 +179,17 @@ public class GlobalExceptionHandler {
             .map(error -> error.getField() + " " + error.getDefaultMessage())
             .sorted()
             .collect(Collectors.joining("; "));
+        return invalidDataMessage(details);
+    }
+
+    private static String fieldErrorMessage(List<ProtoFieldViolation> violations) {
+        return invalidDataMessage(violations.stream()
+            .limit(NAMED_VIOLATIONS)
+            .map(violation -> (violation.fieldPath() + " " + violation.message()).strip())
+            .collect(Collectors.joining("; ")));
+    }
+
+    private static String invalidDataMessage(String details) {
         return details.isEmpty() ? INVALID_DATA_MESSAGE : "Invalid data provided: " + details + ".";
     }
 
@@ -172,7 +203,28 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<?> handleNotReadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        if (causedByOversizedBody(ex)) {
+            return bodyTooLarge(request);
+        }
         return respond(request, HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", INVALID_DATA_MESSAGE);
+    }
+
+    @ExceptionHandler(RequestBodyTooLargeException.class)
+    public ResponseEntity<?> handleBodyTooLarge(RequestBodyTooLargeException ex, HttpServletRequest request) {
+        return bodyTooLarge(request);
+    }
+
+    private ResponseEntity<?> bodyTooLarge(HttpServletRequest request) {
+        return respond(request, HttpStatus.CONTENT_TOO_LARGE, RequestBodyTooLargeException.CODE, RequestBodyTooLargeException.MESSAGE);
+    }
+
+    private static boolean causedByOversizedBody(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof RequestBodyTooLargeException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
@@ -195,7 +247,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(NoHandlerFoundException.class)
     public ResponseEntity<?> handleNoHandlerFound(NoHandlerFoundException ex, HttpServletRequest request) {
-        return respond(request, HttpStatus.NOT_FOUND, "NOT_FOUND", "No endpoint found for " + ex.getHttpMethod() + " " + ex.getRequestURL());
+        return respond(request, HttpStatus.NOT_FOUND, "NOT_FOUND", UnknownEndpoint.message(ex.getHttpMethod(), ex.getRequestURL()));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -203,7 +255,7 @@ public class GlobalExceptionHandler {
         if (log.isDebugEnabled()) {
             log.debug("No resource found for {} {}", request.getMethod(), ex.getResourcePath());
         }
-        return respond(request, HttpStatus.NOT_FOUND, "NOT_FOUND", "No endpoint found for " + request.getMethod() + " " + request.getRequestURI());
+        return respond(request, HttpStatus.NOT_FOUND, "NOT_FOUND", UnknownEndpoint.message(request.getMethod(), request.getRequestURI()));
     }
 
     @ExceptionHandler(ProtoValidationException.class)
@@ -217,15 +269,24 @@ public class GlobalExceptionHandler {
                 .map(violation -> FieldViolation.newBuilder()
                     .setField(violation.fieldPath())
                     .setMessage(violation.message())
+                    .setCode(violation.ruleId())
                     .build())
                 .forEach(error::addFieldViolations);
             return protobufError(HttpStatus.BAD_REQUEST, error.build());
         }
-        return ResponseEntity.badRequest().body(ErrorResponseDTO.of(400, INVALID_DATA_MESSAGE, "INVALID_ARGUMENT"));
+        List<FieldProblem> problems = ex.getViolations().stream()
+            .map(violation -> new FieldProblem(violation.fieldPath(), violation.message(), violation.ruleId()))
+            .toList();
+        return ErrorBodies.json(ResponseEntity.badRequest(),
+            ErrorResponseDTO.of(400, fieldErrorMessage(ex.getViolations()), "INVALID_ARGUMENT").withFieldViolations(problems));
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<?> handleGenericException(Exception ex, HttpServletRequest request) {
+    public @Nullable ResponseEntity<?> handleGenericException(Exception ex, HttpServletRequest request) {
+        if (causedByDisconnect(ex)) {
+            log.debug("The client of {} {} disconnected before the answer was complete", request.getMethod(), request.getRequestURI());
+            return null;
+        }
         if (ex instanceof ErrorResponse errorResponse) {
             HttpStatus status = HttpStatus.resolve(errorResponse.getStatusCode().value());
             if (status == null) {
@@ -245,11 +306,22 @@ public class GlobalExceptionHandler {
         return respond(request, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "An internal error occurred");
     }
 
+    private static boolean causedByDisconnect(Throwable failure) {
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < MAX_CAUSE_DEPTH; depth++) {
+            if (cause instanceof ClientAbortException || cause instanceof AsyncRequestNotUsableException) {
+                return true;
+            }
+            cause = cause.getCause();
+        }
+        return false;
+    }
+
     private ResponseEntity<?> respond(HttpServletRequest request, HttpStatus status, String code, String message) {
         if (protobufErrorResponseWriter.shouldWriteProtobuf(request)) {
             return protobufError(status, code, message);
         }
-        return ResponseEntity.status(status).body(ErrorResponseDTO.of(status.value(), message, code));
+        return ErrorBodies.json(ResponseEntity.status(status), ErrorResponseDTO.of(status.value(), message, code));
     }
 
     private ResponseEntity<?> respondRetryingAfter(HttpServletRequest request, HttpStatus status, String code, String message,
@@ -257,11 +329,11 @@ public class GlobalExceptionHandler {
         ResponseEntity.BodyBuilder response = ResponseEntity.status(status)
             .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds));
         if (protobufErrorResponseWriter.shouldWriteProtobuf(request)) {
-            return response.contentType(ProtobufMediaTypes.APPLICATION_X_PROTOBUF).body(apiError(status, code, message)
+            return ErrorBodies.protobuf(response, apiError(status, code, message)
                 .setRetryMetadata(RetryMetadata.newBuilder().setRetryAfterSeconds(seconds).setRetryAfterMs(seconds * MILLIS_PER_SECOND))
                 .build());
         }
-        return response.body(ErrorResponseDTO.of(status.value(), message, code).retryingAfter(seconds));
+        return ErrorBodies.json(response, ErrorResponseDTO.of(status.value(), message, code).retryingAfter(seconds));
     }
 
     private static long retryAfterSeconds(Duration retryAfter) {
@@ -269,7 +341,7 @@ public class GlobalExceptionHandler {
         return Math.max(1, (millis + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND);
     }
 
-    private ResponseEntity<ApiError> protobufError(HttpStatus status, String code, String message) {
+    private ResponseEntity<Object> protobufError(HttpStatus status, String code, String message) {
         return protobufError(status, apiError(status, code, message).build());
     }
 
@@ -280,9 +352,7 @@ public class GlobalExceptionHandler {
             .setMessage(message);
     }
 
-    private ResponseEntity<ApiError> protobufError(HttpStatus status, ApiError error) {
-        return ResponseEntity.status(status)
-            .contentType(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-            .body(error);
+    private ResponseEntity<Object> protobufError(HttpStatus status, ApiError error) {
+        return ErrorBodies.protobuf(ResponseEntity.status(status), error);
     }
 }

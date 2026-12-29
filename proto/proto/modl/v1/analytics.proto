@@ -38,18 +38,15 @@ enum PunishmentIssuerKind {
 }
 
 message PunishmentAnalyticsResponse {
+  reserved 2;
+  reserved "by_severity";
+
   repeated TypeCount by_type = 1;
-  repeated SeverityCount by_severity = 2;
   repeated DailyPunishment daily_punishments = 3;
   repeated StaffPunishment by_staff = 4;
 
   message TypeCount {
     string type = 1;
-    int32 count = 2;
-  }
-
-  message SeverityCount {
-    string severity = 1;
     int32 count = 2;
   }
 
@@ -62,21 +59,6 @@ message PunishmentAnalyticsResponse {
     string username = 1;
     int32 count = 2;
     PunishmentIssuerKind kind = 3;
-  }
-}
-
-message AuditLogsAnalyticsResponse {
-  repeated LevelCount by_level = 1;
-  repeated HourlyCount hourly_trend = 2;
-
-  message LevelCount {
-    string level = 1;
-    int32 count = 2;
-  }
-
-  message HourlyCount {
-    string hour = 1;
-    int32 count = 2;
   }
 }
 
@@ -96,7 +78,8 @@ message PlayerActivityResponse {
   }
 
   message SuspiciousActivity {
-    int32 proxy_count = 1;
+    reserved 1;
+    reserved "proxy_count";
     int32 hosting_count = 2;
     int32 vpn_yes_count = 3;
     int32 vpn_no_count = 4;

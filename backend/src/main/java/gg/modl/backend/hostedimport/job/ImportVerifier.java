@@ -14,7 +14,7 @@ import gg.modl.backend.hostedimport.model.ImportJob;
 import gg.modl.backend.hostedimport.model.ImportPhase;
 import gg.modl.backend.hostedimport.model.ImportReason;
 import gg.modl.backend.hostedimport.model.ImportStatus;
-import gg.modl.backend.player.config.IpHistoryPolicy;
+import gg.modl.backend.player.address.IpHistoryPolicy;
 import gg.modl.backend.storage.StorageLocation;
 import java.io.IOException;
 import java.time.Clock;
@@ -30,7 +30,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ImportVerifier {
     private static final Duration PROGRESS_EVERY = Duration.ofSeconds(2);
-    private static final double STORED_ROW_FACTOR = 2.5;
     private static final long SQLITE_WAL_BYTES = 64L * 1024 * 1024;
 
     private final ImportStates states;
@@ -45,11 +44,8 @@ public class ImportVerifier {
 
     public void verify(String importId) {
         BooleanSupplier stop = worker.stopSignal(importId);
-        try {
-            states.current(importId, ImportStatus.VERIFYING).ifPresent(job -> verify(job, stop));
-        } catch (RuntimeException e) {
-            outcomes.failed(importId, ImportStatus.VERIFYING, e, stop);
-        }
+        outcomes.retryWhileTransient(importId, ImportStatus.VERIFYING, stop,
+            () -> states.current(importId, ImportStatus.VERIFYING).ifPresent(job -> verify(job, stop)));
     }
 
     private void verify(ImportJob job, BooleanSupplier stop) {
@@ -72,11 +68,11 @@ public class ImportVerifier {
             session.remember(job.id(), index);
             states.transition(job.id(), ImportStatus.VERIFYING, current -> current
                 .withStatus(ImportStatus.REVIEW)
+                .withReason(null)
                 .withPhase(ImportPhase.VERIFY)
                 .withArchiveSha256(sha256)
                 .withArchive(summary(manifest))
                 .withTally(index.analysisTally())
-                .withRequiredBytes(requiredBytes(manifest))
                 .progressed(total, total, clock.instant()));
         }
     }
@@ -91,10 +87,6 @@ public class ImportVerifier {
         }
     }
 
-    long requiredBytes(ArchiveManifest manifest) {
-        return fixedBytes(manifest) + (long) (STORED_ROW_FACTOR * manifest.collectionBytes());
-    }
-
     public long fixedBytes(ArchiveManifest manifest) {
         long storage = storageLocation.writesToLocalDisk() ? manifest.storageBytes() : 0;
         return storage + (dialect == DatabaseDialect.SQLITE ? SQLITE_WAL_BYTES : 0);
@@ -103,7 +95,6 @@ public class ImportVerifier {
     private static ArchiveSummary summary(ArchiveManifest manifest) {
         return new ArchiveSummary(
             manifest.exportId(),
-            manifest.source().backendVersion(),
             manifest.createdAt(),
             manifest.source().serverName(),
             manifest.source().subdomain(),

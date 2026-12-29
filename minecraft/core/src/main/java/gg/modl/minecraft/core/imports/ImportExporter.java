@@ -2,15 +2,15 @@ package gg.modl.minecraft.core.imports;
 
 import gg.modl.minecraft.core.imports.source.ImportProblem;
 import gg.modl.minecraft.core.imports.source.ImportSource;
+import gg.modl.minecraft.core.imports.source.PlayerLimit;
 import gg.modl.minecraft.core.imports.source.PlayerRecords;
 import gg.modl.minecraft.core.imports.source.SourceException;
 import gg.modl.minecraft.core.imports.source.SourceInventory;
 import gg.modl.minecraft.core.imports.source.SourcePlayer;
 import gg.modl.minecraft.core.imports.source.SourcePunishment;
 import gg.modl.minecraft.core.imports.source.SourceReader;
+import gg.modl.minecraft.core.imports.source.SourceSupport;
 import gg.modl.minecraft.core.imports.source.UnreadablePlayerException;
-import gg.modl.minecraft.core.imports.support.PlayerLimit;
-import gg.modl.minecraft.core.imports.support.SourceSupport;
 import gg.modl.minecraft.core.util.PluginLogger;
 import lombok.RequiredArgsConstructor;
 
@@ -37,7 +37,7 @@ final class ImportExporter {
         if (players > PlayerLimit.MAX_PLAYERS) {
             throw new ImportFailure(ImportEnding.EXPORT_FAILED, ImportProblem.TOO_MANY_PLAYERS, players + " players");
         }
-        progress.begin(players, inventory.getWithoutAccount());
+        progress.begin(players, inventory.leftOut());
         try (ImportExportWriter writer = new ImportExportWriter(source.id(), target, maxBytes, players, importedAt,
                 SourceSupport.plainText(warningText.get()))) {
             writeEverything(writer, choice, progress);
@@ -108,8 +108,7 @@ final class ImportExporter {
     }
 
     private ImportFailure sourceFailure(Exception failure) {
-        if (signal.isSet()) return ImportFailure.cancelled();
-        return ImportFailure.fromSource(failure);
+        return ImportFailure.readingSource(signal, failure);
     }
 
     private static List<SourcePunishment> kept(List<SourcePunishment> punishments, ScopedPunishmentChoice choice) {

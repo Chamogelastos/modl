@@ -2,22 +2,19 @@ package gg.modl.backend.settings.controller;
 
 import gg.modl.backend.infrastructure.authorization.PanelAccessRule;
 import gg.modl.backend.infrastructure.authorization.RequiresPanelPermission;
-import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.infrastructure.validation.BeanValidationRunner;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.server.data.Server;
-import gg.modl.backend.settings.data.PunishmentCategory;
-import gg.modl.backend.settings.data.PunishmentType;
-import gg.modl.backend.settings.service.PunishmentTypeEditor;
-import gg.modl.backend.settings.service.PunishmentTypeService;
+import gg.modl.backend.punishment.type.PunishmentType;
+import gg.modl.backend.punishment.type.PunishmentTypeEditor;
+import gg.modl.backend.punishment.type.PunishmentTypeService;
 import gg.modl.proto.modl.v1.PanelPunishmentTypesResponse;
 import gg.modl.proto.modl.v1.PanelResource;
 import gg.modl.proto.modl.v1.PunishmentTypeRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
@@ -47,18 +44,6 @@ public class PanelPunishmentTypeController {
         return PanelSettingsProtoMapper.toPunishmentTypesResponse(types);
     }
 
-    @GetMapping("/{ordinal}")
-    public ResponseEntity<gg.modl.proto.modl.v1.PunishmentType> getPunishmentType(
-        @PathVariable int ordinal,
-        HttpServletRequest request
-    ) {
-        Server server = RequestUtil.getRequestServer(request);
-        return punishmentTypeService.getPunishmentTypeByOrdinal(server, ordinal)
-            .map(PanelSettingsProtoMapper::toPunishmentType)
-            .map(ResponseEntity::ok)
-            .orElse(ResponseEntity.notFound().build());
-    }
-
     @PatchMapping("/{ordinal}")
     public gg.modl.proto.modl.v1.PunishmentType updatePunishmentType(
         @PathVariable int ordinal,
@@ -69,7 +54,8 @@ public class PanelPunishmentTypeController {
         PunishmentType updatedType = PanelSettingsProtoMapper.fromPunishmentTypeRequest(requestBody);
         validationRunner.validate(updatedType);
 
-        PunishmentType result = punishmentTypeEditor.updatePunishmentType(server, ordinal, updatedType);
+        PunishmentType result = punishmentTypeEditor.updatePunishmentType(server, RequestUtil.getSessionEmail(request), ordinal,
+            updatedType);
         invalidatePunishmentTypes(server, ordinal);
         return PanelSettingsProtoMapper.toPunishmentType(result);
     }
@@ -82,36 +68,22 @@ public class PanelPunishmentTypeController {
         Server server = RequestUtil.getRequestServer(request);
         PunishmentType newType = PanelSettingsProtoMapper.fromPunishmentTypeRequest(requestBody);
         validationRunner.validate(newType);
-        PunishmentType created = punishmentTypeEditor.createPunishmentType(server, newType);
+        PunishmentType created = punishmentTypeEditor.createPunishmentType(server, RequestUtil.getSessionEmail(request), newType);
         invalidatePunishmentTypes(server, created.getOrdinal());
         return PanelSettingsProtoMapper.toPunishmentType(created);
     }
 
-    @PostMapping("/reset")
-    public PanelPunishmentTypesResponse resetPunishmentTypes(HttpServletRequest request) {
-        Server server = RequestUtil.getRequestServer(request);
-        List<PunishmentType> types = punishmentTypeEditor.resetToDefaults(server);
-        invalidatePunishmentTypes(server, null);
-        return PanelSettingsProtoMapper.toPunishmentTypesResponse(types);
-    }
-
     @DeleteMapping("/{ordinal}")
-    public ResponseEntity<?> deletePunishmentType(
+    public ResponseEntity<Void> deletePunishmentType(
         @PathVariable int ordinal,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
-
-        if (ordinal <= PunishmentCategory.MAX_CORE_ORDINAL) {
-            throw new ValidationException("Cannot delete core administrative punishment types");
-        }
-
-        boolean deleted = punishmentTypeEditor.deletePunishmentType(server, ordinal);
-        if (!deleted) {
-            return ResponseEntity.notFound().build();
+        if (!punishmentTypeEditor.deletePunishmentType(server, RequestUtil.getSessionEmail(request), ordinal)) {
+            throw PunishmentTypeEditor.notFound();
         }
         invalidatePunishmentTypes(server, ordinal);
-        return ResponseEntity.ok(Map.of("message", "Punishment type deleted successfully"));
+        return ResponseEntity.noContent().build();
     }
 
     private void invalidatePunishmentTypes(Server server, @Nullable Integer ordinal) {

@@ -1,7 +1,7 @@
 package gg.modl.backend.log.repository;
 
 import gg.modl.backend.audit.data.AuditLog;
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -30,13 +30,8 @@ public class ObservedAuditLogRepository implements AuditLogRepository {
     }
 
     @Override
-    public List<AuditLog> findRecent(int limit) {
-        return delegate.findRecent(limit);
-    }
-
-    @Override
-    public long countEvidenceUploads(String username, @Nullable Instant startDate) {
-        return delegate.countEvidenceUploads(username, startDate);
+    public List<AuditLog> findNewest(@Nullable Long before, int limit) {
+        return delegate.findNewest(before, limit);
     }
 
     @Override

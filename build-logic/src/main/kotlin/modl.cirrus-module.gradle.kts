@@ -1,7 +1,8 @@
-import gg.modl.build.JavaStrictness
-import gg.modl.build.ModlJavaExtension
-import gg.modl.build.library
-import gg.modl.build.versionCatalog
+import gg.modl.build.jvm.JavaStrictness
+import gg.modl.build.jvm.ModlJavaExtension
+import gg.modl.build.license.VendoredComponent
+import gg.modl.build.version.library
+import gg.modl.build.version.versionCatalog
 
 plugins {
     id("modl.java")
@@ -10,12 +11,15 @@ plugins {
 group = "gg.modl.minecraft.cirrus"
 version = "4.2.4"
 
-the<ModlJavaExtension>().strictness = JavaStrictness.BUG_CHECKED
+the<ModlJavaExtension>().apply {
+    strictness = JavaStrictness.BUG_CHECKED
+    vendored.add(VendoredComponent.CIRRUS)
+}
 
 val catalog = versionCatalog
 
 dependencies {
-    listOf("guava", "gson", "slf4j-api").map(catalog::library).forEach { library ->
+    listOf("guava", "slf4j-api").map(catalog::library).forEach { library ->
         compileOnly(library)
         testImplementation(library)
     }

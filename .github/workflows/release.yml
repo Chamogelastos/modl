@@ -11,6 +11,9 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  IMAGE_PLATFORMS: linux/amd64,linux/arm64
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -21,16 +24,20 @@ jobs:
       line: ${{ steps.preflight.outputs.line }}
       major: ${{ steps.preflight.outputs.major }}
       prerelease: ${{ steps.preflight.outputs.prerelease }}
-      make_latest: ${{ steps.preflight.outputs.make_latest }}
-      move_minor: ${{ steps.preflight.outputs.move_minor }}
-      move_major: ${{ steps.preflight.outputs.move_major }}
-      min_upgrade_from: ${{ steps.preflight.outputs.min_upgrade_from }}
-      critical: ${{ steps.preflight.outputs.critical }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: proto/package-lock.json
+
+      - name: Install the buf CLI
+        run: npm ci --prefix proto --no-audit --no-fund
 
       - name: Preflight
         id: preflight
@@ -55,10 +62,22 @@ jobs:
       packages: write
     outputs:
       digest: ${{ steps.push.outputs.digest }}
+      smoke-matrix: ${{ steps.smoke-matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Pick a runner for each image platform
+        id: smoke-matrix
+        env:
+          PLATFORMS: ${{ env.IMAGE_PLATFORMS }}
+        run: .github/scripts/image-smoke-matrix.sh >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: modl-dist
+          path: dist
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
@@ -74,16 +93,45 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          target: release
+          build-contexts: release-dist=dist
+          platforms: ${{ env.IMAGE_PLATFORMS }}
           outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
-            MODL_SOURCE_COMMIT=${{ github.sha }}
-            MODL_SOURCE_REPOSITORY=${{ github.server_url }}/${{ github.repository }}
+            MODL_VERSION=${{ needs.verify.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  image-smoke:
+    name: Image smoke test (${{ matrix.platform }})
+    needs: [image]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include: ${{ fromJSON(needs.image.outputs.smoke-matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Boot the pushed image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}@${{ needs.image.outputs.digest }}
+          SMOKE_PLATFORM: ${{ matrix.platform }}
+        run: .github/scripts/image-smoke.sh
+
   manifest:
-    needs: [verify, build, image]
+    needs: [verify, build, image, image-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -94,6 +142,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: ./.github/actions/setup-gradle
+        with:
+          scope: mods
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: modl-dist
@@ -102,16 +154,14 @@ jobs:
       - name: Write the release manifest
         id: write
         env:
-          DIST_DIR: dist
-          VERSION: ${{ needs.verify.outputs.version }}
-          COMMIT: ${{ github.sha }}
           IMAGE_REPOSITORY: ghcr.io/${{ github.repository }}
           IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
-          MIN_UPGRADE_FROM: ${{ needs.verify.outputs.min_upgrade_from }}
-          CRITICAL: ${{ needs.verify.outputs.critical }}
-          OUTPUT: manifest.json
         run: |
-          PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" .github/scripts/release-manifest.sh >> "$GITHUB_OUTPUT"
+          published_at="$(TZ=UTC0 git show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)"
+          ./gradlew releaseManifest -Pmodl.releaseArtifacts=dist -Pmodl.releaseManifestFile=manifest.json \
+            -Pmodl.releaseCommit="$GITHUB_SHA" -Pmodl.releasePublishedAt="$published_at" \
+            -Pmodl.releaseImageRepository="$IMAGE_REPOSITORY" -Pmodl.releaseImageDigest="$IMAGE_DIGEST"
+          echo "sha256=$(sha256sum manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           {
             echo "### Release manifest for approval"
             echo '```json'
@@ -131,8 +181,18 @@ jobs:
     needs: [manifest]
     runs-on: ubuntu-latest
     environment: release-signing
-    permissions: {}
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: source
+          sparse-checkout: |
+            .github/scripts/release-recovery-signature.sh
+            libs/update-protocol/src/main/resources/gg/modl/update/release-keys.txt
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: modl-manifest
@@ -151,31 +211,44 @@ jobs:
           printf '%s\n' "$SIGNING_KEY" > "$key"
           openssl pkeyutl -sign -rawin -inkey "$key" -in manifest.json -out manifest.sig
           key_id="$(openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -c1-16)"
-          jq -n --arg keyId "$key_id" --arg payload "$(base64 -w0 manifest.json)" \
-            --arg signature "$(base64 -w0 manifest.sig)" \
-            '{format:1,keyId:$keyId,payload:$payload,signature:$signature}' > modl-release.json
+          printf '%s %s\n' "$key_id" "$(base64 -w0 < manifest.sig)" > signatures.txt
+
+      - name: Add the recovery signature
+        env:
+          SIGNATURES: signatures.txt
+          MANIFEST: manifest.json
+          KEYS_FILE: source/libs/update-protocol/src/main/resources/gg/modl/update/release-keys.txt
+          RECOVERY_SIGNATURE: ${{ vars.MODL_RELEASE_RECOVERY_SIGNATURE }}
+        run: |
+          source/.github/scripts/release-recovery-signature.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: modl-release-envelope
-          path: modl-release.json
+          name: modl-release-signatures
+          path: signatures.txt
           if-no-files-found: error
           retention-days: 14
 
   verify-signature:
-    needs: [verify, sign]
+    needs: [verify, image, sign]
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: ./.github/actions/setup-gradle
         with:
-          distribution: temurin
-          java-version: "21"
+          scope: mods
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -189,17 +262,42 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: modl-release-envelope
+          name: modl-release-signatures
           path: signed
 
-      - name: Verify the signature and artifacts
+      - name: Write the release envelope
+        env:
+          MANIFEST: signed/manifest.json
+          SIGNATURES: signed/signatures.txt
+          ENVELOPE: signed/modl-release.json
+          KEYS_FILE: libs/update-protocol/src/main/resources/gg/modl/update/release-keys.txt
+        run: |
+          ./gradlew --quiet releaseEnvelope -Pmodl.releaseManifestFile="$MANIFEST" -Pmodl.releaseSignatures="$SIGNATURES" \
+            -Pmodl.releaseEnvelope="$ENVELOPE" -Pmodl.releaseTrustedKeys="$KEYS_FILE"
+
+      - name: Take the server jar out of the pushed image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}@${{ needs.image.outputs.digest }}
+          PLATFORMS: ${{ env.IMAGE_PLATFORMS }}
+        run: .github/scripts/image-server-jars.sh image-jars
+
+      - name: Verify the signature, the artifacts, and the image
         env:
           ENVELOPE: signed/modl-release.json
           MANIFEST: signed/manifest.json
           KEYS_FILE: libs/update-protocol/src/main/resources/gg/modl/update/release-keys.txt
           DIST_DIR: dist
           VERSION: ${{ needs.verify.outputs.version }}
+          IMAGE_JARS: image-jars
+          IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
         run: .github/scripts/release-verify.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: modl-release-envelope
+          path: signed/modl-release.json
+          if-no-files-found: error
+          retention-days: 14
 
   attest:
     needs: [verify, image, verify-signature]
@@ -211,14 +309,25 @@ jobs:
       artifact-metadata: write
       packages: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: modl-dist
           path: dist
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: modl-release-envelope
+          path: signed
+
       - name: Checksum the release artifacts
-        working-directory: dist
-        run: sha256sum -- modl-*.jar modl-*.zip > ../SHA256SUMS
+        run: |
+          artifacts="$(.github/scripts/release-artifacts.sh signed/modl-release.json)"
+          mapfile -t files <<< "$artifacts"
+          (cd dist && sha256sum -- "${files[@]}") > SHA256SUMS
 
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -249,16 +358,21 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: modl-dist
-          path: release-files
+          path: dist
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: modl-release-envelope
-          path: release-files
+          path: signed
 
-      - name: Add the compose files
+      - name: Collect the release files
         run: |
-          rm release-files/release-contract.json
+          mkdir release-files
+          artifacts="$(.github/scripts/release-artifacts.sh signed/modl-release.json)"
+          while read -r file; do
+            cp "dist/$file" "release-files/$file"
+          done <<< "$artifacts"
+          cp signed/modl-release.json release-files/modl-release.json
           cp docker-compose.yml release-files/docker-compose.yml
           cp .env.example release-files/modl.env.example
 
@@ -269,7 +383,6 @@ jobs:
           TAG: ${{ github.ref_name }}
           FILES_DIR: release-files
           PRERELEASE: ${{ needs.verify.outputs.prerelease }}
-          MAKE_LATEST: ${{ needs.verify.outputs.make_latest }}
         run: .github/scripts/release-publish.sh
 
   image-tags:
@@ -293,12 +406,11 @@ jobs:
 
       - name: Tag the published image
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           IMAGE: ghcr.io/${{ github.repository }}
           DIGEST: ${{ needs.image.outputs.digest }}
           VERSION: ${{ needs.verify.outputs.version }}
           LINE: ${{ needs.verify.outputs.line }}
           MAJOR: ${{ needs.verify.outputs.major }}
-          MOVE_MINOR: ${{ needs.verify.outputs.move_minor }}
-          MOVE_MAJOR: ${{ needs.verify.outputs.move_major }}
-          MAKE_LATEST: ${{ needs.verify.outputs.make_latest }}
         run: .github/scripts/release-tags.sh

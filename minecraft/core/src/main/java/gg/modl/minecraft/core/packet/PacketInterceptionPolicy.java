@@ -19,14 +19,13 @@ public final class PacketInterceptionPolicy {
         }
         if (!PacketEventsVersion.isSupported(packetEventsVersion)) {
             return PacketInterceptionDecision.disabled(PacketEventsVersion.unsupportedReason(packetEventsVersion)
-                    + ", so proxy menus and secure-chat enforcement are off. Update PacketEvents to turn them on",
-                    Collections.<PipelineConflict>emptyList());
+                    + ", so proxy menus and secure-chat enforcement are off. Update PacketEvents to turn them on");
         }
 
         List<PipelineConflict> conflicts = detectConflicts(registry);
 
         if (mode == PacketInterceptionMode.DISABLED) {
-            return PacketInterceptionDecision.disabled("'" + CONFIG_KEY + "' is set to disabled", conflicts);
+            return PacketInterceptionDecision.disabled("'" + CONFIG_KEY + "' is set to disabled");
         }
         if (conflicts.isEmpty()) {
             return PacketInterceptionDecision.enabled("no conflicting packet-rewriting plugin was detected");
@@ -34,11 +33,11 @@ public final class PacketInterceptionPolicy {
         if (mode == PacketInterceptionMode.ENABLED) {
             return PacketInterceptionDecision.overridden("'" + CONFIG_KEY + "' is set to enabled, overriding the "
                     + names(conflicts) + " conflict. Players will hang during login unless you "
-                    + remediations(conflicts), conflicts);
+                    + remediations(conflicts));
         }
         return PacketInterceptionDecision.disabled("packet rewriting by " + names(conflicts) + " is incompatible "
                 + "with modl's, so proxy menus and secure-chat enforcement are off. To turn them back on, "
-                + remediations(conflicts) + ", then set '" + CONFIG_KEY + ": enabled'", conflicts);
+                + remediations(conflicts) + ", then set '" + CONFIG_KEY + ": enabled'");
     }
 
     private static List<PipelineConflict> detectConflicts(ProxyPluginRegistry registry) {
@@ -58,11 +57,23 @@ public final class PacketInterceptionPolicy {
     }
 
     private static String join(List<PipelineConflict> conflicts, Function<PipelineConflict, String> part) {
+        List<String> parts = new ArrayList<>(conflicts.size());
+        for (PipelineConflict conflict : conflicts) parts.add(part.apply(conflict));
+        return joinWithSerialComma(parts);
+    }
+
+    static String joinWithSerialComma(List<String> items) {
         StringBuilder joined = new StringBuilder();
-        for (int index = 0; index < conflicts.size(); index++) {
-            if (index > 0) joined.append(index == conflicts.size() - 1 ? " and " : ", ");
-            joined.append(part.apply(conflicts.get(index)));
+        int last = items.size() - 1;
+        for (int index = 0; index <= last; index++) {
+            if (index > 0) joined.append(separatorBefore(index, last));
+            joined.append(items.get(index));
         }
         return joined.toString();
+    }
+
+    private static String separatorBefore(int index, int last) {
+        if (index < last) return ", ";
+        return last == 1 ? " and " : ", and ";
     }
 }

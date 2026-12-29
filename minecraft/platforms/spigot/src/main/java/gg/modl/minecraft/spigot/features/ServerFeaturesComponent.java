@@ -1,23 +1,29 @@
 package gg.modl.minecraft.spigot.features;
 
 import gg.modl.minecraft.core.connection.BackendConnections;
-import gg.modl.minecraft.core.feature.FeatureSettings;
 import gg.modl.minecraft.core.network.MemberActionSender;
 import gg.modl.minecraft.core.util.PluginLogger;
+import gg.modl.evidence.budget.EvidenceKind;
 import gg.modl.minecraft.features.AbstractServerFeatures;
-import gg.modl.minecraft.features.FeatureScheduler;
 import gg.modl.minecraft.features.FeatureTask;
 import gg.modl.minecraft.features.FeaturesReloadPresenter;
+import gg.modl.minecraft.core.feature.FeatureSettings;
 import gg.modl.minecraft.features.config.ServerFeaturesConfig;
 import gg.modl.minecraft.features.config.StaffModeConfig;
 import gg.modl.minecraft.features.link.CoreLink;
 import gg.modl.minecraft.features.locale.FeaturesLocaleManager;
+import gg.modl.minecraft.features.media.LocalMediaFiles;
 import gg.modl.minecraft.features.moderation.FeatureModerationOps;
 import gg.modl.minecraft.features.moderation.LocalModerationOps;
-import gg.modl.minecraft.features.reporter.AutoReporter;
 import gg.modl.minecraft.features.reporter.ModlBackendReplayUploader;
-import gg.modl.minecraft.features.reporter.hook.AntiCheatHook;
-import gg.modl.minecraft.spigot.SpigotPlugin;
+import gg.modl.minecraft.features.reporter.hook.AnticheatIntegration;
+import gg.modl.minecraft.features.reporter.hook.AnticheatRegistry;
+import gg.modl.minecraft.features.voice.VoicePlatform;
+import gg.modl.minecraft.spigot.voice.SpigotVoice;
+import gg.modl.minecraft.spigot.command.CommandBlockExecutors;
+import gg.modl.minecraft.spigot.command.SignCommands;
+import gg.modl.minecraft.spigot.command.SpigotCommandOrigins;
+import gg.modl.minecraft.spigot.SpigotChat;
 import gg.modl.minecraft.spigot.features.command.ModlServerCommand;
 import gg.modl.minecraft.spigot.features.command.ProxyCmdCommand;
 import gg.modl.minecraft.spigot.features.handler.FreezeHandler;
@@ -25,6 +31,7 @@ import gg.modl.minecraft.spigot.features.handler.MemberFreezeChatGuard;
 import gg.modl.minecraft.spigot.features.handler.StaffModeHandler;
 import gg.modl.minecraft.spigot.features.reporter.hook.GrimHook;
 import gg.modl.minecraft.spigot.features.reporter.hook.IntaveHook;
+import gg.modl.minecraft.spigot.features.reporter.hook.PluginAnticheat;
 import gg.modl.minecraft.spigot.features.reporter.hook.PolarHook;
 import gg.modl.minecraft.spigot.features.reporter.hook.VulcanHook;
 import org.bukkit.Bukkit;
@@ -32,33 +39,37 @@ import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.plugin.Plugin;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 public class ServerFeaturesComponent extends AbstractServerFeatures implements Listener {
     private final JavaPlugin plugin;
-    private final boolean polarLoaderAvailable;
     private @Nullable StaffModeHandler staffModeHandler;
-
-    private static final String GRIM_PLUGIN = "GrimAC";
-    private static final String VULCAN_PLUGIN = "Vulcan";
-    private static final String INTAVE_PLUGIN = "Intave";
-    private static final List<String> ANTICHEAT_PLUGINS = Collections.unmodifiableList(Arrays.asList(GRIM_PLUGIN, VULCAN_PLUGIN, INTAVE_PLUGIN));
+    private @Nullable FreezeHandler freezeHandler;
+    private @Nullable MemberFreezeChatGuard memberFreezeChatGuard;
+    private final List<PluginCommand> configuredCommands = new ArrayList<>();
+    private final SpigotCommandOrigins commandOrigins;
 
     private static final String PACKET_EVENTS_MISSING =
             "[replay] PacketEvents is not installed or not initialized, so this server records no replays";
     private static final long UPLOAD_SHUTDOWN_GRACE_SECONDS = 5L;
 
     private final LocalReplayFiles replayFiles;
+    private final SpigotChat chat;
     private volatile @Nullable SpigotReplays recorder;
     private volatile @Nullable FeatureTask cleanupTask;
     private final Set<SpigotReplays> stoppingRecorders = ConcurrentHashMap.newKeySet();
@@ -66,18 +77,21 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     private volatile @Nullable ModlBackendReplayUploader replayUploader;
 
     public ServerFeaturesComponent(JavaPlugin plugin, ServerFeaturesConfig featuresConfig, PluginLogger logger,
-                                   boolean polarLoaderAvailable) {
-        super(new SpigotFeaturesContext(plugin), featuresConfig, logger);
+                                   AnticheatRegistry anticheats, SpigotChat chat, SignCommands signCommands) {
+        super(new SpigotFeaturesContext(plugin), featuresConfig, logger, anticheats);
         this.plugin = plugin;
-        this.polarLoaderAvailable = polarLoaderAvailable;
+        this.chat = chat;
+        this.commandOrigins = new SpigotCommandOrigins(CommandBlockExecutors.withoutExecuteAs(), signCommands, Bukkit::getPlayer);
         this.replayFiles = LocalReplayFiles.of(plugin);
     }
 
-    public void uploadReplaysTo(BackendConnections connections) {
+    @Override
+    protected void uploadReplaysTo(BackendConnections connections) {
         replaceReplayUploader(ModlBackendReplayUploader.direct(connections));
     }
 
-    public void stopReplayUploads() {
+    @Override
+    protected void stopReplayUploads() {
         replaceReplayUploader(null);
     }
 
@@ -85,71 +99,53 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     protected LocalModerationOps startModerationHandlers(FeaturesLocaleManager localeManager,
                                                          StaffModeConfig staffModeConfig, MemberActionSender actions,
                                                          Supplier<String> serverName, boolean coreOnAnotherServer) {
-        FreezeHandler freezeHandler = new FreezeHandler(plugin, localeManager, pluginLogger, context.getScheduler());
-        StaffModeHandler staffMode = new StaffModeHandler(plugin, freezeHandler, localeManager, pluginLogger,
-                staffModeConfig, context.getScheduler(), actions, serverName);
-        freezeHandler.register();
+        FreezeHandler freeze = new FreezeHandler(plugin, localeManager, pluginLogger, context.getScheduler(), chat);
+        StaffModeHandler staffMode = new StaffModeHandler(plugin, freeze, localeManager, pluginLogger,
+                staffModeConfig, context.getScheduler(), actions, serverName, chat);
+        freezeHandler = freeze;
+        freeze.register();
         if (coreOnAnotherServer) {
-            new MemberFreezeChatGuard(plugin, localeManager, context.getScheduler(), freezeHandler.getFreezeCore(),
-                    staffMode).register();
+            MemberFreezeChatGuard guard = new MemberFreezeChatGuard(plugin, localeManager, freeze.getFreezeCore(), chat);
+            memberFreezeChatGuard = guard;
+            guard.register();
         }
         staffModeHandler = staffMode;
         staffMode.register();
-        return new FeatureModerationOps(freezeHandler.getFreezeCore(), staffMode.getCore());
+        return new FeatureModerationOps(freeze.getFreezeCore(), staffMode.getCore());
+    }
+
+    public static List<AnticheatIntegration> anticheatIntegrations(JavaPlugin plugin, boolean polarLoaderAvailable) {
+        return Arrays.asList(
+                PluginAnticheat.enabledPlugin(GrimHook.NAME, sink -> GrimHook.attach(plugin, sink)),
+                PluginAnticheat.enabledPlugin(VulcanHook.NAME, sink -> VulcanHook.attach(plugin, sink)),
+                PluginAnticheat.enabledPlugin(IntaveHook.NAME, sink -> IntaveHook.attach(plugin, sink)),
+                PluginAnticheat.when(PolarHook.NAME, () -> polarLoaderAvailable || PolarHook.apiPresent(), PolarHook::attach));
+    }
+
+    public void anticheatLoaded() {
+        context.getScheduler().runOnMainThread(this::refreshAnticheats);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void pluginEnabled(PluginEnableEvent event) {
+        if (event.getPlugin() == plugin) return;
+        refreshAnticheats();
+        if (SpigotVoice.isVoicePlugin(event.getPlugin())) {
+            SpigotVoice.registerBridge(plugin, pluginLogger);
+            refreshVoiceIntegrations();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void pluginDisabled(PluginDisableEvent event) {
+        if (event.getPlugin() == plugin) return;
+        context.getScheduler().runLater(this::refreshAnticheats, 1L);
+        if (SpigotVoice.isVoicePlugin(event.getPlugin())) context.getScheduler().runLater(this::refreshVoiceIntegrations, 1L);
     }
 
     @Override
-    protected void registerAntiCheatHooks(List<AntiCheatHook> hooks, AutoReporter autoReporter) {
-        if (Bukkit.getPluginManager().getPlugin(GRIM_PLUGIN) != null) {
-            GrimHook grimHook = new GrimHook(plugin, featuresConfig, violationTracker, autoReporter);
-            grimHook.register();
-            hooks.add(grimHook);
-        }
-
-        if (Bukkit.getPluginManager().getPlugin(VULCAN_PLUGIN) != null) {
-            VulcanHook vulcanHook = new VulcanHook(plugin, featuresConfig, violationTracker, autoReporter);
-            vulcanHook.register();
-            hooks.add(vulcanHook);
-        }
-
-        if (Bukkit.getPluginManager().isPluginEnabled(INTAVE_PLUGIN)) {
-            IntaveHook intaveHook = new IntaveHook(plugin, featuresConfig, violationTracker, autoReporter);
-            intaveHook.register();
-            hooks.add(intaveHook);
-        }
-
-        attachPolarIfLoaded(hooks, autoReporter);
-
-        if (hooks.isEmpty() && !polarLoaderAvailable) {
-            pluginLogger.debug("[anticheat] No anticheat plugins detected. Install GrimAC, Vulcan, Intave, or Polar for anticheat reporting.");
-        }
-    }
-
-    public void hookPolar() {
-        context.getScheduler().runOnMainThread(this::hookPolarOnMainThread);
-    }
-
-    private void hookPolarOnMainThread() {
-        if (!isAnticheatHookEnabled()) return;
-        AutoReporter autoReporter = startedAutoReporter();
-        if (autoReporter == null) {
-            pluginLogger.warning("Polar enable callback fired but the server features are not fully initialized");
-            return;
-        }
-        attachPolarIfLoaded(hooks, autoReporter);
-    }
-
-    private void attachPolarIfLoaded(List<AntiCheatHook> hooks, AutoReporter autoReporter) {
-        for (AntiCheatHook hook : hooks) {
-            if (hook instanceof PolarHook) return;
-        }
-        PolarHook polarHook = new PolarHook(plugin, featuresConfig, violationTracker, autoReporter);
-        if (!polarHook.isAvailable()) return;
-        polarHook.register();
-        if (polarHook.isRegistered()) {
-            hooks.add(polarHook);
-            featureStatusChanged();
-        }
+    protected VoicePlatform voicePlatform() {
+        return new SpigotVoice(plugin, context.getScheduler(), chat);
     }
 
     @Override
@@ -169,7 +165,7 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
             return;
         }
         SpigotReplays started = SpigotReplays.start(plugin, next, context.getScheduler(), pluginLogger, () -> replayUploader,
-                context.getMinecraftVersion(), replayFiles);
+                context.getMinecraftVersion(), replayFiles, evidenceBudget.share(EvidenceKind.REPLAY, next.memoryBudgetBytes()));
         recorder = started;
         replays.use(started);
     }
@@ -180,13 +176,9 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     }
 
     @Override
-    protected List<String> detectedAnticheats() {
-        List<String> detected = new ArrayList<>();
-        for (String name : ANTICHEAT_PLUGINS) {
-            if (Bukkit.getPluginManager().getPlugin(name) != null) detected.add(name);
-        }
-        if (polarLoaderAvailable || PolarHook.apiPresent()) detected.add(PolarHook.HOOK_NAME);
-        return detected;
+    protected long replayMemoryLimitBytes() {
+        SpigotReplays running = recorder;
+        return running == null ? 0L : running.memoryLimitBytes();
     }
 
     private void stopRecorder() {
@@ -217,13 +209,14 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
         recorder = null;
         replays.use(null);
         if (running != null) running.detach();
+        evidenceBudget.share(EvidenceKind.REPLAY, 0L);
         return running;
     }
 
     @Override
     protected void registerPlatformEvents() {
         cleanupTask = context.getScheduler().runTimerAsync(() -> replayFiles.sweep(System.currentTimeMillis()),
-                LocalReplayFiles.SWEEP_DELAY_SECONDS, LocalReplayFiles.SWEEP_PERIOD_SECONDS, TimeUnit.SECONDS);
+                LocalMediaFiles.SWEEP_DELAY_SECONDS, LocalMediaFiles.SWEEP_PERIOD_SECONDS, TimeUnit.SECONDS);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         for (Player online : Bukkit.getOnlinePlayers()) {
             playerJoined(online.getUniqueId());
@@ -231,52 +224,34 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     }
 
     @Override
-    @SuppressWarnings("all")
     protected void registerServerCommand(FeaturesLocaleManager localeManager) {
-        if (SpigotPlugin.IS_PAPER) {
-            try {
-                Class<?> registrarModlClass = Class.forName("gg.modl.minecraft.paper.features.command.RegistrarModl");
-                registrarModlClass.getMethod("registerModlServer", Plugin.class, FeaturesReloadPresenter.class)
-                        .invoke(null, plugin, new FeaturesReloadPresenter(localeManager, this::reload));
-            } catch (Exception e) {
-                SpigotPlugin.paperIsButStilReflectionException(pluginLogger, e);
-            }
-        } else {
-            PluginCommand command = plugin.getCommand("modlserver");
-            if (command == null) {
-                pluginLogger.warning("[server-features] /modlserver is missing from plugin.yml, reload command unavailable");
-                return;
-            }
-            ModlServerCommand executor = new ModlServerCommand(
-                    new FeaturesReloadPresenter(localeManager, this::reload));
-            command.setExecutor(executor);
-            command.setTabCompleter(executor);
+        PluginCommand command = plugin.getCommand("modlserver");
+        if (command == null) {
+            pluginLogger.warning("[server-features] /modlserver is missing from plugin.yml, reload command unavailable");
+            return;
         }
+        ModlServerCommand executor = new ModlServerCommand(
+                new FeaturesReloadPresenter(localeManager, this::reload), commandOrigins, chat);
+        command.setExecutor(executor);
+        command.setTabCompleter(executor);
+        configuredCommands.add(command);
     }
 
     @Override
-    @SuppressWarnings("all")
     protected void registerProxyCommand(CoreLink coreLink, FeaturesLocaleManager localeManager) {
-        if (SpigotPlugin.IS_PAPER) {
-            try {
-                Class<?> registrarModlClass = Class.forName("gg.modl.minecraft.paper.features.command.RegistrarModl");
-                registrarModlClass.getMethod("registerProxyCmd", Plugin.class, FeaturesLocaleManager.class, PluginLogger.class, FeatureScheduler.class, CoreLink.class)
-                        .invoke(null, plugin, localeManager, pluginLogger, context.getScheduler(), coreLink);
-            } catch (Exception e) {
-                SpigotPlugin.paperIsButStilReflectionException(pluginLogger, e);
-            }
-        } else {
-            PluginCommand command = plugin.getCommand("proxycmd");
-            if (command == null) {
-                pluginLogger.warning("[server-features] /proxycmd is missing from plugin.yml, proxy command unavailable");
-                return;
-            }
-            command.setExecutor(new ProxyCmdCommand(localeManager, pluginLogger, context.getScheduler(), coreLink));
+        PluginCommand command = plugin.getCommand("proxycmd");
+        if (command == null) {
+            pluginLogger.warning("[server-features] /proxycmd is missing from plugin.yml, proxy command unavailable");
+            return;
         }
+        command.setExecutor(new ProxyCmdCommand(localeManager, pluginLogger, context.getScheduler(), coreLink,
+                commandOrigins, Bukkit::getConsoleSender, chat));
+        configuredCommands.add(command);
     }
 
     @Override
     protected void onDisable() {
+        removeListenersAndCommands();
         SpigotReplays running = detachRecorder();
         if (running != null) running.awaitShutdown();
         awaitPendingStops();
@@ -285,10 +260,26 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
         if (cleanup != null) context.getScheduler().cancelTask(cleanup);
         closeReplayUploader();
         StaffModeHandler staffMode = staffModeHandler;
+        staffModeHandler = null;
         if (staffMode != null) staffMode.shutdown();
         if (context.getScheduler() instanceof SpigotFeatureScheduler) {
             ((SpigotFeatureScheduler) context.getScheduler()).shutdown();
         }
+    }
+
+    private void removeListenersAndCommands() {
+        HandlerList.unregisterAll(this);
+        for (PluginCommand command : configuredCommands) {
+            command.setExecutor(null);
+            command.setTabCompleter(null);
+        }
+        configuredCommands.clear();
+        MemberFreezeChatGuard guard = memberFreezeChatGuard;
+        memberFreezeChatGuard = null;
+        if (guard != null) guard.unregister();
+        FreezeHandler freeze = freezeHandler;
+        freezeHandler = null;
+        if (freeze != null) freeze.unregister();
     }
 
     private void replaceReplayUploader(@Nullable ModlBackendReplayUploader next) {

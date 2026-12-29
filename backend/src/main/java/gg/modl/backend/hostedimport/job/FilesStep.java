@@ -1,6 +1,7 @@
 package gg.modl.backend.hostedimport.job;
 
 import gg.modl.backend.hostedimport.mapping.ArchiveIndex;
+import gg.modl.backend.hostedimport.model.ImportChoices;
 import gg.modl.backend.hostedimport.model.ImportPhase;
 import gg.modl.backend.hostedimport.model.ImportSubject;
 import gg.modl.backend.hostedimport.model.IssueCode;
@@ -11,7 +12,7 @@ import gg.modl.backend.storage.UploadOrigin;
 import gg.modl.backend.storage.repository.StorageFile;
 import gg.modl.backend.storage.repository.StorageFileRepository;
 import gg.modl.backend.storage.service.StorageKeyUtils;
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -36,8 +37,8 @@ public class FilesStep implements PhaseStep {
     }
 
     @Override
-    public long total(ArchiveIndex index) {
-        return index.keyPlan().size();
+    public long total(ImportPlan plan, ImportChoices choices) {
+        return plan.context().index().keyPlan().size();
     }
 
     @Override
@@ -89,7 +90,7 @@ public class FilesStep implements PhaseStep {
             run.context().fit().cut(fileName, FILE_NAME_LIMIT),
             planned.source().size(),
             planned.contentType(),
-            StorageKeyUtils.categorizeFile(planned.localKey()),
+            StorageKeyUtils.recordedCategory(planned.localKey()),
             Objects.requireNonNullElse(archived == null ? null : archived.createdAt(), run.context().exportTime()));
     }
 }

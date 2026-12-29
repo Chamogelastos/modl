@@ -1,6 +1,7 @@
 package gg.modl.minecraft.bungee;
 
 import dev.simplix.cirrus.bungee.CirrusBungee;
+import dev.simplix.cirrus.common.CirrusRegistration;
 import gg.modl.minecraft.core.BackendServices;
 import gg.modl.minecraft.core.PluginConfiguration;
 import gg.modl.minecraft.core.PluginLoader;
@@ -8,60 +9,62 @@ import gg.modl.minecraft.core.boot.BackendSession;
 import gg.modl.minecraft.core.boot.CoreAvailability;
 import gg.modl.minecraft.core.boot.CoreBootstrap;
 import gg.modl.minecraft.core.boot.RunningNotice;
+import gg.modl.minecraft.core.chat.ChatMessageCache;
+import gg.modl.minecraft.core.config.RuntimeConfigSource;
 import gg.modl.minecraft.core.config.yaml.CoreConfigBootstrap;
 import gg.modl.minecraft.core.imports.sql.DriverLibraries;
-import gg.modl.minecraft.core.login.LoginPipeline;
+import gg.modl.minecraft.core.login.LoginCheck;
 import gg.modl.minecraft.core.packet.PacketInterceptionDecision;
 import gg.modl.minecraft.core.packet.PacketInterceptionMode;
 import gg.modl.minecraft.core.packet.PacketInterceptionPolicy;
-import gg.modl.minecraft.core.service.ChatMessageCache;
 import gg.modl.minecraft.core.util.PluginLogger;
+import gg.modl.minecraft.core.util.YamlValues;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.api.plugin.Plugin;
-import net.md_5.bungee.config.Configuration;
-import net.md_5.bungee.config.ConfigurationProvider;
-import net.md_5.bungee.config.YamlConfiguration;
 import org.jspecify.annotations.Nullable;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.util.logging.Level;
+import java.util.Map;
 
 final class BungeeCore implements CoreBootstrap {
     private final Plugin plugin;
     private final PluginLogger pluginLogger;
     private final DriverLibraries driverLibraries;
+    private final BungeeSkinResolver skins;
+    private final BungeeChat chat;
     private @Nullable PreparedCore prepared;
+    private @Nullable CirrusRegistration menus;
 
-    BungeeCore(Plugin plugin, PluginLogger pluginLogger, DriverLibraries driverLibraries) {
+    BungeeCore(Plugin plugin, PluginLogger pluginLogger, DriverLibraries driverLibraries, BungeeSkinResolver skins,
+               BungeeChat chat) {
         this.plugin = plugin;
+        this.chat = chat;
         this.pluginLogger = pluginLogger;
         this.driverLibraries = driverLibraries;
+        this.skins = skins;
     }
 
     @Override
     public void prepare(CoreAvailability availability) {
-        createLocaleFiles();
         CoreConfigBootstrap.updateRuntimeConfigs(plugin.getDataFolder().toPath(), pluginLogger);
-        Configuration configuration = loadConfig();
+        Map<String, Object> configuration = RuntimeConfigSource.readOrEmpty(plugin.getDataFolder().toPath()).root();
         boolean packetInterception = decidePacketInterception(configuration);
-        if (packetInterception) new CirrusBungee(plugin).init();
+        if (packetInterception) menus = new CirrusBungee(plugin).init();
 
         BungeePlatform platform = new BungeePlatform(plugin, plugin.getLogger(), plugin.getDataFolder(),
-                configuration.getString("server.name", PluginConfiguration.DEFAULT_SERVER_NAME), packetInterception);
+                PluginConfiguration.configuredServerName(plugin.getDataFolder().toPath(), pluginLogger),
+                packetInterception, skins, chat);
         PluginLoader loader = PluginLoader.create(platform, plugin.getDataFolder().toPath(), new ChatMessageCache(),
-                availability, driverLibraries, configuration.getBoolean("debug", false),
-                configuration.getBoolean("server.query_mojang", false));
+                availability, driverLibraries, YamlValues.nestedBool(configuration, "debug", false),
+                YamlValues.nestedBool(configuration, "server.query_mojang", false));
         prepared = new PreparedCore(platform, loader);
     }
 
     @Override
-    public void connect(BackendSession session) {
+    public LoginCheck connect(BackendSession session) {
         PreparedCore core = preparedCore();
-        core.loader.connect(session, backend -> enableCoreServices(core, backend));
+        BackendServices backend = core.loader.connect(session, services -> enableCoreServices(core, services));
         plugin.getLogger().info(RunningNotice.of("BungeeCord"));
+        return backend.getLoginCheck();
     }
 
     @Override
@@ -69,6 +72,9 @@ final class BungeeCore implements CoreBootstrap {
         PreparedCore core = prepared;
         prepared = null;
         if (core != null) core.loader.shutdown();
+        CirrusRegistration registration = menus;
+        menus = null;
+        if (registration != null) registration.close();
     }
 
     private PreparedCore preparedCore() {
@@ -79,15 +85,16 @@ final class BungeeCore implements CoreBootstrap {
 
     private void enableCoreServices(PreparedCore core, BackendServices backend) {
         PluginLoader loader = core.loader;
-        LoginPipeline loginPipeline = new LoginPipeline(
-                backend.getLoginService(), loader.getLoginCache(), backend.getPlayerSessionService());
-
-        registerListener(backend, new BungeeListener(
-                core.platform, loader.getCache(), plugin, loginPipeline,
-                backend.getLoginFlow(), backend.getServerSwitchService()));
+        registerListener(backend, new BungeeListener(core.platform, plugin, backend.getPlayerSessionService(),
+                backend.getServerSwitchService()));
 
         registerListener(backend, new BungeeChatListener(loader.getChatService(), loader.getCommandInterceptService(),
-                loader.getChatCommandLogService(), loader.getAsyncCommandExecutor(), plugin.getProxy()));
+                loader.getChatCommandLogService(), loader.getAsyncCommandExecutor(), loader.getLocaleManager(),
+                plugin.getProxy(), chat, plugin.getProxy()::getPlayer));
+        BungeeVoice.create(plugin, core.loader, core.platform, pluginLogger).ifPresent(voice -> {
+            registerListener(backend, new BungeeVoice.Players(voice));
+            voice.install(backend);
+        });
     }
 
     private void registerListener(BackendServices backend, Listener listener) {
@@ -96,9 +103,9 @@ final class BungeeCore implements CoreBootstrap {
                 () -> plugin.getProxy().getPluginManager().unregisterListener(listener));
     }
 
-    private boolean decidePacketInterception(Configuration configuration) {
+    private boolean decidePacketInterception(Map<String, Object> configuration) {
         PacketInterceptionDecision decision = PacketInterceptionPolicy.decide(
-                PacketInterceptionMode.fromConfig(configuration.get(PacketInterceptionPolicy.CONFIG_KEY)),
+                PacketInterceptionMode.fromConfig(YamlValues.nested(configuration, PacketInterceptionPolicy.CONFIG_KEY), pluginLogger),
                 pluginId -> plugin.getProxy().getPluginManager().getPlugins().stream()
                         .filter(installed -> installed.getDescription().getName().equalsIgnoreCase(pluginId))
                         .map(installed -> installed.getDescription().getVersion())
@@ -106,45 +113,6 @@ final class BungeeCore implements CoreBootstrap {
                         .orElse(null));
         decision.report(pluginLogger);
         return decision.isEnabled();
-    }
-
-    private Configuration loadConfig() {
-        File dataFolder = plugin.getDataFolder();
-        if (!dataFolder.exists()) dataFolder.mkdir();
-        File file = new File(dataFolder, "config.yml");
-
-        if (!file.exists()) {
-            try (InputStream defaultConfig = plugin.getResourceAsStream("config.yml")) {
-                if (defaultConfig != null) Files.copy(defaultConfig, file.toPath());
-                else plugin.getLogger().warning("Default config resource not found in JAR");
-            } catch (IOException e) {
-                plugin.getLogger().log(Level.SEVERE, "Failed to create default config file", e);
-            }
-        }
-
-        try {
-            return ConfigurationProvider.getProvider(YamlConfiguration.class).load(file);
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.SEVERE, "Failed to load configuration", e);
-            return new Configuration();
-        }
-    }
-
-    private void createLocaleFiles() {
-        try {
-            File localeDir = new File(plugin.getDataFolder(), "locale");
-            if (!localeDir.exists()) localeDir.mkdirs();
-
-            File enUsFile = new File(localeDir, "en_US.yml");
-            if (enUsFile.exists()) return;
-
-            try (InputStream defaultLocale = plugin.getResourceAsStream("locale/en_US.yml")) {
-                if (defaultLocale != null) Files.copy(defaultLocale, enUsFile.toPath());
-                else plugin.getLogger().warning("Default locale resource not found in JAR");
-            }
-        } catch (IOException e) {
-            plugin.getLogger().severe("Failed to create locale files: " + e.getMessage());
-        }
     }
 
     private static final class PreparedCore {

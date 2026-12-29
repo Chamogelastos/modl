@@ -26,6 +26,7 @@ public class V1SecurityConfig {
     private static final String ACTUATOR = "/actuator";
     private static final String ACTUATOR_HEALTH = ACTUATOR + "/health";
 
+    private final DatabaseFailureFilter databaseFailureFilter;
     private final SessionAuthenticationFilter sessionAuthenticationFilter;
     private final ApiKeyFilter apiKeyFilter;
     private final PanelPermissionFilter panelPermissionFilter;
@@ -44,9 +45,10 @@ public class V1SecurityConfig {
                 .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                 .httpStrictTransportSecurity(hsts -> hsts.disable())
                 .addHeaderWriter(new PanelContentSecurityPolicyWriter(storageOrigins))
+                .addHeaderWriter(new SearchIndexingHeaderWriter())
             )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(new UnauthenticatedResponse()))
+            .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(new DeniedRequestEntryPoint()))
             .authorizeHttpRequests(c -> c
                 .requestMatchers(HttpMethod.OPTIONS, ALL_CHILDREN).permitAll()
                 .requestMatchers("/error").permitAll()
@@ -77,6 +79,7 @@ public class V1SecurityConfig {
             .addFilterAfter(accountRateLimitFilter, SessionAuthenticationFilter.class)
             .addFilterAfter(panelPermissionFilter, AccountRateLimitFilter.class)
             .addFilterBefore(originCsrfFilter, SessionAuthenticationFilter.class)
+            .addFilterBefore(databaseFailureFilter, OriginCsrfFilter.class)
             .formLogin(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable)
             .build();

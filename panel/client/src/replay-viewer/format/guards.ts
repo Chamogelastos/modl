@@ -1,6 +1,7 @@
-import type { BlockState } from './BlockState.ts';
-import type { DimensionInfo, ReplaySection, WorldDimension } from './ReplayModel.ts';
-import { BIOME_CELLS, LIGHT_BYTES, SECTION_VOLUME, type SectionStates } from './WorldLayout.ts';
+import type { BlockState } from './block-state.ts';
+import type { DimensionInfo, ReplaySection, WorldDimension } from './replay-model.ts';
+import { BIOME_CELLS, SECTION_LIGHT_BYTES } from './replay-limits.ts';
+import { SECTION_VOLUME, type SectionStates } from './world-layout.ts';
 
 export type JsonRecord = Readonly<Record<string, unknown>>;
 
@@ -8,7 +9,7 @@ export function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isNumber(value: unknown): value is number {
+export function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
@@ -22,11 +23,11 @@ export function isBlockState(value: unknown): value is BlockState {
 }
 
 export function isWorldDimension(value: unknown): value is WorldDimension {
-  return isRecord(value) && typeof value['key'] === 'string' && isNumber(value['minY']) && isNumber(value['height']) && typeof value['hasSkyLight'] === 'boolean';
+  return isRecord(value) && typeof value['key'] === 'string' && isFiniteNumber(value['minY']) && isFiniteNumber(value['height']) && typeof value['hasSkyLight'] === 'boolean';
 }
 
 export function isDimensionInfo(value: unknown): value is DimensionInfo {
-  return isRecord(value) && isWorldDimension(value) && isNumber(value['world']);
+  return isRecord(value) && isWorldDimension(value) && isFiniteNumber(value['world']);
 }
 
 function isStates(value: unknown): value is SectionStates | null {
@@ -34,11 +35,11 @@ function isStates(value: unknown): value is SectionStates | null {
 }
 
 function isLight(value: unknown): value is Uint8Array | null {
-  return value === null || (value instanceof Uint8Array && value.length === LIGHT_BYTES);
+  return value === null || (value instanceof Uint8Array && value.length === SECTION_LIGHT_BYTES);
 }
 
 export function isSection(value: unknown): value is ReplaySection {
-  return isRecord(value) && isNumber(value['x']) && isNumber(value['y']) && isNumber(value['z'])
+  return isRecord(value) && isFiniteNumber(value['x']) && isFiniteNumber(value['y']) && isFiniteNumber(value['z'])
     && isStates(value['states']) && isLight(value['skyLight']) && isLight(value['blockLight'])
     && (value['biomes'] === null || (value['biomes'] instanceof Uint32Array && value['biomes'].length === BIOME_CELLS));
 }

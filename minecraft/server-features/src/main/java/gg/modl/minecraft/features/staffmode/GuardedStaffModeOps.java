@@ -1,5 +1,6 @@
 package gg.modl.minecraft.features.staffmode;
 
+import gg.modl.minecraft.core.text.ChatText;
 import gg.modl.minecraft.core.util.PluginLogger;
 import gg.modl.minecraft.features.TeleportOutcome;
 import org.jspecify.annotations.Nullable;
@@ -125,7 +126,7 @@ final class GuardedStaffModeOps implements StaffModeOps {
     }
 
     @Override
-    public void setHotbarSlot(UUID uuid, int slot, String materialId, String displayName, List<String> lore) {
+    public void setHotbarSlot(UUID uuid, int slot, String materialId, ChatText displayName, List<ChatText> lore) {
         delegate.setHotbarSlot(uuid, slot, materialId, displayName, lore);
     }
 
@@ -167,7 +168,7 @@ final class GuardedStaffModeOps implements StaffModeOps {
     }
 
     @Override
-    public void sendMessage(UUID uuid, String message) {
+    public void sendMessage(UUID uuid, ChatText message) {
         delegate.sendMessage(uuid, message);
     }
 }

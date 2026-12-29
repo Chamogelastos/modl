@@ -2,19 +2,24 @@ package gg.modl.backend.audit.repository;
 
 import static gg.modl.backend.database.jooq.Tables.AUDIT_LOGS;
 import static gg.modl.backend.database.jooq.Tables.PUNISHMENTS;
+import static gg.modl.backend.database.jooq.Tables.PUNISHMENT_EVIDENCE;
 import static gg.modl.backend.database.jooq.Tables.TICKETS;
 import static gg.modl.backend.database.jooq.Tables.TICKET_REPLIES;
 
 import gg.modl.backend.analytics.repository.GroupedCounts;
 import gg.modl.backend.analytics.repository.TimeBucketCount;
-import gg.modl.backend.database.ColumnLookups;
 import gg.modl.backend.database.DerivedColumns;
-import gg.modl.backend.database.FreeText;
 import gg.modl.backend.database.Sequencer;
-import gg.modl.backend.database.UnitOfWork;
-import gg.modl.backend.player.repository.IssuerMatch;
-import gg.modl.backend.player.repository.PunishmentRecord;
-import gg.modl.backend.player.repository.PunishmentRepository;
+import gg.modl.backend.database.jooq.tables.TicketReplies;
+import gg.modl.backend.database.text.ColumnLookups;
+import gg.modl.backend.database.unit.UnitOfWork;
+import gg.modl.backend.log.service.AuditActor;
+import gg.modl.backend.punishment.repository.IssuerConditions;
+import gg.modl.backend.punishment.repository.IssuerMatch;
+import gg.modl.backend.punishment.repository.PunishmentRecord;
+import gg.modl.backend.punishment.repository.PunishmentRepository;
+import gg.modl.backend.staff.data.StaffNameKey;
+import gg.modl.backend.ticket.content.TicketMessages;
 import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.data.TicketStatus;
 import java.math.BigDecimal;
@@ -24,16 +29,15 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -41,10 +45,6 @@ import org.springframework.stereotype.Repository;
 public class JooqStaffActivityRepository implements StaffActivityRepository {
     static final int DETAIL_LIMIT = 50;
 
-    private static final String SYSTEM_SOURCE = "system";
-    private static final String MODERATION_LEVEL = "moderation";
-    private static final List<String> MODERATION_WORDS = List.of("ban", "mute", "kick", "punishment");
-    private static final String TICKET_WORD = "ticket";
     private static final long MINUTE_MILLIS = Duration.ofMinutes(1).toMillis();
     private static final Comparator<PunishmentRecord> NEWEST_FIRST = Comparator
         .comparing((PunishmentRecord found) -> found.punishment().getIssued())
@@ -58,18 +58,15 @@ public class JooqStaffActivityRepository implements StaffActivityRepository {
     @Override
     public List<StaffActionSummary> summarizeLogActivityBySource(Instant startDate) {
         Field<Integer> total = DSL.count();
-        Field<Integer> ticketActions =
-            DSL.count(DSL.when(FreeText.contains(AUDIT_LOGS.DESCRIPTION, TICKET_WORD), DSL.inline(1)));
-        Field<Integer> moderationActions = DSL.count(DSL.when(moderationAction(), DSL.inline(1)));
         return unitOfWork.report(() -> dsl
-            .select(AUDIT_LOGS.SOURCE, total, ticketActions, moderationActions, DSL.max(AUDIT_LOGS.CREATED_AT))
+            .select(AUDIT_LOGS.SOURCE, total)
             .from(AUDIT_LOGS)
             .where(AUDIT_LOGS.ID.ge(Sequencer.floorAt(startDate)))
             .and(AUDIT_LOGS.CREATED_AT.ge(startDate))
-            .and(AUDIT_LOGS.SOURCE.ne(SYSTEM_SOURCE))
+            .and(AUDIT_LOGS.SOURCE.ne(AuditActor.system().displayName()))
             .groupBy(AUDIT_LOGS.SOURCE)
             .orderBy(total.desc(), AUDIT_LOGS.SOURCE)
-            .fetch(row -> new StaffActionSummary(row.value1(), row.value2(), row.value3(), row.value4(), row.value5())));
+            .fetch(row -> new StaffActionSummary(row.value1(), row.value2())));
     }
 
     @Override
@@ -79,40 +76,29 @@ public class JooqStaffActivityRepository implements StaffActivityRepository {
     }
 
     @Override
-    public Map<String, Integer> averageResponseMinutesByStaff(Instant startDate) {
-        return unitOfWork.report(() -> averageResponseMinutes(staffRepliesSince(startDate)));
-    }
-
-    @Override
     public int averageResponseMinutesOf(String username, Instant startDate) {
-        return unitOfWork.report(() -> averageResponseMinutes(repliedBy(username, startDate)))
-            .getOrDefault(username.toLowerCase(Locale.ROOT), 0);
-    }
-
-    private Map<String, Integer> averageResponseMinutes(Condition replies) {
-        Field<String> author = TICKET_REPLIES.AUTHOR_NAME_LOWER.as("staff_name");
+        TicketReplies recent = TICKET_REPLIES.as("recent");
         Field<Long> waited = DSL.min(TICKET_REPLIES.CREATED_AT).coerce(Long.class)
             .minus(TICKETS.CREATED_AT.coerce(Long.class))
             .as("waited_millis");
-        Table<?> firstResponses = DSL.select(author, waited)
+        Table<?> firstAnswers = DSL.select(waited)
             .from(TICKET_REPLIES)
             .join(TICKETS).on(TICKETS.ID.eq(TICKET_REPLIES.TICKET_ID))
-            .where(replies)
-            .and(TICKET_REPLIES.AUTHOR_NAME_LOWER.isNotNull())
-            .groupBy(TICKET_REPLIES.AUTHOR_NAME_LOWER, TICKET_REPLIES.TICKET_ID, TICKETS.CREATED_AT)
-            .asTable("first_responses");
-        Field<String> staffName = DerivedColumns.of(firstResponses, author);
-        Field<Long> waitedMillis = DerivedColumns.of(firstResponses, waited);
+            .where(repliesOf(TICKET_REPLIES, username))
+            .and(TICKET_REPLIES.TICKET_ID.in(DSL.select(recent.TICKET_ID)
+                .from(recent)
+                .where(repliesOf(recent, username))
+                .and(recent.CREATED_AT.ge(startDate))))
+            .groupBy(TICKET_REPLIES.TICKET_ID, TICKETS.CREATED_AT)
+            .having(DSL.min(TICKET_REPLIES.CREATED_AT).ge(startDate))
+            .asTable("first_answers");
+        Field<Long> waitedMillis = DerivedColumns.of(firstAnswers, waited);
         Field<BigDecimal> wholeMinutesWaited = DSL.sum(waitedMillis.minus(waitedMillis.mod(DSL.inline(MINUTE_MILLIS))));
-        Map<String, Integer> averages = new LinkedHashMap<>();
-        dsl.select(staffName, wholeMinutesWaited, DSL.count())
-            .from(firstResponses)
-            .groupBy(staffName)
-            .orderBy(staffName)
-            .fetch()
-            .forEach(row -> averages.put(row.value1(),
-                Math.toIntExact(row.value2().longValue() / (MINUTE_MILLIS * row.value3()))));
-        return averages;
+        return unitOfWork.report(() -> dsl.select(wholeMinutesWaited, DSL.count())
+            .from(firstAnswers)
+            .fetchSingle(row -> row.value1() == null
+                ? 0
+                : Math.toIntExact(row.value1().longValue() / (MINUTE_MILLIS * row.value2()))));
     }
 
     @Override
@@ -130,19 +116,23 @@ public class JooqStaffActivityRepository implements StaffActivityRepository {
 
     @Override
     public List<StaffTicketDetail> findTicketDetails(String username, Instant startDate) {
-        Condition replies = repliedBy(username, startDate);
+        TicketReplies earliest = TICKET_REPLIES.as("earliest");
+        Field<Instant> firstReply = DSL.field(DSL.select(DSL.min(earliest.CREATED_AT))
+            .from(earliest)
+            .where(earliest.TICKET_ID.eq(TICKETS.ID))
+            .and(repliesOf(earliest, username)));
         Field<Instant> lastReply = DSL.max(TICKET_REPLIES.CREATED_AT);
         return unitOfWork.report(() -> dsl
             .select(TICKETS.ID, TICKETS.SUBJECT, TICKETS.TYPE, TICKETS.STATUS, TICKETS.CREATED_AT,
-                DSL.min(TICKET_REPLIES.CREATED_AT), lastReply)
+                firstReply, lastReply)
             .from(TICKET_REPLIES)
             .join(TICKETS).on(TICKETS.ID.eq(TICKET_REPLIES.TICKET_ID))
-            .where(replies)
+            .where(repliedBy(username, startDate))
             .groupBy(TICKETS.ID, TICKETS.SUBJECT, TICKETS.TYPE, TICKETS.STATUS, TICKETS.CREATED_AT)
             .orderBy(lastReply.desc(), TICKETS.ID.desc())
             .limit(DETAIL_LIMIT)
-            .fetch(row -> new StaffTicketDetail(row.value1(), row.value2(), TicketCategory.fromCanonicalId(row.value3()),
-                TicketStatus.fromCanonicalId(row.value4()), row.value5(), row.value6(), row.value7())));
+            .fetch(row -> new StaffTicketDetail(row.value1(), row.value2(), TicketCategory.fromStored(row.value3()),
+                TicketStatus.fromStored(row.value4()), row.value5(), row.value6(), row.value7())));
     }
 
     @Override
@@ -164,35 +154,40 @@ public class JooqStaffActivityRepository implements StaffActivityRepository {
         return unitOfWork.report(() -> GroupedCounts.byKey(dsl, PUNISHMENTS, PUNISHMENTS.TYPE_ORDINAL, issued));
     }
 
+    @Override
+    public long countEvidenceFilesAndLinks(@Nullable String staffId, Instant startDate) {
+        if (staffId == null) {
+            return 0;
+        }
+        return unitOfWork.report(() -> dsl.fetchCount(PUNISHMENT_EVIDENCE,
+            ColumnLookups.matches(PUNISHMENT_EVIDENCE.UPLOADED_BY_ID, staffId)
+                .and(PUNISHMENT_EVIDENCE.UPLOADED_AT.ge(startDate))
+                .and(PUNISHMENT_EVIDENCE.URL.isNotNull())));
+    }
+
     private static Map<Instant, Long> byBucketStart(List<TimeBucketCount> buckets) {
         Map<Instant, Long> counts = new LinkedHashMap<>();
         buckets.forEach(bucket -> counts.put(bucket.bucketStart(), bucket.count()));
         return counts;
     }
 
-    private static Condition moderationAction() {
-        Condition moderation = AUDIT_LOGS.LEVEL.eq(MODERATION_LEVEL);
-        for (String word : MODERATION_WORDS) {
-            moderation = moderation.or(FreeText.contains(AUDIT_LOGS.DESCRIPTION, word));
-        }
-        return moderation;
-    }
-
     private static Condition issuedBy(Collection<String> usernames, @Nullable String staffId, Instant startDate) {
-        List<String> names = usernames.stream().map(name -> name.toLowerCase(Locale.ROOT)).toList();
-        Condition issuer = ColumnLookups.matchesAny(PUNISHMENTS.ISSUER_NAME_LOWER, names);
-        if (staffId != null) {
-            issuer = issuer.or(ColumnLookups.matches(PUNISHMENTS.ISSUER_ID, staffId));
-        }
-        return PUNISHMENTS.ISSUED_AT.ge(startDate).and(issuer);
+        return PUNISHMENTS.ISSUED_AT.ge(startDate).and(IssuerConditions.issuedByStaff(usernames, staffId));
     }
 
     private static Condition repliedBy(String username, Instant startDate) {
-        return staffRepliesSince(startDate)
-            .and(ColumnLookups.matches(TICKET_REPLIES.AUTHOR_NAME_LOWER, username.toLowerCase(Locale.ROOT)));
+        return repliesOf(TICKET_REPLIES, username).and(TICKET_REPLIES.CREATED_AT.ge(startDate));
+    }
+
+    private static Condition repliesOf(TicketReplies replies, String username) {
+        return staffReplies(replies).and(ColumnLookups.matches(replies.AUTHOR_NAME_LOWER, StaffNameKey.of(username)));
     }
 
     private static Condition staffRepliesSince(Instant startDate) {
-        return TICKET_REPLIES.IS_STAFF.eq(true).and(TICKET_REPLIES.CREATED_AT.ge(startDate));
+        return staffReplies(TICKET_REPLIES).and(TICKET_REPLIES.CREATED_AT.ge(startDate));
+    }
+
+    private static Condition staffReplies(TicketReplies replies) {
+        return replies.IS_STAFF.eq(true).and(replies.TYPE.isNull().or(replies.TYPE.ne(TicketMessages.SYSTEM_TYPE)));
     }
 }

@@ -1,10 +1,10 @@
 package gg.modl.minecraft.features.replay;
 
-import gg.modl.minecraft.core.service.ReplayCaptureResult;
-import gg.modl.minecraft.core.service.ReplayCaptureStatus;
-import gg.modl.minecraft.core.service.ReplayRecordingOutcome;
-import gg.modl.minecraft.core.service.ReplayRecordingResult;
-import gg.modl.minecraft.core.service.ReplayService;
+import gg.modl.minecraft.core.replay.ReplayCaptureResult;
+import gg.modl.minecraft.core.replay.ReplayCaptureStatus;
+import gg.modl.minecraft.core.replay.ReplayRecordingOutcome;
+import gg.modl.minecraft.core.replay.ReplayRecordingResult;
+import gg.modl.minecraft.core.replay.ReplayService;
 import org.jspecify.annotations.Nullable;
 
 import java.util.UUID;
@@ -52,6 +52,12 @@ public final class SwitchableReplayService implements ReplayService {
     public ReplayCaptureStatus getReplayStatus(UUID playerUuid) {
         ReplayService recorder = current;
         return recorder == null ? ReplayCaptureStatus.NO_ACTIVE_RECORDING : recorder.getReplayStatus(playerUuid);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> offersCapture(UUID playerUuid, String playerName) {
+        ReplayService recorder = current;
+        return recorder == null ? CompletableFuture.completedFuture(false) : recorder.offersCapture(playerUuid, playerName);
     }
 
     @Override

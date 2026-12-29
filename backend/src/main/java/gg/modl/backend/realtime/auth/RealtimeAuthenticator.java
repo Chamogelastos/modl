@@ -20,7 +20,10 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
+import gg.modl.backend.update.compat.PluginCaller;
 import gg.modl.backend.update.compat.PluginCompatibilityPolicy;
+import gg.modl.backend.update.compat.PluginIdentity;
+import gg.modl.update.version.CompatibilityHeaders;
 
 @Component
 @RequiredArgsConstructor
@@ -28,7 +31,6 @@ public class RealtimeAuthenticator {
     public static final String VERSION_MISMATCH_REASON = "Version mismatch: modl server ";
     static final int MAXIMUM_INSTANCE_ID_LENGTH = 64;
     static final int MAXIMUM_SERVER_NAME_LENGTH = 64;
-    static final int MAXIMUM_PLUGIN_VERSION_LENGTH = 64;
 
     private final MinecraftCredentialVerifier credentialVerifier;
     private final InstanceContext instanceContext;
@@ -55,8 +57,6 @@ public class RealtimeAuthenticator {
         }
 
         Server server = instanceContext.instance();
-        validateHelloScope(server, hello);
-
         List<String> sessionTokens = cookieUtil.sessionTokens(headers.getOrEmpty(HttpHeaders.COOKIE));
         if (sessionTokens.isEmpty()) {
             throw new RealtimeAuthenticationException(ErrorCode.ERROR_CODE_UNAUTHORIZED, "Missing panel session");
@@ -76,21 +76,27 @@ public class RealtimeAuthenticator {
         MinecraftCredential credential = credentialVerifier.verify(headers.getFirst(RequestHeader.API_KEY))
             .orElseThrow(() -> new RealtimeAuthenticationException(ErrorCode.ERROR_CODE_UNAUTHORIZED, "Invalid API key"));
 
-        requireCompatiblePlugin(hello);
+        PluginIdentity plugin = compatiblePlugin(headers, credential, hello);
         Server server = instanceContext.instance();
-        validateHelloScope(server, hello);
         ServerRole role = roleFor(credential, hello.getServerRole());
         return RealtimePrincipal.minecraft(server,
             bounded(optionalString(hello.hasServerInstanceId(), hello.getServerInstanceId()), MAXIMUM_INSTANCE_ID_LENGTH),
-            credential, role, serverNameOf(credential, hello),
-            bounded(optionalString(hello.hasPluginVersion(), hello.getPluginVersion()), MAXIMUM_PLUGIN_VERSION_LENGTH));
+            credential, role, serverNameOf(credential, hello), plugin.pluginVersion());
     }
 
-    private void requireCompatiblePlugin(ClientHello hello) throws RealtimeAuthenticationException {
-        if (hello.hasPluginVersion() && !compatibility.compatibilityOf(hello.getPluginVersion()).isCompatible()) {
+    private PluginIdentity compatiblePlugin(HttpHeaders headers, MinecraftCredential credential, ClientHello hello)
+        throws RealtimeAuthenticationException {
+        PluginIdentity plugin = PluginIdentity.fromHeaders(headers::getFirst);
+        if (plugin == null) {
+            throw RealtimeAuthenticationException.pluginVersionRequired();
+        }
+        PluginCaller caller = PluginCaller.connecting(plugin, credential, NetworkRolePolicy.requestedRole(hello.getServerRole()),
+            headers.getFirst(CompatibilityHeaders.PLUGIN_UPDATE));
+        if (!compatibility.judge(caller).isCompatible()) {
             throw RealtimeAuthenticationException.versionMismatch(
                 VERSION_MISMATCH_REASON + compatibility.serverVersion(), compatibility.serverVersion());
         }
+        return plugin;
     }
 
     static ServerRole roleFor(MinecraftCredential credential, ServerRole requested) throws RealtimeAuthenticationException {
@@ -100,10 +106,8 @@ public class RealtimeAuthenticator {
 
     @Nullable
     private String serverNameOf(MinecraftCredential credential, ClientHello hello) {
-        if (credential.keyName() != null) {
-            return credential.keyName();
-        }
-        return bounded(optionalString(hello.hasServerName(), hello.getServerName()), MAXIMUM_SERVER_NAME_LENGTH);
+        return credential.serverName(
+            bounded(optionalString(hello.hasServerName(), hello.getServerName()), MAXIMUM_SERVER_NAME_LENGTH));
     }
 
     @Nullable
@@ -112,15 +116,6 @@ public class RealtimeAuthenticator {
             return null;
         }
         return value.length() > maximumLength ? value.substring(0, maximumLength) : value;
-    }
-
-    private void validateHelloScope(Server server, ClientHello hello) throws RealtimeAuthenticationException {
-        if (hello.hasTenantId() && !hello.getTenantId().isBlank() && !hello.getTenantId().equals(server.getId())) {
-            throw new RealtimeAuthenticationException(ErrorCode.ERROR_CODE_FORBIDDEN, "Invalid tenant scope");
-        }
-        if (hello.hasServerId() && !hello.getServerId().isBlank() && !hello.getServerId().equals(server.getId())) {
-            throw new RealtimeAuthenticationException(ErrorCode.ERROR_CODE_FORBIDDEN, "Invalid server scope");
-        }
     }
 
     @Nullable

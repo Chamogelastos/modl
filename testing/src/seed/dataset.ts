@@ -1,9 +1,22 @@
 import { createHash } from "node:crypto";
-import { jsonField, jsonString } from "../lib/http";
+import { Endpoints } from "../lib/contract/contract";
+import { jsonField, jsonString } from "../lib/panel/http";
+import {
+  decodeJoin,
+  decodeVoiceClipUpload,
+  encodeDisconnect,
+  encodeLogin,
+  encodeVoiceClipUpload,
+  encodeVoiceEvidence,
+  type PlayerLogin,
+} from "../lib/panel/minecraft-api";
+import { voiceClipFixture } from "../lib/voice/voice-clip-fixture";
+import { voiceEvidenceChange } from "../lib/voice/voice-evidence-settings";
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
 export const HISTORY_DAYS = 30;
+const VOICE_CLIP_LEAD_MS = 60_000;
 
 const SERVERS = ["lobby", "survival", "skyblock", "bedwars"] as const;
 
@@ -47,17 +60,43 @@ export interface SeedPlayer {
 
 export interface MinecraftTarget {
   post(path: string, body: unknown, label: string): Promise<unknown>;
+  postProtobuf(path: string, body: Uint8Array, label: string): Promise<Uint8Array | null>;
+  putUpload(url: string, headers: Readonly<Record<string, string>>, body: Buffer, label: string): Promise<boolean>;
+}
+
+class PlayerSessions {
+  private readonly started = new Map<string, bigint | undefined>();
+  private readonly minecraft: MinecraftTarget;
+
+  constructor(minecraft: MinecraftTarget) {
+    this.minecraft = minecraft;
+  }
+
+  async join(login: PlayerLogin): Promise<void> {
+    const body = await this.minecraft.postProtobuf(Endpoints.minecraftJoin, encodeLogin(login), "player joins");
+    if (body !== null) this.started.set(login.uuid, decodeJoin(body).sessionStartedAt);
+  }
+
+  async disconnect(uuid: string): Promise<void> {
+    const sessionStartedAt = this.started.get(uuid);
+    if (sessionStartedAt === undefined) return;
+    this.started.delete(uuid);
+    await this.minecraft.postProtobuf(Endpoints.minecraftDisconnect, encodeDisconnect(uuid, sessionStartedAt), "disconnects");
+  }
 }
 
 export interface PanelTarget {
+  get(path: string, label: string): Promise<unknown>;
+  put(path: string, body: unknown, label: string): Promise<unknown>;
   patch(path: string, body: unknown, label: string): Promise<unknown>;
   postPublic(path: string, body: unknown, label: string): Promise<unknown>;
 }
 
-async function acknowledge(minecraft: MinecraftTarget, response: unknown, playerUuid: string): Promise<void> {
+async function acknowledge(minecraft: MinecraftTarget, response: unknown, playerUuid: string): Promise<string | null> {
   const punishmentId = idOf(response);
-  if (punishmentId === null) return;
+  if (punishmentId === null) return null;
   await minecraft.post("/v1/minecraft/punishments/acknowledge", { punishmentId, playerUuid, success: true }, "acknowledged punishments");
+  return punishmentId;
 }
 
 export interface SeedClock {
@@ -150,8 +189,10 @@ export function planDataset(targets: DatasetTargets): SeedTimeline {
   const players = seedPlayers();
   const [example, ...others] = players;
   if (!example) throw new Error("the example player is missing");
-  planLogins(timeline, targets.minecraft, others);
-  planExamplePlayer(timeline, targets, example, others);
+  const sessions = new PlayerSessions(targets.minecraft);
+  if (targets.panel) planPanelSettings(timeline, targets.panel);
+  planLogins(timeline, sessions, others);
+  planExamplePlayer(timeline, targets, sessions, example, others);
   planChat(timeline, targets.minecraft, players);
   planPunishments(timeline, targets.minecraft, others);
   planNotes(timeline, targets.minecraft, others);
@@ -159,39 +200,44 @@ export function planDataset(targets: DatasetTargets): SeedTimeline {
   return timeline;
 }
 
-function planLogins(timeline: SeedTimeline, minecraft: MinecraftTarget, players: readonly SeedPlayer[]): void {
+function planPanelSettings(timeline: SeedTimeline, panel: PanelTarget): void {
+  timeline.at(timeline.daysAgo(HISTORY_DAYS, 8), async () => {
+    await enableVoiceEvidence(panel);
+  });
+}
+
+function planLogins(timeline: SeedTimeline, sessions: PlayerSessions, players: readonly SeedPlayer[]): void {
   for (const [index, player] of players.entries()) {
     const firstDay = HISTORY_DAYS - (index % 10);
     for (const [visit, ip] of player.ips.entries()) {
       timeline.at(timeline.daysAgo(firstDay - visit * 3, 9 + (index % 10)), async () => {
-        await minecraft.post("/v1/minecraft/players/login", {
-          minecraftUUID: player.uuid,
-          username: player.name,
+        await sessions.join({
+          uuid: player.uuid,
+          name: player.name,
           ip,
           skinHash: skinHashFor(player.name),
           serverName: pick(SERVERS, index),
-        }, "player logins");
+        });
       });
     }
     if (index % 4 !== 0) {
-      timeline.at(timeline.daysAgo(1 + (index % 5), 20), async () => {
-        await minecraft.post("/v1/minecraft/players/disconnect", { minecraftUuid: player.uuid, sessionDurationMs: (index + 1) * 600_000 }, "disconnects");
+      timeline.at(timeline.daysAgo(1, 16 + (index % 5)), async () => {
+        await sessions.disconnect(player.uuid);
       });
     }
   }
 }
 
-function planExamplePlayer(timeline: SeedTimeline, targets: DatasetTargets, example: SeedPlayer, others: readonly SeedPlayer[]): void {
+function planExamplePlayer(timeline: SeedTimeline, targets: DatasetTargets, sessions: PlayerSessions, example: SeedPlayer,
+  others: readonly SeedPlayer[]): void {
   const { minecraft, panel } = targets;
   const visits = [{ day: 29, ip: 0 }, { day: 12, ip: 1 }, { day: 3, ip: 0 }];
   for (const visit of visits) {
     timeline.at(timeline.daysAgo(visit.day, 18), async () => {
-      await minecraft.post("/v1/minecraft/players/login", {
-        minecraftUUID: example.uuid,
-        username: example.name,
-        ip: pick(example.ips, visit.ip),
-        serverName: "survival",
-      }, "player logins");
+      await sessions.join({ uuid: example.uuid, name: example.name, ip: pick(example.ips, visit.ip), serverName: "survival" });
+    });
+    timeline.at(timeline.daysAgo(visit.day, 20), async () => {
+      await sessions.disconnect(example.uuid);
     });
   }
   timeline.at(timeline.daysAgo(21, 19), async () => {
@@ -215,15 +261,14 @@ function planExamplePlayer(timeline: SeedTimeline, targets: DatasetTargets, exam
   });
   let banId: string | null = null;
   timeline.at(timeline.daysAgo(9, 16), async () => {
-    banId = idOf(await minecraft.post("/v1/minecraft/punishments/dynamic", {
+    banId = await acknowledge(minecraft, await minecraft.post("/v1/minecraft/punishments/dynamic", {
       targetUuid: example.uuid,
       issuerName: "Console",
       type_ordinal: 2,
       reason: "Toxic behaviour toward other players",
       duration: 14 * DAY_MS,
       console: true,
-    }, "manual punishments"));
-    if (banId !== null) await minecraft.post("/v1/minecraft/punishments/acknowledge", { punishmentId: banId, playerUuid: example.uuid, success: true }, "acknowledged punishments");
+    }, "manual punishments"), example.uuid);
   });
   if (panel) {
     timeline.at(timeline.daysAgo(8, 11), async () => {
@@ -253,6 +298,11 @@ function planExamplePlayer(timeline: SeedTimeline, targets: DatasetTargets, exam
     }, "tickets"));
   });
   if (panel) {
+    const clipAt = timeline.daysAgo(2, 22);
+    timeline.at(clipAt, async () => {
+      if (reportId === null) return;
+      await attachVoiceEvidence(minecraft, reportId, example, reporter, clipAt);
+    });
     timeline.at(timeline.daysAgo(1, 10), async () => {
       if (reportId === null) return;
       await panel.patch(`/v1/panel/tickets/${encodeURIComponent(reportId)}`, {
@@ -260,6 +310,23 @@ function planExamplePlayer(timeline: SeedTimeline, targets: DatasetTargets, exam
       }, "staff replies");
     });
   }
+}
+
+async function enableVoiceEvidence(panel: PanelTarget): Promise<void> {
+  const current = await panel.get(Endpoints.voiceChatSettings, "voice chat settings");
+  await panel.put(Endpoints.voiceChatDataFlow, voiceEvidenceChange(current, true), "voice evidence");
+}
+
+async function attachVoiceEvidence(minecraft: MinecraftTarget, ticketId: string, target: SeedPlayer, reporter: SeedPlayer,
+  startedAtMs: number): Promise<void> {
+  const serverName = "survival";
+  const clip = voiceClipFixture(target, reporter, startedAtMs - VOICE_CLIP_LEAD_MS, serverName);
+  const uploadBody = await minecraft.postProtobuf(Endpoints.minecraftVoiceClipUpload, encodeVoiceClipUpload(clip, serverName), "voice clip uploads");
+  if (uploadBody === null) return;
+  const upload = decodeVoiceClipUpload(uploadBody);
+  if (!await minecraft.putUpload(upload.uploadUrl, upload.headers, clip.bytes, "voice clip files")) return;
+  if (await minecraft.postProtobuf(Endpoints.minecraftVoiceClipConfirm(upload.clipId), new Uint8Array(), "voice clip confirmations") === null) return;
+  await minecraft.postProtobuf(Endpoints.minecraftTicketEvidence(ticketId), encodeVoiceEvidence(upload.clipId), "ticket voice evidence");
 }
 
 function planChat(timeline: SeedTimeline, minecraft: MinecraftTarget, players: readonly SeedPlayer[]): void {

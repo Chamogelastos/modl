@@ -3,7 +3,6 @@ spring-boot = "4.2.0"
 shadow = "9.6.1"
 aws-sdk = "2.59.7"
 bucket4j = "8.22.0"
-dotenv-java = "3.2.0"
 jooq = "3.21.9"
 sqlite-jdbc = "3.54.1.0"
 import-hsqldb = "2.7.4"
@@ -13,19 +12,20 @@ import-postgresql = "42.7.15"
 protovalidate = "1.3.0"
 slugify = "4.0.1"
 webauthn = "2.10.1"
+cbor = { strictly = "4.5.6" }
 bouncycastle = "1.87"
 lamp = "4.0.1"
 lombok = "1.18.48"
 gson = "2.15.0"
 slf4j = "2.0.20"
 snakeyaml = "2.7"
-packetevents = "2.14.0"
+packetevents = "2.15.1"
+packetevents-minimum = "2.15.1"
 bungeecord = "1.21-R0.4"
 spigot = "1.8.8-R0.1-20160221.082514-43"
 spigot-modern = "1.20.6-R0.1-20240613.150924-57"
 velocity = "3.4.0"
 paper = "1.19.1-R0.1-20220805.141753-30"
-modern-paper = "26.3.build.+"
 adventure = "4.26.1"
 brigadier = "1.3.11"
 junit-bom = "6.1.3"
@@ -40,15 +40,45 @@ nullaway = "0.14.3"
 errorprone-gradle = "5.2.0"
 grim-api = "1.2.4.0"
 polar-api = "2.4.4"
-intave = "14.4.2"
+svc-api = "2.6.27"
+plasmo-voice = "2.1.17"
+plasmo-slib = "1.7.5"
+plasmo-kotlin = "2.3.0"
+concentus = "1.0.2"
+re2j = "1.8"
 asm = "9.11.1"
+fabric-loom = "1.20.2"
+fabric-loader = "0.20.1"
+fabric-api-1-20-1 = "0.92.13+1.20.1"
+fabric-api-1-21-1 = "0.116.19+1.21.1"
+fabric-api-1-21-4 = "0.119.4+1.21.4"
+fabric-api-1-21-11 = "0.141.7+1.21.11"
+fabric-api-26-2 = "0.161.2+26.2"
+fabric-api-26-3 = "0.169.4+26.3"
+fabric-api-26-4 = "0.169.4+26.4"
+moddev = "2.0.150"
+neoforge-1-21-1 = "21.1.268"
+neoforge-1-21-4 = "21.4.161"
+neoforge-1-21-11 = "21.11.48"
+neoforge-26-2 = "26.2.0.95"
+neoforge-26-3 = "26.3.0.119"
+neoforge-26-4 = "26.4.0.34-beta"
+forge-1-20-1 = "1.20.1-47.4.29"
+neoforge-fml-oldest = "4.0.45"
+neoforge-bus-oldest = "8.0.5"
+neoforge-mergetool-oldest = "2.0.0"
+maven-artifact = "3.8.5"
+sponge-mixin = "0.16.4+mixin.0.8.7"
+mixin-processor = "0.8.5"
+mixinextras = "0.5.5"
 spigot-legacy-gson = "2.2.4"
 spigot-legacy-guava = "17.0"
 spigot-legacy-snakeyaml = "1.15"
 spigot-legacy-netty = "4.0.23.Final"
 legacy-bungeecord-guava = "18.0"
+legacy-bungeecord-chat = "1.8-20160221.214602-128"
 legacy-velocity-guava = "25.1-jre"
-legacy-adventure = "4.26.1"
+legacy-adventure = "4.7.0"
 legacy-examination = "1.1.0"
 
 [libraries]
@@ -77,21 +107,17 @@ import-postgresql = { module = "org.postgresql:postgresql", version.ref = "impor
 mysql-connector-j = { module = "com.mysql:mysql-connector-j" }
 mariadb-java-client = { module = "org.mariadb.jdbc:mariadb-java-client" }
 postgresql = { module = "org.postgresql:postgresql" }
-testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
-testcontainers-mysql = { module = "org.testcontainers:testcontainers-mysql" }
-testcontainers-mariadb = { module = "org.testcontainers:testcontainers-mariadb" }
-testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 jackson2-core = { module = "com.fasterxml.jackson.core:jackson-core" }
 aws-sdk-bom = { module = "software.amazon.awssdk:bom", version.ref = "aws-sdk" }
 aws-sdk-s3 = { module = "software.amazon.awssdk:s3" }
 bucket4j-core = { module = "com.bucket4j:bucket4j_jdk17-core", version.ref = "bucket4j" }
 caffeine = { module = "com.github.ben-manes.caffeine:caffeine" }
-dotenv-java = { module = "io.github.cdimascio:dotenv-java", version.ref = "dotenv-java" }
 httpclient5 = { module = "org.apache.httpcomponents.client5:httpclient5" }
 protobuf-java-util = { module = "com.google.protobuf:protobuf-java-util", version.ref = "protobuf-java" }
 protovalidate = { module = "build.buf:protovalidate", version.ref = "protovalidate" }
 slugify = { module = "com.github.slugify:slugify", version.ref = "slugify" }
 webauthn-server-core = { module = "com.yubico:webauthn-server-core", version.ref = "webauthn" }
+cbor = { module = "com.upokecenter:cbor", version.ref = "cbor" }
 bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
@@ -120,7 +146,6 @@ java-websocket = { module = "org.java-websocket:Java-WebSocket", version.ref = "
 adventure-api = { module = "net.kyori:adventure-api", version.ref = "adventure" }
 adventure-nbt = { module = "net.kyori:adventure-nbt", version.ref = "adventure" }
 adventure-text-serializer-legacy = { module = "net.kyori:adventure-text-serializer-legacy", version.ref = "adventure" }
-adventure-minimessage = { module = "net.kyori:adventure-text-minimessage", version.ref = "adventure" }
 
 packetevents-api = { module = "com.github.retrooper:packetevents-api", version.ref = "packetevents" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
@@ -131,12 +156,23 @@ packetevents-netty-common = { module = "com.github.retrooper:packetevents-netty-
 spigot-api = { module = "org.spigotmc:spigot-api", version.ref = "spigot" }
 spigot-modern-api = { module = "org.spigotmc:spigot-api", version.ref = "spigot-modern" }
 bungeecord-api = { module = "net.md-5:bungeecord-api", version.ref = "bungeecord" }
+bungeecord-chat-legacy = { module = "net.md-5:bungeecord-chat", version.ref = "legacy-bungeecord-chat" }
 velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
-paper-modern-api = { module = "io.papermc.paper:paper-api", version.ref = "modern-paper" }
 grim-api = { module = "ac.grim.grimac:GrimAPI", version.ref = "grim-api" }
 polar-api = { module = "top.polar:api", version.ref = "polar-api" }
-intave-access = { module = "de.jpx3.intave.access:intave-access", version.ref = "intave" }
+svc-api = { module = "de.maxhenkel.voicechat:voicechat-api", version.ref = "svc-api" }
+plasmo-voice-server = { module = "su.plo.voice.api:server", version.ref = "plasmo-voice" }
+plasmo-voice-proxy = { module = "su.plo.voice.api:proxy", version.ref = "plasmo-voice" }
+plasmo-voice-server-proxy-common = { module = "su.plo.voice.api:server-proxy-common", version.ref = "plasmo-voice" }
+plasmo-voice-common = { module = "su.plo.voice.api:common", version.ref = "plasmo-voice" }
+plasmo-voice-protocol = { module = "su.plo.voice:protocol", version.ref = "plasmo-voice" }
+plasmo-slib-api-server = { module = "su.plo.slib:api-server", version.ref = "plasmo-slib" }
+plasmo-slib-api-proxy = { module = "su.plo.slib:api-proxy", version.ref = "plasmo-slib" }
+plasmo-slib-api-common = { module = "su.plo.slib:api-common", version.ref = "plasmo-slib" }
+plasmo-kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "plasmo-kotlin" }
+concentus = { module = "io.github.jaredmdobson:concentus", version.ref = "concentus" }
+re2j = { module = "com.google.re2j:re2j", version.ref = "re2j" }
 spigot-legacy-gson = { module = "com.google.code.gson:gson", version.ref = "spigot-legacy-gson" }
 spigot-legacy-guava = { module = "com.google.guava:guava", version.ref = "spigot-legacy-guava" }
 spigot-legacy-snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "spigot-legacy-snakeyaml" }
@@ -157,8 +193,24 @@ mockito-junit-jupiter = { module = "org.mockito:mockito-junit-jupiter" }
 
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
 asm-commons = { module = "org.ow2.asm:asm-commons", version.ref = "asm" }
+asm-tree = { module = "org.ow2.asm:asm-tree", version.ref = "asm" }
+asm-util = { module = "org.ow2.asm:asm-util", version.ref = "asm" }
+asm-analysis = { module = "org.ow2.asm:asm-analysis", version.ref = "asm" }
+fabric-loom = { module = "net.fabricmc:fabric-loom", version.ref = "fabric-loom" }
+fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
+fabric-api = { module = "net.fabricmc.fabric-api:fabric-api" }
+fabric-minecraft = { module = "com.mojang:minecraft" }
+moddev-gradle = { module = "net.neoforged:moddev-gradle", version.ref = "moddev" }
+neoforge-fml-loader = { module = "net.neoforged.fancymodloader:loader", version.ref = "neoforge-fml-oldest" }
+neoforge-bus = { module = "net.neoforged:bus", version.ref = "neoforge-bus-oldest" }
+neoforge-mergetool = { module = "net.neoforged:mergetool", version.ref = "neoforge-mergetool-oldest" }
+maven-artifact = { module = "org.apache.maven:maven-artifact", version.ref = "maven-artifact" }
+sponge-mixin = { module = "net.fabricmc:sponge-mixin", version.ref = "sponge-mixin" }
+mixin-processor = { module = "org.spongepowered:mixin", version.ref = "mixin-processor" }
+mixinextras-common = { module = "io.github.llamalad7:mixinextras-common", version.ref = "mixinextras" }
+mixinextras-forge = { module = "io.github.llamalad7:mixinextras-forge", version.ref = "mixinextras" }
+shadow-gradle-plugin = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.ref = "shadow" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
-shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
 jooq-codegen = { id = "org.jooq.jooq-codegen-gradle", version.ref = "jooq" }

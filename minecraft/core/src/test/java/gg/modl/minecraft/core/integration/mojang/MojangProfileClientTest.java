@@ -1,49 +1,68 @@
 package gg.modl.minecraft.core.integration.mojang;
 
 import gg.modl.minecraft.core.support.StubConnectionOpener;
-import gg.modl.minecraft.core.util.BoundedLookupExecutor;
+import gg.modl.minecraft.core.support.StubHttpConnection;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
+import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MojangProfileClientTest {
+    private static final UUID MOJANG_ACCOUNT = UUID.fromString("00112233-4455-4677-8899-aabbccddeeff");
 
     @Test
-    void mojangLookupExecutorThreadsAreBoundedDaemonAndNamed() throws Exception {
-        MojangProfileClient client = new MojangProfileClient();
+    void fourLookupsAreInFlightAtOnce() throws Exception {
+        CountDownLatch inFlight = new CountDownLatch(4);
+        CountDownLatch release = new CountDownLatch(1);
+        MojangProfileClient client = new MojangProfileClient(url -> {
+            inFlight.countDown();
+            try {
+                assertTrue(release.await(10, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                throw new InterruptedIOException("The lookup was stopped");
+            }
+            return new StubHttpConnection(url, HttpURLConnection.HTTP_NO_CONTENT, "", null);
+        });
         try {
-            Field field = MojangProfileClient.class.getDeclaredField("lookupExecutor");
-            field.setAccessible(true);
-            BoundedLookupExecutor lookupExecutor = (BoundedLookupExecutor) field.get(client);
-            Field poolField = BoundedLookupExecutor.class.getDeclaredField("pool");
-            poolField.setAccessible(true);
-            ThreadPoolExecutor executor = (ThreadPoolExecutor) poolField.get(lookupExecutor);
+            List<CompletableFuture<WebPlayer>> lookups = new ArrayList<>();
+            for (int account = 0; account < 4; account++) {
+                lookups.add(client.get(new UUID(MOJANG_ACCOUNT.getMostSignificantBits(), account)));
+            }
 
-            Thread thread = executor.getThreadFactory().newThread(() -> {});
-
-            assertTrue(thread.isDaemon());
-            assertTrue(thread.getName().startsWith("modl-web-player-"));
-            assertTrue(executor.getMaximumPoolSize() <= 4);
-            assertFalse(executor.getQueue().remainingCapacity() == Integer.MAX_VALUE);
-            assertInstanceOf(ThreadPoolExecutor.AbortPolicy.class, executor.getRejectedExecutionHandler());
+            assertTrue(inFlight.await(5, TimeUnit.SECONDS));
+            release.countDown();
+            for (CompletableFuture<WebPlayer> lookup : lookups) assertFalse(lookup.get(5, TimeUnit.SECONDS).isValid());
         } finally {
+            release.countDown();
             client.shutdown();
         }
+    }
+
+    @Test
+    void aLookupAfterTheShutdownFails() {
+        StubConnectionOpener opener = new StubConnectionOpener();
+        MojangProfileClient client = new MojangProfileClient(opener);
+        client.shutdown();
+
+        assertThrows(ExecutionException.class, () -> client.get(MOJANG_ACCOUNT).get(2, TimeUnit.SECONDS));
+        assertEquals(0, opener.openCount());
     }
 
     @Test
@@ -53,7 +72,7 @@ class MojangProfileClientTest {
         MojangProfileClient client = new MojangProfileClient(opener);
         try {
             Thread callerThread = Thread.currentThread();
-            CompletableFuture<WebPlayer> lookup = client.get("byteful");
+            CompletableFuture<WebPlayer> lookup = client.get(MOJANG_ACCOUNT);
             WebPlayer result = lookup.get(2, TimeUnit.SECONDS);
 
             assertEquals(1, opener.openCount());
@@ -84,7 +103,38 @@ class MojangProfileClientTest {
                         + value + "\"}]}");
         MojangProfileClient client = new MojangProfileClient(opener);
         try {
-            return client.get(UUID.fromString("00112233-4455-4677-8899-aabbccddeeff")).get(2, TimeUnit.SECONDS).getSkin();
+            return client.get(MOJANG_ACCOUNT).get(2, TimeUnit.SECONDS).getSkin();
+        } finally {
+            client.shutdown();
+        }
+    }
+
+    @Test
+    void anOfflineUuidIsRefusedWithoutARequest() throws Exception {
+        StubConnectionOpener opener = new StubConnectionOpener().respondWith(HttpURLConnection.HTTP_OK,
+                "{\"name\":\"byteful\",\"id\":\"00112233445566778899aabbccddeeff\"}");
+        MojangProfileClient client = new MojangProfileClient(opener);
+        try {
+            UUID offline = UUID.nameUUIDFromBytes("OfflinePlayer:byteful".getBytes(StandardCharsets.UTF_8));
+
+            assertFalse(client.get(offline).get(2, TimeUnit.SECONDS).isValid());
+            assertEquals(0, opener.openCount());
+        } finally {
+            client.shutdown();
+        }
+    }
+
+    @Test
+    void aMojangAccountIsLookedUpAtTheSessionEndpoint() throws Exception {
+        StubConnectionOpener opener = new StubConnectionOpener().respondWith(HttpURLConnection.HTTP_OK,
+                "{\"name\":\"byteful\",\"id\":\"00112233445566778899aabbccddeeff\"}");
+        MojangProfileClient client = new MojangProfileClient(opener);
+        try {
+            client.get(MOJANG_ACCOUNT).get(2, TimeUnit.SECONDS);
+
+            assertEquals(1, opener.openCount());
+            assertEquals("https://sessionserver.mojang.com/session/minecraft/profile/00112233445546778899aabbccddeeff",
+                    opener.lastUrl().toString());
         } finally {
             client.shutdown();
         }
@@ -95,7 +145,7 @@ class MojangProfileClientTest {
         StubConnectionOpener opener = new StubConnectionOpener().respondWith(HttpURLConnection.HTTP_INTERNAL_ERROR, "");
         MojangProfileClient client = new MojangProfileClient(opener);
         try {
-            WebPlayer result = client.get("byteful").get(2, TimeUnit.SECONDS);
+            WebPlayer result = client.get(MOJANG_ACCOUNT).get(2, TimeUnit.SECONDS);
 
             assertEquals(1, opener.openCount());
             assertFalse(result.isValid());

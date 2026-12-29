@@ -1,7 +1,7 @@
 package gg.modl.backend.hostedimport.job;
 
 import gg.modl.backend.database.JsonColumns;
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.homepage.data.HomepageCard;
 import gg.modl.backend.homepage.repository.HomepageCardPatch;
 import gg.modl.backend.homepage.repository.HomepageCardRepository;
@@ -13,12 +13,13 @@ import gg.modl.backend.knowledgebase.data.KnowledgebaseArticle;
 import gg.modl.backend.knowledgebase.data.KnowledgebaseCategory;
 import gg.modl.backend.knowledgebase.repository.KnowledgebaseArticleRepository;
 import gg.modl.backend.knowledgebase.repository.KnowledgebaseCategoryRepository;
+import gg.modl.backend.punishment.type.PunishmentTypeCatalog;
 import gg.modl.backend.role.repository.StaffRoleRepository;
 import gg.modl.backend.role.service.PermissionService;
+import gg.modl.backend.role.service.RoleService;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.server.service.ServerTimestampService;
 import gg.modl.backend.settings.repository.SettingsRepository;
-import gg.modl.backend.settings.service.PunishmentTypeCatalog;
 import gg.modl.backend.settings.service.SettingsCodec;
 import java.time.Instant;
 import java.util.HashMap;
@@ -49,7 +50,7 @@ public class ConfigurationWriter {
             typeCatalog.replaceImported(types.types(), types.tombstones());
             timestamps.updatePunishmentTypesTimestamp(server);
         }
-        ImportPlanFactory.REPLACED_DEFAULT_ROLES.forEach(roleRepository::deleteById);
+        RoleService.REPLACEABLE_DEFAULT_ROLE_IDS.forEach(roleRepository::deleteById);
         plan.roles().roles().forEach(roleRepository::insertIfAbsent);
         timestamps.updateStaffPermissionsTimestamp(server);
         unitOfWork.afterCommit(permissionService::evictPermissionCache);
@@ -88,6 +89,8 @@ public class ConfigurationWriter {
             String categoryId = categoryBySlug.get(slug);
             if (categoryId != null) {
                 cardRepository.update(cardId, HomepageCardPatch.builder().categoryId(categoryId).updatedAt(now).build());
+            } else {
+                cardRepository.deleteById(cardId);
             }
         });
     }

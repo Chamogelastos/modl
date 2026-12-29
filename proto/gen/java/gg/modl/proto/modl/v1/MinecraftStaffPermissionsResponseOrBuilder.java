@@ -96,14 +96,13 @@ public interface MinecraftStaffPermissionsResponseOrBuilder extends
       getPermissionsBytes(int index);
 
   /**
-   * <code>string email = 7 [json_name = "email"];</code>
-   * @return The email.
+   * <code>optional bool super_admin = 8 [json_name = "superAdmin"];</code>
+   * @return Whether the superAdmin field is set.
    */
-  java.lang.String getEmail();
+  boolean hasSuperAdmin();
   /**
-   * <code>string email = 7 [json_name = "email"];</code>
-   * @return The bytes for email.
+   * <code>optional bool super_admin = 8 [json_name = "superAdmin"];</code>
+   * @return The superAdmin.
    */
-  com.google.protobuf.ByteString
-      getEmailBytes();
+  boolean getSuperAdmin();
 }

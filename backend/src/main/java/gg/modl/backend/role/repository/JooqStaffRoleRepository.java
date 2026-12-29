@@ -3,15 +3,15 @@ package gg.modl.backend.role.repository;
 import static gg.modl.backend.database.jooq.Tables.STAFF_ROLES;
 import static gg.modl.backend.database.jooq.Tables.STAFF_ROLE_PERMISSIONS;
 
-import gg.modl.backend.database.ColumnLookups;
 import gg.modl.backend.database.DatabaseDialect;
 import gg.modl.backend.database.InClauseChunks;
 import gg.modl.backend.database.InsertIfAbsent;
-import gg.modl.backend.database.TextLimits;
-import gg.modl.backend.database.UnitFrame;
-import gg.modl.backend.database.UnitOfWork;
 import gg.modl.backend.database.jooq.tables.records.StaffRolePermissionsRecord;
 import gg.modl.backend.database.jooq.tables.records.StaffRolesRecord;
+import gg.modl.backend.database.text.ColumnLookups;
+import gg.modl.backend.database.text.TextLimits;
+import gg.modl.backend.database.unit.UnitFrame;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.role.data.StaffRole;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -74,11 +74,6 @@ public class JooqStaffRoleRepository implements StaffRoleRepository {
     }
 
     @Override
-    public List<StaffRole> findCustomRolesWithOrderZero() {
-        return fetchRoles(STAFF_ROLES.IS_DEFAULT.isFalse().and(STAFF_ROLES.SORT_ORDER.eq(0)));
-    }
-
-    @Override
     public boolean existsByNameIgnoreCase(String roleName) {
         return dsl.fetchExists(STAFF_ROLES, hasName(roleName));
     }
@@ -127,16 +122,6 @@ public class JooqStaffRoleRepository implements StaffRoleRepository {
             new TreeMap<>(orderById).forEach((id, order) -> dsl.update(STAFF_ROLES)
                 .set(STAFF_ROLES.SORT_ORDER, order)
                 .where(hasId(id))
-                .execute());
-        });
-    }
-
-    @Override
-    public void repairOrderFromZero(Map<String, Integer> orderById) {
-        unitOfWork.write(() -> {
-            new TreeMap<>(orderById).forEach((id, order) -> dsl.update(STAFF_ROLES)
-                .set(STAFF_ROLES.SORT_ORDER, order)
-                .where(hasId(id).and(STAFF_ROLES.SORT_ORDER.eq(0)).and(STAFF_ROLES.IS_DEFAULT.isFalse()))
                 .execute());
         });
     }

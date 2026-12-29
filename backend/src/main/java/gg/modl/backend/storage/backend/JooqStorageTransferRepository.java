@@ -2,9 +2,9 @@ package gg.modl.backend.storage.backend;
 
 import static gg.modl.backend.database.jooq.Tables.STORAGE_TRANSFERS;
 
-import gg.modl.backend.database.TextLimits;
-import gg.modl.backend.database.UnitOfWork;
 import gg.modl.backend.database.jooq.tables.records.StorageTransfersRecord;
+import gg.modl.backend.database.text.TextLimits;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.storage.StorageType;
 import gg.modl.backend.storage.backend.StorageTransfer.TransferCounts;
 import java.util.List;
@@ -82,7 +82,7 @@ public class JooqStorageTransferRepository implements StorageTransferRepository 
         row.setCopiedBytes(counts.copiedBytes());
         row.setSkippedObjects(counts.skippedObjects());
         row.setFailedObjects(counts.failedObjects());
-        row.setLastError(transfer.lastError());
+        row.setLastError(TextLimits.requireIfPresent(STORAGE_TRANSFERS.LAST_ERROR, transfer.lastError()));
         row.setStartedAt(transfer.startedAt());
         row.setUpdatedAt(transfer.updatedAt());
         row.setFinishedAt(transfer.finishedAt());

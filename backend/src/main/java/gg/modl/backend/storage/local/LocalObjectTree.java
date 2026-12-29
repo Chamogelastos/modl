@@ -2,6 +2,7 @@ package gg.modl.backend.storage.local;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -13,6 +14,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Spliterator;
 import java.util.Spliterators;
 import java.util.stream.Stream;
@@ -38,6 +40,7 @@ final class LocalObjectTree {
 
     private static final class Walker implements Iterator<Entry>, Closeable {
         private final Deque<Path> directories = new ArrayDeque<>();
+        private @Nullable Path openPath;
         private @Nullable DirectoryStream<Path> openDirectory;
         private @Nullable Iterator<Path> openEntries;
         private @Nullable Entry next;
@@ -92,20 +95,20 @@ final class LocalObjectTree {
             return entries;
         }
 
-        private static boolean hasMoreEntries(Iterator<Path> entries) {
+        private boolean hasMoreEntries(Iterator<Path> entries) {
             try {
                 return entries.hasNext();
             } catch (DirectoryIteratorException e) {
-                log.debug("Skipping the rest of a storage directory that could not be read", e);
+                requireVanished(e);
                 return false;
             }
         }
 
-        private static @Nullable Path nextCandidate(Iterator<Path> entries) {
+        private @Nullable Path nextCandidate(Iterator<Path> entries) {
             try {
                 return entries.next();
             } catch (DirectoryIteratorException e) {
-                log.debug("Skipping a storage directory entry that could not be read", e);
+                requireVanished(e);
                 return null;
             }
         }
@@ -114,13 +117,26 @@ final class LocalObjectTree {
         private @Nullable Iterator<Path> open(Path directory) {
             try {
                 DirectoryStream<Path> listing = Files.newDirectoryStream(directory);
+                openPath = directory;
                 openDirectory = listing;
                 openEntries = listing.iterator();
                 return openEntries;
-            } catch (IOException e) {
-                log.debug("Skipping storage directory {} that could not be opened", directory, e);
+            } catch (NoSuchFileException e) {
                 return null;
+            } catch (IOException e) {
+                throw unreadable(directory, e);
             }
+        }
+
+        private void requireVanished(DirectoryIteratorException failure) {
+            IOException cause = Objects.requireNonNull(failure.getCause());
+            if (!(cause instanceof NoSuchFileException)) {
+                throw unreadable(openPath, cause);
+            }
+        }
+
+        private static UncheckedIOException unreadable(@Nullable Path path, IOException failure) {
+            return new UncheckedIOException("The stored files in " + path + " cannot be read", failure);
         }
 
         private @Nullable Entry describe(Path path) {
@@ -136,8 +152,7 @@ final class LocalObjectTree {
             } catch (NoSuchFileException e) {
                 return null;
             } catch (IOException e) {
-                log.debug("Skipping storage entry {} that could not be read", path, e);
-                return null;
+                throw unreadable(path, e);
             }
         }
 

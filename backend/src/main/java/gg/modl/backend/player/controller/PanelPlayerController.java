@@ -1,20 +1,20 @@
 package gg.modl.backend.player.controller;
 
-import gg.modl.backend.player.PlayerService;
-import gg.modl.backend.player.dto.request.AddModificationRequest;
-import gg.modl.backend.player.dto.response.LinkedAccountResponse;
-import gg.modl.backend.player.dto.response.PunishmentPreviewView;
-import gg.modl.backend.player.dto.response.PunishmentResponse;
-import gg.modl.backend.player.dto.response.PunishmentSearchResult;
-import gg.modl.backend.player.service.AccountLinkingService;
-import gg.modl.backend.player.service.IssuerNameResolver;
-import gg.modl.backend.player.dto.response.LinkedBanView;
-import gg.modl.backend.player.service.PunishmentEvidenceService;
-import gg.modl.backend.player.service.PunishmentIssuer;
-import gg.modl.backend.player.service.PunishmentLifecycleService;
-import gg.modl.backend.player.service.PunishmentModificationAuthorizer;
-import gg.modl.backend.player.service.PunishmentMutationService;
-import gg.modl.backend.player.service.PunishmentQueryService;
+import gg.modl.backend.punishment.dto.request.AddModificationRequest;
+import gg.modl.backend.punishment.dto.request.CreatePunishmentRequest;
+import gg.modl.backend.punishment.dto.request.ReportReplyRequest;
+import gg.modl.backend.player.address.LinkedAccountResponse;
+import gg.modl.backend.punishment.dto.response.PunishmentPreviewView;
+import gg.modl.backend.player.address.AccountLinkingService;
+import gg.modl.backend.punishment.view.IssuerNameResolver;
+import gg.modl.backend.punishment.dto.response.LinkedBanView;
+import gg.modl.backend.player.service.PlayerService;
+import gg.modl.backend.punishment.service.PunishmentEvidenceService;
+import gg.modl.backend.punishment.view.PunishmentIssuer;
+import gg.modl.backend.punishment.service.PunishmentLifecycleService;
+import gg.modl.backend.punishment.service.PunishmentModificationAuthorizer;
+import gg.modl.backend.punishment.service.PunishmentMutationService;
+import gg.modl.backend.punishment.service.PunishmentQueryService;
 import gg.modl.backend.role.service.PermissionService;
 import gg.modl.backend.replay.service.PlayerReplayListingService;
 import gg.modl.backend.infrastructure.authorization.PanelAccessRule;
@@ -22,12 +22,8 @@ import gg.modl.backend.infrastructure.authorization.RequiresPanelPermission;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
 import gg.modl.backend.server.data.Server;
-import gg.modl.backend.infrastructure.validation.RegExpConstants;
-import gg.modl.proto.modl.v1.ActivePunishmentsResponse;
-import gg.modl.proto.modl.v1.AddPlayerIpRequest;
-import gg.modl.proto.modl.v1.AddPlayerUsernameRequest;
+import gg.modl.proto.modl.v1.ConfirmAutomatedPunishmentRequest;
 import gg.modl.proto.modl.v1.CreatePlayerNoteRequest;
-import gg.modl.proto.modl.v1.CreatePlayerRequest;
 import gg.modl.proto.modl.v1.ModifyPunishmentTicketsRequest;
 import gg.modl.proto.modl.v1.PanelAddEvidenceRequest;
 import gg.modl.proto.modl.v1.PanelAddModificationRequest;
@@ -40,14 +36,13 @@ import gg.modl.proto.modl.v1.PlayerDetailResponse;
 import gg.modl.proto.modl.v1.PlayerReplaysResponse;
 import gg.modl.proto.modl.v1.PlayerSearchResultsResponse;
 import gg.modl.proto.modl.v1.PunishmentPreviewResponse;
+import gg.modl.proto.modl.v1.PunishmentSearchResultsResponse;
 import gg.modl.proto.modl.v1.SimpleResponse;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,6 +52,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import gg.modl.backend.punishment.controller.PunishmentPreviewProtoMapper;
 
 @RestController
 @RequestMapping(RESTMappingV1.PANEL_PLAYERS)
@@ -78,98 +74,56 @@ public class PanelPlayerController {
 
     @GetMapping
     public ResponseEntity<PlayerSearchResultsResponse> searchPlayers(
-        @RequestParam @Size(min = 2) String search,
-        HttpServletRequest request
+        @RequestParam @Size(min = 2) String search
     ) {
-        Server server = RequestUtil.getRequestServer(request);
         return ResponseEntity.ok(PanelPlayerProtoMapper.toPlayerSearchResults(
-            playerService.searchPlayers(server, search)));
+            playerService.searchPlayers(search)));
     }
 
     @GetMapping("/{uuid}")
     public ResponseEntity<PlayerDetailResponse> getPlayer(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
         return ResponseEntity.ok(PanelPlayerProtoMapper.toPlayerDetail(
-            playerService.getPlayerDetails(server, UUID.fromString(uuid))));
-    }
-
-    @PostMapping
-    public ResponseEntity<SimpleResponse> createPlayer(
-        @RequestBody CreatePlayerRequest createRequest,
-        HttpServletRequest request
-    ) {
-        Server server = RequestUtil.getRequestServer(request);
-        playerService.createPlayer(
-            server,
-            UUID.fromString(createRequest.getMinecraftUuid()),
-            createRequest.getUsername()
-        );
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(SUCCESS);
-    }
-
-    @PostMapping("/{uuid}/usernames")
-    public ResponseEntity<SimpleResponse> addUsername(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
-        @RequestBody AddPlayerUsernameRequest addRequest,
-        HttpServletRequest request
-    ) {
-        Server server = RequestUtil.getRequestServer(request);
-        playerService.addUsername(server, UUID.fromString(uuid), addRequest.getUsername());
-        return ResponseEntity.ok(SUCCESS);
+            playerService.getPlayerDetails(server, uuid)));
     }
 
     @PostMapping("/{uuid}/notes")
     @RequiresPanelPermission(PermissionService.PLAYER_NOTE)
     public ResponseEntity<SimpleResponse> addNote(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         @RequestBody CreatePlayerNoteRequest addRequest,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
         PunishmentIssuer issuer = sessionIssuer(server, request);
-        playerService.addNote(server, UUID.fromString(uuid), addRequest.getText(), issuer.name(), issuer.id());
-        return ResponseEntity.ok(SUCCESS);
-    }
-
-    @PostMapping("/{uuid}/ips")
-    public ResponseEntity<SimpleResponse> addIp(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
-        @RequestBody AddPlayerIpRequest addRequest,
-        HttpServletRequest request
-    ) {
-        Server server = RequestUtil.getRequestServer(request);
-        playerService.addIp(server, UUID.fromString(uuid), addRequest.getIpAddress());
+        playerService.addNote(server, uuid, addRequest.getText(), issuer.name(), issuer.id());
         return ResponseEntity.ok(SUCCESS);
     }
 
     @PostMapping("/{uuid}/punishments")
     @RequiresPanelPermission(rule = PanelAccessRule.PERMIT_ALL)
     public ResponseEntity<SimpleResponse> createPunishment(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         @RequestBody PanelCreatePunishmentRequest createRequest,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
         String email = RequestUtil.requireSessionEmail(request);
 
-        punishmentLifecycleService.validatePunishmentPermission(server, email, createRequest.getTypeOrdinal());
-        punishmentLifecycleService.createPanelPunishment(
-            server,
-            UUID.fromString(uuid),
-            issuerNameResolver.panelIssuer(server, email),
-            PanelPlayerProtoMapper.fromCreatePunishment(createRequest)
-        );
+        CreatePunishmentRequest punishment = PanelPlayerProtoMapper.fromCreatePunishment(createRequest);
+        PunishmentIssuer issuer = issuerNameResolver.panelIssuer(server, email);
+        ReportReplyRequest reportReply = PanelPlayerProtoMapper.reportReplyOf(createRequest, issuer);
+        punishmentLifecycleService.createPanelPunishment(server, uuid, email, issuer, punishment, reportReply);
         return ResponseEntity.ok(SUCCESS);
     }
 
     @PostMapping("/{uuid}/punishments/{punishmentId}/modifications")
     @RequiresPanelPermission(rule = PanelAccessRule.PUNISHMENT_MODIFICATION)
     public ResponseEntity<SimpleResponse> addModification(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         @PathVariable String punishmentId,
         @RequestBody PanelAddModificationRequest modRequest,
         HttpServletRequest request
@@ -180,7 +134,7 @@ public class PanelPlayerController {
         modificationAuthorizer.requirePermitted(server, staffEmail, modification);
         punishmentMutationService.addModification(
             server,
-            UUID.fromString(uuid),
+            uuid,
             punishmentId,
             modification,
             modificationAuthorizer.shorteningBy(server, staffEmail)
@@ -188,29 +142,29 @@ public class PanelPlayerController {
         return ResponseEntity.ok(SUCCESS);
     }
 
-    @GetMapping("/{uuid}/punishments/active")
-    public ResponseEntity<ActivePunishmentsResponse> getActivePunishments(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+    @PostMapping("/{uuid}/punishments/{punishmentId}/confirm")
+    @RequiresPanelPermission(PermissionService.PUNISHMENT_MODIFY)
+    public ResponseEntity<SimpleResponse> confirmAutomatedPunishment(
+        @PathVariable UUID uuid,
+        @PathVariable String punishmentId,
+        @RequestBody ConfirmAutomatedPunishmentRequest confirmRequest,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
-        List<PunishmentResponse> punishments = punishmentQueryService.getActivePunishments(
-            server,
-            UUID.fromString(uuid)
-        );
-
-        return ResponseEntity.ok(PanelPlayerProtoMapper.toActivePunishments(punishments));
+        punishmentMutationService.confirmAutomated(server, uuid, punishmentId, sessionIssuer(server, request),
+            confirmRequest.hasReason() ? confirmRequest.getReason() : null);
+        return ResponseEntity.ok(SUCCESS);
     }
 
     @GetMapping("/{uuid}/punishments/preview")
     public ResponseEntity<PunishmentPreviewResponse> previewPunishment(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         @RequestParam int typeOrdinal,
         @RequestParam(required = false) String offenseLevel,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
-        PunishmentPreviewView preview = punishmentQueryService.previewPunishment(server, uuid, typeOrdinal, offenseLevel);
+        PunishmentPreviewView preview = punishmentQueryService.previewPunishment(server, uuid.toString(), typeOrdinal, offenseLevel);
         return ResponseEntity.ok(PunishmentPreviewProtoMapper.toProto(preview));
     }
 
@@ -225,19 +179,20 @@ public class PanelPlayerController {
     }
 
     @GetMapping("/punishments/search")
-    public ResponseEntity<List<PunishmentSearchResult>> searchPunishments(
+    public ResponseEntity<PunishmentSearchResultsResponse> searchPunishments(
         @RequestParam @Size(min = 2) String q,
         @RequestParam(defaultValue = "false") boolean activeOnly,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
-        return ResponseEntity.ok(punishmentQueryService.searchPunishments(server, q, activeOnly));
+        return ResponseEntity.ok(PanelPlayerProtoMapper.toPunishmentSearchResults(
+            punishmentQueryService.searchPunishments(server, q, activeOnly)));
     }
 
     @PostMapping("/{uuid}/punishments/{punishmentId}/notes")
     @RequiresPanelPermission(PermissionService.PUNISHMENT_MODIFY_NOTE)
     public ResponseEntity<SimpleResponse> addPunishmentNote(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         @PathVariable String punishmentId,
         @RequestBody PanelAddPunishmentNoteRequest noteRequest,
         HttpServletRequest request
@@ -246,7 +201,7 @@ public class PanelPlayerController {
         PunishmentIssuer issuer = sessionIssuer(server, request);
         punishmentEvidenceService.addPunishmentNote(
             server,
-            UUID.fromString(uuid),
+            uuid,
             punishmentId,
             noteRequest.getText(),
             issuer.name(),
@@ -258,7 +213,7 @@ public class PanelPlayerController {
     @PostMapping("/{uuid}/punishments/{punishmentId}/evidence")
     @RequiresPanelPermission(PermissionService.PUNISHMENT_MODIFY_EVIDENCE)
     public ResponseEntity<SimpleResponse> addEvidence(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         @PathVariable String punishmentId,
         @RequestBody PanelAddEvidenceRequest evidenceRequest,
         HttpServletRequest request
@@ -266,7 +221,7 @@ public class PanelPlayerController {
         Server server = RequestUtil.getRequestServer(request);
         punishmentEvidenceService.addEvidence(
             server,
-            UUID.fromString(uuid),
+            uuid,
             punishmentId,
             PanelPlayerProtoMapper.fromAddEvidence(evidenceRequest, sessionIssuer(server, request))
         );
@@ -276,7 +231,7 @@ public class PanelPlayerController {
     @PostMapping("/{uuid}/punishments/{punishmentId}/tickets")
     @RequiresPanelPermission(PermissionService.PUNISHMENT_MODIFY_TICKETS)
     public ResponseEntity<SimpleResponse> modifyPunishmentTickets(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         @PathVariable String punishmentId,
         @RequestBody ModifyPunishmentTicketsRequest ticketRequest,
         HttpServletRequest request
@@ -284,22 +239,23 @@ public class PanelPlayerController {
         Server server = RequestUtil.getRequestServer(request);
         punishmentMutationService.modifyPunishmentTickets(
             server,
-            UUID.fromString(uuid),
+            uuid,
             punishmentId,
-            PanelPlayerProtoMapper.fromModifyTickets(ticketRequest, sessionIssuer(server, request))
+            PanelPlayerProtoMapper.fromModifyTickets(ticketRequest, sessionIssuer(server, request)),
+            RequestUtil.getSessionEmail(request)
         );
         return ResponseEntity.ok(SUCCESS);
     }
 
     @GetMapping("/{uuid}/linked")
     public ResponseEntity<PanelLinkedAccountsResponse> getLinkedAccounts(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
         List<LinkedAccountResponse> linkedAccounts = accountLinkingService.getLinkedAccounts(
             server,
-            UUID.fromString(uuid)
+            uuid
         );
 
         return ResponseEntity.ok(PanelPlayerProtoMapper.toLinkedAccounts(linkedAccounts));
@@ -307,12 +263,12 @@ public class PanelPlayerController {
 
     @GetMapping("/{uuid}/replays")
     public ResponseEntity<PlayerReplaysResponse> getPlayerReplays(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
         return ResponseEntity.ok(PanelPlayerProtoMapper.toPlayerReplays(
-            playerReplayListingService.listPlayerReplays(server, uuid)));
+            playerReplayListingService.listPlayerReplays(server, uuid.toString())));
     }
 
     @GetMapping("/punishments/{punishmentId}/linked-bans")
@@ -327,19 +283,18 @@ public class PanelPlayerController {
 
     @PostMapping("/{uuid}/find-linked")
     public ResponseEntity<PanelFindAndLinkAccountsResponse> findAndLinkAccounts(
-        @PathVariable @Pattern(regexp = RegExpConstants.UUID) String uuid,
+        @PathVariable UUID uuid,
         HttpServletRequest request
     ) {
         Server server = RequestUtil.getRequestServer(request);
         AccountLinkingService.LinkingResult result = accountLinkingService.findAndLinkAccounts(
             server,
-            UUID.fromString(uuid)
+            uuid
         );
 
         return ResponseEntity.ok(PanelPlayerProtoMapper.toFindAndLinkResult(
             result.success(),
-            result.message(),
-            result.linkedAccountsFound()
+            result.message()
         ));
     }
 

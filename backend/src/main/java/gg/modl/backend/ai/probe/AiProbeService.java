@@ -1,6 +1,8 @@
 package gg.modl.backend.ai.probe;
 
+import gg.modl.backend.ai.capability.CapabilityProbeGate;
 import gg.modl.backend.ai.connection.AiConnectionService;
+import gg.modl.backend.ai.http.AiConnectScopes;
 import gg.modl.backend.ai.model.AiAttemptGate;
 import gg.modl.backend.ai.model.AiCompletionRequest;
 import gg.modl.backend.ai.model.AiConnection;
@@ -16,13 +18,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.concurrent.Semaphore;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AiProbeService {
     static final Duration PROBE_DEADLINE = Duration.ofSeconds(45);
-    static final int CONCURRENT_PROBES = 2;
 
     private final AiConnectionService connections;
     private final NegotiatingAiCompleter completer;
@@ -31,10 +31,12 @@ public class AiProbeService {
     private final AiShapeMemory shapeMemory;
     private final AiRuntime runtime;
     private final Clock clock;
-    private final Semaphore probes = new Semaphore(CONCURRENT_PROBES);
+    private final AiConnectScopes scopes;
+    private final CapabilityProbeGate probes = new CapabilityProbeGate();
 
     public AiProbeService(AiConnectionService connections, NegotiatingAiCompleter completer, AiProbeSample sample,
-                          AiAnalysisResponseParser parser, AiShapeMemory shapeMemory, AiRuntime runtime, Clock clock) {
+                          AiAnalysisResponseParser parser, AiShapeMemory shapeMemory, AiRuntime runtime, Clock clock,
+                          AiConnectScopes scopes) {
         this.connections = connections;
         this.completer = completer;
         this.sample = sample;
@@ -42,17 +44,16 @@ public class AiProbeService {
         this.shapeMemory = shapeMemory;
         this.runtime = runtime;
         this.clock = clock;
+        this.scopes = scopes;
     }
 
     public AiProbeResult test(AiConnection connection) {
-        if (!probes.tryAcquire()) {
-            return new AiProbeResult(false, AiFailureKind.BUSY, null, Duration.ZERO, null, false);
+        Optional<CapabilityProbeGate.Entry> entry = probes.tryEnter();
+        if (entry.isEmpty()) {
+            return new AiProbeResult(false, AiFailureKind.BUSY, null, Duration.ZERO, false);
         }
-        long started = System.nanoTime();
-        try {
-            return probe(connection, started);
-        } finally {
-            probes.release();
+        try (CapabilityProbeGate.Entry ignored = entry.get()) {
+            return probe(connection, System.nanoTime());
         }
     }
 
@@ -69,8 +70,7 @@ public class AiProbeService {
             Optional<AiRequestShape.OutputMode> lower = failure.get() == AiFailureKind.INVALID_RESPONSE
                 ? connection.provider().rungBelow(outcome.shape().outputMode()) : Optional.empty();
             if (lower.isEmpty() || deadline.expired()) {
-                Integer status = outcome instanceof AiOutcome.Failed failed ? failed.failure().status() : null;
-                return new AiProbeResult(false, failure.get(), outcome.shape().outputMode(), elapsed(started), status, false);
+                return new AiProbeResult(false, failure.get(), outcome.shape().outputMode(), elapsed(started), false);
             }
             shape = outcome.shape().withOutputMode(lower.get());
         }
@@ -79,7 +79,7 @@ public class AiProbeService {
     private Optional<AiFailureKind> failureOf(AiOutcome outcome) {
         return switch (outcome) {
             case AiOutcome.Failed failed -> Optional.of(failed.failure().kind());
-            case AiOutcome.Completed completed -> parser.parse(completed.text(), sample.typeIds(), clock.instant()).isPresent()
+            case AiOutcome.Completed completed -> parser.parse(completed.text(), sample.typeIds(), sample.evidence(), clock.instant()).isPresent()
                 ? Optional.empty() : Optional.of(AiFailureKind.INVALID_RESPONSE);
         };
     }
@@ -89,10 +89,10 @@ public class AiProbeService {
         shapeMemory.remember(connection, shape, now);
         boolean effective = connections.isEffective(connection);
         if (effective) {
-            connections.recordShape(connection, shape, now);
+            connections.recordVerified(connection, shape, now, scopes.latest(connection.baseUrl()));
             runtime.reset();
         }
-        return new AiProbeResult(true, null, shape.outputMode(), elapsed(started), null, effective);
+        return new AiProbeResult(true, null, shape.outputMode(), elapsed(started), effective);
     }
 
     private static Duration elapsed(long started) {

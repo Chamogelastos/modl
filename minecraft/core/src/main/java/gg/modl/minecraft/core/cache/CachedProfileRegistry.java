@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.cache;
 
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
@@ -12,10 +13,16 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class CachedProfileRegistry {
     private final Map<UUID, CachedProfile> profiles = new ConcurrentHashMap<>();
+    private final MuteLedgers muteLedgers;
 
-    public CachedProfile createProfile(UUID uuid) {
-        CachedProfile profile = new CachedProfile(uuid);
-        profiles.put(uuid, profile);
+    public CachedProfileRegistry(MuteLedgers muteLedgers) {
+        this.muteLedgers = muteLedgers;
+    }
+
+    public CachedProfile createProfile(UUID uuid, PlayerConnection connection) {
+        CachedProfile profile = new CachedProfile(uuid, connection, muteLedgers.create(uuid));
+        CachedProfile replaced = profiles.put(uuid, profile);
+        if (replaced != null) replaced.mutes().close();
         return profile;
     }
 
@@ -23,8 +30,14 @@ public class CachedProfileRegistry {
         return profiles.get(uuid);
     }
 
-    public void destroyProfile(UUID uuid) {
-        profiles.remove(uuid);
+    public @Nullable CachedProfile ownedProfile(UUID uuid, PlayerConnection connection) {
+        CachedProfile profile = profiles.get(uuid);
+        return profile != null && profile.belongsTo(connection) ? profile : null;
+    }
+
+    public void destroyProfile(UUID uuid, PlayerConnection connection) {
+        CachedProfile profile = profiles.get(uuid);
+        if (profile != null && profile.belongsTo(connection) && profiles.remove(uuid, profile)) profile.mutes().close();
     }
 
     public boolean hasProfile(UUID uuid) {

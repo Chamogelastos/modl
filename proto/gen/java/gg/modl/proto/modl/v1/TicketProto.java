@@ -27,105 +27,25 @@ public final class TicketProto extends com.google.protobuf.GeneratedFile {
         (com.google.protobuf.ExtensionRegistryLite) registry);
   }
   static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketReply_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketReply_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketNote_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketNote_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_PublicTicketReply_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_PublicTicketReply_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_PublicTicketNote_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_PublicTicketNote_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketChatMessage_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketChatMessage_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_AIAnalysisResult_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_AIAnalysisResult_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_AIAnalysisResult_SuggestedAction_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_AIAnalysisResult_SuggestedAction_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_CreateTicketRequest_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_CreateTicketRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_CreateTicketRequest_FieldLabelsEntry_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_CreateTicketRequest_FieldLabelsEntry_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_modl_v1_MinecraftCreateTicketRequest_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_modl_v1_MinecraftCreateTicketRequest_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_SubmitTicketFormRequest_descriptor;
+    internal_static_modl_v1_AttachTicketEvidenceRequest_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_SubmitTicketFormRequest_fieldAccessorTable;
+      internal_static_modl_v1_AttachTicketEvidenceRequest_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_SubmitTicketFormRequest_FieldLabelsEntry_descriptor;
+    internal_static_modl_v1_TicketMediaRef_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_SubmitTicketFormRequest_FieldLabelsEntry_fieldAccessorTable;
+      internal_static_modl_v1_TicketMediaRef_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_UpdateTicketRequest_descriptor;
+    internal_static_modl_v1_AttachTicketEvidenceResponse_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_UpdateTicketRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketAssignees_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketAssignees_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_AddReplyRequest_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_AddReplyRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_AddNoteRequest_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_AddNoteRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_AddTagRequest_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_AddTagRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_AssignReportRequest_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_AssignReportRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_BulkTicketUpdateRequest_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_BulkTicketUpdateRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_QuickResponseRequest_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_QuickResponseRequest_fieldAccessorTable;
+      internal_static_modl_v1_AttachTicketEvidenceResponse_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
     internal_static_modl_v1_DismissReportRequest_descriptor;
   static final 
@@ -146,56 +66,6 @@ public final class TicketProto extends com.google.protobuf.GeneratedFile {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_modl_v1_MinecraftTicketsByIdsRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_VerifyTicketCodeRequest_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_VerifyTicketCodeRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketListItemResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketListItemResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_PaginatedTicketsResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_PaginatedTicketsResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_PaginatedTicketsResponse_PaginatedTicketsPaginationInfo_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_PaginatedTicketsResponse_PaginatedTicketsPaginationInfo_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_PaginatedTicketsResponse_PaginatedTicketsFiltersInfo_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_PaginatedTicketsResponse_PaginatedTicketsFiltersInfo_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketCountsResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketCountsResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_BulkTicketUpdateResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_BulkTicketUpdateResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketTagsResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketTagsResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_QuickResponseResult_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_QuickResponseResult_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
     internal_static_modl_v1_MinecraftCreateTicketResponse_descriptor;
   static final 
@@ -242,100 +112,10 @@ public final class TicketProto extends com.google.protobuf.GeneratedFile {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_modl_v1_MinecraftReportOperationResponse_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_CreateTicketResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_CreateTicketResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_CreateTicketResponse_CreateTicketInfo_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_CreateTicketResponse_CreateTicketInfo_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_PublicTicketResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_PublicTicketResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_PublicTicketResponse_PublicTicketChatMessage_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_PublicTicketResponse_PublicTicketChatMessage_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketVerificationRequiredResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketVerificationRequiredResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_PublicTicketStatusResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_PublicTicketStatusResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_AddTicketReplyResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_AddTicketReplyResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_SubmitPublicTicketResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_SubmitPublicTicketResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_SubmitPublicTicketResponse_SubmitPublicTicketInfo_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_SubmitPublicTicketResponse_SubmitPublicTicketInfo_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_PublicTicketVerificationRequestResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_PublicTicketVerificationRequestResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_PublicTicketVerificationResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_PublicTicketVerificationResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_modl_v1_ClaimTicketResponse_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_modl_v1_ClaimTicketResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_SubscriptionUpdateResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_SubscriptionUpdateResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketSubscriptionResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketSubscriptionResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_TicketSubscriptionsResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_TicketSubscriptionsResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_SubscriptionUpdatesResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_SubscriptionUpdatesResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_DeleteTicketSubscriptionResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_DeleteTicketSubscriptionResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_MarkSubscriptionUpdateReadResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_MarkSubscriptionUpdateReadResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_MarkTicketSubscriptionReadResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_MarkTicketSubscriptionReadResponse_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -348,405 +128,137 @@ public final class TicketProto extends com.google.protobuf.GeneratedFile {
       "\n\024modl/v1/ticket.proto\022\007modl.v1\032\034google/" +
       "protobuf/struct.proto\032\037google/protobuf/t" +
       "imestamp.proto\032\033buf/validate/validate.pr" +
-      "oto\"\251\002\n\013TicketReply\022\016\n\002id\030\001 \001(\tR\002id\022\022\n\004n" +
-      "ame\030\002 \001(\tR\004name\022\026\n\006avatar\030\003 \001(\tR\006avatar\022" +
-      "\030\n\007content\030\004 \001(\tR\007content\022\022\n\004type\030\005 \001(\tR" +
-      "\004type\022\030\n\007created\030\006 \001(\003R\007created\022\024\n\005staff" +
-      "\030\007 \001(\010R\005staff\022\026\n\006action\030\010 \001(\tR\006action\0229\n" +
-      "\013attachments\030\t \003(\0132\027.google.protobuf.Str" +
-      "uctR\013attachments\022-\n\022creator_identifier\030\n" +
-      " \001(\tR\021creatorIdentifier\"\245\001\n\nTicketNote\022\022" +
-      "\n\004text\030\001 \001(\tR\004text\022\037\n\013issuer_name\030\002 \001(\tR" +
-      "\nissuerName\022\022\n\004date\030\004 \001(\003R\004date\0229\n\013attac" +
-      "hments\030\005 \003(\0132\027.google.protobuf.StructR\013a" +
-      "ttachmentsJ\004\010\003\020\004R\rissuer_avatar\"\313\002\n\021Publ" +
-      "icTicketReply\022\016\n\002id\030\001 \001(\tR\002id\022\022\n\004name\030\002 " +
-      "\001(\tR\004name\022\026\n\006avatar\030\003 \001(\tR\006avatar\022\030\n\007con" +
-      "tent\030\004 \001(\tR\007content\022\022\n\004type\030\005 \001(\tR\004type\022" +
-      "4\n\007created\030\006 \001(\0132\032.google.protobuf.Times" +
-      "tampR\007created\022\024\n\005staff\030\007 \001(\010R\005staff\022\026\n\006a" +
-      "ction\030\010 \001(\tR\006action\0229\n\013attachments\030\t \003(\013" +
-      "2\027.google.protobuf.StructR\013attachments\022-" +
-      "\n\022creator_identifier\030\n \001(\tR\021creatorIdent" +
-      "ifier\"\234\001\n\020PublicTicketNote\022\022\n\004text\030\001 \001(\t" +
-      "R\004text\022\037\n\013issuer_name\030\002 \001(\tR\nissuerName\022" +
-      "#\n\rissuer_avatar\030\003 \001(\tR\014issuerAvatar\022.\n\004" +
-      "date\030\004 \001(\0132\032.google.protobuf.TimestampR\004" +
-      "date\"c\n\021TicketChatMessage\022\030\n\007content\030\001 \001" +
-      "(\tR\007content\022\034\n\ttimestamp\030\002 \001(\003R\ttimestam" +
-      "p\022\026\n\006sender\030\003 \001(\tR\006sender\"\312\003\n\020AIAnalysis" +
-      "Result\022\032\n\010analysis\030\001 \001(\tR\010analysis\022Y\n\020su" +
-      "ggested_action\030\002 \001(\0132).modl.v1.AIAnalysi" +
-      "sResult.SuggestedActionH\000R\017suggestedActi" +
-      "on\210\001\001\022\035\n\ncreated_at\030\003 \001(\003R\tcreatedAt\022!\n\014" +
-      "raw_response\030\004 \001(\tR\013rawResponse\022:\n\031was_a" +
-      "pplied_automatically\030\005 \001(\010R\027wasAppliedAu" +
-      "tomatically\022\034\n\tdismissed\030\006 \001(\010R\tdismisse" +
-      "d\022\"\n\napplied_by\030\007 \001(\tH\001R\tappliedBy\210\001\001\032[\n" +
-      "\017SuggestedAction\022,\n\022punishment_type_id\030\001" +
-      " \001(\005R\020punishmentTypeId\022\032\n\010severity\030\002 \001(\t" +
-      "R\010severityB\023\n\021_suggested_actionB\r\n\013_appl" +
-      "ied_by\"\301\t\n\023CreateTicketRequest\022\033\n\004type\030\001" +
-      " \001(\tB\007\272H\004r\002\020\001R\004type\022\'\n\007subject\030\002 \001(\tB\010\272H" +
-      "\005r\003\030\200\002H\000R\007subject\210\001\001\022/\n\013description\030\003 \001(" +
-      "\tB\010\272H\005r\003\030\220NH\001R\013description\210\001\001\022|\n\014creator" +
-      "_uuid\030\004 \001(\tBT\272HQrO2M^[0-9a-fA-F]{8}-[0-9" +
+      "oto\032\023modl/v1/media.proto\"\320\t\n\034MinecraftCr" +
+      "eateTicketRequest\022~\n\014creator_uuid\030\001 \001(\tB" +
+      "V\272HSrQ\020\0012M^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}" +
+      "-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-" +
+      "F]{12}$H\000R\013creatorUuid\210\001\001\022_\n\014creator_nam" +
+      "e\030\002 \001(\tB7\272H4r2\030\0202.^([A-Za-z0-9_]{1,16}|[" +
+      ".*+][A-Za-z0-9_]{1,15})$H\001R\013creatorName\210" +
+      "\001\001\022\035\n\004type\030\003 \001(\tB\t\272H\006r\004\020\001\030 R\004type\022\'\n\007sub" +
+      "ject\030\004 \001(\tB\010\272H\005r\003\030\200\002H\002R\007subject\210\001\001\022/\n\013de" +
+      "scription\030\005 \001(\tB\010\272H\005r\003\030\220NH\003R\013description" +
+      "\210\001\001\022\213\001\n\024reported_player_uuid\030\006 \001(\tBT\272HQr" +
+      "O2M^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-" +
+      "fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" +
+      "H\004R\022reportedPlayerUuid\210\001\001\022n\n\024reported_pl" +
+      "ayer_name\030\007 \001(\tB7\272H4r2\030\0202.^([A-Za-z0-9_]" +
+      "{1,16}|[.*+][A-Za-z0-9_]{1,15})$H\005R\022repo" +
+      "rtedPlayerName\210\001\001\0224\n\rchat_messages\030\010 \003(\t" +
+      "B\017\272H\014\222\001\t\0202\"\005r\003\030\200\004R\014chatMessages\022.\n\004tags\030" +
+      "\t \003(\tB\032\272H\027\222\001\024\020\024\"\020r\016\030@2\n(?s).*\\S.*R\004tags\022" +
+      "*\n\010priority\030\n \001(\tB\t\272H\006r\004\020\001\030 H\006R\010priority" +
+      "\210\001\001\0223\n\016created_server\030\013 \001(\tB\007\272H\004r\002\030@H\007R\r" +
+      "createdServer\210\001\001\022,\n\nreplay_url\030\014 \001(\tB\010\272H" +
+      "\005r\003\030\200\020H\010R\treplayUrl\210\001\001\0229\n\020automated_sour" +
+      "ce\030\r \001(\tB\t\272H\006r\004\020\001\030 H\tR\017automatedSource\210\001" +
+      "\001\022K\n\016voice_clip_ids\030\016 \003(\tB%\272H\"\222\001\037\020\004\030\001\"\031r" +
+      "\0272\025^[A-Za-z0-9_-]{1,64}$R\014voiceClipIds:\'" +
+      "\272H$\"\"\n\014creator_uuid\n\020automated_source\020\001B" +
+      "\017\n\r_creator_uuidB\017\n\r_creator_nameB\n\n\010_su" +
+      "bjectB\016\n\014_descriptionB\027\n\025_reported_playe" +
+      "r_uuidB\027\n\025_reported_player_nameB\013\n\t_prio" +
+      "rityB\021\n\017_created_serverB\r\n\013_replay_urlB\023" +
+      "\n\021_automated_source\"X\n\033AttachTicketEvide" +
+      "nceRequest\0229\n\005media\030\001 \003(\0132\027.modl.v1.Tick" +
+      "etMediaRefB\n\272H\007\222\001\004\010\001\020\010R\005media\"r\n\016TicketM" +
+      "ediaRef\0222\n\004kind\030\001 \001(\0162\022.modl.v1.MediaKin" +
+      "dB\n\272H\007\202\001\004\020\001 \000R\004kind\022,\n\002id\030\002 \001(\tB\034\272H\031r\0272\025" +
+      "^[A-Za-z0-9_-]{1,64}$R\002id\"S\n\034AttachTicke" +
+      "tEvidenceResponse\0223\n\010attached\030\001 \003(\0132\027.mo" +
+      "dl.v1.TicketMediaRefR\010attached\"\311\001\n\024Dismi" +
+      "ssReportRequest\022,\n\014dismissed_by\030\001 \001(\tB\t\272" +
+      "H\006r\004\020\001\030@R\013dismissedBy\022%\n\006reason\030\002 \001(\tB\010\272" +
+      "H\005r\003\030\364\003H\000R\006reason\210\001\001\022)\n\tissuer_id\030\003 \001(\tB" +
+      "\007\272H\004r\002\030@H\001R\010issuerId\210\001\001\022\030\n\007console\030\004 \001(\010" +
+      "R\007consoleB\t\n\007_reasonB\014\n\n_issuer_id\"\357\001\n\024R" +
+      "esolveReportRequest\022*\n\013resolved_by\030\001 \001(\t" +
+      "B\t\272H\006r\004\020\001\030@R\nresolvedBy\022(\n\nresolution\030\002 " +
+      "\001(\tB\010\272H\005r\003\030\364\003R\nresolution\022.\n\rpunishment_" +
+      "id\030\003 \001(\tB\t\272H\006r\004\020\001\030@R\014punishmentId\022)\n\tiss" +
+      "uer_id\030\004 \001(\tB\007\272H\004r\002\030@H\000R\010issuerId\210\001\001\022\030\n\007" +
+      "console\030\005 \001(\010R\007consoleB\014\n\n_issuer_id\"\233\002\n" +
+      "\033MinecraftClaimTicketRequest\022w\n\013player_u" +
+      "uid\030\001 \001(\tBV\272HSrQ\020\0012M^[0-9a-fA-F]{8}-[0-9" +
       "a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}" +
-      "-[0-9a-fA-F]{12}$H\002R\013creatorUuid\210\001\001\022/\n\014c" +
-      "reator_name\030\005 \001(\tB\007\272H\004r\002\030\020H\003R\013creatorNam" +
-      "e\210\001\001\0222\n\rcreator_email\030\006 \001(\tB\010\272H\005r\003\030\376\001H\004R" +
-      "\014creatorEmail\210\001\001\0225\n\024reported_player_uuid" +
-      "\030\007 \001(\tH\005R\022reportedPlayerUuid\210\001\001\022>\n\024repor" +
-      "ted_player_name\030\010 \001(\tB\007\272H\004r\002\030\020H\006R\022report" +
-      "edPlayerName\210\001\001\022F\n\rchat_messages\030\t \003(\0132\027" +
-      ".google.protobuf.StructB\010\272H\005\222\001\002\020dR\014chatM" +
-      "essages\0229\n\tform_data\030\n \001(\0132\027.google.prot" +
-      "obuf.StructH\007R\010formData\210\001\001\022C\n\013attachment" +
-      "s\030\013 \003(\0132\027.google.protobuf.StructB\010\272H\005\222\001\002" +
-      "\020\024R\013attachments\022\"\n\004tags\030\014 \003(\tB\016\272H\013\222\001\010\020\024\"" +
-      "\004r\002\030@R\004tags\022\037\n\010priority\030\r \001(\tH\010R\010priorit" +
-      "y\210\001\001\022<\n\022creator_identifier\030\016 \001(\tB\010\272H\005r\003\030" +
-      "\200\002H\tR\021creatorIdentifier\210\001\001\0221\n\022email_auth" +
-      "_enabled\030\017 \001(\010H\nR\020emailAuthEnabled\210\001\001\022P\n" +
-      "\014field_labels\030\020 \003(\0132-.modl.v1.CreateTick" +
-      "etRequest.FieldLabelsEntryR\013fieldLabels\032" +
-      ">\n\020FieldLabelsEntry\022\020\n\003key\030\001 \001(\tR\003key\022\024\n" +
-      "\005value\030\002 \001(\tR\005value:\0028\001B\n\n\010_subjectB\016\n\014_" +
-      "descriptionB\017\n\r_creator_uuidB\017\n\r_creator" +
-      "_nameB\020\n\016_creator_emailB\027\n\025_reported_pla" +
-      "yer_uuidB\027\n\025_reported_player_nameB\014\n\n_fo" +
-      "rm_dataB\013\n\t_priorityB\025\n\023_creator_identif" +
-      "ierB\025\n\023_email_auth_enabled\"\266\t\n\034Minecraft" +
-      "CreateTicketRequest\022y\n\014creator_uuid\030\001 \001(" +
-      "\tBV\272HSrQ\020\0012M^[0-9a-fA-F]{8}-[0-9a-fA-F]{" +
-      "4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-f" +
-      "A-F]{12}$R\013creatorUuid\022_\n\014creator_name\030\002" +
-      " \001(\tB7\272H4r2\030\0202.^([A-Za-z0-9_]{1,16}|[.*+" +
-      "][A-Za-z0-9_]{1,15})$H\000R\013creatorName\210\001\001\022" +
-      "\317\001\n\004type\030\003 \001(\tB\272\001\272H\266\001r\263\001\020\0012\256\001(?i)^(bug|b" +
-      "ug[ _-]?report|player|player[ _-]?report" +
-      "|chat|chat[ _-]?report|appeal|ban[ _-]?a" +
-      "ppeal|application|staff|staff[ _-]?appli" +
-      "cation|apply|support|general[ _-]?suppor" +
-      "t)$R\004type\022\'\n\007subject\030\004 \001(\tB\010\272H\005r\003\030\200\002H\001R\007" +
-      "subject\210\001\001\022/\n\013description\030\005 \001(\tB\010\272H\005r\003\030\220" +
-      "NH\002R\013description\210\001\001\022\213\001\n\024reported_player_" +
-      "uuid\030\006 \001(\tBT\272HQrO2M^[0-9a-fA-F]{8}-[0-9a" +
-      "-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-" +
-      "[0-9a-fA-F]{12}$H\003R\022reportedPlayerUuid\210\001" +
-      "\001\022>\n\024reported_player_name\030\007 \001(\tB\007\272H\004r\002\030\020" +
-      "H\004R\022reportedPlayerName\210\001\001\0224\n\rchat_messag" +
-      "es\030\010 \003(\tB\017\272H\014\222\001\t\0202\"\005r\003\030\200\004R\014chatMessages\022" +
-      "\"\n\004tags\030\t \003(\tB\016\272H\013\222\001\010\020\024\"\004r\002\030@R\004tags\022u\n\010p" +
-      "riority\030\n \001(\tBT\272HQrO2M(?i)^(low|minor|no" +
-      "rmal|medium|default|standard|high|urgent" +
-      "|critical|highest)$H\005R\010priority\210\001\001\0223\n\016cr" +
-      "eated_server\030\013 \001(\tB\007\272H\004r\002\030@H\006R\rcreatedSe" +
-      "rver\210\001\001\022,\n\nreplay_url\030\014 \001(\tB\010\272H\005r\003\030\200\020H\007R" +
-      "\treplayUrl\210\001\001B\017\n\r_creator_nameB\n\n\010_subje" +
-      "ctB\016\n\014_descriptionB\027\n\025_reported_player_u" +
-      "uidB\027\n\025_reported_player_nameB\013\n\t_priorit" +
-      "yB\021\n\017_created_serverB\r\n\013_replay_url\"\250\004\n\027" +
-      "SubmitTicketFormRequest\022\030\n\007subject\030\001 \001(\t" +
-      "R\007subject\022(\n\rcreator_email\030\002 \001(\tH\000R\014crea" +
-      "torEmail\210\001\001\0229\n\tform_data\030\003 \001(\0132\027.google." +
-      "protobuf.StructH\001R\010formData\210\001\001\0229\n\013attach" +
-      "ments\030\004 \003(\0132\027.google.protobuf.StructR\013at" +
-      "tachments\022<\n\022creator_identifier\030\005 \001(\tB\010\272" +
-      "H\005r\003\030\200\002H\002R\021creatorIdentifier\210\001\001\022T\n\014field" +
-      "_labels\030\006 \003(\01321.modl.v1.SubmitTicketForm" +
-      "Request.FieldLabelsEntryR\013fieldLabels\0221\n" +
-      "\022email_auth_enabled\030\007 \001(\010H\003R\020emailAuthEn" +
-      "abled\210\001\001\032>\n\020FieldLabelsEntry\022\020\n\003key\030\001 \001(" +
-      "\tR\003key\022\024\n\005value\030\002 \001(\tR\005value:\0028\001B\020\n\016_cre" +
-      "ator_emailB\014\n\n_form_dataB\025\n\023_creator_ide" +
-      "ntifierB\025\n\023_email_auth_enabled\"\355\003\n\023Updat" +
-      "eTicketRequest\022$\n\006status\030\001 \001(\tB\007\272H\004r\002\030 H" +
-      "\000R\006status\210\001\001\022\033\n\006locked\030\002 \001(\010H\001R\006locked\210\001" +
-      "\001\022:\n\tnew_reply\030\003 \001(\0132\030.modl.v1.AddReplyR" +
-      "equestH\002R\010newReply\210\001\001\0227\n\010new_note\030\004 \001(\0132" +
-      "\027.modl.v1.AddNoteRequestH\003R\007newNote\210\001\001\022\"" +
-      "\n\004tags\030\005 \003(\tB\016\272H\013\222\001\010\020\024\"\004r\002\030@R\004tags\0220\n\004da" +
-      "ta\030\006 \001(\0132\027.google.protobuf.StructH\004R\004dat" +
-      "a\210\001\001\022\033\n\006hidden\030\007 \001(\010H\005R\006hidden\210\001\001\022.\n\013ass" +
-      "igned_to\030\010 \003(\tB\r\272H\n\222\001\007\"\005r\003\030\200\002R\nassignedT" +
-      "o\0226\n\tassignees\030\t \001(\0132\030.modl.v1.TicketAss" +
-      "igneesR\tassigneesB\t\n\007_statusB\t\n\007_lockedB" +
-      "\014\n\n_new_replyB\013\n\t_new_noteB\007\n\005_dataB\t\n\007_" +
-      "hidden\"8\n\017TicketAssignees\022%\n\005names\030\001 \003(\t" +
-      "B\017\272H\014\222\001\t\"\007r\005\020\001\030\200\002R\005names\"\265\002\n\017AddReplyReq" +
-      "uest\022$\n\007content\030\002 \001(\tB\n\272H\007r\005\020\001\030\220NR\007conte" +
-      "nt\022C\n\013attachments\030\006 \003(\0132\027.google.protobu" +
-      "f.StructB\010\272H\005\222\001\002\020\024R\013attachments\022$\n\006actio" +
-      "n\030\007 \001(\tB\007\272H\004r\002\030@H\000R\006action\210\001\001\022<\n\022creator" +
-      "_identifier\030\010 \001(\tB\010\272H\005r\003\030\200\002H\001R\021creatorId" +
-      "entifier\210\001\001B\t\n\007_actionB\025\n\023_creator_ident" +
-      "ifierJ\004\010\001\020\002J\004\010\003\020\004J\004\010\004\020\005J\004\010\005\020\006R\004nameR\004typ" +
-      "eR\005staffR\006avatar\"\235\001\n\016AddNoteRequest\022\036\n\004t" +
-      "ext\030\001 \001(\tB\n\272H\007r\005\020\001\030\240\037R\004text\022C\n\013attachmen" +
-      "ts\030\004 \003(\0132\027.google.protobuf.StructB\010\272H\005\222\001" +
-      "\002\020\024R\013attachmentsJ\004\010\002\020\003J\004\010\003\020\004R\013issuer_nam" +
-      "eR\rissuer_avatar\"_\n\rAddTagRequest\022\033\n\003tag" +
-      "\030\001 \001(\tB\t\272H\006r\004\020\001\030@R\003tag\022\"\n\nstaff_name\030\002 \001" +
-      "(\tH\000R\tstaffName\210\001\001B\r\n\013_staff_name\"=\n\023Ass" +
-      "ignReportRequest\022&\n\010assignee\030\001 \001(\tB\n\272H\007r" +
-      "\005\020\001\030\200\002R\010assignee\"\262\002\n\027BulkTicketUpdateReq" +
-      "uest\022)\n\nticket_ids\030\001 \003(\tB\n\272H\007\222\001\004\010\001\020dR\tti" +
-      "cketIds\022\033\n\006locked\030\002 \001(\010H\000R\006locked\210\001\001\022-\n\n" +
-      "add_labels\030\003 \003(\tB\016\272H\013\222\001\010\0202\"\004r\002\030@R\taddLab" +
-      "els\0223\n\rremove_labels\030\004 \003(\tB\016\272H\013\222\001\010\0202\"\004r\002" +
-      "\030@R\014removeLabels\022*\n\tassign_to\030\005 \001(\tB\010\272H\005" +
-      "r\003\030\200\002H\001R\010assignTo\210\001\001\022\033\n\006hidden\030\006 \001(\010H\002R\006" +
-      "hidden\210\001\001B\t\n\007_lockedB\014\n\n_assign_toB\t\n\007_h" +
-      "idden\"\375\002\n\024QuickResponseRequest\022\033\n\taction" +
-      "_id\030\001 \001(\tR\010actionId\022\037\n\013category_id\030\002 \001(\t" +
-      "R\ncategoryId\0221\n\022punishment_type_id\030\003 \001(\005" +
-      "H\000R\020punishmentTypeId\210\001\001\0224\n\023punishment_se" +
-      "verity\030\004 \001(\tH\001R\022punishmentSeverity\210\001\001\022A\n" +
-      "\rcustom_values\030\005 \001(\0132\027.google.protobuf.S" +
-      "tructH\002R\014customValues\210\001\001\022(\n\rappeal_actio" +
-      "n\030\006 \001(\tH\003R\014appealAction\210\001\001B\025\n\023_punishmen" +
-      "t_type_idB\026\n\024_punishment_severityB\020\n\016_cu" +
-      "stom_valuesB\020\n\016_appeal_action\"\311\001\n\024Dismis" +
-      "sReportRequest\022,\n\014dismissed_by\030\001 \001(\tB\t\272H" +
-      "\006r\004\020\001\030@R\013dismissedBy\022%\n\006reason\030\002 \001(\tB\010\272H" +
-      "\005r\003\030\364\003H\000R\006reason\210\001\001\022)\n\tissuer_id\030\003 \001(\tB\007" +
-      "\272H\004r\002\030@H\001R\010issuerId\210\001\001\022\030\n\007console\030\004 \001(\010R" +
-      "\007consoleB\t\n\007_reasonB\014\n\n_issuer_id\"\357\001\n\024Re" +
-      "solveReportRequest\022*\n\013resolved_by\030\001 \001(\tB" +
-      "\t\272H\006r\004\020\001\030@R\nresolvedBy\022(\n\nresolution\030\002 \001" +
-      "(\tB\010\272H\005r\003\030\364\003R\nresolution\022.\n\rpunishment_i" +
-      "d\030\003 \001(\tB\t\272H\006r\004\020\001\030 R\014punishmentId\022)\n\tissu" +
-      "er_id\030\004 \001(\tB\007\272H\004r\002\030@H\000R\010issuerId\210\001\001\022\030\n\007c" +
-      "onsole\030\005 \001(\010R\007consoleB\014\n\n_issuer_id\"\233\002\n\033" +
-      "MinecraftClaimTicketRequest\022w\n\013player_uu" +
-      "id\030\001 \001(\tBV\272HSrQ\020\0012M^[0-9a-fA-F]{8}-[0-9a" +
-      "-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-" +
-      "[0-9a-fA-F]{12}$R\nplayerUuid\022Z\n\013player_n" +
-      "ame\030\002 \001(\tB9\272H6r4\020\001\030\0202.^([A-Za-z0-9_]{1,1" +
-      "6}|[.*+][A-Za-z0-9_]{1,15})$R\nplayerName" +
-      "\022\'\n\naccess_key\030\003 \001(\tB\010\272H\005r\003\030\200\001R\taccessKe" +
-      "y\"B\n\034MinecraftTicketsByIdsRequest\022\"\n\003ids" +
-      "\030\001 \003(\tB\020\272H\r\222\001\n\020d\"\006r\004\020\001\030@R\003ids\"8\n\027VerifyT" +
-      "icketCodeRequest\022\035\n\004code\030\001 \001(\tB\t\272H\006r\004\020\001\030" +
-      "@R\004code\"\234\007\n\016TicketResponse\022\016\n\002id\030\001 \001(\tR\002" +
-      "id\022\022\n\004type\030\002 \001(\tR\004type\022\032\n\010category\030\003 \001(\t" +
-      "R\010category\022\030\n\007subject\030\004 \001(\tR\007subject\022\026\n\006" +
-      "status\030\005 \001(\tR\006status\0224\n\026appeal_workflow_" +
-      "status\030\006 \001(\tR\024appealWorkflowStatus\022!\n\014cr" +
-      "eator_name\030\007 \001(\tR\013creatorName\022!\n\014creator" +
-      "_uuid\030\010 \001(\tR\013creatorUuid\022\037\n\013reported_by\030" +
-      "\t \001(\tR\nreportedBy\022\'\n\017reported_player\030\n \001" +
-      "(\tR\016reportedPlayer\0220\n\024reported_player_uu" +
-      "id\030\013 \001(\tR\022reportedPlayerUuid\022\022\n\004date\030\014 \001" +
-      "(\003R\004date\022\026\n\006locked\030\r \001(\010R\006locked\0220\n\010mess" +
-      "ages\030\016 \003(\0132\024.modl.v1.TicketReplyR\010messag" +
-      "es\022)\n\005notes\030\017 \003(\0132\023.modl.v1.TicketNoteR\005" +
-      "notes\022\022\n\004tags\030\020 \003(\tR\004tags\0224\n\tform_data\030\021" +
-      " \001(\0132\027.google.protobuf.StructR\010formData\022" +
-      "+\n\004data\030\022 \001(\0132\027.google.protobuf.StructR\004" +
-      "data\022?\n\rchat_messages\030\023 \003(\0132\032.modl.v1.Ti" +
-      "cketChatMessageR\014chatMessages\022:\n\013ai_anal" +
-      "ysis\030\024 \001(\0132\031.modl.v1.AIAnalysisResultR\na" +
-      "iAnalysis\022,\n\022email_auth_enabled\030\025 \001(\010R\020e" +
-      "mailAuthEnabled\022\026\n\006hidden\030\026 \001(\010R\006hidden\022" +
-      "\035\n\nreplay_url\030\027 \001(\tR\treplayUrl\022\037\n\013assign" +
-      "ed_to\030\030 \003(\tR\nassignedTo\022\035\n\npublic_url\030\031 " +
-      "\001(\tR\tpublicUrl\"\244\003\n\026TicketListItemRespons" +
-      "e\022\016\n\002id\030\001 \001(\tR\002id\022\030\n\007subject\030\002 \001(\tR\007subj" +
-      "ect\022\026\n\006status\030\003 \001(\tR\006status\022\037\n\013reported_" +
-      "by\030\004 \001(\tR\nreportedBy\022(\n\020reported_by_name" +
-      "\030\005 \001(\tR\016reportedByName\022\022\n\004date\030\006 \001(\003R\004da" +
-      "te\022\032\n\010category\030\007 \001(\tR\010category\022\026\n\006locked" +
-      "\030\010 \001(\010R\006locked\022\022\n\004type\030\t \001(\tR\004type\0223\n\nla" +
-      "st_reply\030\n \001(\0132\024.modl.v1.TicketReplyR\tla" +
-      "stReply\022\037\n\013reply_count\030\013 \001(\005R\nreplyCount" +
-      "\022\022\n\004tags\030\014 \003(\tR\004tags\022\037\n\013assigned_to\030\r \003(" +
-      "\tR\nassignedTo\022\026\n\006hidden\030\016 \001(\010R\006hidden\"\271\004" +
-      "\n\030PaginatedTicketsResponse\0229\n\007tickets\030\001 " +
-      "\003(\0132\037.modl.v1.TicketListItemResponseR\007ti" +
-      "ckets\022`\n\npagination\030\002 \001(\0132@.modl.v1.Pagi" +
-      "natedTicketsResponse.PaginatedTicketsPag" +
-      "inationInfoR\npagination\022W\n\007filters\030\003 \001(\013" +
-      "2=.modl.v1.PaginatedTicketsResponse.Pagi" +
-      "natedTicketsFiltersInfoR\007filters\032\301\001\n\036Pag" +
-      "inatedTicketsPaginationInfo\022\030\n\007current\030\001" +
-      " \001(\005R\007current\022\024\n\005total\030\002 \001(\005R\005total\022\024\n\005l" +
-      "imit\030\003 \001(\005R\005limit\022#\n\rtotal_tickets\030\004 \001(\003" +
-      "R\014totalTickets\022\031\n\010has_next\030\005 \001(\010R\007hasNex" +
-      "t\022\031\n\010has_prev\030\006 \001(\010R\007hasPrev\032c\n\033Paginate" +
-      "dTicketsFiltersInfo\022\026\n\006search\030\001 \001(\tR\006sea" +
-      "rch\022\026\n\006status\030\002 \001(\tR\006status\022\024\n\005types\030\003 \003" +
-      "(\tR\005types\"B\n\024TicketCountsResponse\022\022\n\004ope" +
-      "n\030\001 \001(\003R\004open\022\026\n\006closed\030\002 \001(\003R\006closed\"N\n" +
-      "\030BulkTicketUpdateResponse\022\030\n\007updated\030\001 \001" +
-      "(\005R\007updated\022\030\n\007message\030\002 \001(\tR\007message\"(\n" +
-      "\022TicketTagsResponse\022\022\n\004tags\030\001 \003(\tR\004tags\"" +
-      "\200\002\n\023QuickResponseResult\022\030\n\007success\030\001 \001(\010" +
-      "R\007success\022\030\n\007message\030\002 \001(\tR\007message\022\033\n\tt" +
-      "icket_id\030\003 \001(\tR\010ticketId\022\037\n\013action_name\030" +
-      "\004 \001(\tR\nactionName\022#\n\rticket_closed\030\005 \001(\010" +
-      "R\014ticketClosed\022+\n\021punishment_issued\030\006 \001(" +
-      "\010R\020punishmentIssued\022%\n\016appeal_outcome\030\007 " +
-      "\001(\tR\rappealOutcome\"\273\001\n\035MinecraftCreateTi" +
-      "cketResponse\022\026\n\006status\030\001 \001(\005R\006status\022\030\n\007" +
-      "success\030\002 \001(\010R\007success\022\033\n\tticket_id\030\003 \001(" +
-      "\tR\010ticketId\022\030\n\007message\030\004 \001(\tR\007message\022\"\n" +
-      "\npublic_url\030\005 \001(\tH\000R\tpublicUrl\210\001\001B\r\n\013_pu" +
-      "blic_url\"e\n\017TicketsResponse\022\026\n\006status\030\001 " +
-      "\001(\005R\006status\022:\n\007tickets\030\002 \003(\0132 .modl.v1.M" +
-      "inecraftTicketListItemR\007tickets\"\303\004\n\027Mine" +
-      "craftTicketListItem\022\016\n\002id\030\001 \001(\tR\002id\022\022\n\004t" +
-      "ype\030\002 \001(\tR\004type\022\032\n\010category\030\003 \001(\tR\010categ" +
-      "ory\022\030\n\007subject\030\004 \001(\tR\007subject\022\026\n\006status\030" +
-      "\005 \001(\tR\006status\022\037\n\013player_name\030\006 \001(\tR\nplay" +
-      "erName\022\037\n\013player_uuid\030\007 \001(\tR\nplayerUuid\022" +
-      "\032\n\010priority\030\010 \001(\tR\010priority\0223\n\023first_rep" +
-      "ly_content\030\t \001(\tH\000R\021firstReplyContent\210\001\001" +
-      "\022\037\n\013assigned_to\030\n \003(\tR\nassignedTo\022\035\n\ncre" +
-      "ated_at\030\013 \001(\003R\tcreatedAt\022\"\n\nupdated_at\030\014" +
-      " \001(\003H\001R\tupdatedAt\210\001\001\022,\n\022has_staff_respon" +
-      "se\030\r \001(\010R\020hasStaffResponse\022\026\n\006locked\030\016 \001" +
-      "(\010R\006locked\022\037\n\013reply_count\030\017 \001(\005R\nreplyCo" +
-      "unt\022\"\n\npublic_url\030\020 \001(\tH\002R\tpublicUrl\210\001\001B" +
-      "\026\n\024_first_reply_contentB\r\n\013_updated_atB\r" +
-      "\n\013_public_url\"o\n\035MinecraftTicketDetailRe" +
-      "sponse\022\026\n\006status\030\001 \001(\005R\006status\0226\n\006ticket" +
-      "\030\002 \001(\0132\036.modl.v1.MinecraftTicketDetailR\006" +
-      "ticket\"\332\004\n\025MinecraftTicketDetail\022\016\n\002id\030\001" +
-      " \001(\tR\002id\022\022\n\004type\030\002 \001(\tR\004type\022\032\n\010category" +
-      "\030\003 \001(\tR\010category\022\030\n\007subject\030\004 \001(\tR\007subje" +
-      "ct\022\026\n\006status\030\005 \001(\tR\006status\022\037\n\013player_nam" +
-      "e\030\006 \001(\tR\nplayerName\022\037\n\013player_uuid\030\007 \001(\t" +
-      "R\nplayerUuid\022\032\n\010priority\030\010 \001(\tR\010priority" +
-      "\022\037\n\013assigned_to\030\t \003(\tR\nassignedTo\0229\n\ncre" +
-      "ated_at\030\n \001(\0132\032.google.protobuf.Timestam" +
-      "pR\tcreatedAt\022>\n\nupdated_at\030\013 \001(\0132\032.googl" +
-      "e.protobuf.TimestampH\000R\tupdatedAt\210\001\001\022\026\n\006" +
-      "locked\030\014 \001(\010R\006locked\022=\n\007replies\030\r \003(\0132#." +
-      "modl.v1.MinecraftTicketDetailReplyR\007repl" +
-      "ies\022<\n\rchat_messages\030\016 \003(\0132\027.google.prot" +
-      "obuf.StructR\014chatMessages\022\"\n\nreplay_url\030" +
-      "\017 \001(\tH\001R\treplayUrl\210\001\001B\r\n\013_updated_atB\r\n\013" +
-      "_replay_url\"\332\001\n\032MinecraftTicketDetailRep" +
-      "ly\022\016\n\002id\030\001 \001(\tR\002id\022\030\n\007content\030\002 \001(\tR\007con" +
-      "tent\022\037\n\013author_name\030\003 \001(\tR\nauthorName\022\033\n" +
-      "\tauthor_id\030\004 \001(\tR\010authorId\022\031\n\010is_staff\030\005" +
-      " \001(\010R\007isStaff\0229\n\ncreated_at\030\006 \001(\0132\032.goog" +
-      "le.protobuf.TimestampR\tcreatedAt\"Y\n\017Repo" +
-      "rtsResponse\022\026\n\006status\030\001 \001(\005R\006status\022.\n\007r" +
-      "eports\030\002 \003(\0132\024.modl.v1.ReportEntryR\007repo" +
-      "rts\"\224\004\n\013ReportEntry\022\016\n\002id\030\001 \001(\tR\002id\022\022\n\004t" +
-      "ype\030\002 \001(\tR\004type\022\032\n\010category\030\003 \001(\tR\010categ" +
-      "ory\022#\n\rreporter_name\030\004 \001(\tR\014reporterName" +
-      "\022#\n\rreporter_uuid\030\005 \001(\tR\014reporterUuid\0220\n" +
-      "\024reported_player_uuid\030\006 \001(\tR\022reportedPla" +
-      "yerUuid\0220\n\024reported_player_name\030\007 \001(\tR\022r" +
-      "eportedPlayerName\022\030\n\007subject\030\010 \001(\tR\007subj" +
-      "ect\022\030\n\007content\030\t \001(\tR\007content\022\026\n\006status\030" +
-      "\n \001(\tR\006status\022\032\n\010priority\030\013 \001(\tR\010priorit" +
-      "y\022\035\n\ncreated_at\030\014 \001(\003R\tcreatedAt\022\037\n\013assi" +
-      "gned_to\030\r \003(\tR\nassignedTo\022<\n\rchat_messag" +
-      "es\030\016 \003(\0132\027.google.protobuf.StructR\014chatM" +
-      "essages\022\"\n\nreplay_url\030\017 \001(\tH\000R\treplayUrl" +
-      "\210\001\001B\r\n\013_replay_url\"n\n MinecraftReportOpe" +
-      "rationResponse\022\026\n\006status\030\001 \001(\005R\006status\022\030" +
-      "\n\007success\030\002 \001(\010R\007success\022\030\n\007message\030\003 \001(" +
-      "\tR\007message\"\315\003\n\024CreateTicketResponse\022 \n\tt" +
-      "icket_id\030\001 \001(\tH\000R\010ticketId\210\001\001\022\035\n\007message" +
-      "\030\002 \001(\tH\001R\007message\210\001\001\022K\n\006ticket\030\003 \001(\0132..m" +
-      "odl.v1.CreateTicketResponse.CreateTicket" +
-      "InfoH\002R\006ticket\210\001\001\022\030\n\007success\030\004 \001(\010R\007succ" +
-      "ess\022\"\n\npublic_url\030\005 \001(\tH\003R\tpublicUrl\210\001\001\032" +
-      "\264\001\n\020CreateTicketInfo\022\016\n\002id\030\001 \001(\tR\002id\022\022\n\004" +
-      "type\030\002 \001(\tR\004type\022\035\n\007subject\030\003 \001(\tH\000R\007sub" +
-      "ject\210\001\001\022\033\n\006status\030\004 \001(\tH\001R\006status\210\001\001\022\035\n\007" +
-      "created\030\005 \001(\tH\002R\007created\210\001\001B\n\n\010_subjectB" +
-      "\t\n\007_statusB\n\n\010_createdB\014\n\n_ticket_idB\n\n\010" +
-      "_messageB\t\n\007_ticketB\r\n\013_public_url\"\310\010\n\024P" +
-      "ublicTicketResponse\022\016\n\002id\030\001 \001(\tR\002id\022\025\n\010i" +
-      "d_alias\030\002 \001(\tR\003_id\022\022\n\004type\030\003 \001(\tR\004type\022\030" +
-      "\n\007subject\030\004 \001(\tR\007subject\022\026\n\006status\030\005 \001(\t" +
-      "R\006status\022!\n\014creator_name\030\006 \001(\tR\013creatorN" +
-      "ame\022\030\n\007creator\030\007 \001(\tR\007creator\022!\n\014creator" +
-      "_uuid\030\010 \001(\tR\013creatorUuid\022\037\n\013reported_by\030" +
-      "\t \001(\tR\nreportedBy\0224\n\007created\030\n \001(\0132\032.goo" +
-      "gle.protobuf.TimestampR\007created\022.\n\004date\030" +
-      "\013 \001(\0132\032.google.protobuf.TimestampR\004date\022" +
-      "\032\n\010category\030\014 \001(\tR\010category\022\026\n\006locked\030\r " +
-      "\001(\010R\006locked\0224\n\007replies\030\016 \003(\0132\032.modl.v1.P" +
-      "ublicTicketReplyR\007replies\0226\n\010messages\030\017 " +
-      "\003(\0132\032.modl.v1.PublicTicketReplyR\010message" +
-      "s\022/\n\005notes\030\020 \003(\0132\031.modl.v1.PublicTicketN" +
-      "oteR\005notes\022\022\n\004tags\030\021 \003(\tR\004tags\022+\n\004data\030\022" +
-      " \001(\0132\027.google.protobuf.StructR\004data\0224\n\tf" +
-      "orm_data\030\023 \001(\0132\027.google.protobuf.StructR" +
-      "\010formData\022\'\n\017reported_player\030\024 \001(\tR\016repo" +
-      "rtedPlayer\0220\n\024reported_player_uuid\030\025 \001(\t" +
-      "R\022reportedPlayerUuid\022Z\n\rchat_messages\030\026 " +
-      "\003(\01325.modl.v1.PublicTicketResponse.Publi" +
-      "cTicketChatMessageR\014chatMessages\022,\n\022emai" +
-      "l_auth_enabled\030\027 \001(\010R\020emailAuthEnabled\022%" +
-      "\n\016creator_linked\030\030 \001(\010R\rcreatorLinked\032\205\001" +
-      "\n\027PublicTicketChatMessage\022\030\n\007content\030\001 \001" +
-      "(\tR\007content\0228\n\ttimestamp\030\002 \001(\0132\032.google." +
-      "protobuf.TimestampR\ttimestamp\022\026\n\006sender\030" +
-      "\003 \001(\tR\006sender\"\257\001\n\"TicketVerificationRequ" +
-      "iredResponse\0223\n\025requires_verification\030\001 " +
-      "\001(\010R\024requiresVerification\022\035\n\nemail_hint\030" +
-      "\002 \001(\tR\temailHint\022\033\n\tticket_id\030\003 \001(\tR\010tic" +
-      "ketId\022\030\n\007message\030\004 \001(\tR\007message\"\300\001\n\032Publ" +
-      "icTicketStatusResponse\022\016\n\002id\030\001 \001(\tR\002id\022\022" +
-      "\n\004type\030\002 \001(\tR\004type\022\030\n\007subject\030\003 \001(\tR\007sub" +
-      "ject\022\026\n\006status\030\004 \001(\tR\006status\0224\n\007created\030" +
-      "\005 \001(\0132\032.google.protobuf.TimestampR\007creat" +
-      "ed\022\026\n\006locked\030\006 \001(\010R\006locked\"~\n\026AddTicketR" +
-      "eplyResponse\022\030\n\007success\030\001 \001(\010R\007success\022\030" +
-      "\n\007message\030\002 \001(\tR\007message\0220\n\005reply\030\003 \001(\0132" +
-      "\032.modl.v1.PublicTicketReplyR\005reply\"\200\002\n\032S" +
-      "ubmitPublicTicketResponse\022\030\n\007success\030\001 \001" +
-      "(\010R\007success\022\030\n\007message\030\002 \001(\tR\007message\022R\n" +
-      "\006ticket\030\003 \001(\0132:.modl.v1.SubmitPublicTick" +
-      "etResponse.SubmitPublicTicketInfoR\006ticke" +
-      "t\032Z\n\026SubmitPublicTicketInfo\022\016\n\002id\030\001 \001(\tR" +
-      "\002id\022\030\n\007subject\030\002 \001(\tR\007subject\022\026\n\006status\030" +
-      "\003 \001(\tR\006status\"|\n\'PublicTicketVerificatio" +
-      "nRequestResponse\022\030\n\007success\030\001 \001(\010R\007succe" +
-      "ss\022\030\n\007message\030\002 \001(\tR\007message\022\035\n\nemail_hi" +
-      "nt\030\003 \001(\tR\temailHint\"l\n PublicTicketVerif" +
-      "icationResponse\022\030\n\007success\030\001 \001(\010R\007succes" +
-      "s\022\024\n\005token\030\002 \001(\tR\005token\022\030\n\007message\030\003 \001(\t" +
-      "R\007message\"\313\001\n\023ClaimTicketResponse\022\030\n\007mes" +
-      "sage\030\001 \001(\tR\007message\022\033\n\tticket_id\030\002 \001(\tR\010" +
-      "ticketId\022\030\n\007subject\030\003 \001(\tR\007subject\022\026\n\006st" +
-      "atus\030\004 \001(\005R\006status\022\030\n\007success\030\005 \001(\010R\007suc" +
-      "cess\022\"\n\npublic_url\030\006 \001(\tH\000R\tpublicUrl\210\001\001" +
-      "B\r\n\013_public_url\"\313\002\n\032SubscriptionUpdateRe" +
-      "sponse\022\016\n\002id\030\001 \001(\tR\002id\022\033\n\tticket_id\030\002 \001(" +
-      "\tR\010ticketId\022!\n\014ticket_title\030\003 \001(\tR\013ticke" +
-      "tTitle\022#\n\rreply_content\030\004 \001(\tR\014replyCont" +
-      "ent\022\031\n\010reply_by\030\005 \001(\tR\007replyBy\022\031\n\010reply_" +
-      "at\030\006 \001(\003R\007replyAt\022$\n\016is_staff_reply\030\007 \001(" +
-      "\010R\014isStaffReply\022\027\n\007is_read\030\010 \001(\010R\006isRead" +
-      "\022.\n\020additional_count\030\t \001(\005H\000R\017additional" +
-      "Count\210\001\001B\023\n\021_additional_count\"\201\001\n\032Ticket" +
-      "SubscriptionResponse\022\033\n\tticket_id\030\001 \001(\tR" +
-      "\010ticketId\022!\n\014ticket_title\030\002 \001(\tR\013ticketT" +
-      "itle\022#\n\rsubscribed_at\030\003 \001(\003R\014subscribedA" +
-      "t\"h\n\033TicketSubscriptionsResponse\022I\n\rsubs" +
-      "criptions\030\001 \003(\0132#.modl.v1.TicketSubscrip" +
-      "tionResponseR\rsubscriptions\"\\\n\033Subscript" +
-      "ionUpdatesResponse\022=\n\007updates\030\001 \003(\0132#.mo" +
-      "dl.v1.SubscriptionUpdateResponseR\007update" +
-      "s\"<\n DeleteTicketSubscriptionResponse\022\030\n" +
-      "\007message\030\001 \001(\tR\007message\"Z\n\"MarkSubscript" +
-      "ionUpdateReadResponse\022\030\n\007message\030\001 \001(\tR\007" +
-      "message\022\032\n\010modified\030\002 \001(\010R\010modified\">\n\"M" +
-      "arkTicketSubscriptionReadResponse\022\030\n\007mes" +
-      "sage\030\001 \001(\tR\007messageBa\n\025gg.modl.proto.mod" +
-      "l.v1B\013TicketProtoP\001\242\002\003MXX\252\002\007Modl.V1\312\002\007Mo",
-      "dl\\V1\342\002\023Modl\\V1\\GPBMetadata\352\002\010Modl::V1b\006" +
-      "proto3"
+      "-[0-9a-fA-F]{12}$R\nplayerUuid\022Z\n\013player_" +
+      "name\030\002 \001(\tB9\272H6r4\020\001\030\0202.^([A-Za-z0-9_]{1," +
+      "16}|[.*+][A-Za-z0-9_]{1,15})$R\nplayerNam" +
+      "e\022\'\n\naccess_key\030\003 \001(\tB\010\272H\005r\003\030\200\001R\taccessK" +
+      "ey\"N\n\034MinecraftTicketsByIdsRequest\022.\n\003id" +
+      "s\030\001 \003(\tB\034\272H\031\222\001\026\020d\"\022r\020\020\001\030@2\n(?s).*\\S.*R\003i" +
+      "ds\"\273\001\n\035MinecraftCreateTicketResponse\022\026\n\006" +
+      "status\030\001 \001(\005R\006status\022\030\n\007success\030\002 \001(\010R\007s" +
+      "uccess\022\033\n\tticket_id\030\003 \001(\tR\010ticketId\022\030\n\007m" +
+      "essage\030\004 \001(\tR\007message\022\"\n\npublic_url\030\005 \001(" +
+      "\tH\000R\tpublicUrl\210\001\001B\r\n\013_public_url\"e\n\017Tick" +
+      "etsResponse\022\026\n\006status\030\001 \001(\005R\006status\022:\n\007t" +
+      "ickets\030\002 \003(\0132 .modl.v1.MinecraftTicketLi" +
+      "stItemR\007tickets\"\303\004\n\027MinecraftTicketListI" +
+      "tem\022\016\n\002id\030\001 \001(\tR\002id\022\022\n\004type\030\002 \001(\tR\004type\022" +
+      "\032\n\010category\030\003 \001(\tR\010category\022\030\n\007subject\030\004" +
+      " \001(\tR\007subject\022\026\n\006status\030\005 \001(\tR\006status\022\037\n" +
+      "\013player_name\030\006 \001(\tR\nplayerName\022\037\n\013player" +
+      "_uuid\030\007 \001(\tR\nplayerUuid\022\032\n\010priority\030\010 \001(" +
+      "\tR\010priority\0223\n\023first_reply_content\030\t \001(\t" +
+      "H\000R\021firstReplyContent\210\001\001\022\037\n\013assigned_to\030" +
+      "\n \003(\tR\nassignedTo\022\035\n\ncreated_at\030\013 \001(\003R\tc" +
+      "reatedAt\022\"\n\nupdated_at\030\014 \001(\003H\001R\tupdatedA" +
+      "t\210\001\001\022,\n\022has_staff_response\030\r \001(\010R\020hasSta" +
+      "ffResponse\022\026\n\006locked\030\016 \001(\010R\006locked\022\037\n\013re" +
+      "ply_count\030\017 \001(\005R\nreplyCount\022\"\n\npublic_ur" +
+      "l\030\020 \001(\tH\002R\tpublicUrl\210\001\001B\026\n\024_first_reply_" +
+      "contentB\r\n\013_updated_atB\r\n\013_public_url\"o\n" +
+      "\035MinecraftTicketDetailResponse\022\026\n\006status" +
+      "\030\001 \001(\005R\006status\0226\n\006ticket\030\002 \001(\0132\036.modl.v1" +
+      ".MinecraftTicketDetailR\006ticket\"\332\004\n\025Minec" +
+      "raftTicketDetail\022\016\n\002id\030\001 \001(\tR\002id\022\022\n\004type" +
+      "\030\002 \001(\tR\004type\022\032\n\010category\030\003 \001(\tR\010category" +
+      "\022\030\n\007subject\030\004 \001(\tR\007subject\022\026\n\006status\030\005 \001" +
+      "(\tR\006status\022\037\n\013player_name\030\006 \001(\tR\nplayerN" +
+      "ame\022\037\n\013player_uuid\030\007 \001(\tR\nplayerUuid\022\032\n\010" +
+      "priority\030\010 \001(\tR\010priority\022\037\n\013assigned_to\030" +
+      "\t \003(\tR\nassignedTo\0229\n\ncreated_at\030\n \001(\0132\032." +
+      "google.protobuf.TimestampR\tcreatedAt\022>\n\n" +
+      "updated_at\030\013 \001(\0132\032.google.protobuf.Times" +
+      "tampH\000R\tupdatedAt\210\001\001\022\026\n\006locked\030\014 \001(\010R\006lo" +
+      "cked\022=\n\007replies\030\r \003(\0132#.modl.v1.Minecraf" +
+      "tTicketDetailReplyR\007replies\022<\n\rchat_mess" +
+      "ages\030\016 \003(\0132\027.google.protobuf.StructR\014cha" +
+      "tMessages\022\"\n\nreplay_url\030\017 \001(\tH\001R\treplayU" +
+      "rl\210\001\001B\r\n\013_updated_atB\r\n\013_replay_url\"\332\001\n\032" +
+      "MinecraftTicketDetailReply\022\016\n\002id\030\001 \001(\tR\002" +
+      "id\022\030\n\007content\030\002 \001(\tR\007content\022\037\n\013author_n" +
+      "ame\030\003 \001(\tR\nauthorName\022\033\n\tauthor_id\030\004 \001(\t" +
+      "R\010authorId\022\031\n\010is_staff\030\005 \001(\010R\007isStaff\0229\n" +
+      "\ncreated_at\030\006 \001(\0132\032.google.protobuf.Time" +
+      "stampR\tcreatedAt\"Y\n\017ReportsResponse\022\026\n\006s" +
+      "tatus\030\001 \001(\005R\006status\022.\n\007reports\030\002 \003(\0132\024.m" +
+      "odl.v1.ReportEntryR\007reports\"\224\004\n\013ReportEn" +
+      "try\022\016\n\002id\030\001 \001(\tR\002id\022\022\n\004type\030\002 \001(\tR\004type\022" +
+      "\032\n\010category\030\003 \001(\tR\010category\022#\n\rreporter_" +
+      "name\030\004 \001(\tR\014reporterName\022#\n\rreporter_uui" +
+      "d\030\005 \001(\tR\014reporterUuid\0220\n\024reported_player" +
+      "_uuid\030\006 \001(\tR\022reportedPlayerUuid\0220\n\024repor" +
+      "ted_player_name\030\007 \001(\tR\022reportedPlayerNam" +
+      "e\022\030\n\007subject\030\010 \001(\tR\007subject\022\030\n\007content\030\t" +
+      " \001(\tR\007content\022\026\n\006status\030\n \001(\tR\006status\022\032\n" +
+      "\010priority\030\013 \001(\tR\010priority\022\035\n\ncreated_at\030" +
+      "\014 \001(\003R\tcreatedAt\022\037\n\013assigned_to\030\r \003(\tR\na" +
+      "ssignedTo\022<\n\rchat_messages\030\016 \003(\0132\027.googl" +
+      "e.protobuf.StructR\014chatMessages\022\"\n\nrepla" +
+      "y_url\030\017 \001(\tH\000R\treplayUrl\210\001\001B\r\n\013_replay_u" +
+      "rl\"n\n MinecraftReportOperationResponse\022\026" +
+      "\n\006status\030\001 \001(\005R\006status\022\030\n\007success\030\002 \001(\010R" +
+      "\007success\022\030\n\007message\030\003 \001(\tR\007message\"\313\001\n\023C" +
+      "laimTicketResponse\022\030\n\007message\030\001 \001(\tR\007mes" +
+      "sage\022\033\n\tticket_id\030\002 \001(\tR\010ticketId\022\030\n\007sub" +
+      "ject\030\003 \001(\tR\007subject\022\026\n\006status\030\004 \001(\005R\006sta" +
+      "tus\022\030\n\007success\030\005 \001(\010R\007success\022\"\n\npublic_" +
+      "url\030\006 \001(\tH\000R\tpublicUrl\210\001\001B\r\n\013_public_url" +
+      "Ba\n\025gg.modl.proto.modl.v1B\013TicketProtoP\001" +
+      "\242\002\003MXX\252\002\007Modl.V1\312\002\007Modl\\V1\342\002\023Modl\\V1\\GPB" +
+      "Metadata\352\002\010Modl::V1b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -754,386 +266,125 @@ public final class TicketProto extends com.google.protobuf.GeneratedFile {
           com.google.protobuf.StructProto.getDescriptor(),
           com.google.protobuf.TimestampProto.getDescriptor(),
           com.buf.validate.ValidateProto.getDescriptor(),
+          gg.modl.proto.modl.v1.MediaProto.getDescriptor(),
         });
-    internal_static_modl_v1_TicketReply_descriptor =
-      getDescriptor().getMessageType(0);
-    internal_static_modl_v1_TicketReply_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketReply_descriptor,
-        new java.lang.String[] { "Id", "Name", "Avatar", "Content", "Type", "Created", "Staff", "Action", "Attachments", "CreatorIdentifier", });
-    internal_static_modl_v1_TicketNote_descriptor =
-      getDescriptor().getMessageType(1);
-    internal_static_modl_v1_TicketNote_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketNote_descriptor,
-        new java.lang.String[] { "Text", "IssuerName", "Date", "Attachments", });
-    internal_static_modl_v1_PublicTicketReply_descriptor =
-      getDescriptor().getMessageType(2);
-    internal_static_modl_v1_PublicTicketReply_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_PublicTicketReply_descriptor,
-        new java.lang.String[] { "Id", "Name", "Avatar", "Content", "Type", "Created", "Staff", "Action", "Attachments", "CreatorIdentifier", });
-    internal_static_modl_v1_PublicTicketNote_descriptor =
-      getDescriptor().getMessageType(3);
-    internal_static_modl_v1_PublicTicketNote_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_PublicTicketNote_descriptor,
-        new java.lang.String[] { "Text", "IssuerName", "IssuerAvatar", "Date", });
-    internal_static_modl_v1_TicketChatMessage_descriptor =
-      getDescriptor().getMessageType(4);
-    internal_static_modl_v1_TicketChatMessage_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketChatMessage_descriptor,
-        new java.lang.String[] { "Content", "Timestamp", "Sender", });
-    internal_static_modl_v1_AIAnalysisResult_descriptor =
-      getDescriptor().getMessageType(5);
-    internal_static_modl_v1_AIAnalysisResult_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_AIAnalysisResult_descriptor,
-        new java.lang.String[] { "Analysis", "SuggestedAction", "CreatedAt", "RawResponse", "WasAppliedAutomatically", "Dismissed", "AppliedBy", });
-    internal_static_modl_v1_AIAnalysisResult_SuggestedAction_descriptor =
-      internal_static_modl_v1_AIAnalysisResult_descriptor.getNestedType(0);
-    internal_static_modl_v1_AIAnalysisResult_SuggestedAction_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_AIAnalysisResult_SuggestedAction_descriptor,
-        new java.lang.String[] { "PunishmentTypeId", "Severity", });
-    internal_static_modl_v1_CreateTicketRequest_descriptor =
-      getDescriptor().getMessageType(6);
-    internal_static_modl_v1_CreateTicketRequest_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_CreateTicketRequest_descriptor,
-        new java.lang.String[] { "Type", "Subject", "Description", "CreatorUuid", "CreatorName", "CreatorEmail", "ReportedPlayerUuid", "ReportedPlayerName", "ChatMessages", "FormData", "Attachments", "Tags", "Priority", "CreatorIdentifier", "EmailAuthEnabled", "FieldLabels", });
-    internal_static_modl_v1_CreateTicketRequest_FieldLabelsEntry_descriptor =
-      internal_static_modl_v1_CreateTicketRequest_descriptor.getNestedType(0);
-    internal_static_modl_v1_CreateTicketRequest_FieldLabelsEntry_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_CreateTicketRequest_FieldLabelsEntry_descriptor,
-        new java.lang.String[] { "Key", "Value", });
     internal_static_modl_v1_MinecraftCreateTicketRequest_descriptor =
-      getDescriptor().getMessageType(7);
+      getDescriptor().getMessageType(0);
     internal_static_modl_v1_MinecraftCreateTicketRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_MinecraftCreateTicketRequest_descriptor,
-        new java.lang.String[] { "CreatorUuid", "CreatorName", "Type", "Subject", "Description", "ReportedPlayerUuid", "ReportedPlayerName", "ChatMessages", "Tags", "Priority", "CreatedServer", "ReplayUrl", });
-    internal_static_modl_v1_SubmitTicketFormRequest_descriptor =
-      getDescriptor().getMessageType(8);
-    internal_static_modl_v1_SubmitTicketFormRequest_fieldAccessorTable = new
+        new java.lang.String[] { "CreatorUuid", "CreatorName", "Type", "Subject", "Description", "ReportedPlayerUuid", "ReportedPlayerName", "ChatMessages", "Tags", "Priority", "CreatedServer", "ReplayUrl", "AutomatedSource", "VoiceClipIds", });
+    internal_static_modl_v1_AttachTicketEvidenceRequest_descriptor =
+      getDescriptor().getMessageType(1);
+    internal_static_modl_v1_AttachTicketEvidenceRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_SubmitTicketFormRequest_descriptor,
-        new java.lang.String[] { "Subject", "CreatorEmail", "FormData", "Attachments", "CreatorIdentifier", "FieldLabels", "EmailAuthEnabled", });
-    internal_static_modl_v1_SubmitTicketFormRequest_FieldLabelsEntry_descriptor =
-      internal_static_modl_v1_SubmitTicketFormRequest_descriptor.getNestedType(0);
-    internal_static_modl_v1_SubmitTicketFormRequest_FieldLabelsEntry_fieldAccessorTable = new
+        internal_static_modl_v1_AttachTicketEvidenceRequest_descriptor,
+        new java.lang.String[] { "Media", });
+    internal_static_modl_v1_TicketMediaRef_descriptor =
+      getDescriptor().getMessageType(2);
+    internal_static_modl_v1_TicketMediaRef_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_SubmitTicketFormRequest_FieldLabelsEntry_descriptor,
-        new java.lang.String[] { "Key", "Value", });
-    internal_static_modl_v1_UpdateTicketRequest_descriptor =
-      getDescriptor().getMessageType(9);
-    internal_static_modl_v1_UpdateTicketRequest_fieldAccessorTable = new
+        internal_static_modl_v1_TicketMediaRef_descriptor,
+        new java.lang.String[] { "Kind", "Id", });
+    internal_static_modl_v1_AttachTicketEvidenceResponse_descriptor =
+      getDescriptor().getMessageType(3);
+    internal_static_modl_v1_AttachTicketEvidenceResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_UpdateTicketRequest_descriptor,
-        new java.lang.String[] { "Status", "Locked", "NewReply", "NewNote", "Tags", "Data", "Hidden", "AssignedTo", "Assignees", });
-    internal_static_modl_v1_TicketAssignees_descriptor =
-      getDescriptor().getMessageType(10);
-    internal_static_modl_v1_TicketAssignees_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketAssignees_descriptor,
-        new java.lang.String[] { "Names", });
-    internal_static_modl_v1_AddReplyRequest_descriptor =
-      getDescriptor().getMessageType(11);
-    internal_static_modl_v1_AddReplyRequest_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_AddReplyRequest_descriptor,
-        new java.lang.String[] { "Content", "Attachments", "Action", "CreatorIdentifier", });
-    internal_static_modl_v1_AddNoteRequest_descriptor =
-      getDescriptor().getMessageType(12);
-    internal_static_modl_v1_AddNoteRequest_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_AddNoteRequest_descriptor,
-        new java.lang.String[] { "Text", "Attachments", });
-    internal_static_modl_v1_AddTagRequest_descriptor =
-      getDescriptor().getMessageType(13);
-    internal_static_modl_v1_AddTagRequest_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_AddTagRequest_descriptor,
-        new java.lang.String[] { "Tag", "StaffName", });
-    internal_static_modl_v1_AssignReportRequest_descriptor =
-      getDescriptor().getMessageType(14);
-    internal_static_modl_v1_AssignReportRequest_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_AssignReportRequest_descriptor,
-        new java.lang.String[] { "Assignee", });
-    internal_static_modl_v1_BulkTicketUpdateRequest_descriptor =
-      getDescriptor().getMessageType(15);
-    internal_static_modl_v1_BulkTicketUpdateRequest_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_BulkTicketUpdateRequest_descriptor,
-        new java.lang.String[] { "TicketIds", "Locked", "AddLabels", "RemoveLabels", "AssignTo", "Hidden", });
-    internal_static_modl_v1_QuickResponseRequest_descriptor =
-      getDescriptor().getMessageType(16);
-    internal_static_modl_v1_QuickResponseRequest_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_QuickResponseRequest_descriptor,
-        new java.lang.String[] { "ActionId", "CategoryId", "PunishmentTypeId", "PunishmentSeverity", "CustomValues", "AppealAction", });
+        internal_static_modl_v1_AttachTicketEvidenceResponse_descriptor,
+        new java.lang.String[] { "Attached", });
     internal_static_modl_v1_DismissReportRequest_descriptor =
-      getDescriptor().getMessageType(17);
+      getDescriptor().getMessageType(4);
     internal_static_modl_v1_DismissReportRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_DismissReportRequest_descriptor,
         new java.lang.String[] { "DismissedBy", "Reason", "IssuerId", "Console", });
     internal_static_modl_v1_ResolveReportRequest_descriptor =
-      getDescriptor().getMessageType(18);
+      getDescriptor().getMessageType(5);
     internal_static_modl_v1_ResolveReportRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_ResolveReportRequest_descriptor,
         new java.lang.String[] { "ResolvedBy", "Resolution", "PunishmentId", "IssuerId", "Console", });
     internal_static_modl_v1_MinecraftClaimTicketRequest_descriptor =
-      getDescriptor().getMessageType(19);
+      getDescriptor().getMessageType(6);
     internal_static_modl_v1_MinecraftClaimTicketRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_MinecraftClaimTicketRequest_descriptor,
         new java.lang.String[] { "PlayerUuid", "PlayerName", "AccessKey", });
     internal_static_modl_v1_MinecraftTicketsByIdsRequest_descriptor =
-      getDescriptor().getMessageType(20);
+      getDescriptor().getMessageType(7);
     internal_static_modl_v1_MinecraftTicketsByIdsRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_MinecraftTicketsByIdsRequest_descriptor,
         new java.lang.String[] { "Ids", });
-    internal_static_modl_v1_VerifyTicketCodeRequest_descriptor =
-      getDescriptor().getMessageType(21);
-    internal_static_modl_v1_VerifyTicketCodeRequest_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_VerifyTicketCodeRequest_descriptor,
-        new java.lang.String[] { "Code", });
-    internal_static_modl_v1_TicketResponse_descriptor =
-      getDescriptor().getMessageType(22);
-    internal_static_modl_v1_TicketResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketResponse_descriptor,
-        new java.lang.String[] { "Id", "Type", "Category", "Subject", "Status", "AppealWorkflowStatus", "CreatorName", "CreatorUuid", "ReportedBy", "ReportedPlayer", "ReportedPlayerUuid", "Date", "Locked", "Messages", "Notes", "Tags", "FormData", "Data", "ChatMessages", "AiAnalysis", "EmailAuthEnabled", "Hidden", "ReplayUrl", "AssignedTo", "PublicUrl", });
-    internal_static_modl_v1_TicketListItemResponse_descriptor =
-      getDescriptor().getMessageType(23);
-    internal_static_modl_v1_TicketListItemResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketListItemResponse_descriptor,
-        new java.lang.String[] { "Id", "Subject", "Status", "ReportedBy", "ReportedByName", "Date", "Category", "Locked", "Type", "LastReply", "ReplyCount", "Tags", "AssignedTo", "Hidden", });
-    internal_static_modl_v1_PaginatedTicketsResponse_descriptor =
-      getDescriptor().getMessageType(24);
-    internal_static_modl_v1_PaginatedTicketsResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_PaginatedTicketsResponse_descriptor,
-        new java.lang.String[] { "Tickets", "Pagination", "Filters", });
-    internal_static_modl_v1_PaginatedTicketsResponse_PaginatedTicketsPaginationInfo_descriptor =
-      internal_static_modl_v1_PaginatedTicketsResponse_descriptor.getNestedType(0);
-    internal_static_modl_v1_PaginatedTicketsResponse_PaginatedTicketsPaginationInfo_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_PaginatedTicketsResponse_PaginatedTicketsPaginationInfo_descriptor,
-        new java.lang.String[] { "Current", "Total", "Limit", "TotalTickets", "HasNext", "HasPrev", });
-    internal_static_modl_v1_PaginatedTicketsResponse_PaginatedTicketsFiltersInfo_descriptor =
-      internal_static_modl_v1_PaginatedTicketsResponse_descriptor.getNestedType(1);
-    internal_static_modl_v1_PaginatedTicketsResponse_PaginatedTicketsFiltersInfo_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_PaginatedTicketsResponse_PaginatedTicketsFiltersInfo_descriptor,
-        new java.lang.String[] { "Search", "Status", "Types", });
-    internal_static_modl_v1_TicketCountsResponse_descriptor =
-      getDescriptor().getMessageType(25);
-    internal_static_modl_v1_TicketCountsResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketCountsResponse_descriptor,
-        new java.lang.String[] { "Open", "Closed", });
-    internal_static_modl_v1_BulkTicketUpdateResponse_descriptor =
-      getDescriptor().getMessageType(26);
-    internal_static_modl_v1_BulkTicketUpdateResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_BulkTicketUpdateResponse_descriptor,
-        new java.lang.String[] { "Updated", "Message", });
-    internal_static_modl_v1_TicketTagsResponse_descriptor =
-      getDescriptor().getMessageType(27);
-    internal_static_modl_v1_TicketTagsResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketTagsResponse_descriptor,
-        new java.lang.String[] { "Tags", });
-    internal_static_modl_v1_QuickResponseResult_descriptor =
-      getDescriptor().getMessageType(28);
-    internal_static_modl_v1_QuickResponseResult_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_QuickResponseResult_descriptor,
-        new java.lang.String[] { "Success", "Message", "TicketId", "ActionName", "TicketClosed", "PunishmentIssued", "AppealOutcome", });
     internal_static_modl_v1_MinecraftCreateTicketResponse_descriptor =
-      getDescriptor().getMessageType(29);
+      getDescriptor().getMessageType(8);
     internal_static_modl_v1_MinecraftCreateTicketResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_MinecraftCreateTicketResponse_descriptor,
         new java.lang.String[] { "Status", "Success", "TicketId", "Message", "PublicUrl", });
     internal_static_modl_v1_TicketsResponse_descriptor =
-      getDescriptor().getMessageType(30);
+      getDescriptor().getMessageType(9);
     internal_static_modl_v1_TicketsResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_TicketsResponse_descriptor,
         new java.lang.String[] { "Status", "Tickets", });
     internal_static_modl_v1_MinecraftTicketListItem_descriptor =
-      getDescriptor().getMessageType(31);
+      getDescriptor().getMessageType(10);
     internal_static_modl_v1_MinecraftTicketListItem_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_MinecraftTicketListItem_descriptor,
         new java.lang.String[] { "Id", "Type", "Category", "Subject", "Status", "PlayerName", "PlayerUuid", "Priority", "FirstReplyContent", "AssignedTo", "CreatedAt", "UpdatedAt", "HasStaffResponse", "Locked", "ReplyCount", "PublicUrl", });
     internal_static_modl_v1_MinecraftTicketDetailResponse_descriptor =
-      getDescriptor().getMessageType(32);
+      getDescriptor().getMessageType(11);
     internal_static_modl_v1_MinecraftTicketDetailResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_MinecraftTicketDetailResponse_descriptor,
         new java.lang.String[] { "Status", "Ticket", });
     internal_static_modl_v1_MinecraftTicketDetail_descriptor =
-      getDescriptor().getMessageType(33);
+      getDescriptor().getMessageType(12);
     internal_static_modl_v1_MinecraftTicketDetail_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_MinecraftTicketDetail_descriptor,
         new java.lang.String[] { "Id", "Type", "Category", "Subject", "Status", "PlayerName", "PlayerUuid", "Priority", "AssignedTo", "CreatedAt", "UpdatedAt", "Locked", "Replies", "ChatMessages", "ReplayUrl", });
     internal_static_modl_v1_MinecraftTicketDetailReply_descriptor =
-      getDescriptor().getMessageType(34);
+      getDescriptor().getMessageType(13);
     internal_static_modl_v1_MinecraftTicketDetailReply_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_MinecraftTicketDetailReply_descriptor,
         new java.lang.String[] { "Id", "Content", "AuthorName", "AuthorId", "IsStaff", "CreatedAt", });
     internal_static_modl_v1_ReportsResponse_descriptor =
-      getDescriptor().getMessageType(35);
+      getDescriptor().getMessageType(14);
     internal_static_modl_v1_ReportsResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_ReportsResponse_descriptor,
         new java.lang.String[] { "Status", "Reports", });
     internal_static_modl_v1_ReportEntry_descriptor =
-      getDescriptor().getMessageType(36);
+      getDescriptor().getMessageType(15);
     internal_static_modl_v1_ReportEntry_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_ReportEntry_descriptor,
         new java.lang.String[] { "Id", "Type", "Category", "ReporterName", "ReporterUuid", "ReportedPlayerUuid", "ReportedPlayerName", "Subject", "Content", "Status", "Priority", "CreatedAt", "AssignedTo", "ChatMessages", "ReplayUrl", });
     internal_static_modl_v1_MinecraftReportOperationResponse_descriptor =
-      getDescriptor().getMessageType(37);
+      getDescriptor().getMessageType(16);
     internal_static_modl_v1_MinecraftReportOperationResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_MinecraftReportOperationResponse_descriptor,
         new java.lang.String[] { "Status", "Success", "Message", });
-    internal_static_modl_v1_CreateTicketResponse_descriptor =
-      getDescriptor().getMessageType(38);
-    internal_static_modl_v1_CreateTicketResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_CreateTicketResponse_descriptor,
-        new java.lang.String[] { "TicketId", "Message", "Ticket", "Success", "PublicUrl", });
-    internal_static_modl_v1_CreateTicketResponse_CreateTicketInfo_descriptor =
-      internal_static_modl_v1_CreateTicketResponse_descriptor.getNestedType(0);
-    internal_static_modl_v1_CreateTicketResponse_CreateTicketInfo_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_CreateTicketResponse_CreateTicketInfo_descriptor,
-        new java.lang.String[] { "Id", "Type", "Subject", "Status", "Created", });
-    internal_static_modl_v1_PublicTicketResponse_descriptor =
-      getDescriptor().getMessageType(39);
-    internal_static_modl_v1_PublicTicketResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_PublicTicketResponse_descriptor,
-        new java.lang.String[] { "Id", "IdAlias", "Type", "Subject", "Status", "CreatorName", "Creator", "CreatorUuid", "ReportedBy", "Created", "Date", "Category", "Locked", "Replies", "Messages", "Notes", "Tags", "Data", "FormData", "ReportedPlayer", "ReportedPlayerUuid", "ChatMessages", "EmailAuthEnabled", "CreatorLinked", });
-    internal_static_modl_v1_PublicTicketResponse_PublicTicketChatMessage_descriptor =
-      internal_static_modl_v1_PublicTicketResponse_descriptor.getNestedType(0);
-    internal_static_modl_v1_PublicTicketResponse_PublicTicketChatMessage_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_PublicTicketResponse_PublicTicketChatMessage_descriptor,
-        new java.lang.String[] { "Content", "Timestamp", "Sender", });
-    internal_static_modl_v1_TicketVerificationRequiredResponse_descriptor =
-      getDescriptor().getMessageType(40);
-    internal_static_modl_v1_TicketVerificationRequiredResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketVerificationRequiredResponse_descriptor,
-        new java.lang.String[] { "RequiresVerification", "EmailHint", "TicketId", "Message", });
-    internal_static_modl_v1_PublicTicketStatusResponse_descriptor =
-      getDescriptor().getMessageType(41);
-    internal_static_modl_v1_PublicTicketStatusResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_PublicTicketStatusResponse_descriptor,
-        new java.lang.String[] { "Id", "Type", "Subject", "Status", "Created", "Locked", });
-    internal_static_modl_v1_AddTicketReplyResponse_descriptor =
-      getDescriptor().getMessageType(42);
-    internal_static_modl_v1_AddTicketReplyResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_AddTicketReplyResponse_descriptor,
-        new java.lang.String[] { "Success", "Message", "Reply", });
-    internal_static_modl_v1_SubmitPublicTicketResponse_descriptor =
-      getDescriptor().getMessageType(43);
-    internal_static_modl_v1_SubmitPublicTicketResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_SubmitPublicTicketResponse_descriptor,
-        new java.lang.String[] { "Success", "Message", "Ticket", });
-    internal_static_modl_v1_SubmitPublicTicketResponse_SubmitPublicTicketInfo_descriptor =
-      internal_static_modl_v1_SubmitPublicTicketResponse_descriptor.getNestedType(0);
-    internal_static_modl_v1_SubmitPublicTicketResponse_SubmitPublicTicketInfo_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_SubmitPublicTicketResponse_SubmitPublicTicketInfo_descriptor,
-        new java.lang.String[] { "Id", "Subject", "Status", });
-    internal_static_modl_v1_PublicTicketVerificationRequestResponse_descriptor =
-      getDescriptor().getMessageType(44);
-    internal_static_modl_v1_PublicTicketVerificationRequestResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_PublicTicketVerificationRequestResponse_descriptor,
-        new java.lang.String[] { "Success", "Message", "EmailHint", });
-    internal_static_modl_v1_PublicTicketVerificationResponse_descriptor =
-      getDescriptor().getMessageType(45);
-    internal_static_modl_v1_PublicTicketVerificationResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_PublicTicketVerificationResponse_descriptor,
-        new java.lang.String[] { "Success", "Token", "Message", });
     internal_static_modl_v1_ClaimTicketResponse_descriptor =
-      getDescriptor().getMessageType(46);
+      getDescriptor().getMessageType(17);
     internal_static_modl_v1_ClaimTicketResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_ClaimTicketResponse_descriptor,
         new java.lang.String[] { "Message", "TicketId", "Subject", "Status", "Success", "PublicUrl", });
-    internal_static_modl_v1_SubscriptionUpdateResponse_descriptor =
-      getDescriptor().getMessageType(47);
-    internal_static_modl_v1_SubscriptionUpdateResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_SubscriptionUpdateResponse_descriptor,
-        new java.lang.String[] { "Id", "TicketId", "TicketTitle", "ReplyContent", "ReplyBy", "ReplyAt", "IsStaffReply", "IsRead", "AdditionalCount", });
-    internal_static_modl_v1_TicketSubscriptionResponse_descriptor =
-      getDescriptor().getMessageType(48);
-    internal_static_modl_v1_TicketSubscriptionResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketSubscriptionResponse_descriptor,
-        new java.lang.String[] { "TicketId", "TicketTitle", "SubscribedAt", });
-    internal_static_modl_v1_TicketSubscriptionsResponse_descriptor =
-      getDescriptor().getMessageType(49);
-    internal_static_modl_v1_TicketSubscriptionsResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_TicketSubscriptionsResponse_descriptor,
-        new java.lang.String[] { "Subscriptions", });
-    internal_static_modl_v1_SubscriptionUpdatesResponse_descriptor =
-      getDescriptor().getMessageType(50);
-    internal_static_modl_v1_SubscriptionUpdatesResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_SubscriptionUpdatesResponse_descriptor,
-        new java.lang.String[] { "Updates", });
-    internal_static_modl_v1_DeleteTicketSubscriptionResponse_descriptor =
-      getDescriptor().getMessageType(51);
-    internal_static_modl_v1_DeleteTicketSubscriptionResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_DeleteTicketSubscriptionResponse_descriptor,
-        new java.lang.String[] { "Message", });
-    internal_static_modl_v1_MarkSubscriptionUpdateReadResponse_descriptor =
-      getDescriptor().getMessageType(52);
-    internal_static_modl_v1_MarkSubscriptionUpdateReadResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_MarkSubscriptionUpdateReadResponse_descriptor,
-        new java.lang.String[] { "Message", "Modified", });
-    internal_static_modl_v1_MarkTicketSubscriptionReadResponse_descriptor =
-      getDescriptor().getMessageType(53);
-    internal_static_modl_v1_MarkTicketSubscriptionReadResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_MarkTicketSubscriptionReadResponse_descriptor,
-        new java.lang.String[] { "Message", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.StructProto.getDescriptor();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.buf.validate.ValidateProto.getDescriptor();
+    gg.modl.proto.modl.v1.MediaProto.getDescriptor();
     com.google.protobuf.ExtensionRegistry registry =
         com.google.protobuf.ExtensionRegistry.newInstance();
     registry.add(com.buf.validate.ValidateProto.field);
+    registry.add(com.buf.validate.ValidateProto.message);
     com.google.protobuf.Descriptors.FileDescriptor
         .internalUpdateFileDescriptor(descriptor, registry);
   }

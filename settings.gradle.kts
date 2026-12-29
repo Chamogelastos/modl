@@ -2,103 +2,29 @@ pluginManagement {
     includeBuild("build-logic")
     repositories {
         gradlePluginPortal()
+        exclusiveContent {
+            forRepository {
+                maven("https://maven.fabricmc.net/") {
+                    name = "fabric"
+                }
+            }
+            filter {
+                includeGroupAndSubgroups("net.fabricmc")
+            }
+        }
     }
 }
 
-dependencyResolutionManagement {
-    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
-    repositories {
-        val mavenCentral = mavenCentral()
-        val spigotmc = maven("https://hub.spigotmc.org/nexus/content/groups/public/") {
-            name = "spigotmc"
-        }
-        val papermc = maven("https://repo.papermc.io/repository/maven-public/") {
-            name = "papermc"
-        }
-        exclusiveContent {
-            forRepositories(papermc)
-            filter {
-                includeGroup("com.velocitypowered")
-                includeGroupAndSubgroups("io.papermc")
-                includeGroupAndSubgroups("net.kyori")
-
-            }
-        }
-        exclusiveContent {
-            forRepositories(spigotmc, papermc)
-            filter {
-                includeGroup("net.md-5")
-                includeGroup("org.bukkit")
-                includeGroup("org.spigotmc")
-            }
-        }
-        exclusiveContent {
-            forRepository {
-                maven("https://repo.codemc.io/repository/maven-releases/") {
-                    name = "codemc"
-                    mavenContent {
-                        releasesOnly()
-                    }
-                }
-            }
-            filter {
-                includeGroup("com.github.retrooper")
-            }
-        }
-        exclusiveContent {
-            forRepository {
-                maven("https://libraries.minecraft.net/") {
-                    name = "minecraft"
-                    mavenContent {
-                        releasesOnly()
-                    }
-                }
-            }
-            filter {
-                includeGroup("com.mojang")
-            }
-        }
-        exclusiveContent {
-            forRepository {
-                maven("https://repo.grim.ac/snapshots") {
-                    name = "grim"
-                }
-            }
-            filter {
-                includeGroup("ac.grim.grimac")
-            }
-        }
-        exclusiveContent {
-            forRepository {
-                maven("https://repo.polar.top/repository/polar/") {
-                    name = "polar"
-                }
-            }
-            filter {
-                includeGroup("top.polar")
-            }
-        }
-        exclusiveContent {
-            forRepository {
-                maven("https://repo.janmm14.de/repository/intave/") {
-                    name = "intave"
-                }
-            }
-            filter {
-                includeGroup("de.jpx3.intave.access")
-            }
-        }
-        matching { it != mavenCentral }.configureEach {
-            content {
-                notForConfigurations("embeddedRuntimeClasspath")
-            }
-        }
-    }
+plugins {
+    id("modl.repositories")
+    id("modl.mod-projects")
 }
 
 rootProject.name = "modl"
 
 include(":proto")
+include(":proto:proto-panel")
+project(":proto:proto-panel").projectDir = file("proto/panel")
 
 include(":backend")
 
@@ -106,17 +32,27 @@ include(":minecraft:api")
 include(":minecraft:core")
 include(":minecraft:server-features")
 include(":minecraft:platforms:spigot")
-include("minecraft:platforms:paper-stub")
 include(":minecraft:platforms:spigot-sv")
-include(":minecraft:platforms:vulcan-api-stub")
+include(":minecraft:stubs:vulcan-api")
+include(":minecraft:stubs:intave-api")
 include(":minecraft:platforms:velocity")
 include(":minecraft:platforms:bungee")
+include(":minecraft:platforms:bungee-chat")
+include(":minecraft:platforms:adventure-chat")
+include(":minecraft:platforms:voice-svc")
+include(":minecraft:platforms:voice-plasmo")
+include(":minecraft:platforms:voice-plasmo-proxy")
 include(":minecraft:distribution")
 
 include(":libs:address-scope")
+include(":libs:command-redaction")
 include(":libs:update-protocol")
 include(":libs:replay-format")
 include(":libs:replay-recording")
+include(":libs:evidence-budget")
+include(":libs:voice-format")
+include(":libs:voice-recording")
+include(":libs:chat-rules")
 listOf("api", "common", "spigot", "bungeecord", "velocity").forEach { module ->
     include(":libs:cirrus:cirrus-$module")
 }

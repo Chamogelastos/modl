@@ -1,6 +1,5 @@
 package gg.modl.minecraft.features.moderation;
 
-import gg.modl.minecraft.core.network.Freeze;
 import gg.modl.minecraft.core.network.ModerationSnapshot;
 import gg.modl.minecraft.core.network.ModerationSnapshotListener;
 import gg.modl.minecraft.core.network.ModerationState;
@@ -21,10 +20,12 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 public final class ModerationReconciler implements ModerationSnapshotListener {
     private static final String THREAD_NAME = "modl-reconcile";
+    private static final long STOP_WAIT_SECONDS = 5;
 
     private final LocalModerationOps ops;
     private final Executor executor;
@@ -50,7 +51,19 @@ public final class ModerationReconciler implements ModerationSnapshotListener {
             thread.setDaemon(true);
             return thread;
         });
-        return new ModerationReconciler(ops, executor, executor::shutdownNow, System::nanoTime, logger);
+        return new ModerationReconciler(ops, executor, () -> stopAndAwait(executor, logger), System::nanoTime, logger);
+    }
+
+    private static void stopAndAwait(ExecutorService executor, PluginLogger logger) {
+        executor.shutdownNow();
+        try {
+            if (!executor.awaitTermination(STOP_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                logger.warning("[server-features] The moderation reconciler did not stop within "
+                        + STOP_WAIT_SECONDS + " seconds");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Override
@@ -62,7 +75,7 @@ public final class ModerationReconciler implements ModerationSnapshotListener {
     @Override
     public void retire(String sourceId) {
         post(() -> {
-            if (sources.remove(sourceId) != null) reconcileOnlinePlayers();
+            if (sources.remove(sourceId) != null) applySources();
         });
     }
 
@@ -100,7 +113,7 @@ public final class ModerationReconciler implements ModerationSnapshotListener {
         }
         sources.put(sourceId, new SourceState(snapshot.getEpoch(), snapshot.getRevision(), receivedAtNanos,
                 snapshot.getState()));
-        reconcileOnlinePlayers();
+        applySources();
     }
 
     private void forgetPlayer(UUID uuid) {
@@ -114,11 +127,12 @@ public final class ModerationReconciler implements ModerationSnapshotListener {
                 pruned = true;
             }
         }
-        if (pruned) reconcileOnlinePlayers();
+        if (pruned) applySources();
     }
 
-    private void reconcileOnlinePlayers() {
+    private void applySources() {
         Map<UUID, DesiredModeration> desired = desiredState();
+        ops.expectVanishedOnArrival(vanishedIn(desired));
         Set<UUID> players = new HashSet<>(desired.keySet());
         players.addAll(ops.moderatedPlayers());
         players.retainAll(onlinePlayers);
@@ -139,10 +153,9 @@ public final class ModerationReconciler implements ModerationSnapshotListener {
     }
 
     private void reconcileFreeze(UUID uuid, DesiredModeration desired) {
-        UUID frozenBy = desired.frozenBy;
         boolean frozen = ops.isFrozen(uuid);
-        if (frozenBy != null && !frozen) ops.freeze(uuid, frozenBy);
-        else if (frozenBy == null && frozen) ops.unfreeze(uuid);
+        if (desired.frozen && !frozen) ops.freeze(uuid);
+        else if (!desired.frozen && frozen) ops.unfreeze(uuid);
     }
 
     private void reconcileStaffMode(UUID uuid, DesiredModeration desired) {
@@ -167,9 +180,8 @@ public final class ModerationReconciler implements ModerationSnapshotListener {
         newestFirst.sort((first, second) -> Long.compare(second.receivedAtNanos, first.receivedAtNanos));
         Map<UUID, DesiredModeration> desired = new HashMap<>();
         for (SourceState source : newestFirst) {
-            for (Map.Entry<UUID, Freeze> entry : source.state.getFrozen().entrySet()) {
-                desired.computeIfAbsent(entry.getKey(), uuid -> new DesiredModeration())
-                        .freezeBy(entry.getValue().getStaff());
+            for (UUID frozen : source.state.getFrozen().keySet()) {
+                desired.computeIfAbsent(frozen, uuid -> new DesiredModeration()).frozen = true;
             }
             for (Map.Entry<UUID, StaffSessionState> entry : source.state.getStaff().entrySet()) {
                 desired.computeIfAbsent(entry.getKey(), uuid -> new DesiredModeration())
@@ -177,6 +189,14 @@ public final class ModerationReconciler implements ModerationSnapshotListener {
             }
         }
         return desired;
+    }
+
+    private static Set<UUID> vanishedIn(Map<UUID, DesiredModeration> desired) {
+        Set<UUID> vanished = new HashSet<>();
+        for (Map.Entry<UUID, DesiredModeration> entry : desired.entrySet()) {
+            if (entry.getValue().vanished) vanished.add(entry.getKey());
+        }
+        return vanished;
     }
 
     private void post(Runnable task) {
@@ -190,14 +210,10 @@ public final class ModerationReconciler implements ModerationSnapshotListener {
     private static final class DesiredModeration {
         private static final DesiredModeration NOTHING = new DesiredModeration();
 
-        private @Nullable UUID frozenBy;
+        private boolean frozen;
         private boolean staffMode;
         private boolean vanished;
         private @Nullable UUID target;
-
-        private void freezeBy(UUID staff) {
-            if (frozenBy == null) frozenBy = staff;
-        }
 
         private void include(StaffSessionState session) {
             staffMode |= session.isStaffMode();
@@ -220,9 +236,7 @@ public final class ModerationReconciler implements ModerationSnapshotListener {
         }
 
         private SourceState without(UUID player) {
-            boolean changed = state.getFrozen().containsKey(player);
-            Map<UUID, Freeze> frozen = new LinkedHashMap<>(state.getFrozen());
-            frozen.remove(player);
+            boolean changed = false;
             Map<UUID, StaffSessionState> staff = new LinkedHashMap<>();
             for (Map.Entry<UUID, StaffSessionState> entry : state.getStaff().entrySet()) {
                 StaffSessionState session = entry.getValue();
@@ -238,7 +252,7 @@ public final class ModerationReconciler implements ModerationSnapshotListener {
                 }
             }
             return changed
-                    ? new SourceState(epoch, revision, receivedAtNanos, new ModerationState(frozen, staff))
+                    ? new SourceState(epoch, revision, receivedAtNanos, new ModerationState(state.getFrozen(), staff))
                     : this;
         }
     }

@@ -6,14 +6,16 @@ import gg.modl.backend.backup.BackupSeries;
 import gg.modl.backend.backup.BackupSeries.WrittenBackup;
 import gg.modl.backend.database.DataDirectoryProperties;
 import gg.modl.backend.database.sql.BackupSource;
-import gg.modl.update.ArtifactFiles;
+import gg.modl.update.release.ArtifactFiles;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 @Component
+@Slf4j
 public class UpgradeBackups {
     public static final String PREFIX = "pre-update-";
     public static final int KEEP = 3;
@@ -29,12 +31,13 @@ public class UpgradeBackups {
         this.backup = backup;
         this.source = source;
         this.directory = dataDirectory.backups();
-        this.series = new BackupSeries(new BackupFiles(directory, clock), BackupDiskSpace.SYSTEM, PREFIX, KEEP);
+        this.series = new BackupSeries(BackupFiles.inServerTime(directory, clock), BackupDiskSpace.SYSTEM, PREFIX, KEEP);
     }
 
     public UpgradeBackup write(String fromVersion, String toVersion) throws IOException {
         UpgradeLabel label = new UpgradeLabel(fromVersion, toVersion, source.tablesAnUpgradeCreates());
         WrittenBackup written = backup.writeInto(series, backup.preferredKind(), label);
+        written.notRemoved().forEach(kept -> log.warn("{}", kept.description(), kept.cause()));
         Path archive = written.archive();
         return new UpgradeBackup(archive.getFileName().toString(), ArtifactFiles.sha256(archive), archive);
     }

@@ -2,7 +2,7 @@
 
 https://github.com/user-attachments/assets/9c05b8f2-a327-4b82-bc66-7cfdf72e1dd7
 
-A Velocity or BungeeCord proxy with Paper, Folia, or Spigot servers behind it.
+A Velocity or BungeeCord proxy with Paper, Folia, or Spigot servers behind it. Fabric, NeoForge, and Forge servers join a Velocity network as in [Fabric](Fabric#behind-velocity) and [NeoForge and Forge](NeoForge-and-Forge#behind-velocity).
 
 - The proxy runs the modl core, `embedded` or `remote` ([Separate Panel](Separate-Panel)): bans, mutes, kicks, commands, and menus.
 - Each backend server runs `behind-proxy` with its own server key: staff mode, freeze, anticheat reports, replays, stat wipes, and signed-chat mute enforcement. It needs no extra port.
@@ -12,7 +12,7 @@ A Velocity or BungeeCord proxy with Paper, Folia, or Spigot servers behind it.
 | Proxy | Proxy setting | Each backend server |
 |---|---|---|
 | Velocity | `player-info-forwarding-mode = "modern"` in `velocity.toml`; names under `[servers]` | `proxies.velocity.enabled: true` and the secret in `config/paper-global.yml` (`settings.velocity-support` in `paper.yml` on older Paper), `online-mode=false` in `server.properties` |
-| BungeeCord | `ip_forward: true` in `config.yml`; names under `servers:` | `settings.bungeecord: true` in `spigot.yml`, `online-mode=false` |
+| BungeeCord | `ip_forward: true` in `config.yml`; names under `servers:` | `settings.bungeecord: true` in `spigot.yml` (Paper 26.4: `proxies.bungee-cord.enabled: true` in `config/paper-global.yml`), `online-mode=false` |
 
 Firewall the backend servers so only the proxy can connect; a player who joins a backend directly skips the proxy's ban checks.
 
@@ -56,12 +56,16 @@ While the panel is unreachable or the key is rejected, players can still join a 
 
 ## Options
 
-- `/proxycmd <command>` lets a backend server's console run a modl command (only modl commands) on the proxy. It is off for each key until you allow it in the key list.
+- `/proxycmd <command>` lets a backend server's console run a modl command (only modl commands) on the proxy. It is off for each key until you allow it in the key list. Commands that need the proxy's own console (`/modl status` and `/modl import`) are refused. The backend console shows whether the proxy ran or refused the command; over RCON that answer appears in the backend server's console. The command's own output appears in the proxy console. It works while exactly one proxy is connected to the panel; with several, run the command in the proxy's own console.
 - Revoking a key disconnects that server at once.
-- Give every server its own key. Two servers with the same key or name displace each other: each prints `Another server connected to the modl network` and reconnects after 60 seconds.
+- Give every server its own key. The network knows a backend server by its key's name, so two servers with the same key displace each other: each prints `Another server connected to the modl network` and reconnects after 60 seconds.
 - More than one proxy: host the panel apart and run every proxy in `remote` with its own "Standalone or proxy" key.
 - A backend server's messages follow `locale` in its own `plugins/modl/config.yml` (add `locale: de_DE`; default `en_US`) and its `locale/<locale>.yml`; `/modlserver reload` applies a change.
 
 ## Signed chat and mutes
 
-Clients 1.19.1 and newer sign chat, so a proxy cannot cancel it. modl on each backend server drops the messages the proxy denied (through its built-in SignedVelocity listeners on Paper 1.19.1+ with Velocity modern forwarding, otherwise through PacketEvents). A backend server without modl lets muted players on new clients chat.
+Clients 1.19.1 and newer sign chat, so a proxy cannot cancel it. modl on each backend server drops the messages the proxy denied (through its built-in SignedVelocity listeners on Paper 1.19.1+ with Velocity modern forwarding, by itself on Fabric, NeoForge, and Forge, otherwise through PacketEvents). A backend server without modl lets muted players on new clients chat.
+
+## Voice chat
+
+Simple Voice Chat runs on each backend server; its Velocity plugin only relays voice. Install modl on every backend server that runs it: the panel sends each backend server the voice mutes of the players on it, and modl mutes them there. Plasmo Voice is muted on the proxy too. See [Voice Chat](Voice-Chat#where-mutes-are-enforced).

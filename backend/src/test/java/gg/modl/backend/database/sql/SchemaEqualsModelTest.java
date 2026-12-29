@@ -1,9 +1,12 @@
 package gg.modl.backend.database.sql;
 
+import static gg.modl.backend.database.jooq.Tables.AUTOMOD_EPISODES;
 import static gg.modl.backend.database.jooq.Tables.DATABASE_DEPARTURE;
 import static gg.modl.backend.database.jooq.Tables.INSTANCE_SECRETS;
 import static gg.modl.backend.database.jooq.Tables.INSTANCE_STATE;
 import static gg.modl.backend.database.jooq.Tables.IP_LOOKUPS;
+import static gg.modl.backend.database.jooq.Tables.MEDIA_ACCESS;
+import static gg.modl.backend.database.jooq.Tables.MEDIA_SHARES;
 import static gg.modl.backend.database.jooq.Tables.PLAYERS;
 import static gg.modl.backend.database.jooq.Tables.PLAYER_NOTES;
 import static gg.modl.backend.database.jooq.Tables.PUNISHMENTS;
@@ -12,11 +15,16 @@ import static gg.modl.backend.database.jooq.Tables.SERVER_KEYS;
 import static gg.modl.backend.database.jooq.Tables.SETUP_STEPS;
 import static gg.modl.backend.database.jooq.Tables.STORAGE_TRANSFERS;
 import static gg.modl.backend.database.jooq.Tables.TICKETS;
+import static gg.modl.backend.database.jooq.Tables.TICKET_MEDIA;
+import static gg.modl.backend.database.jooq.Tables.TRANSCRIPTION_JOBS;
+import static gg.modl.backend.database.jooq.Tables.VOICE_CLIPS;
+import static gg.modl.backend.database.jooq.Tables.VOICE_CLIP_LABELS;
+import static gg.modl.backend.database.jooq.Tables.VOICE_CLIP_SPEAKERS;
 import static gg.modl.backend.support.sql.SqlTestDatabase.START;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import gg.modl.backend.database.ConstraintViolations;
 import gg.modl.backend.database.DatabaseDialect;
+import gg.modl.backend.database.failure.ConstraintViolations;
 import gg.modl.backend.database.jooq.DefaultSchema;
 import gg.modl.backend.database.jooq.Tables;
 import gg.modl.backend.support.sql.DialectTarget;
@@ -62,13 +70,15 @@ class SchemaEqualsModelTest {
         "modl_ticket_tags", "modl_ticket_assignees", "modl_staff_role_permissions", "modl_staff_ticket_subscriptions",
         "modl_punishment_tickets", "modl_setup_steps", "modl_staff_credentials", "modl_staff_totp", "modl_staff_recovery_codes");
     private static final Set<String> NON_TIME_BIGINT_COLUMNS = Set.of(
-        "modl_settings.version", "modl_players.total_playtime_seconds", "modl_player_ips.login_count",
+        "modl_settings.version", "modl_instance_state.server_update_attempt", "modl_players.total_playtime_seconds", "modl_player_ips.login_count",
         "modl_punishments.duration_ms", "modl_punishment_modifications.effective_duration_ms", "modl_punishment_evidence.file_size",
-        "modl_webauthn_credentials.signature_count", "modl_replays.file_size", "modl_replay_shares.view_count",
+        "modl_webauthn_credentials.signature_count", "modl_replays.file_size", "modl_media_shares.view_count",
+        "modl_voice_clips.file_size", "modl_transcription_jobs.submitted_ms", "modl_transcription_jobs.reserved_ms",
         "modl_storage_files.size_bytes",
         "modl_storage_reservations.reserved_bytes", "modl_chat_logs.id", "modl_command_logs.id", "modl_audit_logs.id",
         "modl_staff_totp.last_used_step", "modl_storage_transfers.copied_objects", "modl_storage_transfers.copied_bytes",
-        "modl_storage_transfers.skipped_objects", "modl_storage_transfers.failed_objects");
+        "modl_storage_transfers.skipped_objects", "modl_storage_transfers.failed_objects", "modl_voice_logs.id",
+        "modl_live_outcomes.id");
     private static final Set<String> ASCII_COLUMNS = Set.of("modl_webauthn_credentials.credential_id");
     private static final String PLAYER_ID = "p1";
     private static final Map<String, Consumer<DSLContext>> CHECK_VIOLATIONS = Map.ofEntries(
@@ -107,10 +117,55 @@ class SchemaEqualsModelTest {
             .set(SERVER_KEYS.SCOPE, "MEMBER").set(SERVER_KEYS.KEY_HASH, "h").set(SERVER_KEYS.KEY_HINT, "hint")
             .set(SERVER_KEYS.CREATED_AT, START)
             .execute()),
+        Map.entry("modl_automod_episodes: source IN ('CHAT', 'VOICE')", dsl -> automodEpisode(dsl, "SIGN", "PENDING")),
+        Map.entry("modl_automod_episodes: decision IN ('PENDING', 'AGREED', 'DISAGREED', 'UNREVIEWED')",
+            dsl -> automodEpisode(dsl, "CHAT", "MAYBE")),
         Map.entry("modl_ip_lookups: vpn IN ('YES', 'NO', 'UNKNOWN')", dsl -> dsl.insertInto(IP_LOOKUPS)
             .set(IP_LOOKUPS.IP, "203.0.113.1").set(IP_LOOKUPS.PROVIDER, "test").set(IP_LOOKUPS.VPN, "MAYBE")
             .set(IP_LOOKUPS.LOOKED_UP_AT, START)
             .execute()),
+        Map.entry("modl_voice_clips: status IN ('PENDING', 'COMPLETE', 'FAILED')",
+            dsl -> voiceClip(dsl, "v1", "LOST", "FULL", "REPORT", "CORE")),
+        Map.entry("modl_voice_clips: uploader_scope IN ('FULL', 'BEHIND_PROXY')",
+            dsl -> voiceClip(dsl, "v2", "PENDING", "MEMBER", "REPORT", "CORE")),
+        Map.entry("modl_voice_clips: reason IN ('REPORT', 'STAFF', 'LIVE_FLAG')",
+            dsl -> voiceClip(dsl, "v3", "PENDING", "FULL", "APPEAL", "CORE")),
+        Map.entry("modl_voice_clips: requester_kind IN ('CORE', 'BACKEND')",
+            dsl -> voiceClip(dsl, "v4", "PENDING", "FULL", "REPORT", "PANEL")),
+        Map.entry("modl_voice_clips: voice_plugin IN ('SIMPLE_VOICE_CHAT', 'PLASMO_VOICE')",
+            dsl -> voiceClip(dsl, "v6", "PENDING", "FULL", "REPORT", "CORE", "MUMBLE")),
+        Map.entry("modl_voice_clip_speakers: role IN ('TARGET', 'REPORTER', 'CONTEXT')", dsl -> {
+            voiceClip(dsl, "v5", "PENDING", "FULL", "REPORT", "CORE");
+            dsl.insertInto(VOICE_CLIP_SPEAKERS)
+                .set(VOICE_CLIP_SPEAKERS.CLIP_ID, "v5").set(VOICE_CLIP_SPEAKERS.TRACK_INDEX, 0)
+                .set(VOICE_CLIP_SPEAKERS.SPEAKER_UUID, "00000000-0000-0000-0000-000000000001").set(VOICE_CLIP_SPEAKERS.ROLE, "BYSTANDER")
+                .execute();
+        }),
+        Map.entry("modl_transcription_jobs: lane IN ('REPORT', 'LIVE')", dsl -> transcriptionJob(dsl, "v7", "SIDE", "QUEUED", "REPORT")),
+        Map.entry("modl_transcription_jobs: status IN ('QUEUED', 'RUNNING', 'DONE', 'FAILED', 'SKIPPED')",
+            dsl -> transcriptionJob(dsl, "v8", "REPORT", "LOST", "REPORT")),
+        Map.entry("modl_transcription_jobs: requested_by IN ('REPORT', 'STAFF', 'ON_OPEN')",
+            dsl -> transcriptionJob(dsl, "v9", "REPORT", "QUEUED", "PLUGIN")),
+        Map.entry("modl_voice_clip_labels: verdict IN ('ABUSIVE', 'CLEAN', 'UNSURE')", dsl -> {
+            voiceClip(dsl, "v10", "PENDING", "FULL", "REPORT", "CORE");
+            dsl.insertInto(VOICE_CLIP_LABELS)
+                .set(VOICE_CLIP_LABELS.CLIP_ID, "v10").set(VOICE_CLIP_LABELS.TRACK_INDEX, 0).set(VOICE_CLIP_LABELS.VERDICT, "MAYBE")
+                .set(VOICE_CLIP_LABELS.LABELLED_BY, "staff").set(VOICE_CLIP_LABELS.LABELLED_AT, START)
+                .execute();
+        }),
+        Map.entry("modl_ticket_media: media_kind IN ('REPLAY', 'VOICE')", dsl -> {
+            ticket(dsl, "open", "normal");
+            dsl.insertInto(TICKET_MEDIA)
+                .set(TICKET_MEDIA.TICKET_ID, "t-open-normal").set(TICKET_MEDIA.MEDIA_KIND, "VIDEO")
+                .set(TICKET_MEDIA.MEDIA_ID, "m1").set(TICKET_MEDIA.ATTACHED_AT, START)
+                .execute();
+        }),
+        Map.entry("modl_media_shares: kind IN ('REPLAY', 'VOICE')", dsl -> dsl.insertInto(MEDIA_SHARES)
+            .set(MEDIA_SHARES.ID, "s1").set(MEDIA_SHARES.KIND, "VIDEO").set(MEDIA_SHARES.MEDIA_ID, "m1")
+            .set(MEDIA_SHARES.TOKEN_HASH, "h").set(MEDIA_SHARES.CREATED_BY, "staff").set(MEDIA_SHARES.CREATED_AT, START)
+            .execute()),
+        Map.entry("modl_media_access: media_kind IN ('REPLAY', 'VOICE')", dsl -> mediaAccess(dsl, "a1", "VIDEO", "PLAY")),
+        Map.entry("modl_media_access: access_kind IN ('PLAY', 'DOWNLOAD', 'TRANSCRIPT')", dsl -> mediaAccess(dsl, "a2", "VOICE", "SHARE")),
         Map.entry("modl_storage_transfers: source_backend IN ('LOCAL', 'S3')", dsl -> transfer(dsl, "t1", "FTP", "S3", "RUNNING")),
         Map.entry("modl_storage_transfers: target_backend IN ('LOCAL', 'S3')", dsl -> transfer(dsl, "t2", "LOCAL", "FTP", "RUNNING")),
         Map.entry("modl_storage_transfers: state IN ('RUNNING', 'FAILED', 'DONE')", dsl -> transfer(dsl, "t3", "LOCAL", "S3", "LOST")));
@@ -235,7 +290,7 @@ class SchemaEqualsModelTest {
     }
 
     private static LiveSchema readLiveSchema(DialectTarget target) {
-        try (SqlTestDatabase database = SqlTestDatabase.start(target, Files.createDirectories(dataDirectories.resolve(target.name())));
+        try (SqlTestDatabase database = SqlTestDatabase.startUnmigrated(target, Files.createDirectories(dataDirectories.resolve(target.name())));
              Connection connection = database.bean(DataSource.class).getConnection()) {
             return LiveSchema.read(connection, target.dialect());
         } catch (IOException e) {
@@ -377,6 +432,70 @@ class SchemaEqualsModelTest {
             .set(STORAGE_TRANSFERS.STATE, state)
             .set(STORAGE_TRANSFERS.STARTED_AT, START)
             .set(STORAGE_TRANSFERS.UPDATED_AT, START)
+            .execute();
+    }
+
+    private static void transcriptionJob(DSLContext dsl, String clipId, String lane, String status, String requestedBy) {
+        voiceClip(dsl, clipId, "PENDING", "FULL", "REPORT", "CORE");
+        dsl.insertInto(TRANSCRIPTION_JOBS)
+            .set(TRANSCRIPTION_JOBS.ID, "job-" + clipId).set(TRANSCRIPTION_JOBS.CLIP_ID, clipId).set(TRANSCRIPTION_JOBS.TRACK_INDEX, 0)
+            .set(TRANSCRIPTION_JOBS.LANE, lane).set(TRANSCRIPTION_JOBS.STATUS, status).set(TRANSCRIPTION_JOBS.REQUESTED_BY, requestedBy)
+            .set(TRANSCRIPTION_JOBS.REQUESTED_AT, START).set(TRANSCRIPTION_JOBS.CREATED_AT, START).set(TRANSCRIPTION_JOBS.UPDATED_AT, START)
+            .execute();
+    }
+
+    private static void voiceClip(DSLContext dsl, String id, String status, String scope, String reason, String requester) {
+        voiceClip(dsl, id, status, scope, reason, requester, "SIMPLE_VOICE_CHAT");
+    }
+
+    private static void voiceClip(DSLContext dsl, String id, String status, String scope, String reason, String requester,
+                                  String plugin) {
+        dsl.insertInto(VOICE_CLIPS)
+            .set(VOICE_CLIPS.ID, id)
+            .set(VOICE_CLIPS.TARGET_UUID, "00000000-0000-0000-0000-000000000001")
+            .set(VOICE_CLIPS.SERVER_NAME, "lobby")
+            .set(VOICE_CLIPS.STATUS, status)
+            .set(VOICE_CLIPS.UPLOADER_SCOPE, scope)
+            .set(VOICE_CLIPS.REASON, reason)
+            .set(VOICE_CLIPS.REQUESTER_KIND, requester)
+            .set(VOICE_CLIPS.VOICE_PLUGIN, plugin)
+            .set(VOICE_CLIPS.CREATED_AT, START)
+            .execute();
+    }
+
+    private static void mediaAccess(DSLContext dsl, String id, String mediaKind, String accessKind) {
+        dsl.insertInto(MEDIA_ACCESS)
+            .set(MEDIA_ACCESS.ID, id)
+            .set(MEDIA_ACCESS.STAFF_ID, "staff")
+            .set(MEDIA_ACCESS.STAFF_NAME, "Staff")
+            .set(MEDIA_ACCESS.MEDIA_KIND, mediaKind)
+            .set(MEDIA_ACCESS.MEDIA_ID, "m1")
+            .set(MEDIA_ACCESS.ACCESS_KIND, accessKind)
+            .set(MEDIA_ACCESS.ACCESSED_AT, START)
+            .execute();
+    }
+
+    private static void automodEpisode(DSLContext dsl, String source, String decision) {
+        String ticketId = "t-automod-" + source + "-" + decision;
+        dsl.insertInto(TICKETS)
+            .set(TICKETS.ID, ticketId)
+            .set(TICKETS.TYPE, "chat")
+            .set(TICKETS.STATUS, "open")
+            .set(TICKETS.PRIORITY, "normal")
+            .set(TICKETS.PUBLIC_ACCESS_KEY, "key")
+            .set(TICKETS.CREATED_AT, START)
+            .set(TICKETS.UPDATED_AT, START)
+            .execute();
+        dsl.insertInto(AUTOMOD_EPISODES)
+            .set(AUTOMOD_EPISODES.ID, "e-" + source + "-" + decision)
+            .set(AUTOMOD_EPISODES.TICKET_ID, ticketId)
+            .set(AUTOMOD_EPISODES.PLAYER_ID, PLAYER_ID)
+            .set(AUTOMOD_EPISODES.OUTCOME_TARGET, "1")
+            .set(AUTOMOD_EPISODES.SOURCE, source)
+            .set(AUTOMOD_EPISODES.OPENED_AT, START)
+            .set(AUTOMOD_EPISODES.EVIDENCE_JSON, "[]")
+            .set(AUTOMOD_EPISODES.DECISION, decision)
+            .set(AUTOMOD_EPISODES.FINGERPRINT, "f")
             .execute();
     }
 

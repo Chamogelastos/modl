@@ -10,6 +10,7 @@ import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.role.service.PermissionService;
 import gg.modl.backend.role.service.RoleAuthorization;
 import gg.modl.backend.server.data.Server;
+import gg.modl.backend.storage.StorageNamespace;
 import gg.modl.backend.support.TestServers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,8 +33,8 @@ class RolePanelMediaUploadAuthorizerTest {
         staffHolding(PermissionService.TICKET_REPLY_ALL);
 
         assertPresignPermitted("ticket");
-        assertConfirmPermitted("db/tickets/t1/upload.png");
-        assertConfirmPermitted("db/ticket/upload.png");
+        assertConfirmPermitted(StorageNamespace.KEY_PREFIX + "tickets/t1/upload.png");
+        assertConfirmPermitted(StorageNamespace.KEY_PREFIX + "ticket/upload.png");
     }
 
     @ParameterizedTest
@@ -42,7 +43,7 @@ class RolePanelMediaUploadAuthorizerTest {
         staffHolding(permission);
 
         assertPresignPermitted("appeal");
-        assertConfirmPermitted("db/appeal/a1/upload.png");
+        assertConfirmPermitted(StorageNamespace.KEY_PREFIX + "appeal/a1/upload.png");
     }
 
     @Test
@@ -57,7 +58,7 @@ class RolePanelMediaUploadAuthorizerTest {
         staffHolding(PermissionService.PUNISHMENT_MODIFY_EVIDENCE);
 
         assertPresignPermitted("evidence");
-        assertConfirmPermitted("db/evidence/upload.png");
+        assertConfirmPermitted(StorageNamespace.KEY_PREFIX + "evidence/upload.png");
     }
 
     @Test
@@ -80,16 +81,8 @@ class RolePanelMediaUploadAuthorizerTest {
         staffHolding(PermissionService.ADMIN_SETTINGS_MODIFY_CONTENT);
 
         assertPresignPermitted("article");
-        assertConfirmPermitted("db/article/upload.png");
+        assertConfirmPermitted(StorageNamespace.KEY_PREFIX + "article/upload.png");
         assertPresignDenied("ticket");
-    }
-
-    @Test
-    void settingsModifiersMayUploadServerIcons() {
-        staffHolding(PermissionService.ADMIN_SETTINGS_MODIFY);
-
-        assertPresignPermitted("server-icon");
-        assertConfirmPermitted("db/server-icon/upload.png");
     }
 
     @ParameterizedTest
@@ -104,25 +97,26 @@ class RolePanelMediaUploadAuthorizerTest {
     void confirmTakesTheCategoryFromTheKeyNotTheClient() {
         staffHolding(PermissionService.TICKET_REPLY_ALL);
 
-        assertConfirmDenied("db/evidence/upload.png");
-        assertConfirmDenied("db/article/upload.png");
-        assertConfirmDenied("db/replays/upload.bin");
+        assertConfirmDenied(StorageNamespace.KEY_PREFIX + "evidence/upload.png");
+        assertConfirmDenied(StorageNamespace.KEY_PREFIX + "article/upload.png");
+        assertConfirmDenied(StorageNamespace.KEY_PREFIX + "replays/upload.bin");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"evidence", "ticket", "appeal", "article", "server-icon"})
+    @ValueSource(strings = {"evidence", "ticket", "appeal", "article"})
     void superAdminMayUploadEveryPanelCategory(String uploadType) {
         superAdmin();
 
         assertPresignPermitted(uploadType);
     }
 
-    @Test
-    void replaysAreNeverUploadedThroughThePanel() {
+    @ParameterizedTest
+    @ValueSource(strings = {"replay", "voice", "server-icon"})
+    void replaysVoiceClipsAndServerIconsAreNeverUploadedThroughTheMediaRoutes(String uploadType) {
         superAdmin();
 
-        assertPresignDenied("replay");
-        assertConfirmDenied("db/replay/upload.bin");
+        assertPresignDenied(uploadType);
+        assertConfirmDenied(StorageNamespace.KEY_PREFIX + uploadType + "/upload.bin");
     }
 
     @Test
@@ -133,7 +127,8 @@ class RolePanelMediaUploadAuthorizerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"nonexistent-key", "db/../evidence/upload.png", "db/backup/upload.zip", ""})
+    @ValueSource(strings = {"nonexistent-key", StorageNamespace.KEY_PREFIX + "../evidence/upload.png", StorageNamespace.KEY_PREFIX + "backup/upload.zip", "",
+        "elsewhere/evidence/upload.png"})
     void unrecognizedKeysAreRejected(String key) {
         superAdmin();
 

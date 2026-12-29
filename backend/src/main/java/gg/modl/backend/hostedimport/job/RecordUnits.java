@@ -1,7 +1,7 @@
 package gg.modl.backend.hostedimport.job;
 
-import gg.modl.backend.database.ConstraintViolations;
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.failure.ConstraintViolations;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.hostedimport.model.ImportSubject;
 import gg.modl.backend.hostedimport.model.ImportTally;
 import gg.modl.backend.hostedimport.model.IssueLog;
@@ -42,6 +42,10 @@ public class RecordUnits {
         issues.clear();
     }
 
+    void write(Runnable write) {
+        inUnit(write);
+    }
+
     private <T> void commitRange(Batch<T> batch, List<Positioned<T>> range) {
         long position = range.getLast().position();
         ImportTally reported = range.stream().map(Positioned::reported).reduce(ImportTally.EMPTY, ImportTally::plus);
@@ -59,7 +63,7 @@ public class RecordUnits {
             }
             issues.clear();
             if (range.size() == 1) {
-                ImportTally skipped = reported.plus(ImportTally.rejected(batch.subject(), range.getFirst().sample()));
+                ImportTally skipped = reported.rejectedItem(batch.subject(), range.getFirst().sample());
                 inUnit(() -> advance(batch.importId(), position, skipped));
                 return;
             }

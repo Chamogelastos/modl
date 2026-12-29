@@ -1,19 +1,20 @@
 package gg.modl.backend.limits;
 
 import gg.modl.backend.backup.BackupPolicy;
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.infrastructure.exception.ConflictException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.log.service.PanelActionAuditor;
-import gg.modl.backend.player.config.IpHistoryPolicy;
+import gg.modl.backend.player.address.IpHistoryPolicy;
+import gg.modl.backend.player.notification.NotificationExpiry;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.settings.data.SettingsType;
 import gg.modl.backend.settings.service.CachedSettingsDocument;
 import gg.modl.backend.settings.service.SettingsCodec;
 import gg.modl.backend.settings.service.SettingsDocumentService;
+import gg.modl.backend.settings.service.SettingsWrite;
 import gg.modl.backend.settings.service.VersionedSettings;
 import gg.modl.backend.storage.UploadLimits;
-import gg.modl.backend.ticket.config.NotificationExpiry;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -30,19 +31,19 @@ public class OperatorLimits implements UploadLimits, IpHistoryPolicy, Notificati
     private final OperatorLimitsEnvironment environment;
     private final CachedSettingsDocument<StoredOperatorLimits> document;
     private final PanelActionAuditor auditor;
+    private final UnitOfWork unitOfWork;
 
     public OperatorLimits(OperatorLimitsEnvironment environment, SettingsDocumentService documents, UnitOfWork unitOfWork,
                           PanelActionAuditor auditor) {
         this.environment = environment;
+        this.unitOfWork = unitOfWork;
         this.document = new CachedSettingsDocument<>(SettingsType.OPERATOR_LIMITS,
-            SettingsCodec.of(StoredOperatorLimits.class, () -> StoredOperatorLimits.EMPTY), documents, unitOfWork);
+            SettingsCodec.withoutDefaults(StoredOperatorLimits.class, () -> StoredOperatorLimits.EMPTY), documents, unitOfWork);
         this.auditor = auditor;
     }
 
     public int value(OperatorLimit limit) {
-        return environment.value(limit)
-            .or(() -> document.current().value(limit))
-            .orElse(limit.defaultValue());
+        return valueIn(document.current(), limit);
     }
 
     public boolean managed(OperatorLimit limit) {
@@ -63,13 +64,15 @@ public class OperatorLimits implements UploadLimits, IpHistoryPolicy, Notificati
     public VersionedSettings<StoredOperatorLimits> change(Server server, String actorEmail, long expectedVersion,
                                                           OperatorLimitGroup group, Map<OperatorLimit, Integer> requested) {
         Map<OperatorLimit, Integer> changes = validated(group, requested);
-        Map<OperatorLimit, Integer> before = snapshot();
-        VersionedSettings<StoredOperatorLimits> saved = document.updateExpecting(expectedVersion, stored -> stored.with(changes));
-        String summary = describeChanges(before, snapshot());
-        if (!summary.isEmpty()) {
-            auditor.recordStaffAction(server, actorEmail, "Changed operator limits: " + summary);
-        }
-        return saved;
+        return unitOfWork.write(() -> {
+            SettingsWrite<StoredOperatorLimits> written =
+                document.changeExpecting(expectedVersion, stored -> stored.with(changes));
+            String summary = describeChanges(effective(written.before()), effective(written.after().data()));
+            if (!summary.isEmpty()) {
+                auditor.recordStaffAction(server, actorEmail, "Changed operator limits: " + summary);
+            }
+            return written.after();
+        });
     }
 
     @Override
@@ -123,12 +126,18 @@ public class OperatorLimits implements UploadLimits, IpHistoryPolicy, Notificati
         return changes;
     }
 
-    private Map<OperatorLimit, Integer> snapshot() {
+    private Map<OperatorLimit, Integer> effective(StoredOperatorLimits stored) {
         Map<OperatorLimit, Integer> values = new EnumMap<>(OperatorLimit.class);
         for (OperatorLimit limit : OperatorLimit.values()) {
-            values.put(limit, value(limit));
+            values.put(limit, valueIn(stored, limit));
         }
         return values;
+    }
+
+    private int valueIn(StoredOperatorLimits stored, OperatorLimit limit) {
+        return environment.value(limit)
+            .or(() -> stored.value(limit))
+            .orElse(limit.defaultValue());
     }
 
     private static String describeChanges(Map<OperatorLimit, Integer> before, Map<OperatorLimit, Integer> after) {

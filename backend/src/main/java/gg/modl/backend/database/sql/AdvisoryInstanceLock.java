@@ -9,9 +9,11 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
@@ -21,13 +23,23 @@ import org.jspecify.annotations.Nullable;
 @Slf4j
 final class AdvisoryInstanceLock implements InstanceLock {
     record Timing(Duration acquireBudget, Duration acquireRetry, Duration unreachableBudget, Duration heartbeatInterval,
-                  boolean announcesWait) {
+                  boolean announcesWait, Duration releaseWait) {
+        private static final Duration HEARTBEAT_INTERVAL = Duration.ofSeconds(10);
+        static final Duration UNSEEN_LOSS = HEARTBEAT_INTERVAL.multipliedBy(2)
+            .plus(ExternalSessions.LOCK_SOCKET_TIMEOUT.multipliedBy(2))
+            .plus(DriverDataSource.DEFAULT_LOGIN_TIMEOUT);
+        private static final Duration UNREACHABLE_BUDGET = AdvisoryLockStatements.SESSION_TIMEOUT.minus(UNSEEN_LOSS);
         static final Timing DEFAULT = new Timing(AdvisoryLockStatements.SESSION_TIMEOUT.plus(Duration.ofSeconds(30)),
-            Duration.ofSeconds(5), Duration.ofSeconds(30),
-            Duration.ofSeconds(10), true);
+            Duration.ofSeconds(5), UNREACHABLE_BUDGET, HEARTBEAT_INTERVAL, true, Duration.ofSeconds(5));
     }
 
     static final String LOST_NOTICE = "modl lost its database lock and stopped serving to protect your data. Restart the server.";
+    static final String UNREACHABLE_NOTICE = "modl could not reach its database for {} seconds and stopped serving to protect "
+        + "your data. Restart the server once the database answers.";
+    static final String WAITING_FOR_HOLDER_NOTICE = "Another modl server is using this database; waiting up to {} seconds for it "
+        + "to stop.";
+    static final String WAITING_FOR_DATABASE_NOTICE = "modl cannot reach its database ({}); waiting up to {} seconds for it to "
+        + "answer.";
     static final String RETAINED_LOST_NOTICE = "The stopped modl server still has open database connections and lost its "
         + "database lock. Restart the server before another modl server uses this database.";
 
@@ -37,10 +49,18 @@ final class AdvisoryInstanceLock implements InstanceLock {
         ENDED
     }
 
-    private enum Attempt {
-        ACQUIRED,
-        HELD_ELSEWHERE,
-        RETRY
+    private sealed interface Attempt {
+        record Acquired() implements Attempt {
+        }
+
+        record HeldElsewhere() implements Attempt {
+        }
+
+        record Undecided() implements Attempt {
+        }
+
+        record Unreachable(SQLException failure) implements Attempt {
+        }
     }
 
     private final DatabaseDialect dialect;
@@ -49,6 +69,7 @@ final class AdvisoryInstanceLock implements InstanceLock {
     private final OperatorNotice notice;
     private final LockRelease release;
     private final Timing timing;
+    private final LockSessionCheck sessionCheck;
     private final ScheduledExecutorService heartbeats;
     private final AtomicBoolean destroyed = new AtomicBoolean();
     private final AtomicReference<Mode> mode = new AtomicReference<>(Mode.SERVING);
@@ -58,16 +79,18 @@ final class AdvisoryInstanceLock implements InstanceLock {
     private LockSession session;
     @Nullable
     private LockHolder ownSession;
+    private boolean sessionChecked;
     private long unreachableSinceNanos;
 
     private AdvisoryInstanceLock(DatabaseDialect dialect, DataSource lockConnections, InstanceFence fence, OperatorNotice notice,
-                                 LockRelease release, Timing timing) {
+                                 LockRelease release, Timing timing, LockSessionCheck sessionCheck) {
         this.dialect = dialect;
         this.lockConnections = lockConnections;
         this.fence = fence;
         this.notice = notice;
         this.release = release;
         this.timing = timing;
+        this.sessionCheck = sessionCheck;
         this.heartbeats = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "modl-db-lock-heartbeat");
             thread.setDaemon(true);
@@ -76,8 +99,9 @@ final class AdvisoryInstanceLock implements InstanceLock {
     }
 
     static AdvisoryInstanceLock acquire(DatabaseDialect dialect, DataSource lockConnections, InstanceFence fence,
-                                        OperatorNotice notice, LockRelease release, Timing timing) {
-        AdvisoryInstanceLock lock = new AdvisoryInstanceLock(dialect, lockConnections, fence, notice, release, timing);
+                                        OperatorNotice notice, LockRelease release, Timing timing,
+                                        LockSessionCheck sessionCheck) {
+        AdvisoryInstanceLock lock = new AdvisoryInstanceLock(dialect, lockConnections, fence, notice, release, timing, sessionCheck);
         try {
             lock.acquireOrFail();
         } catch (RuntimeException e) {
@@ -94,21 +118,42 @@ final class AdvisoryInstanceLock implements InstanceLock {
         if (!destroyed.compareAndSet(false, true)) {
             return;
         }
-        if (!release.connectionsClosed()) {
-            log.warn("{} database connections are still open, so the database lock stays held until they close",
-                release.openConnections());
-            if (!mode.compareAndSet(Mode.SERVING, Mode.RETAINED)) {
-                heartbeats.shutdown();
-            }
-            return;
+        if (release.releaseNowOrOnceConnectionsClose(this::releaseSession) == SealOutcome.WAITING) {
+            mode.compareAndSet(Mode.SERVING, Mode.RETAINED);
         }
+    }
+
+    private void releaseSession() {
+        Future<?> released;
         try {
-            heartbeats.execute(this::endSession);
+            released = heartbeats.submit(this::endSessionAndReleaseDrivers);
             heartbeats.shutdown();
         } catch (RejectedExecutionException e) {
             log.debug("The database lock heartbeat had already stopped", e);
+            release.releaseDrivers();
+            return;
         }
-        release.releaseDrivers();
+        awaitRelease(released);
+    }
+
+    private void endSessionAndReleaseDrivers() {
+        try {
+            endSession();
+        } finally {
+            release.releaseDrivers();
+        }
+    }
+
+    private void awaitRelease(Future<?> released) {
+        try {
+            released.get(timing.releaseWait().toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            log.debug("The database lock is released in the background after a stuck heartbeat", e);
+        } catch (ExecutionException e) {
+            log.warn("Releasing the database lock failed", e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     void heartbeat() {
@@ -134,15 +179,7 @@ final class AdvisoryInstanceLock implements InstanceLock {
         switch (mode.get()) {
             case ENDED -> {
             }
-            case RETAINED -> {
-                if (release.connectionsClosed()) {
-                    endSession();
-                    release.releaseDrivers();
-                } else {
-                    keepLock();
-                }
-            }
-            case SERVING -> keepLock();
+            case SERVING, RETAINED -> keepLock();
         }
     }
 
@@ -156,25 +193,41 @@ final class AdvisoryInstanceLock implements InstanceLock {
         }
         closeSession();
         Attempt attempt = attempt();
-        if (attempt == Attempt.ACQUIRED) {
+        if (attempt instanceof Attempt.Acquired) {
             unreachableSinceNanos = 0;
             log.warn("The database lock connection was lost and the lock was taken again on a fresh connection");
             return;
         }
-        boolean unreachableTooLong = System.nanoTime() - unreachableSinceNanos >= timing.unreachableBudget().toNanos();
-        if (attempt == Attempt.HELD_ELSEWHERE || unreachableTooLong) {
-            lose();
+        if (attempt instanceof Attempt.HeldElsewhere) {
+            loseToAnotherServer();
+            return;
+        }
+        if (System.nanoTime() - unreachableSinceNanos < timing.unreachableBudget().toNanos()) {
+            return;
+        }
+        if (attempt instanceof Attempt.Unreachable) {
+            stopUnreachable();
+        } else {
+            loseToAnotherServer();
         }
     }
 
-    private void lose() {
+    private void loseToAnotherServer() {
+        stopServing(LOST_NOTICE);
+    }
+
+    private void stopUnreachable() {
+        stopServing(UNREACHABLE_NOTICE, timing.unreachableBudget().toSeconds());
+    }
+
+    private void stopServing(String servingNotice, @Nullable Object... arguments) {
         Mode lostIn = mode.getAndSet(Mode.ENDED);
         closeSession();
         if (lostIn == Mode.RETAINED) {
             notice.publish(RETAINED_LOST_NOTICE);
             heartbeats.shutdown();
         } else if (fence.fence()) {
-            notice.publish(LOST_NOTICE);
+            notice.publish(servingNotice, arguments);
         }
     }
 
@@ -190,18 +243,39 @@ final class AdvisoryInstanceLock implements InstanceLock {
 
     private void acquireOrFail() {
         long deadline = System.nanoTime() + timing.acquireBudget().toNanos();
-        boolean announced = false;
-        while (attempt() != Attempt.ACQUIRED) {
-            if (System.nanoTime() >= deadline) {
-                throw new InstanceLockHeldException("Another modl server is using this database. Stop it, or give each "
-                    + "server its own database.");
+        boolean holderAnnounced = false;
+        boolean outageAnnounced = false;
+        for (Attempt last = attempt(); !(last instanceof Attempt.Acquired); last = attempt()) {
+            requireAnotherAttempt(last, deadline);
+            if (last instanceof Attempt.HeldElsewhere && !holderAnnounced) {
+                announceWait(WAITING_FOR_HOLDER_NOTICE, timing.acquireBudget().toSeconds());
+                holderAnnounced = true;
             }
-            if (!announced && timing.announcesWait()) {
-                notice.publish("Another modl server is using this database; waiting up to {} seconds for it to stop.",
+            if (last instanceof Attempt.Unreachable unreachable && !outageAnnounced) {
+                announceWait(WAITING_FOR_DATABASE_NOTICE, ConnectionCheck.describe(unreachable.failure()),
                     timing.acquireBudget().toSeconds());
-                announced = true;
+                outageAnnounced = true;
             }
             pause(timing.acquireRetry());
+        }
+    }
+
+    private void announceWait(String message, @Nullable Object... arguments) {
+        if (timing.announcesWait()) {
+            notice.publish(message, arguments);
+        }
+    }
+
+    private static void requireAnotherAttempt(Attempt last, long deadline) {
+        boolean budgetUsed = System.nanoTime() >= deadline;
+        if (last instanceof Attempt.Unreachable unreachable) {
+            if (budgetUsed || ConnectionCheck.isSignInRefusal(unreachable.failure())) {
+                log.warn("The database could not be reached", unreachable.failure());
+                throw new DatabaseUnreachableException(unreachable.failure());
+            }
+        } else if (budgetUsed) {
+            throw new InstanceLockHeldException("Another modl server is using this database. Stop it, or give each "
+                + "server its own database.");
         }
     }
 
@@ -211,11 +285,11 @@ final class AdvisoryInstanceLock implements InstanceLock {
             fresh = openSession();
         } catch (SQLException e) {
             log.debug("The database lock connection could not be opened", e);
-            return Attempt.RETRY;
+            return new Attempt.Unreachable(e);
         }
         try {
             Attempt attempt = lockOn(fresh);
-            if (attempt == Attempt.ACQUIRED) {
+            if (attempt instanceof Attempt.Acquired) {
                 session = fresh;
                 ownSession = fresh.self();
             } else {
@@ -225,29 +299,34 @@ final class AdvisoryInstanceLock implements InstanceLock {
         } catch (SQLException e) {
             log.debug("The database lock could not be taken", e);
             fresh.close();
-            return Attempt.RETRY;
+            return new Attempt.Unreachable(e);
         }
     }
 
     private Attempt lockOn(LockSession fresh) throws SQLException {
         if (fresh.tryLock()) {
-            return Attempt.ACQUIRED;
+            return new Attempt.Acquired();
         }
         Optional<LockHolder> holder = fresh.holder();
         if (holder.isEmpty()) {
-            return Attempt.RETRY;
+            return new Attempt.Undecided();
         }
-        if (!holder.get().equals(ownSession)) {
-            return Attempt.HELD_ELSEWHERE;
+        LockHolder previous = ownSession;
+        if (previous == null || !fresh.isSameSession(previous, holder.get())) {
+            return new Attempt.HeldElsewhere();
         }
         log.warn("The database lock is still held by this server's previous lock session; ending that session");
         fresh.terminate(holder.get());
-        return fresh.tryLock() ? Attempt.ACQUIRED : Attempt.RETRY;
+        return fresh.tryLock() ? new Attempt.Acquired() : new Attempt.Undecided();
     }
 
     private LockSession openSession() throws SQLException {
         Connection connection = lockConnections.getConnection();
         try {
+            if (!sessionChecked) {
+                sessionCheck.inspect(connection);
+                sessionChecked = true;
+            }
             AdvisoryLockStatements lockStatements = statements == null ? AdvisoryLockStatements.of(dialect, connection) : statements;
             statements = lockStatements;
             lockStatements.prepareSession(connection);

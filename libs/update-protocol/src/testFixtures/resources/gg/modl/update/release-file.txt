@@ -1,0 +1,66 @@
+modl-release-file 1
+envelope format number
+envelope keyId text
+envelope payload text
+envelope signature text
+envelope signatures array
+envelope signatures[] object
+envelope signatures[].keyId text
+envelope signatures[].algorithm text
+envelope signatures[].signature text
+requires envelope . format payload signature
+requires envelope signatures[] algorithm keyId signature
+manifest format number
+manifest product text
+manifest version text
+manifest channel text
+manifest commit text
+manifest publishedAt text
+manifest critical flag
+manifest minUpgradeFrom text
+manifest minJava number
+manifest launcherApi number
+manifest embeddedHostApi number
+manifest requires object
+manifest requires.host text
+manifest requires.launcher text
+manifest artifacts object
+manifest artifacts.server object
+manifest artifacts.server.file text
+manifest artifacts.server.sha256 text
+manifest artifacts.server.size number
+manifest artifacts.embedded object
+manifest artifacts.embedded.file text
+manifest artifacts.embedded.sha256 text
+manifest artifacts.embedded.size number
+manifest artifacts.plugin object
+manifest artifacts.plugin.file text
+manifest artifacts.plugin.sha256 text
+manifest artifacts.plugin.size number
+manifest artifacts.fabric object
+manifest artifacts.fabric.file text
+manifest artifacts.fabric.sha256 text
+manifest artifacts.fabric.size number
+manifest artifacts.neoforge object
+manifest artifacts.neoforge.file text
+manifest artifacts.neoforge.sha256 text
+manifest artifacts.neoforge.size number
+manifest artifacts.forge object
+manifest artifacts.forge.file text
+manifest artifacts.forge.sha256 text
+manifest artifacts.forge.size number
+manifest image object
+manifest image.repository text
+manifest image.digest text
+manifest revokedKeys array
+manifest revokedKeys[] text
+requires manifest . artifacts format minJava product version
+requires manifest requires
+requires manifest artifacts
+requires manifest artifacts.server file sha256 size
+requires manifest artifacts.embedded file sha256 size
+requires manifest artifacts.plugin file sha256 size
+requires manifest artifacts.fabric file sha256 size
+requires manifest artifacts.neoforge file sha256 size
+requires manifest artifacts.forge file sha256 size
+requires manifest image

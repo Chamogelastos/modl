@@ -1,16 +1,18 @@
 package gg.modl.backend.knowledgebase.repository;
 
 import static gg.modl.backend.database.jooq.Tables.KNOWLEDGEBASE_ARTICLES;
+import static gg.modl.backend.database.jooq.Tables.KNOWLEDGEBASE_CATEGORIES;
 
 import gg.modl.backend.content.ContentRows;
-import gg.modl.backend.database.ConcurrentUpdateException;
-import gg.modl.backend.database.FreeText;
 import gg.modl.backend.database.InClauseChunks;
 import gg.modl.backend.database.InsertIfAbsent;
-import gg.modl.backend.database.TextLimits;
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.failure.ConcurrentUpdateException;
 import gg.modl.backend.database.jooq.Indexes;
 import gg.modl.backend.database.jooq.tables.records.KnowledgebaseArticlesRecord;
+import gg.modl.backend.database.text.ColumnLookups;
+import gg.modl.backend.database.text.FreeText;
+import gg.modl.backend.database.text.TextLimits;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.knowledgebase.data.KnowledgebaseArticle;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -18,10 +20,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
+import org.jooq.Record6;
+import org.jooq.Records;
+import org.jooq.SelectLimitStep;
 import org.jooq.SortField;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
@@ -56,34 +60,40 @@ public class JooqKnowledgebaseArticleRepository implements KnowledgebaseArticleR
     }
 
     @Override
-    public List<KnowledgebaseArticle> findAll() {
-        return findOrdered(DSL.noCondition());
+    public List<KnowledgebaseArticleSummary> findAllSummaries() {
+        return findSummaries(DSL.noCondition());
     }
 
     @Override
     public List<KnowledgebaseArticle> findByCategoryOrdered(String categoryId) {
-        return findOrdered(KNOWLEDGEBASE_ARTICLES.CATEGORY_ID.eq(categoryId));
+        return dsl.selectFrom(KNOWLEDGEBASE_ARTICLES)
+            .where(ColumnLookups.matches(KNOWLEDGEBASE_ARTICLES.CATEGORY_ID, categoryId))
+            .orderBy(DISPLAY_ORDER)
+            .fetch()
+            .map(JooqKnowledgebaseArticleRepository::toArticle);
     }
 
     @Override
-    public List<KnowledgebaseArticle> findVisibleByCategoryOrdered(String categoryId) {
-        return findOrdered(KNOWLEDGEBASE_ARTICLES.CATEGORY_ID.eq(categoryId).and(KNOWLEDGEBASE_ARTICLES.IS_VISIBLE.eq(true)));
+    public List<KnowledgebaseArticleSummary> findPublicSummariesByCategoryIds(Collection<String> categoryIds) {
+        return InClauseChunks.<String, KnowledgebaseArticleSummary>collect(
+            ColumnLookups.matchable(KNOWLEDGEBASE_ARTICLES.CATEGORY_ID, categoryIds),
+            chunk -> findSummaries(KNOWLEDGEBASE_ARTICLES.CATEGORY_ID.in(chunk).and(publiclyVisible())));
     }
 
     @Override
-    public List<KnowledgebaseArticle> findVisibleByCategoryIdsOrdered(Collection<String> categoryIds) {
-        return InClauseChunks.<String, KnowledgebaseArticle>collect(categoryIds, chunk -> findOrdered(
-            KNOWLEDGEBASE_ARTICLES.CATEGORY_ID.in(chunk).and(KNOWLEDGEBASE_ARTICLES.IS_VISIBLE.eq(true))));
+    public Optional<KnowledgebaseArticle> findPublicByIdOrSlug(String idOrSlug) {
+        return findOne(ColumnLookups.matches(KNOWLEDGEBASE_ARTICLES.ID, idOrSlug).and(publiclyVisible()))
+            .or(() -> findOne(ColumnLookups.matches(KNOWLEDGEBASE_ARTICLES.SLUG, idOrSlug).and(publiclyVisible())));
     }
 
     @Override
     public Optional<KnowledgebaseArticle> findById(String id) {
-        return findOne(KNOWLEDGEBASE_ARTICLES.ID.eq(id));
+        return findOne(ColumnLookups.matches(KNOWLEDGEBASE_ARTICLES.ID, id));
     }
 
     @Override
-    public Optional<KnowledgebaseArticle> findBySlug(String slug) {
-        return findOne(KNOWLEDGEBASE_ARTICLES.SLUG.eq(slug));
+    public Optional<KnowledgebaseArticle> findInCategory(String categoryId, String id) {
+        return findOne(inCategory(categoryId, id));
     }
 
     @Override
@@ -96,49 +106,49 @@ public class JooqKnowledgebaseArticleRepository implements KnowledgebaseArticleR
     }
 
     @Override
-    public boolean existsBySlug(String slug, @Nullable String excludedId) {
-        Condition sameSlug = KNOWLEDGEBASE_ARTICLES.SLUG.eq(slug);
-        Condition taken = excludedId == null ? sameSlug : sameSlug.and(KNOWLEDGEBASE_ARTICLES.ID.ne(excludedId));
-        return dsl.fetchExists(KNOWLEDGEBASE_ARTICLES, taken);
+    public boolean existsBySlug(String slug) {
+        return dsl.fetchExists(KNOWLEDGEBASE_ARTICLES, KNOWLEDGEBASE_ARTICLES.SLUG.eq(slug));
     }
 
     @Override
-    public Optional<KnowledgebaseArticle> update(String id, KnowledgebaseArticlePatch patch) {
+    public boolean existsMentioning(String text) {
+        return dsl.fetchExists(KNOWLEDGEBASE_ARTICLES, KNOWLEDGEBASE_ARTICLES.CONTENT.contains(text));
+    }
+
+    @Override
+    public KnowledgebaseArticle update(KnowledgebaseArticle stored, KnowledgebaseArticlePatch patch) {
         Map<Field<?>, Object> changes = new LinkedHashMap<>();
         changes.put(KNOWLEDGEBASE_ARTICLES.UPDATED_AT, patch.updatedAt());
         ContentRows.putIfPresent(changes, KNOWLEDGEBASE_ARTICLES.TITLE,
             TextLimits.requireIfPresent(KNOWLEDGEBASE_ARTICLES.TITLE, patch.title()));
-        ContentRows.putIfPresent(changes, KNOWLEDGEBASE_ARTICLES.SLUG,
-            TextLimits.requireIfPresent(KNOWLEDGEBASE_ARTICLES.SLUG, patch.slug()));
         ContentRows.putIfPresent(changes, KNOWLEDGEBASE_ARTICLES.CONTENT, patch.content());
         ContentRows.putIfPresent(changes, KNOWLEDGEBASE_ARTICLES.IS_VISIBLE, patch.visible());
         if (patch.changesText()) {
             changes.put(KNOWLEDGEBASE_ARTICLES.IS_STARTER, false);
         }
-        dsl.update(KNOWLEDGEBASE_ARTICLES).set(changes).where(KNOWLEDGEBASE_ARTICLES.ID.eq(id)).execute();
-        return findById(id);
+        int updated = dsl.update(KNOWLEDGEBASE_ARTICLES)
+            .set(changes)
+            .where(inCategory(stored.getCategoryId(), stored.getId()))
+            .and(KNOWLEDGEBASE_ARTICLES.UPDATED_AT.eq(stored.getUpdatedAt()))
+            .execute();
+        if (updated == 0) {
+            throw new ConcurrentUpdateException("Article " + stored.getId() + " was changed meanwhile");
+        }
+        return findById(stored.getId()).orElseThrow();
     }
 
     @Override
-    public boolean deleteById(String id) {
-        return dsl.deleteFrom(KNOWLEDGEBASE_ARTICLES).where(KNOWLEDGEBASE_ARTICLES.ID.eq(id)).execute() > 0;
+    public boolean deleteInCategory(String categoryId, String id) {
+        return dsl.deleteFrom(KNOWLEDGEBASE_ARTICLES).where(inCategory(categoryId, id)).execute() > 0;
     }
 
     @Override
-    public long deleteByCategoryId(String categoryId) {
-        return dsl.deleteFrom(KNOWLEDGEBASE_ARTICLES).where(KNOWLEDGEBASE_ARTICLES.CATEGORY_ID.eq(categoryId)).execute();
-    }
-
-    @Override
-    public List<KnowledgebaseArticle> searchVisible(String searchQuery, int limit) {
+    public List<KnowledgebaseArticleSummary> searchPublic(String searchQuery, int limit) {
         Condition matches = FreeText.contains(KNOWLEDGEBASE_ARTICLES.TITLE, searchQuery)
             .or(FreeText.contains(KNOWLEDGEBASE_ARTICLES.CONTENT, searchQuery));
-        return unitOfWork.report(() -> dsl.selectFrom(KNOWLEDGEBASE_ARTICLES)
-            .where(KNOWLEDGEBASE_ARTICLES.IS_VISIBLE.eq(true).and(matches))
-            .orderBy(DISPLAY_ORDER)
+        return unitOfWork.search(() -> summariesWhere(publiclyVisible().and(matches))
             .limit(limit)
-            .fetch()
-            .map(JooqKnowledgebaseArticleRepository::toArticle));
+            .fetch(Records.mapping(KnowledgebaseArticleSummary::new)));
     }
 
     @Override
@@ -147,12 +157,26 @@ public class JooqKnowledgebaseArticleRepository implements KnowledgebaseArticleR
             ids, KNOWLEDGEBASE_ARTICLES.CATEGORY_ID.eq(categoryId));
     }
 
-    private List<KnowledgebaseArticle> findOrdered(Condition condition) {
-        return dsl.selectFrom(KNOWLEDGEBASE_ARTICLES)
+    private static Condition publiclyVisible() {
+        return KNOWLEDGEBASE_ARTICLES.IS_VISIBLE.eq(true).and(KNOWLEDGEBASE_ARTICLES.CATEGORY_ID.in(
+            DSL.select(KNOWLEDGEBASE_CATEGORIES.ID).from(KNOWLEDGEBASE_CATEGORIES).where(KNOWLEDGEBASE_CATEGORIES.IS_VISIBLE.eq(true))));
+    }
+
+    private static Condition inCategory(String categoryId, String id) {
+        return ColumnLookups.matches(KNOWLEDGEBASE_ARTICLES.ID, id)
+            .and(ColumnLookups.matches(KNOWLEDGEBASE_ARTICLES.CATEGORY_ID, categoryId));
+    }
+
+    private List<KnowledgebaseArticleSummary> findSummaries(Condition condition) {
+        return summariesWhere(condition).fetch(Records.mapping(KnowledgebaseArticleSummary::new));
+    }
+
+    private SelectLimitStep<Record6<String, String, String, String, Integer, Boolean>> summariesWhere(Condition condition) {
+        return dsl.select(KNOWLEDGEBASE_ARTICLES.ID, KNOWLEDGEBASE_ARTICLES.CATEGORY_ID, KNOWLEDGEBASE_ARTICLES.TITLE,
+                KNOWLEDGEBASE_ARTICLES.SLUG, KNOWLEDGEBASE_ARTICLES.ORDINAL, KNOWLEDGEBASE_ARTICLES.IS_VISIBLE)
+            .from(KNOWLEDGEBASE_ARTICLES)
             .where(condition)
-            .orderBy(DISPLAY_ORDER)
-            .fetch()
-            .map(JooqKnowledgebaseArticleRepository::toArticle);
+            .orderBy(DISPLAY_ORDER);
     }
 
     private Optional<KnowledgebaseArticle> findOne(Condition condition) {

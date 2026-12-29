@@ -5,9 +5,9 @@ import static gg.modl.backend.database.jooq.Tables.STORAGE_FILES;
 import gg.modl.backend.database.DatabaseDialect;
 import gg.modl.backend.database.InClauseChunks;
 import gg.modl.backend.database.InsertIfAbsent;
-import gg.modl.backend.database.TextLimits;
-import gg.modl.backend.database.UnitOfWork;
 import gg.modl.backend.database.jooq.tables.records.StorageFilesRecord;
+import gg.modl.backend.database.text.TextLimits;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.storage.UploadOrigin;
 import java.time.Instant;
 import java.util.Collection;
@@ -56,10 +56,26 @@ public class JooqStorageFileRepository implements StorageFileRepository {
     }
 
     @Override
-    public List<String> findUnattachedExpired(Instant now, int limit) {
+    public void expireUnattached(Collection<String> keys, Instant at) {
+        List<String> storable = StorageKeyQueries.storableKeys(STORAGE_FILES.STORAGE_KEY, keys);
+        if (storable.isEmpty()) {
+            return;
+        }
+        unitOfWork.write(() -> {
+            InClauseChunks.<String>sum(storable, chunk -> dsl.update(STORAGE_FILES)
+                .set(STORAGE_FILES.UNATTACHED_EXPIRES_AT, at)
+                .where(STORAGE_FILES.STORAGE_KEY.in(chunk))
+                .and(STORAGE_FILES.UNATTACHED_EXPIRES_AT.isNull())
+                .execute());
+        });
+    }
+
+    @Override
+    public List<String> findUnattachedExpired(Instant now, Instant createdSince, int limit) {
         SelectForUpdateStep<Record1<String>> expired = dsl.select(STORAGE_FILES.STORAGE_KEY)
             .from(STORAGE_FILES)
             .where(STORAGE_FILES.UNATTACHED_EXPIRES_AT.lt(now))
+            .and(STORAGE_FILES.CREATED_AT.ge(createdSince))
             .orderBy(STORAGE_FILES.UNATTACHED_EXPIRES_AT, STORAGE_FILES.STORAGE_KEY)
             .limit(limit);
         return dialect.isExternal()
@@ -111,6 +127,11 @@ public class JooqStorageFileRepository implements StorageFileRepository {
             return new PrefixUsage(0, 0);
         }
         return StorageKeyQueries.usage(dsl, STORAGE_FILES.SIZE_BYTES, StorageKeyQueries.startsWithAny(STORAGE_FILES.STORAGE_KEY, prefixes));
+    }
+
+    @Override
+    public PrefixUsage totalUsage() {
+        return StorageKeyQueries.usage(dsl, STORAGE_FILES.SIZE_BYTES, DSL.noCondition());
     }
 
     @Override

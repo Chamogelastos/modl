@@ -20,7 +20,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
@@ -72,14 +71,6 @@ public final class ProtoMapperSupport {
         return 0;
     }
 
-    public static int intValueOrZero(@Nullable Object value) {
-        try {
-            return intValue(value);
-        } catch (NumberFormatException ignored) {
-            return 0;
-        }
-    }
-
     public static long longValue(@Nullable Object value) {
         if (value instanceof Instant instant) {
             return instant.toEpochMilli();
@@ -91,16 +82,6 @@ public final class ProtoMapperSupport {
             return Long.parseLong(string.trim());
         }
         return 0L;
-    }
-
-    public static double doubleValue(@Nullable Object value) {
-        if (value instanceof Number number) {
-            return number.doubleValue();
-        }
-        if (value instanceof String string && !string.isBlank()) {
-            return Double.parseDouble(string.trim());
-        }
-        return 0d;
     }
 
     public static boolean booleanValue(@Nullable Object value) {
@@ -186,15 +167,6 @@ public final class ProtoMapperSupport {
             .toList();
     }
 
-    public static @Nullable List<Map<String, Object>> structListToMaps(List<Struct> structs) {
-        if (structs.isEmpty()) {
-            return null;
-        }
-        return structs.stream()
-            .map(ProtoMapperSupport::structToMap)
-            .toList();
-    }
-
     public static Timestamp toTimestamp(@Nullable Object value) {
         long millis = value instanceof Instant instant ? clampedMillis(instant) : clampedMillis(longValue(value));
         return Timestamp.newBuilder()
@@ -217,40 +189,6 @@ public final class ProtoMapperSupport {
         return Math.clamp(millis, TIMESTAMP_MIN.toEpochMilli(), TIMESTAMP_MAX.toEpochMilli());
     }
 
-    public static List<?> list(@Nullable Object object) {
-        if (object instanceof List<?> values) {
-            return values;
-        }
-        return List.of();
-    }
-
-    public static List<Map<String, Object>> listOfMaps(@Nullable Object object) {
-        return list(object).stream()
-            .filter(Map.class::isInstance)
-            .map(value -> stringObjectMap((Map<?, ?>) value))
-            .toList();
-    }
-
-    public static <T> List<T> listOf(@Nullable Object object, Class<T> elementType) {
-        return list(object).stream()
-            .filter(elementType::isInstance)
-            .map(elementType::cast)
-            .toList();
-    }
-
-    public static Map<String, Object> map(@Nullable Object object) {
-        if (object instanceof Map<?, ?> rawMap) {
-            return stringObjectMap(rawMap);
-        }
-        return Map.of();
-    }
-
-    public static Map<String, Object> stringObjectMap(Map<?, ?> rawMap) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        rawMap.forEach((key, value) -> result.put(Objects.toString(key), value));
-        return result;
-    }
-
     @SuppressWarnings("unchecked")
     public static Map<String, Object> asMap(@Nullable Object value) {
         if (value instanceof Map<?, ?> map) {
@@ -266,15 +204,6 @@ public final class ProtoMapperSupport {
             return;
         }
         source.forEach(element -> adder.accept(converter.apply(element)));
-    }
-
-    public static <V, P> void putAll(@Nullable Map<String, V> source,
-                                     Function<? super V, ? extends P> converter,
-                                     BiConsumer<String, ? super P> putter) {
-        if (source == null) {
-            return;
-        }
-        source.forEach((key, value) -> putter.accept(key, converter.apply(value)));
     }
 
     private static Value objectToValue(@Nullable Object object, StructEncoding encoding) {

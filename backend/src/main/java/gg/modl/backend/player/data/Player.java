@@ -1,6 +1,7 @@
 package gg.modl.backend.player.data;
 
-import gg.modl.backend.player.data.punishment.Punishment;
+import gg.modl.backend.player.notification.PlayerNotification;
+import gg.modl.backend.punishment.data.Punishment;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -34,6 +35,9 @@ public class Player {
 
     @Builder.Default
     private List<Punishment> punishments = new ArrayList<>();
+
+    @Builder.Default
+    private List<PlayerNotification> pendingNotifications = new ArrayList<>();
 
     @Builder.Default
     @Getter(AccessLevel.NONE)

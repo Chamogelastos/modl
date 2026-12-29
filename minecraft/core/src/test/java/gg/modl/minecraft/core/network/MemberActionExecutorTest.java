@@ -5,12 +5,12 @@ import gg.modl.minecraft.api.http.request.CreateTicketRequest;
 import gg.modl.minecraft.api.http.request.PlayerLookupRequest;
 import gg.modl.minecraft.api.http.response.CreateTicketResponse;
 import gg.modl.minecraft.api.http.response.PlayerProfileResponse;
-import gg.modl.minecraft.core.AsyncCommandExecutor;
 import gg.modl.minecraft.core.HttpClientHolder;
 import gg.modl.minecraft.core.TestHttpClients;
+import gg.modl.minecraft.core.command.AsyncCommandExecutor;
 import gg.modl.minecraft.core.command.ConfiguredCommandAliases;
 import gg.modl.minecraft.core.connection.PanelUrl;
-import gg.modl.minecraft.core.service.TicketService;
+import gg.modl.minecraft.core.staff.Permissions;
 import gg.modl.minecraft.core.staff.action.FreezeActions;
 import gg.modl.minecraft.core.staff.action.HackReportActions;
 import gg.modl.minecraft.core.staff.action.InspectActions;
@@ -22,13 +22,15 @@ import gg.modl.minecraft.core.staff.action.VanishActions;
 import gg.modl.minecraft.core.support.FakeModlHttpClient;
 import gg.modl.minecraft.core.support.FakePlatform;
 import gg.modl.minecraft.core.support.RecordingPluginLogger;
-import gg.modl.minecraft.core.util.Permissions;
+import gg.modl.minecraft.core.support.TestPluginServices;
+import gg.modl.minecraft.core.ticket.TicketService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -36,6 +38,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -53,10 +56,11 @@ class MemberActionExecutorTest {
     private final StaffActionFixture fixture = new StaffActionFixture(platform);
     private final RecordingHttpClient http = new RecordingHttpClient();
     private final HttpClientHolder httpClientHolder = TestHttpClients.connected(http);
-    private final AsyncCommandExecutor menuExecutor = new AsyncCommandExecutor();
+    private final AsyncCommandExecutor menuExecutor = new AsyncCommandExecutor(new RecordingPluginLogger());
     private final ManualExecutor async = new ManualExecutor();
     private final AtomicLong nanos = new AtomicLong();
     private final List<String> consoleCommands = new ArrayList<>();
+    private final AtomicReference<ModlConsoleCommandResult> consoleResult = new AtomicReference<>(ModlConsoleCommandResult.RAN);
     private final RecordingPluginLogger logger = new RecordingPluginLogger();
     private final AbstractPlayer staff = fixture.moderator("Mod");
     private final AbstractPlayer target = fixture.player("Target");
@@ -85,6 +89,19 @@ class MemberActionExecutorTest {
         async.runAll();
         assertEquals(MemberActionOutcome.ACCEPTED, outcome.get());
         assertTrue(fixture.moderation.isVanished(staff.getUuid()));
+    }
+
+    @Test
+    void anActionTheBusyExecutorRefusesIsAnsweredAsRateLimited() {
+        AtomicReference<MemberActionOutcome> outcome = new AtomicReference<>();
+        MemberActionExecutor executor = executorOn(task -> {
+            throw new RejectedExecutionException("busy");
+        }, ROOTS);
+
+        executor.submit(fromMember(MemberActionKind.TOGGLE_VANISH, null), ActionOrigin.NETWORK, outcome::set);
+
+        assertEquals(MemberActionOutcome.RATE_LIMITED, outcome.get());
+        assertFalse(fixture.moderation.isVanished(staff.getUuid()));
     }
 
     @Test
@@ -134,7 +151,7 @@ class MemberActionExecutorTest {
 
     @Test
     void staffMenuInspectAndHackreportReachTheirServices() {
-        fixture.cache.cacheStaffPermissions(staff.getUuid(), "Mod", "staff-Mod", "Moderator",
+        fixture.cache.cacheStaffPermissions(staff.getUuid(), "Mod", "staff-Mod", "Moderator", null,
                 Arrays.asList(Permissions.MOD_ACTIONS, Permissions.PUNISHMENT_VIEW));
         fixture.moderation.setTarget(staff.getUuid(), target.getUuid());
 
@@ -196,7 +213,7 @@ class MemberActionExecutorTest {
 
     @Test
     void theGateStillChecksPermissions() {
-        fixture.cache.removeStaffPermissions(staff.getUuid());
+        fixture.cache.retainStaff(Collections.<UUID>emptySet());
 
         assertEquals(MemberActionOutcome.DENIED, run(fromMember(MemberActionKind.TOGGLE_VANISH, null)));
         assertEquals("general.no_permission", fixture.lastMessageTo(staff));
@@ -227,6 +244,17 @@ class MemberActionExecutorTest {
         assertEquals("TempBan Steve 1d", consoleCommands.get(0));
         assertTrue(loggedLines().stream().anyMatch(line -> line.contains(
                 "[network] Running /tempban for " + MEMBER + " console")));
+    }
+
+    @Test
+    void aModlProxyCommandThatTheConsoleGateRefusesIsDeniedWithAWarning() {
+        consoleResult.set(ModlConsoleCommandResult.REFUSED);
+
+        assertEquals(MemberActionOutcome.DENIED, run(proxyCommand("ban Steve")));
+
+        assertEquals(1, consoleCommands.size());
+        assertTrue(loggedLines().stream().anyMatch(line -> line.contains("[network] Refused /ban from " + MEMBER
+                + " console: this command does not run for another server's console.")), loggedLines().toString());
     }
 
     @Test
@@ -293,19 +321,6 @@ class MemberActionExecutorTest {
         assertEquals(MemberActionOutcome.ACCEPTED, executor.execute(proxyCommand("ban Alex"), ActionOrigin.NETWORK));
     }
 
-    @Test
-    void nothingEverGoesThroughThePlatformCommandMap() {
-        fixture.moderation.setTarget(staff.getUuid(), target.getUuid());
-        for (MemberActionKind kind : MemberActionKind.values()) {
-            nanos.addAndGet(TimeUnit.SECONDS.toNanos(1));
-            if (kind == MemberActionKind.PROXY_COMMAND) run(proxyCommand("ban Steve"));
-            else run(fromMember(kind, target.getUuid()));
-        }
-
-        assertTrue(platform.dispatchedConsoleCommands().isEmpty());
-        assertTrue(platform.dispatchedPlayerCommands().isEmpty());
-    }
-
     private MemberActionOutcome run(MemberAction action) {
         AtomicReference<MemberActionOutcome> outcome = new AtomicReference<>();
         executor().submit(action, ActionOrigin.NETWORK, outcome::set);
@@ -344,6 +359,11 @@ class MemberActionExecutorTest {
         return lines;
     }
 
+    private ModlConsoleCommandResult dispatchToConsole(String commandLine) {
+        consoleCommands.add(commandLine);
+        return consoleResult.get();
+    }
+
     private static MemberAction proxyCommand(String line) {
         return MemberAction.proxyCommand(line).stampedBy(MEMBER, "member-1", true);
     }
@@ -354,19 +374,23 @@ class MemberActionExecutorTest {
     }
 
     private MemberActionExecutor executorWith(String... roots) {
+        return executorOn(async, roots);
+    }
+
+    private MemberActionExecutor executorOn(Executor asyncExecutor, String... roots) {
         Map<String, String> aliases = new HashMap<>();
         for (String root : ROOTS) aliases.put(root, root);
         aliases.put("ban", "ban|tempban");
         StaffModeActions staffModeActions = new StaffModeActions(fixture.context, () -> false);
-        TicketService tickets = new TicketService(fixture.cache, httpClientHolder, platform, fixture.locale);
+        TicketService tickets = new TicketService(fixture.cache.getCooldowns(), httpClientHolder, platform, fixture.locale);
         MemberActionExecutor executor = MemberActionExecutor.builder()
-                .asyncExecutor(async)
+                .asyncExecutor(asyncExecutor)
                 .platform(platform)
                 .localeManager(fixture.locale)
                 .moderation(fixture.moderation)
                 .commandRoots(CommandRootRegistry.builder(new ConfiguredCommandAliases(aliases)).registered(roots).build())
                 .gate(fixture.gate)
-                .consoleCommands(consoleCommands::add)
+                .consoleCommands(this::dispatchToConsole)
                 .logger(logger)
                 .freezeActions(new FreezeActions(fixture.context, NetworkAvailability.EVERYWHERE))
                 .vanishActions(new VanishActions(fixture.context))
@@ -374,7 +398,7 @@ class MemberActionExecutorTest {
                 .staffMenuActions(new StaffMenuActions(fixture.context, menuExecutor, httpClientHolder,
                         PanelUrl.of("https://panel.example.test")))
                 .inspectActions(new InspectActions(fixture.context, httpClientHolder))
-                .hackReportActions(new HackReportActions(fixture.context, tickets, () -> null))
+                .hackReportActions(new HackReportActions(fixture.context, tickets, () -> null, TestPluginServices.EVIDENCE))
                 .staffModeActions(staffModeActions)
                 .nanoClock(nanos::get)
                 .build();

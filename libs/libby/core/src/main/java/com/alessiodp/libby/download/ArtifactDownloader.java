@@ -14,10 +14,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
 import java.net.UnknownHostException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
@@ -28,8 +26,7 @@ import static java.util.Objects.requireNonNull;
 
 public final class ArtifactDownloader {
     public static final long UNKNOWN_SIZE = -1;
-    private static final int CONNECT_TIMEOUT_MILLIS = 5000;
-    private static final int READ_TIMEOUT_MILLIS = 5000;
+    static final int TIMEOUT_MILLIS = 5000;
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final String PARTIAL_SUFFIX = ".part";
     private static final String DIGEST_ALGORITHM = "SHA-256";
@@ -38,12 +35,19 @@ public final class ArtifactDownloader {
 
     private final Logger logger;
     private final RetryPolicy retryPolicy;
+    private final int timeoutMillis;
 
     public ArtifactDownloader(@NotNull Logger logger) {
         this(logger, RetryPolicy.DEFAULT);
     }
 
     public ArtifactDownloader(@NotNull Logger logger, @NotNull RetryPolicy retryPolicy) {
+        this(logger, retryPolicy, TIMEOUT_MILLIS);
+    }
+
+    public ArtifactDownloader(@NotNull Logger logger, @NotNull RetryPolicy retryPolicy, int timeoutMillis) {
+        if (timeoutMillis < 1) throw new IllegalArgumentException("timeoutMillis must be at least 1");
+        this.timeoutMillis = timeoutMillis;
         this.logger = requireNonNull(logger, "logger");
         this.retryPolicy = requireNonNull(retryPolicy, "retryPolicy");
     }
@@ -81,6 +85,7 @@ public final class ArtifactDownloader {
             }
         }
         IOException reported = failed != null ? failed : notFound;
+        if (reported instanceof IntegrityException) throw new IntegrityException(describe(reported), reported);
         throw new IOException(describe(reported), reported);
     }
 
@@ -98,11 +103,20 @@ public final class ArtifactDownloader {
                        TransferListener listener) throws IOException {
         listener.transferred(0);
         URLConnection connection = new URL(url).openConnection();
-        connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
-        connection.setReadTimeout(READ_TIMEOUT_MILLIS);
+        connection.setConnectTimeout(timeoutMillis);
+        connection.setReadTimeout(timeoutMillis);
         connection.setUseCaches(false);
         connection.setRequestProperty("User-Agent", LibbyProperties.HTTP_USER_AGENT);
+        try {
+            exchange(artifact, connection, url, checksum, expectedSize, target, listener);
+        } catch (IOException | RuntimeException failure) {
+            release(connection);
+            throw failure;
+        }
+    }
 
+    private void exchange(String artifact, URLConnection connection, String url, byte[] checksum, long expectedSize,
+                          Path target, TransferListener listener) throws IOException {
         Path directory = target.toAbsolutePath().getParent();
         Path partial = local(directory, () -> {
             Files.createDirectories(directory);
@@ -115,7 +129,10 @@ public final class ArtifactDownloader {
                 logInvalidChecksum(artifact, url, checksum, actual);
                 throw new IntegrityException("the download from " + url + " does not match its pinned SHA-256");
             }
-            local(directory, () -> moveIntoPlace(partial, target));
+            local(directory, () -> {
+                AtomicFiles.forceToDisk(partial);
+                return AtomicFiles.moveIntoPlace(partial, target);
+            });
             logger.info("Downloaded " + artifact + " from " + url);
         } finally {
             deleteQuietly(partial);
@@ -129,6 +146,20 @@ public final class ArtifactDownloader {
         String location = connection.getHeaderField("Location");
         throw new UnusableResponseException("the download from " + url + " answered HTTP " + status
                 + (location == null ? "" : ", a redirect to " + location + " that is not followed between http and https; use that address"));
+    }
+
+    private void release(URLConnection connection) {
+        if (!(connection instanceof HttpURLConnection)) return;
+        HttpURLConnection http = (HttpURLConnection) connection;
+        InputStream errorBody = http.getErrorStream();
+        if (errorBody != null) {
+            try {
+                errorBody.close();
+            } catch (IOException unreadable) {
+                logger.debug("Could not close the error response: " + describe(unreadable));
+            }
+        }
+        http.disconnect();
     }
 
     private void deleteQuietly(Path partial) {
@@ -145,6 +176,11 @@ public final class ArtifactDownloader {
         Path directory = partial.getParent();
         try (InputStream input = connection.getInputStream();
              OutputStream output = local(directory, () -> Files.newOutputStream(partial))) {
+            long announced = connection.getContentLengthLong();
+            if (expectedSize != UNKNOWN_SIZE && announced > expectedSize) {
+                throw new IntegrityException("the download from " + url + " is larger than its expected "
+                        + expectedSize + " bytes (it announces " + announced + ")");
+            }
             byte[] buffer = new byte[BUFFER_SIZE];
             long transferred = 0;
             int read;
@@ -163,6 +199,10 @@ public final class ArtifactDownloader {
                 });
                 listener.transferred(transferred);
             }
+            if (transferred < announced) {
+                throw new IOException("the download from " + url + " ended after " + transferred + " of " + announced
+                        + " bytes");
+            }
         }
         return digest.digest();
     }
@@ -172,14 +212,6 @@ public final class ArtifactDownloader {
             return operation.run();
         } catch (IOException failure) {
             throw new LocalFileException("could not write to " + directory + " (" + describe(failure) + ")", failure);
-        }
-    }
-
-    private static Path moveIntoPlace(Path partial, Path target) throws IOException {
-        try {
-            return Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException unsupported) {
-            return Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
@@ -211,12 +243,6 @@ public final class ArtifactDownloader {
     @FunctionalInterface
     private interface LocalOperation<T> {
         T run() throws IOException;
-    }
-
-    private static final class IntegrityException extends IOException {
-        private IntegrityException(String message) {
-            super(message);
-        }
     }
 
     private static final class UnusableResponseException extends IOException {

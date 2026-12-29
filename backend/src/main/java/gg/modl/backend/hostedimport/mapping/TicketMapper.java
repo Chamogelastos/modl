@@ -12,7 +12,9 @@ import gg.modl.backend.hostedimport.archive.ArchiveDocument;
 import gg.modl.backend.hostedimport.mapping.ImportedIds.IdKind;
 import gg.modl.backend.hostedimport.model.ImportSubject;
 import gg.modl.backend.hostedimport.model.IssueCode;
-import gg.modl.backend.replay.util.ReplayReferenceUtil;
+import gg.modl.backend.replay.service.ReplayReferenceUtil;
+import gg.modl.backend.ticket.content.TicketDataKeys;
+import gg.modl.backend.ticket.content.TicketMessages;
 import gg.modl.backend.ticket.data.AppealWorkflowStatus;
 import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.data.TicketCategory;
@@ -21,7 +23,6 @@ import gg.modl.backend.ticket.data.TicketPriority;
 import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.data.TicketStatus;
 import gg.modl.backend.ticket.repository.TicketAttachmentLimits;
-import org.jspecify.annotations.Nullable;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,12 +38,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 public final class TicketMapper {
-    private static final String IMPORTED_ORIGINAL = "importedOriginal";
-    private static final String PUNISHMENT_ID = "punishmentId";
-    private static final String LINKED_PUNISHMENT_ID = "linkedPunishmentId";
-    private static final String PLAYER_UUID = "playerUuid";
     private static final String HOSTED_STAFF_NOTE_TYPE = "staff-note";
     private static final int REPLY_ID_LIMIT = 36;
     private static final int REPLAY_ID_LIMIT = 64;
@@ -50,13 +48,11 @@ public final class TicketMapper {
 
     private final ImportContext context;
     private final ImportFit fit;
-    private final Function<String, String> replayLinks;
     private final Function<Ticket, String> accessKeys;
 
-    public TicketMapper(ImportContext context, Function<String, String> replayLinks, Function<Ticket, String> accessKeys) {
+    public TicketMapper(ImportContext context, Function<Ticket, String> accessKeys) {
         this.context = context;
         this.fit = context.fit();
-        this.replayLinks = replayLinks;
         this.accessKeys = accessKeys;
     }
 
@@ -77,20 +73,20 @@ public final class TicketMapper {
         }
         Map<String, Object> originals = new LinkedHashMap<>();
         boolean locked = source.bool("locked");
-        TicketCategory type = enumOrNull(TicketCategory::fromCanonicalId, source.string("type"), "type", originals);
+        TicketCategory type = enumOrNull(TicketCategory::find, source.string("type"), "type", originals);
         if (type == null) {
             type = typeFromPrefix(id);
         }
-        TicketStatus status = enumOrNull(TicketStatus::fromCanonicalId, source.string("status"), "status", originals);
-        TicketPriority priority = enumOrNull(TicketPriority::fromCanonicalId, source.string("priority"), "priority", originals);
-        AppealWorkflowStatus workflow = enumOrNull(AppealWorkflowStatus::fromCanonicalId, source.string("appealWorkflowStatus"),
+        TicketStatus status = enumOrNull(TicketStatus::find, source.string("status"), "status", originals);
+        TicketPriority priority = enumOrNull(TicketPriority::find, source.string("priority"), "priority", originals);
+        AppealWorkflowStatus workflow = enumOrNull(AppealWorkflowStatus::find, source.string("appealWorkflowStatus"),
             "appealWorkflowStatus", originals);
         Instant created = Objects.requireNonNullElse(source.instant("created"), context.exportTime());
         Map<String, Object> data = source.document("data").map(document -> context.urls().rewriteUntrustedMap(document.fields()))
             .orElseGet(LinkedHashMap::new);
         mapPunishmentReferences(data);
         if (!originals.isEmpty()) {
-            data.put(IMPORTED_ORIGINAL, originals);
+            data.put(TicketDataKeys.IMPORTED_ORIGINAL, originals);
         }
         String replayId = replayId(source);
         Ticket ticket = Ticket.builder()
@@ -114,8 +110,6 @@ public final class TicketMapper {
             .updatedAt(Objects.requireNonNullElse(source.instant("updatedAt"), created))
             .formData(source.document("formData").map(document -> context.urls().rewriteUntrustedMap(document.fields())).orElse(null))
             .data(data)
-            .replayId(replayId)
-            .replayUrl(replayId == null ? null : replayLinks.apply(replayId))
             .replies(replies(threadReplies(source.documents("replies")), id, created))
             .notes(notes(source.documents("notes"), staffNoteReplies(source.documents("replies")), created))
             .chatMessages(chatMessages(source.list("chatMessages")))
@@ -123,16 +117,16 @@ public final class TicketMapper {
             .build();
         ticket.setPublicAccessKey(accessKeys.apply(ticket));
         context.issues().imported(ImportSubject.TICKETS);
-        return Optional.of(new SourcedTicket(sourceId, id, ticket));
+        return Optional.of(new SourcedTicket(sourceId, id, ticket, replayId));
     }
 
     private void mapPunishmentReferences(Map<String, Object> data) {
-        String scope = data.get(PLAYER_UUID) instanceof String uuid ? uuid(uuid) : null;
-        if (data.get(PUNISHMENT_ID) instanceof String punishmentId) {
-            data.put(PUNISHMENT_ID, context.punishmentIds().reference(punishmentId, scope));
+        String scope = data.get(TicketDataKeys.PLAYER_UUID) instanceof String uuid ? uuid(uuid) : null;
+        if (data.get(TicketDataKeys.PUNISHMENT_ID) instanceof String punishmentId) {
+            data.put(TicketDataKeys.PUNISHMENT_ID, context.punishmentIds().reference(punishmentId, scope));
         }
-        if (data.get(LINKED_PUNISHMENT_ID) instanceof String linked) {
-            data.put(LINKED_PUNISHMENT_ID, context.punishmentIds().reference(linked, null));
+        if (data.get(TicketDataKeys.LINKED_PUNISHMENT_ID) instanceof String linked) {
+            data.put(TicketDataKeys.LINKED_PUNISHMENT_ID, context.punishmentIds().reference(linked, null));
         }
     }
 
@@ -155,14 +149,15 @@ public final class TicketMapper {
                 ? context.ids().adopt(IdKind.REPLY, ticketId, sourceId, REPLY_ID_LIMIT)
                 : context.ids().derive(IdKind.REPLY, ticketId + "#" + index, Objects.requireNonNullElse(sourceId, ""));
             used.add(id);
+            boolean staff = source.bool("staff");
             replies.add(TicketReply.builder()
                 .id(id)
                 .name(fit.columnIfPresent(TICKET_REPLIES.AUTHOR_NAME, source.text("name")))
                 .avatar(context.urls().safeUrl(source.string("avatar")))
                 .content(fit.text(context.urls().rewriteText(Objects.requireNonNullElse(source.string("content"), ""))))
-                .type(fit.columnIfPresent(TICKET_REPLIES.TYPE, source.string("type")))
+                .type(fit.columnIfPresent(TICKET_REPLIES.TYPE, TicketMessages.storedType(staff, source.string("type"))))
                 .created(Objects.requireNonNullElse(source.instant("created"), created))
-                .staff(source.bool("staff"))
+                .staff(staff)
                 .action(fit.columnIfPresent(TICKET_REPLIES.ACTION, source.string("action")))
                 .attachments(attachments(source.list("attachments")))
                 .creatorIdentifier(fit.columnIfPresent(TICKET_REPLIES.CREATOR_IDENTIFIER, source.text("creatorIdentifier")))
@@ -253,21 +248,19 @@ public final class TicketMapper {
         AIAnalysisResult.SuggestedAction action = source.document("suggestedAction")
             .flatMap(TicketMapper::suggestedAction)
             .orElse(null);
-        AIAnalysisResult result = new AIAnalysisResult(
-            Objects.requireNonNullElse(fit.textIfPresent(source.string("analysis")), ""),
-            action,
-            Objects.requireNonNullElse(source.instant("createdAt"), context.exportTime()),
-            Objects.requireNonNullElse(fit.textIfPresent(source.string("rawResponse")), ""));
         Long confidence = source.longValue("confidence");
-        if (source.raw("confidence") instanceof Double value && Double.isFinite(value)) {
-            result.setConfidence(value);
-        } else if (confidence != null) {
-            result.setConfidence(confidence.doubleValue());
-        }
-        result.setWasAppliedAutomatically(source.bool("wasAppliedAutomatically"));
-        result.setAppliedBy(fit.cutIfPresent(source.text("appliedBy"), 254));
-        result.setDismissed(source.bool("dismissed"));
-        return result;
+        Double storedConfidence = source.raw("confidence") instanceof Double value && Double.isFinite(value)
+            ? value
+            : confidence == null ? null : confidence.doubleValue();
+        return AIAnalysisResult.builder()
+            .analysis(Objects.requireNonNullElse(fit.textIfPresent(source.string("analysis")), ""))
+            .suggestedAction(action)
+            .createdAt(Objects.requireNonNullElse(source.instant("createdAt"), context.exportTime()))
+            .confidence(storedConfidence)
+            .wasAppliedAutomatically(source.bool("wasAppliedAutomatically"))
+            .appliedBy(fit.cutIfPresent(source.text("appliedBy"), 254))
+            .dismissed(source.bool("dismissed"))
+            .build();
     }
 
     private static Optional<AIAnalysisResult.SuggestedAction> suggestedAction(ArchiveDocument suggested) {
@@ -285,17 +278,16 @@ public final class TicketMapper {
     }
 
     @Nullable
-    private <E> E enumOrNull(Function<String, E> parse, @Nullable String value, String field, Map<String, Object> originals) {
+    private <E> E enumOrNull(Function<String, Optional<E>> find, @Nullable String value, String field, Map<String, Object> originals) {
         if (value == null || value.isBlank()) {
             return null;
         }
-        try {
-            return parse.apply(value);
-        } catch (IllegalArgumentException e) {
+        Optional<E> found = find.apply(value);
+        if (found.isEmpty()) {
             originals.put(field, fit.cut(value, 64));
             context.issues().report(IssueCode.VALUE_DEFAULTED, field);
-            return null;
         }
+        return found.orElse(null);
     }
 
     private static TicketCategory typeFromPrefix(String id) {
@@ -320,6 +312,6 @@ public final class TicketMapper {
         return uuid == null ? null : uuid.toString();
     }
 
-    public record SourcedTicket(String sourceId, String mappedId, Ticket ticket) {
+    public record SourcedTicket(String sourceId, String mappedId, Ticket ticket, @Nullable String replayId) {
     }
 }

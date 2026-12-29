@@ -5,8 +5,8 @@ import static gg.modl.backend.database.jooq.Tables.STAFF_ROLE_PERMISSIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import gg.modl.backend.database.DuplicateRowException;
-import gg.modl.backend.database.ValueTooLongException;
+import gg.modl.backend.database.failure.DuplicateRowException;
+import gg.modl.backend.database.failure.ValueTooLongException;
 import gg.modl.backend.role.data.StaffRole;
 import gg.modl.backend.staff.repository.StaffPorts;
 import gg.modl.backend.support.sql.DialectTarget;
@@ -226,25 +226,6 @@ class StaffRoleRepositoryContractTest {
 
             assertThat(roles.findAllOrdered()).extracting(StaffRole::getId).containsExactly("b", "a", "c");
             assertThat(database.dsl().fetchCount(STAFF_ROLES)).isEqualTo(3);
-        }
-    }
-
-    @SqlContractTest
-    void repairTouchesOnlyCustomRolesStillAtZero(DialectTarget target) {
-        try (SqlTestDatabase database = start(target)) {
-            StaffRoleRepository roles = StaffPorts.on(database).roles();
-            StaffRole builtIn = role("super-admin", "Super Admin", 0);
-            builtIn.setDefault(true);
-            roles.save(builtIn);
-            roles.save(role("broken", "Broken", 0));
-            roles.save(role("moved", "Moved", 7));
-
-            assertThat(roles.findCustomRolesWithOrderZero()).extracting(StaffRole::getId).containsExactly("broken");
-
-            roles.repairOrderFromZero(Map.of("super-admin", 8, "broken", 9, "moved", 10));
-
-            assertThat(roles.findAllOrdered()).extracting(StaffRole::getOrder).containsExactly(0, 7, 9);
-            assertThat(roles.findCustomRolesWithOrderZero()).isEmpty();
         }
     }
 

@@ -7,11 +7,11 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import gg.modl.backend.auth.AccountAuthorization;
-import gg.modl.backend.auth.ImmediateUnitOfWork;
 import gg.modl.backend.auth.repository.StaffCredentialRepository;
 import gg.modl.backend.auth.session.AuthMethod;
 import gg.modl.backend.auth.session.AuthSessionData;
@@ -26,10 +26,12 @@ import gg.modl.backend.infrastructure.exception.UnauthorizedException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.infrastructure.ratelimit.BucketPool;
 import gg.modl.backend.infrastructure.util.IdGenerator;
+import gg.modl.backend.instance.repository.InstanceRepository;
 import gg.modl.backend.log.service.PanelActionAuditor;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.staff.data.Staff;
 import gg.modl.backend.staff.repository.StaffRepository;
+import gg.modl.backend.support.ImmediateUnitOfWork;
 import gg.modl.backend.support.TestServers;
 import java.time.Instant;
 import java.util.Optional;
@@ -57,7 +59,7 @@ class SignInCompletionTest {
         when(staffRepository.findByEmail(EMAIL)).thenReturn(Optional.of(MEMBER));
         when(staffRepository.findByIdForUpdate("staff-1")).thenReturn(Optional.of(MEMBER));
         when(sessionService.createSession(any(), any(), any(), anyBoolean(), any(), any())).thenAnswer(call -> new IssuedSession(
-            new AuthSessionData("id", call.getArgument(1), Instant.now(), Instant.now(), null, null, "digest", call.getArgument(2),
+            new AuthSessionData("id", call.getArgument(1), Instant.now(), Instant.now(), call.getArgument(2),
                 call.getArgument(3)), "key"));
     }
 
@@ -161,6 +163,37 @@ class SignInCompletionTest {
     }
 
     @Test
+    void aLoginLinkSignInWithoutASecondFactorIsAuditedWhenTheSessionIsIssued() {
+        completion(false).complete(SERVER, SignInAttempt.of(EMAIL, AuthMethod.LOGIN_LINK), CLIENT);
+
+        verify(auditor).recordStaffAction(SERVER, EMAIL, SignInCompletion.LOGIN_LINK_SIGN_IN_AUDIT);
+    }
+
+    @Test
+    void aChallengedLoginLinkIsAuditedOnlyOnceTheChallengeSucceeds() {
+        when(factors.totpEnabled(EMAIL)).thenReturn(true);
+        String token = ((SignInOutcome.Challenged) completion(false)
+            .complete(SERVER, SignInAttempt.of(EMAIL, AuthMethod.LOGIN_LINK), CLIENT)).challenge().token();
+        verify(auditor, never()).recordStaffAction(any(), any(), any());
+
+        when(verifier.verify(EMAIL, "000000")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> completion(false).completeChallenge(SERVER, token, "000000", CLIENT))
+            .isInstanceOf(ValidationException.class);
+        verify(auditor, never()).recordStaffAction(any(), any(), any());
+
+        when(verifier.verify(EMAIL, "123456")).thenReturn(Optional.of(SecondFactorMethod.TOTP));
+        completion(false).completeChallenge(SERVER, token, "123456", CLIENT);
+        verify(auditor, times(1)).recordStaffAction(SERVER, EMAIL, SignInCompletion.LOGIN_LINK_SIGN_IN_AUDIT);
+    }
+
+    @Test
+    void otherFirstFactorsAreNotAuditedAsLoginLinks() {
+        completion(false).complete(SERVER, SignInAttempt.of(EMAIL, AuthMethod.EMAIL_CODE), CLIENT);
+
+        verify(auditor, never()).recordStaffAction(any(), any(), any());
+    }
+
+    @Test
     void aRecoveryCodeSignInIsAudited() {
         when(factors.totpEnabled(EMAIL)).thenReturn(true);
         String token = ((SignInOutcome.Challenged) completion(false)
@@ -172,8 +205,39 @@ class SignInCompletionTest {
         verify(auditor).recordStaffAction(SERVER, EMAIL, "Signed in with a two-factor recovery code");
     }
 
+    @Test
+    void aSessionContinuedAfterAnIdentityMoveStaysVerifiedOnlyWithAnAuthenticatorOnTheNewIdentity() {
+        String moved = "moved@example.com";
+        AuthSessionData verifiedPasskey = new AuthSessionData("old", EMAIL, Instant.now(), Instant.now(),
+            AuthMethod.PASSKEY, true);
+        when(factors.totpEnabled(moved)).thenReturn(false);
+
+        IssuedSession withoutAuthenticator = completion(false).continueAfterIdentityMove(SERVER, verifiedPasskey, moved, CLIENT);
+
+        when(factors.totpEnabled(moved)).thenReturn(true);
+        IssuedSession withAuthenticator = completion(false).continueAfterIdentityMove(SERVER, verifiedPasskey, moved, CLIENT);
+
+        assertThat(withoutAuthenticator.session().isSecondFactorVerified()).isFalse();
+        assertThat(withAuthenticator.session().isSecondFactorVerified()).isTrue();
+        assertThat(withAuthenticator.session().getEmail()).isEqualTo(moved);
+        assertThat(withAuthenticator.session().getAuthMethod()).isEqualTo(AuthMethod.PASSKEY);
+    }
+
+    @Test
+    void anUnverifiedSessionStaysUnverifiedAfterAnIdentityMoveAndIsNotAuditedAsASignIn() {
+        String moved = "moved@example.com";
+        AuthSessionData unverifiedLink = new AuthSessionData("old", EMAIL, Instant.now(), Instant.now(),
+            AuthMethod.LOGIN_LINK, false);
+        when(factors.totpEnabled(moved)).thenReturn(true);
+
+        IssuedSession continued = completion(false).continueAfterIdentityMove(SERVER, unverifiedLink, moved, CLIENT);
+
+        assertThat(continued.session().isSecondFactorVerified()).isFalse();
+        verify(auditor, never()).recordStaffAction(any(), any(), any());
+    }
+
     private SignInCompletion completion(boolean enforced) {
-        return new SignInCompletion(sessionService, new AccountAuthorization(staffRepository), credentialRepository, factors,
+        return new SignInCompletion(sessionService, new AccountAuthorization(staffRepository, mock(InstanceRepository.class)), credentialRepository, factors,
             SignInSettingsStub.with(new SignInSettings(SignInMethod.EMAIL_CODE, enforced)), challenges, verifier,
             new CredentialAttempts(new BucketPool()), auditor, new ImmediateUnitOfWork());
     }

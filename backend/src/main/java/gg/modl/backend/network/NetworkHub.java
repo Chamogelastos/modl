@@ -1,35 +1,29 @@
 package gg.modl.backend.network;
 
-import build.buf.protovalidate.Validator;
-import build.buf.protovalidate.ValidatorFactory;
-import build.buf.protovalidate.exceptions.ValidationException;
-import com.google.protobuf.Message;
 import gg.modl.backend.realtime.auth.RealtimePrincipal;
 import gg.modl.backend.realtime.lifecycle.RealtimeConnectionClosedEvent;
 import gg.modl.backend.realtime.state.RealtimeConnectionState;
 import gg.modl.backend.realtime.transport.RealtimeCloseStatuses;
 import gg.modl.backend.serverkey.ServerKey;
 import gg.modl.backend.serverkey.service.ServerKeyCache;
+import gg.modl.backend.update.compat.PluginTargetChanged;
+import gg.modl.backend.update.compat.PluginTargets;
 import gg.modl.proto.modl.v1.ErrorCode;
 import gg.modl.proto.modl.v1.FeatureSettingsEvent;
 import gg.modl.proto.modl.v1.HostedPlayersEvent;
-import gg.modl.proto.modl.v1.MemberActionKind;
-import gg.modl.proto.modl.v1.MemberActionRequest;
-import gg.modl.proto.modl.v1.MemberActionResult;
-import gg.modl.proto.modl.v1.MemberActionStatus;
 import gg.modl.proto.modl.v1.ModerationStateEvent;
 import gg.modl.proto.modl.v1.NetworkMember;
 import gg.modl.proto.modl.v1.NetworkRosterEvent;
+import gg.modl.proto.modl.v1.PlayerPlacement;
 import gg.modl.proto.modl.v1.ProxyServersEvent;
 import gg.modl.proto.modl.v1.RealtimeCloseCode;
 import gg.modl.proto.modl.v1.RealtimeEnvelope;
 import gg.modl.proto.modl.v1.RealtimeEnvelope.PayloadCase;
-import gg.modl.proto.modl.v1.ReplayCaptureOutcome;
-import gg.modl.proto.modl.v1.ReplayCaptureRequest;
-import gg.modl.proto.modl.v1.ReplayCaptureResult;
 import gg.modl.proto.modl.v1.ServerFeatureStatus;
+import gg.modl.proto.modl.v1.ServerUpdateReport;
 import gg.modl.proto.modl.v1.StatWipePushEvent;
 import gg.modl.proto.modl.v1.Topic;
+import gg.modl.proto.modl.v1.VoiceMuteRosterEvent;
 import java.time.Clock;
 import java.util.EnumSet;
 import java.util.List;
@@ -58,57 +52,61 @@ public class NetworkHub {
         PayloadCase.NETWORK_ROSTER,
         PayloadCase.PROXY_SERVERS,
         PayloadCase.STAT_WIPE_PUSH,
-        PayloadCase.FEATURE_STATUS);
-    private static final String MODERATION_SLOT = "moderation:";
+        PayloadCase.FEATURE_STATUS,
+        PayloadCase.VOICE_MUTE_ROSTER,
+        PayloadCase.VOICE_CAPTURE_REQUEST,
+        PayloadCase.VOICE_CAPTURE_RESULT,
+        PayloadCase.VOICE_OFFER_QUERY,
+        PayloadCase.VOICE_OFFER_ANSWER,
+        PayloadCase.VOICE_BUFFER_RANK,
+        PayloadCase.VOICE_BUFFER_QUERY,
+        PayloadCase.VOICE_BUFFER_ANSWER,
+        PayloadCase.SERVER_UPDATE_REPORT);
     private static final String FEATURE_SETTINGS_SLOT = "feature-settings";
+    private static final String UPDATE_TARGET_SLOT = "server-update-target";
 
-    public enum Admission { ADMITTED, NETWORK_FULL, KEY_REVOKED }
+    public enum Admission { ADMITTED, NETWORK_FULL, KEY_REVOKED, CLOSED }
 
     public enum Disposition { HANDLED, FORBIDDEN }
 
-    private final Validator validator = ValidatorFactory.newBuilder().build();
+    private final MessageRules rules = new MessageRules();
     private final NetworkSessionRegistry registry;
     private final NetworkOutbound outbound;
-    private final ModerationStateCache moderationStates;
+    private final ModerationRelay moderation;
     private final HostedPlayerIndex hostedPlayers;
-    private final PendingMemberActions pendingActions;
-    private final PendingReplayCaptures pendingCaptures;
+    private final MemberActionRelay memberActions;
+    private final CaptureRelay captures;
+    private final VoiceQueryRelay voiceQueries;
+    private final StatWipeDeliveries statWipeDeliveries;
     private final ServerKeyCache serverKeys;
     private final FeatureSettingsSource featureSettings;
+    private final NetworkVoiceRoster voiceRoster;
+    private final NetworkWatchLists watchLists;
+    private final PluginTargets pluginTargets;
     private final Clock clock;
-    private final RateBuckets memberActionRate;
-    private final RateBuckets proxyCommandRate;
-    private final RateBuckets captureRequestRate;
-    private final RateBuckets hostedPlayersRate;
-    private final RateBuckets moderationStateRate;
-    private final RateBuckets forwardedActionRate;
-    private final RateBuckets proxyServersRate;
-    private final RateBuckets featureStatusRate;
     private final AtomicBoolean rosterChanged = new AtomicBoolean();
     private final Object featureSettingsLock = new Object();
-    private @Nullable FeatureSettingsEvent latestFeatureSettings;
+    private final Object updateTargetLock = new Object();
+    private volatile @Nullable FeatureSettingsEvent latestFeatureSettings;
 
     public NetworkHub(NetworkSessionRegistry registry, NetworkOutbound outbound, ModerationStateCache moderationStates,
-                      HostedPlayerIndex hostedPlayers, PendingMemberActions pendingActions,
-                      PendingReplayCaptures pendingCaptures, ServerKeyCache serverKeys,
-                      FeatureSettingsSource featureSettings, Clock clock) {
+                      HostedPlayerIndex hostedPlayers, CaptureRequests captureRequests, StatWipeDeliveries statWipeDeliveries,
+                      ServerKeyCache serverKeys, FeatureSettingsSource featureSettings, NetworkVoiceRoster voiceRoster,
+                      NetworkWatchLists watchLists, PluginTargets pluginTargets, Clock clock) {
         this.registry = registry;
         this.outbound = outbound;
-        this.moderationStates = moderationStates;
+        this.moderation = new ModerationRelay(registry, outbound, moderationStates);
         this.hostedPlayers = hostedPlayers;
-        this.pendingActions = pendingActions;
-        this.pendingCaptures = pendingCaptures;
+        this.memberActions = new MemberActionRelay(registry, outbound, hostedPlayers, rules, clock);
+        this.captures = new CaptureRelay(registry, outbound, watchLists, captureRequests, rules);
+        this.voiceQueries = new VoiceQueryRelay(registry, outbound, rules, clock);
+        this.statWipeDeliveries = statWipeDeliveries;
         this.serverKeys = serverKeys;
         this.featureSettings = featureSettings;
+        this.voiceRoster = voiceRoster;
+        this.watchLists = watchLists;
+        this.pluginTargets = pluginTargets;
         this.clock = clock;
-        this.memberActionRate = new RateBuckets(NetworkLimits.MEMBER_ACTIONS_PER_SECOND, clock);
-        this.proxyCommandRate = new RateBuckets(NetworkLimits.PROXY_COMMANDS_PER_SECOND, clock);
-        this.captureRequestRate = new RateBuckets(NetworkLimits.CAPTURE_REQUESTS_PER_SECOND, clock);
-        this.hostedPlayersRate = new RateBuckets(NetworkLimits.HOSTED_PLAYER_EVENTS_PER_SECOND, clock);
-        this.forwardedActionRate = new RateBuckets(NetworkLimits.FORWARDED_ACTIONS_PER_CORE_PER_SECOND, clock);
-        this.moderationStateRate = new RateBuckets(NetworkLimits.MODERATION_STATES_PER_SECOND, clock);
-        this.proxyServersRate = new RateBuckets(NetworkLimits.PROXY_SERVER_REPORTS_PER_SECOND, clock);
-        this.featureStatusRate = new RateBuckets(NetworkLimits.FEATURE_STATUS_REPORTS_PER_SECOND, clock);
     }
 
     public static boolean handles(PayloadCase payloadCase) {
@@ -116,11 +114,18 @@ public class NetworkHub {
     }
 
     public Admission admit(WebSocketSession socket, RealtimeConnectionState state, RealtimePrincipal principal) {
-        NetworkSession session = new NetworkSession(socket, state, principal, clock.instant());
+        NetworkSession session = new NetworkSession(socket, state, principal, clock);
         NetworkSessionRegistry.Registration registration = registry.register(session);
-        if (!registration.admitted()) {
-            log.warn("Refused a network connection from {}: the network already has its maximum of servers", session.name());
-            return Admission.NETWORK_FULL;
+        switch (registration.outcome()) {
+            case FULL -> {
+                log.warn("Refused a network connection from {}: the network already has its maximum of servers", session.name());
+                return Admission.NETWORK_FULL;
+            }
+            case CLOSED -> {
+                return Admission.CLOSED;
+            }
+            case ADMITTED -> {
+            }
         }
         String keyId = session.keyId();
         if (keyId != null) {
@@ -139,12 +144,26 @@ public class NetworkHub {
         registry.get(state.getConnectionId()).ifPresent(session -> {
             session.welcome();
             publishFeatureSettings(currentFeatureSettings(), () -> List.of(session));
+            publishUpdateTarget(() -> List.of(session));
+            registry.whileRegistered(session.connectionId(), () -> {
+                watchLists.welcomed(session);
+                return true;
+            });
             if (session.isCore()) {
-                retireSources(moderationStates.coreJoined(session.instanceId(), session.coreIdentity(), session.connectionId()));
+                moderation.coreJoined(session);
+                registry.whileRegistered(session.connectionId(), () -> {
+                    voiceRoster.coreJoined(session);
+                    return true;
+                });
                 sendRoster(session, rosterEvent());
                 return;
             }
-            deliverCachedModeration(session);
+            moderation.memberWelcomed(session);
+            registry.whileRegistered(session.connectionId(), () -> {
+                voiceRoster.memberWelcomed(session);
+                return true;
+            });
+            voiceRoster.publishIfChanged();
             rosterChanged.set(true);
         });
     }
@@ -162,28 +181,53 @@ public class NetworkHub {
         NetworkSession from = found.get();
         return switch (envelope.getPayloadCase()) {
             case MODERATION_STATE -> fromCore(from, () -> acceptModeration(from, envelope.getModerationState()));
-            case MEMBER_ACTION -> fromMember(from, () -> acceptMemberAction(from, envelope.getMemberAction()));
-            case MEMBER_ACTION_RESULT -> fromCore(from, () -> acceptMemberActionResult(from, envelope.getMemberActionResult()));
-            case REPLAY_CAPTURE_REQUEST -> fromCore(from, () -> acceptCaptureRequest(from, envelope.getReplayCaptureRequest()));
-            case REPLAY_CAPTURE_RESULT -> fromMember(from, () -> acceptCaptureResult(from, envelope.getReplayCaptureResult()));
+            case MEMBER_ACTION -> fromMember(from, () -> memberActions.request(from, envelope.getMemberAction()));
+            case MEMBER_ACTION_RESULT -> fromCore(from, () -> memberActions.result(from, envelope.getMemberActionResult()));
+            case REPLAY_CAPTURE_REQUEST -> fromCore(from, () -> captures.requestReplay(from, envelope.getReplayCaptureRequest()));
+            case REPLAY_CAPTURE_RESULT -> fromMember(from, () -> captures.replayResult(from, envelope.getReplayCaptureResult()));
             case HOSTED_PLAYERS -> acceptHostedPlayers(from, envelope.getHostedPlayers());
-            case STAT_WIPE_PUSH -> fromCore(from, () -> acceptStatWipes(envelope.getStatWipePush()));
+            case STAT_WIPE_PUSH -> fromCore(from, () -> acceptStatWipes(from, envelope.getStatWipePush()));
             case PROXY_SERVERS -> fromCore(from, () -> acceptProxyServers(from, envelope.getProxyServers()));
             case FEATURE_STATUS -> acceptFeatureStatus(from, envelope.getFeatureStatus());
+            case VOICE_MUTE_ROSTER -> fromCore(from, () -> acceptVoiceRoster(from, envelope.getVoiceMuteRoster()));
+            case VOICE_CAPTURE_REQUEST -> fromCore(from, () -> captures.requestVoice(from, envelope.getVoiceCaptureRequest()));
+            case VOICE_CAPTURE_RESULT -> fromCaptureHost(from, () -> captures.voiceResult(from, envelope.getVoiceCaptureResult()));
+            case VOICE_OFFER_QUERY -> fromCore(from, () -> voiceQueries.offer(from, envelope.getVoiceOfferQuery()));
+            case VOICE_OFFER_ANSWER -> fromMember(from, () -> voiceQueries.offerAnswer(from, envelope.getVoiceOfferAnswer()));
+            case VOICE_BUFFER_RANK -> fromCore(from, () -> voiceQueries.bufferRank(from, envelope.getVoiceBufferRank()));
+            case VOICE_BUFFER_QUERY -> fromCore(from, () -> voiceQueries.bufferQuery(from, envelope.getVoiceBufferQuery()));
+            case VOICE_BUFFER_ANSWER -> fromMember(from, () -> voiceQueries.bufferAnswer(from, envelope.getVoiceBufferAnswer()));
+            case SERVER_UPDATE_REPORT -> acceptUpdateReport(from, envelope.getServerUpdateReport());
             default -> Disposition.FORBIDDEN;
         };
     }
 
     @EventListener
     public void onFeatureSettingsChanged(FeatureSettingsChanged changed) {
-        publishFeatureSettings(changed.settings(), () -> Stream.concat(registry.cores().stream(), registry.members().stream()).toList());
+        publishFeatureSettings(withUnpublishedSections(changed.settings()), this::everySession);
+    }
+
+    @EventListener(PluginTargetChanged.class)
+    public void onPluginTargetChanged() {
+        publishUpdateTarget(this::everySession);
+    }
+
+    private List<NetworkSession> everySession() {
+        return Stream.concat(registry.cores().stream(), registry.members().stream()).toList();
     }
 
     public void revoke(ServerKey key) {
-        for (NetworkSession session : registry.usingKey(key.id())) {
-            outbound.close(session, ErrorCode.ERROR_CODE_UNAUTHORIZED, "The server key was revoked",
-                RealtimeCloseStatuses.of(RealtimeCloseCode.REALTIME_CLOSE_CODE_AUTHENTICATION_FAILED, "Server key revoked"),
-                "server_key_revoked");
+        closeForCredential(registry.usingKey(key.id()), "The server key was revoked", "Server key revoked", "server_key_revoked");
+    }
+
+    public void revokeInstanceKey() {
+        closeForCredential(registry.usingInstanceKey(), "The API key was replaced", "API key replaced", "instance_key_replaced");
+    }
+
+    private void closeForCredential(List<NetworkSession> sessions, String message, String closeReason, String metricLabel) {
+        for (NetworkSession session : sessions) {
+            outbound.close(session, ErrorCode.ERROR_CODE_UNAUTHORIZED, message,
+                RealtimeCloseStatuses.of(RealtimeCloseCode.REALTIME_CLOSE_CODE_AUTHENTICATION_FAILED, closeReason), metricLabel);
         }
     }
 
@@ -195,11 +239,26 @@ public class NetworkHub {
 
     @Scheduled(initialDelayString = "PT5S", fixedDelayString = "PT5S")
     public void sweep() {
-        pendingActions.expire();
-        for (PendingReplayCaptures.Pending timedOut : pendingCaptures.expire()) {
-            answerCapture(timedOut.coreConnectionId(), timedOut.requestId(), ReplayCaptureOutcome.REPLAY_CAPTURE_OUTCOME_TIMED_OUT);
-        }
-        retireSources(moderationStates.retireDue());
+        memberActions.expire();
+        captures.expire();
+        voiceQueries.expire();
+        moderation.retireDue();
+    }
+
+    @Scheduled(initialDelayString = "PT1S", fixedDelayString = "PT1S")
+    public void requestLostReports() {
+        everySession().forEach(session -> session.lostReports().takeDue()
+            .ifPresent(request -> outbound.send(session, RealtimeEnvelope.newBuilder().setNetworkResend(request).build())));
+    }
+
+    public void messageDropped(RealtimeConnectionState state) {
+        registry.get(state.getConnectionId()).ifPresent(session -> {
+            session.lostReports().add(NetworkReport.HOSTED_PLAYERS);
+            if (session.isCore()) {
+                session.lostReports().add(NetworkReport.MODERATION_STATE);
+                session.lostReports().add(NetworkReport.VOICE_MUTE_ROSTER);
+            }
+        });
     }
 
     @Scheduled(initialDelayString = "PT1S", fixedDelayString = "PT1S")
@@ -211,19 +270,15 @@ public class NetworkHub {
         registry.cores().forEach(core -> sendRoster(core, roster));
     }
 
+    @Scheduled(initialDelayString = "PT1S", fixedDelayString = "PT1S")
+    public void publishVoiceRosters() {
+        voiceRoster.publishIfChanged();
+    }
+
     private void replace(NetworkSession older) {
         log.warn("Another server connected to the modl network as {}; closed the older connection", older.name());
         outbound.end(older, RealtimeCloseStatuses.of(RealtimeCloseCode.REALTIME_CLOSE_CODE_SESSION_REPLACED,
             "Another server connected as " + older.name()), "session_replaced");
-    }
-
-    private void retireSources(List<String> sources) {
-        for (String retiredSource : sources) {
-            broadcastModeration(retiredSource, ModerationStateEvent.newBuilder()
-                .setSourceInstanceId(retiredSource)
-                .setRetired(true)
-                .build());
-        }
     }
 
     private Disposition fromCore(NetworkSession from, Runnable handler) {
@@ -242,174 +297,96 @@ public class NetworkHub {
         return Disposition.HANDLED;
     }
 
+    private Disposition fromCaptureHost(NetworkSession from, Runnable handler) {
+        return from.isMember() ? fromMember(from, handler) : fromCore(from, handler);
+    }
+
     private void acceptModeration(NetworkSession core, ModerationStateEvent submitted) {
-        if (!isValid(submitted) || !moderationStateRate.tryAcquire(core.connectionId())) {
-            return;
-        }
-        ModerationStateEvent stamped = submitted.toBuilder()
-            .setSourceInstanceId(core.instanceId())
-            .setRetired(false)
-            .build();
-        moderationStates.put(core.connectionId(), core.coreIdentity(), stamped);
-        broadcastModeration(stamped.getSourceInstanceId(), stamped);
-    }
-
-    private void broadcastModeration(String source, ModerationStateEvent state) {
-        byte[] payload = outbound.prepare(RealtimeEnvelope.newBuilder().setModerationState(state).build());
-        for (NetworkSession member : registry.members()) {
-            if (member.subscribedTo(Topic.TOPIC_NETWORK_MODERATION)) {
-                outbound.sendLatest(member, MODERATION_SLOT + source, payload);
-            }
+        if (withinRate(core, core.rates().moderationPages(), NetworkReport.MODERATION_STATE) && rules.accepts(submitted)) {
+            moderation.accept(core, submitted);
         }
     }
 
-    private void deliverCachedModeration(NetworkSession member) {
-        if (!member.subscribedTo(Topic.TOPIC_NETWORK_MODERATION)) {
-            return;
+    private static boolean withinRate(NetworkSession from, RateBucket rate, NetworkReport report) {
+        if (rate.tryAcquire()) {
+            return true;
         }
-        for (ModerationStateEvent state : moderationStates.current()) {
-            outbound.sendLatest(member, MODERATION_SLOT + state.getSourceInstanceId(),
-                outbound.prepare(RealtimeEnvelope.newBuilder().setModerationState(state).build()));
-        }
+        from.lostReports().add(report);
+        return false;
     }
 
-    private void acceptMemberAction(NetworkSession member, MemberActionRequest submitted) {
-        if (!isValid(submitted)) {
-            answerMember(member, submitted.getRequestId(), MemberActionStatus.MEMBER_ACTION_STATUS_INVALID, actorOf(submitted));
-            return;
-        }
-        boolean proxyCommand = submitted.getKind() == MemberActionKind.MEMBER_ACTION_KIND_PROXY_COMMAND;
-        if (!memberActionRate.tryAcquire(member.connectionId())
-            || (proxyCommand && !proxyCommandRate.tryAcquire(member.connectionId()))) {
-            answerMember(member, submitted.getRequestId(), MemberActionStatus.MEMBER_ACTION_STATUS_RATE_LIMITED, actorOf(submitted));
-            return;
-        }
-        if (proxyCommand && !member.proxyCommandsGranted()) {
-            answerMember(member, submitted.getRequestId(), MemberActionStatus.MEMBER_ACTION_STATUS_NOT_PERMITTED, actorOf(submitted));
-            return;
-        }
-        MemberActionRequest stamped = submitted.toBuilder()
-            .setMemberName(member.name())
-            .setMemberInstanceId(member.instanceId())
-            .setProxyCommandGranted(member.proxyCommandsGranted())
-            .build();
-        Optional<NetworkSession> core = coreFor(actorOf(submitted));
-        if (core.isEmpty()) {
-            answerMember(member, submitted.getRequestId(), MemberActionStatus.MEMBER_ACTION_STATUS_NO_CORE, actorOf(submitted));
-            return;
-        }
-        if (!forwardedActionRate.tryAcquire(core.get().connectionId())
-            || !pendingActions.track(submitted.getRequestId(), member.connectionId(), core.get().connectionId(), actorOf(submitted))) {
-            answerMember(member, submitted.getRequestId(), MemberActionStatus.MEMBER_ACTION_STATUS_RATE_LIMITED, actorOf(submitted));
-            return;
-        }
-        outbound.send(core.get(), RealtimeEnvelope.newBuilder().setMemberAction(stamped).build());
-    }
-
-    private Optional<NetworkSession> coreFor(@Nullable String actorUuid) {
-        List<NetworkSession> candidates = registry.cores().stream()
-            .filter(core -> core.subscribedTo(Topic.TOPIC_NETWORK_MEMBER_ACTIONS))
-            .toList();
-        if (actorUuid != null) {
-            Optional<String> hosting = hostedPlayers.coreHosting(actorUuid,
-                candidates.stream().map(NetworkSession::connectionId).toList());
-            if (hosting.isPresent()) {
-                return registry.get(hosting.get());
-            }
-        }
-        return candidates.size() == 1 ? Optional.of(candidates.get(0)) : Optional.empty();
-    }
-
-    private void acceptMemberActionResult(NetworkSession core, MemberActionResult result) {
-        if (!isValid(result)) {
-            return;
-        }
-        pendingActions.complete(result.getRequestId(), core.connectionId())
-            .ifPresent(pending -> registry.get(pending.memberConnectionId())
-                .ifPresent(member -> answerMember(member, pending.requestId(), result.getStatus(), pending.actorUuid())));
-    }
-
-    private void answerMember(NetworkSession member, String requestId, MemberActionStatus status, @Nullable String actorUuid) {
-        if (requestId.isEmpty()) {
-            return;
-        }
-        MemberActionResult.Builder result = MemberActionResult.newBuilder().setRequestId(requestId).setStatus(status);
-        if (actorUuid != null) {
-            result.setActorUuid(actorUuid);
-        }
-        outbound.send(member, RealtimeEnvelope.newBuilder().setMemberActionResult(result).build());
-    }
-
-    @Nullable
-    private static String actorOf(MemberActionRequest request) {
-        return request.hasActorUuid() ? request.getActorUuid() : null;
-    }
-
-    private void acceptCaptureRequest(NetworkSession core, ReplayCaptureRequest submitted) {
-        if (!isValid(submitted) || !captureRequestRate.tryAcquire(core.connectionId())) {
-            answerCapture(core.connectionId(), submitted.getRequestId(), ReplayCaptureOutcome.REPLAY_CAPTURE_OUTCOME_ERROR);
-            return;
-        }
-        Optional<NetworkSession> member = submitted.hasExpectedServer()
-            ? registry.memberNamed(submitted.getExpectedServer())
-                .filter(candidate -> candidate.subscribedTo(Topic.TOPIC_NETWORK_REPLAY_CAPTURE))
-            : Optional.empty();
-        if (member.isEmpty()) {
-            answerCapture(core.connectionId(), submitted.getRequestId(), ReplayCaptureOutcome.REPLAY_CAPTURE_OUTCOME_NO_MEMBER);
-            return;
-        }
-        if (!pendingCaptures.track(submitted.getRequestId(), core.connectionId(), member.get().connectionId())) {
-            answerCapture(core.connectionId(), submitted.getRequestId(), ReplayCaptureOutcome.REPLAY_CAPTURE_OUTCOME_ERROR);
-            return;
-        }
-        ReplayCaptureRequest stamped = submitted.toBuilder().setRequesterInstanceId(core.instanceId()).build();
-        outbound.send(member.get(), RealtimeEnvelope.newBuilder().setReplayCaptureRequest(stamped).build());
-    }
-
-    private void acceptCaptureResult(NetworkSession member, ReplayCaptureResult result) {
-        if (!isValid(result)) {
-            return;
-        }
-        pendingCaptures.complete(result.getRequestId(), member.connectionId())
-            .flatMap(pending -> registry.get(pending.coreConnectionId()))
-            .ifPresent(core -> outbound.send(core, RealtimeEnvelope.newBuilder().setReplayCaptureResult(result).build()));
-    }
-
-    private void answerCapture(String coreConnectionId, String requestId, ReplayCaptureOutcome outcome) {
-        if (requestId.isEmpty()) {
-            return;
-        }
-        registry.get(coreConnectionId).ifPresent(core -> outbound.send(core, RealtimeEnvelope.newBuilder()
-            .setReplayCaptureResult(ReplayCaptureResult.newBuilder().setRequestId(requestId).setOutcome(outcome))
-            .build()));
+    public Optional<String> requestBackendVoiceCapture(BackendVoiceCapture capture) {
+        return captures.requestBackendVoice(capture);
     }
 
     private Disposition acceptHostedPlayers(NetworkSession from, HostedPlayersEvent event) {
-        if (from.isMember() && (event.getJoinedUuidsCount() > 0 || event.getLeftUuidsCount() > 0)) {
+        if (from.isMember() && (event.getJoinedUuidsCount() > 0 || event.getLeftUuidsCount() > 0 || event.getPlacementsCount() > 0)) {
             return Disposition.FORBIDDEN;
         }
-        if (!isValid(event) || !hostedPlayersRate.tryAcquire(from.connectionId())) {
+        if (!withinRate(from, from.rates().hostedPlayers(), NetworkReport.HOSTED_PLAYERS)) {
             return Disposition.HANDLED;
         }
-        if (from.isCore()) {
-            registry.whileRegistered(from.connectionId(), () -> hostedPlayers.apply(from.connectionId(), event));
-        }
-        if (from.reportOnlinePlayers(event.getOnlineCount()) && from.isMember()) {
-            rosterChanged.set(true);
-        }
+        readable(event).ifPresentOrElse(report -> applyHostedPlayers(from, report),
+            () -> from.lostReports().hostedPlayersUnreadable());
         return Disposition.HANDLED;
     }
 
-    private void acceptStatWipes(StatWipePushEvent event) {
+    private void applyHostedPlayers(NetworkSession from, HostedPlayersReport report) {
+        if (from.isCore()) {
+            HostedPlayersEvent event = from.lostReports().withoutFalseCompletion(report.event());
+            registry.whileRegistered(from.connectionId(), () -> {
+                hostedPlayers.apply(from.connectionId(), event);
+                voiceRoster.acceptPlacements(from, event, report.unplacedUuids());
+                return true;
+            });
+        }
+        if (from.reportOnlinePlayers(report.event().getOnlineCount()) && from.isMember()) {
+            rosterChanged.set(true);
+        }
+    }
+
+    private Optional<HostedPlayersReport> readable(HostedPlayersEvent submitted) {
+        if (rules.accepts(submitted)) {
+            return Optional.of(new HostedPlayersReport(submitted, List.of()));
+        }
+        List<PlayerPlacement> placeable = submitted.getPlacementsList().stream().filter(rules::accepts).toList();
+        HostedPlayersEvent placed = submitted.toBuilder().clearPlacements().addAllPlacements(placeable).build();
+        List<String> unplaced = submitted.getPlacementsList().stream().filter(placement -> !rules.accepts(placement))
+            .map(PlayerPlacement::getMinecraftUuid).toList();
+        return !unplaced.isEmpty() && rules.accepts(placed) ? Optional.of(new HostedPlayersReport(placed, unplaced)) : Optional.empty();
+    }
+
+    private void acceptVoiceRoster(NetworkSession core, VoiceMuteRosterEvent page) {
+        if (!withinRate(core, core.rates().voiceRosterPages(), NetworkReport.VOICE_MUTE_ROSTER) || !rules.accepts(page)) {
+            return;
+        }
+        registry.whileRegistered(core.connectionId(), () -> {
+            voiceRoster.acceptRoster(core, page);
+            return true;
+        });
+    }
+
+    private void acceptStatWipes(NetworkSession core, StatWipePushEvent event) {
         if (event.getStatWipesCount() == 0) {
             return;
         }
+        if (!rules.accepts(event)) {
+            log.warn("Ignored {} stat wipes from {}: the message is not valid", event.getStatWipesCount(), core.name());
+            return;
+        }
+        if (!core.rates().statWipePushes().tryAcquire()) {
+            log.warn("Ignored {} stat wipes from {}: it sends too many at once", event.getStatWipesCount(), core.name());
+            return;
+        }
         byte[] payload = outbound.prepare(RealtimeEnvelope.newBuilder().setStatWipePush(event).build());
-        registry.members().forEach(member -> outbound.send(member, payload));
+        List<NetworkSession> members = registry.members();
+        List<String> memberNames = members.stream().map(NetworkSession::name).toList();
+        event.getStatWipesList().forEach(wipe -> statWipeDeliveries.delivered(wipe.getPunishmentId(), memberNames));
+        members.forEach(member -> outbound.send(member, payload));
     }
 
     private void acceptProxyServers(NetworkSession core, ProxyServersEvent event) {
-        if (!isValid(event) || !proxyServersRate.tryAcquire(core.connectionId())) {
+        if (!rules.accepts(event) || !core.rates().proxyServers().tryAcquire()) {
             return;
         }
         core.reportProxyServers(event.getServersList().stream()
@@ -418,7 +395,7 @@ public class NetworkHub {
     }
 
     private Disposition acceptFeatureStatus(NetworkSession from, ServerFeatureStatus reported) {
-        if (isValid(reported) && featureStatusRate.tryAcquire(from.connectionId())) {
+        if (rules.accepts(reported)) {
             from.reportFeatures(FeatureStatus.of(reported));
         }
         return Disposition.HANDLED;
@@ -433,12 +410,18 @@ public class NetworkHub {
         }
     }
 
+    private FeatureSettingsEvent withUnpublishedSections(FeatureSettingsEvent changed) {
+        if (latestFeatureSettings != null) {
+            return changed;
+        }
+        FeatureSettingsEvent current = currentFeatureSettings();
+        return current != null ? FeatureSettingsSections.newest(current, changed) : changed;
+    }
+
     private void publishFeatureSettings(@Nullable FeatureSettingsEvent candidate, Supplier<List<NetworkSession>> targets) {
         synchronized (featureSettingsLock) {
             FeatureSettingsEvent known = latestFeatureSettings;
-            FeatureSettingsEvent newest = candidate != null && (known == null || candidate.getVersion() >= known.getVersion())
-                ? candidate
-                : known;
+            FeatureSettingsEvent newest = candidate != null ? FeatureSettingsSections.newest(known, candidate) : known;
             if (newest == null) {
                 return;
             }
@@ -454,30 +437,38 @@ public class NetworkHub {
         }
     }
 
+    private void publishUpdateTarget(Supplier<List<NetworkSession>> sessions) {
+        synchronized (updateTargetLock) {
+            byte[] payload = outbound.prepare(RealtimeEnvelope.newBuilder()
+                .setServerUpdateTarget(ServerUpdateProtos.target(pluginTargets.current())).build());
+            sessions.get().stream()
+                .filter(session -> session.subscribedTo(Topic.TOPIC_MINECRAFT_SERVER_UPDATE))
+                .forEach(session -> outbound.sendLatest(session, UPDATE_TARGET_SLOT, payload));
+        }
+    }
+
+    private Disposition acceptUpdateReport(NetworkSession from, ServerUpdateReport reported) {
+        if (rules.accepts(reported)) {
+            ServerUpdateProtos.reported(reported).ifPresent(from::reportUpdate);
+        }
+        return Disposition.HANDLED;
+    }
+
     private void forgetSession(NetworkSession session) {
-        memberActionRate.forget(session.connectionId());
-        proxyCommandRate.forget(session.connectionId());
-        captureRequestRate.forget(session.connectionId());
-        hostedPlayersRate.forget(session.connectionId());
-        moderationStateRate.forget(session.connectionId());
-        forwardedActionRate.forget(session.connectionId());
-        proxyServersRate.forget(session.connectionId());
-        featureStatusRate.forget(session.connectionId());
+        watchLists.closed(session.connectionId());
         if (session.isCore()) {
-            moderationStates.coreClosed(session.connectionId());
+            moderation.coreClosed(session.connectionId());
             hostedPlayers.forget(session.connectionId());
-            pendingCaptures.coreClosed(session.connectionId());
-            for (PendingMemberActions.Pending orphaned : pendingActions.coreClosed(session.connectionId())) {
-                registry.get(orphaned.memberConnectionId()).ifPresent(member -> answerMember(member, orphaned.requestId(),
-                    MemberActionStatus.MEMBER_ACTION_STATUS_NO_CORE, orphaned.actorUuid()));
-            }
+            voiceRoster.coreClosed(session.connectionId());
+            captures.coreClosed(session.connectionId());
+            voiceQueries.coreClosed(session.connectionId());
+            memberActions.coreClosed(session.connectionId());
             return;
         }
-        pendingActions.memberClosed(session.connectionId());
-        for (PendingReplayCaptures.Pending orphaned : pendingCaptures.memberClosed(session.connectionId())) {
-            answerCapture(orphaned.coreConnectionId(), orphaned.requestId(),
-                ReplayCaptureOutcome.REPLAY_CAPTURE_OUTCOME_MEMBER_DISCONNECTED);
-        }
+        memberActions.memberClosed(session.connectionId());
+        voiceRoster.memberClosed(session.connectionId());
+        voiceQueries.memberClosed(session.connectionId());
+        captures.memberClosed(session.connectionId());
         rosterChanged.set(true);
     }
 
@@ -500,12 +491,6 @@ public class NetworkHub {
         }
     }
 
-    private boolean isValid(Message message) {
-        try {
-            return validator.validate(message).isSuccess();
-        } catch (ValidationException invalidRules) {
-            log.warn("Could not validate a {} from a network connection", message.getDescriptorForType().getName(), invalidRules);
-            return false;
-        }
+    private record HostedPlayersReport(HostedPlayersEvent event, List<String> unplacedUuids) {
     }
 }

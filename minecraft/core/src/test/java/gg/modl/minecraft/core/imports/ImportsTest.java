@@ -1,7 +1,7 @@
 package gg.modl.minecraft.core.imports;
 
 import gg.modl.minecraft.api.http.request.StartImportJobRequest;
-import gg.modl.minecraft.core.impl.commands.staff.ModlImportCommand;
+import gg.modl.minecraft.core.command.modl.ModlImportCommand;
 import gg.modl.minecraft.core.imports.litebans.LiteBansSource;
 import gg.modl.minecraft.core.imports.source.ImportSource;
 import gg.modl.minecraft.core.imports.source.SourceException;
@@ -26,6 +26,7 @@ import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ImportsTest {
@@ -55,7 +56,7 @@ class ImportsTest {
                         new AbsentSource())))
                 .backend(backend)
                 .localeManager(new MapLocaleManager().withFallback(path -> path))
-                .console(console::add)
+                .console(message -> console.add(message.legacyText()))
                 .logger(new RecordingPluginLogger())
                 .dataFolder(dataFolder)
                 .serverName(() -> "proxy")
@@ -141,6 +142,71 @@ class ImportsTest {
     }
 
     @Test
+    void anExportOverTheUploadLimitSaysSoOnce() throws Exception {
+        backend.limitingUploadsTo(16);
+        imports.preview("litebans");
+        await(() -> console.contains("import.preview.confirm"));
+
+        imports.confirm("litebans", "skip", "keep");
+        await(() -> database.closes() == 1);
+
+        assertEquals(1, console.stream().filter("import.ended.file_too_large"::equals).count());
+        assertEquals(ImportEnding.FILE_TOO_LARGE.wireName(), backend.ends().get(0).getReason());
+        assertTrue(backend.uploads().isEmpty());
+    }
+
+    @Test
+    void cancellingARunningPreviewSaysItWasCancelledAndArmsNothing() throws Exception {
+        database.holdQueriesUntilCancelled();
+        imports.preview("litebans");
+        await(database::holdsAQuery);
+
+        imports.cancel();
+        await(() -> console.contains("import.ended.cancelled"));
+
+        assertTrue(console.contains("import.cancelling"));
+        assertFalse(console.contains("import.database_failed"));
+        assertFalse(console.contains("import.nothing_to_cancel"));
+        imports.confirm("litebans", "skip", "keep");
+        assertEquals("import.confirm_first", console.get(console.size() - 1));
+        assertTrue(backend.starts().isEmpty());
+    }
+
+    @Test
+    void cancellingAPreviewLeavesTheImportOfAnotherServerAlone() throws Exception {
+        database.holdQueriesUntilCancelled();
+        imports.preview("litebans");
+        await(database::holdsAQuery);
+        backend.withJob(ImportJobs.PROCESSING);
+
+        imports.cancel();
+        await(() -> console.contains("import.ended.cancelled"));
+
+        assertTrue(backend.ends().isEmpty());
+        assertFalse(console.contains("import.cancel_keeps_imported"));
+    }
+
+    @Test
+    void anUncheckedErrorWhileCountingIsReportedAsUnreadableData() throws Exception {
+        database.failWith(new IllegalStateException("driver bug"));
+
+        imports.preview("litebans");
+
+        await(() -> console.contains("import.database_failed"));
+        assertFalse(console.contains("import.request_failed"));
+    }
+
+    @Test
+    void aRefusedStatusCallDuringThePreviewIsStillARequestFailure() throws Exception {
+        backend.refusingStatusWith("REFUSED");
+
+        imports.preview("litebans");
+
+        await(() -> console.contains("import.request_failed"));
+        assertFalse(console.contains("import.database_failed"));
+    }
+
+    @Test
     void anEmptyDatabaseNeverReachesTheBackend() throws Exception {
         imports.shutdown();
         imports = imports(FakeLiteBansDatabase::new);
@@ -156,7 +222,7 @@ class ImportsTest {
         enabled = false;
         Lamp<CommandActor> lamp = Lamp.<CommandActor>builder().build();
         lamp.register(new ModlImportCommand(imports));
-        FakeCommandActor actor = new FakeCommandActor(null, "CONSOLE");
+        FakeCommandActor actor = FakeCommandActor.console();
 
         lamp.dispatch(actor, "modl import");
         lamp.dispatch(actor, "modl import maxbans");

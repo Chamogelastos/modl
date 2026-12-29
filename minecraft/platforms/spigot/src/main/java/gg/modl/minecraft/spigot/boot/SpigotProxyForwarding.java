@@ -1,7 +1,8 @@
 package gg.modl.minecraft.spigot.boot;
 
-import gg.modl.minecraft.core.connection.ProxyForwarding;
+import gg.modl.minecraft.core.connection.DetectedForwarding;
 import gg.modl.minecraft.core.connection.ProxyForwardingDetector;
+import gg.modl.minecraft.core.connection.config.ForwardingSetting;
 import gg.modl.minecraft.core.util.PluginLogger;
 import org.bukkit.Server;
 import org.bukkit.configuration.ConfigurationSection;
@@ -14,18 +15,16 @@ public final class SpigotProxyForwarding {
     private static final String PAPER_SPIGOT_CONFIG_METHOD = "getSpigotConfig";
     private static final String SPIGOT_CONFIG_METHOD = "getConfig";
     private static final String PAPER_CONFIG_METHOD = "getPaperConfig";
-    private static final String[] VELOCITY_FORWARDING_KEYS = {"proxies.velocity.enabled", "settings.velocity-support.enabled"};
-    private static final String BUNGEECORD_FORWARDING_KEY = "settings.bungeecord";
 
     private SpigotProxyForwarding() {
     }
 
-    public static ProxyForwarding detect(Server server, Path serverRoot, PluginLogger logger) {
-        ProxyForwarding fromServer = fromServerConfiguration(server, logger);
+    public static DetectedForwarding detect(Server server, Path serverRoot, PluginLogger logger) {
+        DetectedForwarding fromServer = fromServerConfiguration(server, logger);
         return fromServer != null ? fromServer : new ProxyForwardingDetector(serverRoot).detect();
     }
 
-    private static @Nullable ProxyForwarding fromServerConfiguration(Server server, PluginLogger logger) {
+    private static @Nullable DetectedForwarding fromServerConfiguration(Server server, PluginLogger logger) {
         Server.Spigot spigot;
         try {
             spigot = server.spigot();
@@ -35,24 +34,30 @@ public final class SpigotProxyForwarding {
         return fromServerApi(spigot, Server.Spigot.class, logger);
     }
 
-    static @Nullable ProxyForwarding fromServerApi(Object spigot, Class<?> spigotApiType, PluginLogger logger) {
+    static @Nullable DetectedForwarding fromServerApi(Object spigot, Class<?> spigotApiType, PluginLogger logger) {
+        DetectedForwarding paper = paperConfigForwarding(spigot, spigotApiType, logger);
+        if (paper == null) return null;
+        if (paper.isEnabled()) return paper;
         ConfigurationSection spigotConfig = spigotConfig(spigot, spigotApiType, logger);
         if (spigotConfig == null) return null;
-        Boolean velocity = velocityForwardingEnabled(spigot, spigotApiType, logger);
-        if (velocity == null) return null;
-        if (velocity) return ProxyForwarding.VELOCITY;
-        return spigotConfig.getBoolean(BUNGEECORD_FORWARDING_KEY) ? ProxyForwarding.BUNGEECORD : ProxyForwarding.NONE;
+        return firstEnabled(spigotConfig, true);
     }
 
-    static @Nullable Boolean velocityForwardingEnabled(Object spigot, Class<?> spigotApiType, PluginLogger logger) {
+    static @Nullable DetectedForwarding paperConfigForwarding(Object spigot, Class<?> spigotApiType, PluginLogger logger) {
         Method paperConfigAccessor = accessor(spigotApiType, PAPER_CONFIG_METHOD);
-        if (paperConfigAccessor == null) return Boolean.FALSE;
+        if (paperConfigAccessor == null) return DetectedForwarding.none();
         ConfigurationSection paperConfig = read(paperConfigAccessor, spigot, logger);
         if (paperConfig == null) return null;
-        for (String key : VELOCITY_FORWARDING_KEYS) {
-            if (paperConfig.getBoolean(key)) return Boolean.TRUE;
+        return firstEnabled(paperConfig, false);
+    }
+
+    private static DetectedForwarding firstEnabled(ConfigurationSection config, boolean spigotConfig) {
+        for (ForwardingSetting setting : ForwardingSetting.IN_PRECEDENCE) {
+            if (setting.inSpigotConfig() == spigotConfig && config.getBoolean(setting.key())) {
+                return DetectedForwarding.by(setting);
+            }
         }
-        return Boolean.FALSE;
+        return DetectedForwarding.none();
     }
 
     private static @Nullable ConfigurationSection spigotConfig(Object spigot, Class<?> spigotApiType, PluginLogger logger) {

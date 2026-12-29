@@ -1,15 +1,12 @@
 package gg.modl.minecraft.features.resource;
 
 import gg.modl.minecraft.features.FeaturesResources;
-import gg.modl.minecraft.core.config.yaml.ConfigUpdate;
-import gg.modl.minecraft.core.config.yaml.ConfigUpdater;
+import gg.modl.minecraft.core.config.yaml.CoreConfigBootstrap;
 import gg.modl.minecraft.core.config.yaml.ManagedConfig;
+import gg.modl.minecraft.core.config.YamlFiles;
 import gg.modl.minecraft.core.util.PluginLogger;
-import org.yaml.snakeyaml.Yaml;
+import org.jspecify.annotations.Nullable;
 
-import java.io.FileNotFoundException;
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -26,30 +23,15 @@ public final class FeaturesYamlResource {
             resources.saveDefaultResource(config.getFileName());
         }
 
-        ConfigUpdate update = ConfigUpdater.update(config, resources.getDataFolder(), logger);
-        if (!update.getAddedPaths().isEmpty()) {
-            logger.info("[config] Added " + update.getAddedPaths().size() + " new option(s) to "
-                    + config.getFileName() + ": " + String.join(", ", update.getAddedPaths()));
-        }
+        CoreConfigBootstrap.apply(config, resources.getDataFolder(), logger);
     }
 
-    public static Map<String, Object> loadMap(Path file) throws IOException {
-        try (InputStream input = Files.newInputStream(file)) {
-            return asStringKeyedMap(new Yaml().load(input));
-        }
-    }
-
-    public static Map<String, Object> loadResourceMap(Class<?> owner, String resourcePath) throws IOException {
-        try (InputStream input = owner.getResourceAsStream(resourcePath)) {
-            if (input == null) {
-                throw new FileNotFoundException(resourcePath);
-            }
-            return asStringKeyedMap(new Yaml().load(input));
-        }
+    public static Map<String, Object> loadMap(Path file) {
+        return asStringKeyedMap(YamlFiles.read(file));
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> asStringKeyedMap(Object loaded) {
+    private static Map<String, Object> asStringKeyedMap(@Nullable Object loaded) {
         return loaded instanceof Map ? (Map<String, Object>) loaded : Collections.emptyMap();
     }
 }

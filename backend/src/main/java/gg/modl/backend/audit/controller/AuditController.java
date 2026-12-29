@@ -1,40 +1,37 @@
 package gg.modl.backend.audit.controller;
 
-import gg.modl.backend.audit.service.AdminDatabaseBrowserService;
+import gg.modl.backend.audit.dto.response.PunishmentAuditPage;
+import gg.modl.backend.audit.dto.response.StaffDetailsResponse;
+import gg.modl.backend.audit.dto.response.StaffPerformanceResponse;
 import gg.modl.backend.audit.service.AuditService;
 import gg.modl.backend.audit.service.PunishmentAuditQueryService;
 import gg.modl.backend.audit.service.PunishmentListRequest;
 import gg.modl.backend.audit.service.StaffPerformanceService;
 import gg.modl.backend.infrastructure.authorization.PanelAccessRule;
 import gg.modl.backend.infrastructure.authorization.RequiresPanelPermission;
+import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
 import gg.modl.backend.infrastructure.validation.RequestValidationLimits;
-import gg.modl.backend.audit.dto.response.DatabaseTablePage;
-import gg.modl.backend.audit.dto.response.PunishmentAuditPage;
-import gg.modl.backend.audit.dto.response.StaffDetailsResponse;
-import gg.modl.backend.audit.dto.response.StaffPerformanceResponse;
-import gg.modl.backend.player.service.IssuerNameResolver;
-import gg.modl.backend.player.service.PunishmentIssuer;
-import gg.modl.backend.player.service.PunishmentModificationAuthorizer;
+import gg.modl.backend.punishment.service.PunishmentModificationAuthorizer;
+import gg.modl.backend.punishment.view.IssuerNameResolver;
+import gg.modl.backend.punishment.view.PunishmentIssuer;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.role.service.PermissionService;
 import gg.modl.backend.server.data.Server;
 import gg.modl.proto.modl.v1.AuditBulkOperationResponse;
-import gg.modl.proto.modl.v1.AuditDatabaseTableResponse;
+import gg.modl.proto.modl.v1.AuditPunishmentStaffResponse;
 import gg.modl.proto.modl.v1.AuditPunishmentTypesResponse;
 import gg.modl.proto.modl.v1.AuditPunishmentsResponse;
 import gg.modl.proto.modl.v1.AuditRollbackResponse;
 import gg.modl.proto.modl.v1.BulkPunishmentActionRequest;
-import gg.modl.proto.modl.v1.DateRangeRollbackRequest;
 import gg.modl.proto.modl.v1.PanelResource;
 import gg.modl.proto.modl.v1.RollbackRequest;
 import gg.modl.proto.modl.v1.StaffPerformanceListResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -55,7 +52,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuditController {
     private final AuditService auditService;
     private final PunishmentAuditQueryService punishmentAuditQueryService;
-    private final AdminDatabaseBrowserService adminDatabaseBrowserService;
     private final StaffPerformanceService staffPerformanceService;
     private final RealtimeEventPublisher realtimeEventPublisher;
     private final IssuerNameResolver issuerNameResolver;
@@ -106,17 +102,10 @@ public class AuditController {
         return ResponseEntity.ok(AuditProtoMapper.toPunishmentTypes(punishmentAuditQueryService.getPunishmentTypes(server)));
     }
 
-    @GetMapping("/database/{table}")
-    @RequiresPanelPermission(rule = PanelAccessRule.SUPER_ADMIN)
-    public ResponseEntity<AuditDatabaseTableResponse> getDatabaseTable(
-        @PathVariable String table,
-        @RequestParam(defaultValue = "100") @Min(RequestValidationLimits.PAGINATION_LIMIT_MIN) @Max(RequestValidationLimits.PAGINATION_LIMIT_MAX) int limit,
-        @RequestParam(defaultValue = "0") @Min(0) int skip,
-        HttpServletRequest request
-    ) {
+    @GetMapping("/punishments/staff")
+    public ResponseEntity<AuditPunishmentStaffResponse> getPunishmentStaff(HttpServletRequest request) {
         Server server = RequestUtil.getRequestServer(request);
-        DatabaseTablePage result = adminDatabaseBrowserService.getDatabaseTable(server, table, limit, skip);
-        return ResponseEntity.ok(AuditProtoMapper.toDatabaseTableResponse(result));
+        return ResponseEntity.ok(AuditProtoMapper.toPunishmentStaff(punishmentAuditQueryService.getPunishmentStaff(server)));
     }
 
     @PostMapping("/punishments/{id}/rollback")
@@ -130,7 +119,7 @@ public class AuditController {
         PunishmentIssuer performer = issuerNameResolver.panelIssuer(server, RequestUtil.getSessionEmail(request));
 
         String reason = rollbackRequest != null && rollbackRequest.hasReason()
-            ? rollbackRequest.getReason() : "Admin rollback";
+            ? rollbackRequest.getReason() : null;
         boolean success = auditService.rollbackPunishment(server, id, reason, performer);
 
         if (success) {
@@ -138,57 +127,7 @@ public class AuditController {
             return ResponseEntity.ok(
                 AuditProtoMapper.toRollbackResponse(true, "Punishment rolled back successfully"));
         }
-        return ResponseEntity.notFound().build();
-    }
-
-    @PostMapping("/staff/{username}/rollback-all")
-    @RequiresPanelPermission(rule = PanelAccessRule.SUPER_ADMIN, supersedesPermissions = PermissionService.ADMIN_AUDIT_ROLLBACK)
-    public ResponseEntity<AuditBulkOperationResponse> rollbackAllByStaff(
-        @PathVariable String username,
-        @RequestBody(required = false) RollbackRequest rollbackRequest,
-        HttpServletRequest request
-    ) {
-        Server server = RequestUtil.getRequestServer(request);
-        PunishmentIssuer performer = issuerNameResolver.panelIssuer(server, RequestUtil.getSessionEmail(request));
-
-        String reason = rollbackRequest != null && rollbackRequest.hasReason()
-            ? rollbackRequest.getReason() : "Bulk rollback by admin";
-        int count = auditService.rollbackAllPunishmentsByStaff(server, username, reason, performer);
-
-        invalidateAudit(server);
-        return ResponseEntity.ok(AuditProtoMapper.toBulkOperationResponse(
-            true, count, "Successfully rolled back " + count + " punishments"));
-    }
-
-    @PostMapping("/staff/{username}/rollback-date-range")
-    @RequiresPanelPermission(rule = PanelAccessRule.SUPER_ADMIN, supersedesPermissions = PermissionService.ADMIN_AUDIT_ROLLBACK)
-    public ResponseEntity<AuditBulkOperationResponse> rollbackByDateRange(
-        @PathVariable String username,
-        @RequestBody DateRangeRollbackRequest rollbackRequest,
-        HttpServletRequest request
-    ) {
-        Server server = RequestUtil.getRequestServer(request);
-        PunishmentIssuer performer = issuerNameResolver.panelIssuer(server, RequestUtil.getSessionEmail(request));
-
-        Instant startDate = AuditProtoMapper.toDate(rollbackRequest.getStartDate());
-        Instant endDate = AuditProtoMapper.toDate(rollbackRequest.getEndDate());
-        if (startDate == null || endDate == null) {
-            throw new ValidationException("Start date and end date are required");
-        }
-
-        String reason = rollbackRequest.hasReason() ? rollbackRequest.getReason() : "Bulk rollback by admin";
-        int count = auditService.rollbackPunishmentsByDateRange(
-            server,
-            username,
-            startDate,
-            endDate,
-            reason,
-            performer
-        );
-
-        invalidateAudit(server);
-        return ResponseEntity.ok(AuditProtoMapper.toBulkOperationResponse(
-            true, count, "Successfully rolled back " + count + " punishments"));
+        throw new ResourceNotFoundException("Punishment not found");
     }
 
     @PostMapping("/punishments/bulk-pardon")

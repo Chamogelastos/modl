@@ -1,6 +1,7 @@
 package gg.modl.minecraft.spigot.boot;
 
-import gg.modl.minecraft.core.connection.ProxyForwarding;
+import gg.modl.minecraft.core.connection.DetectedForwarding;
+import gg.modl.minecraft.core.connection.config.ForwardingSetting;
 import gg.modl.minecraft.core.util.PluginLogger;
 import gg.modl.minecraft.spigot.boot.api.LegacyPaperSpigotApi;
 import gg.modl.minecraft.spigot.boot.api.PaperLikeSpigotApi;
@@ -18,42 +19,48 @@ class SpigotProxyForwardingTest {
 
     @Test
     void readsVelocityForwardingThroughTheApiTypeOfANonPublicImplementation() {
-        assertEquals(true, SpigotProxyForwarding.velocityForwardingEnabled(
+        assertEquals(DetectedForwarding.by(ForwardingSetting.PAPER_VELOCITY), SpigotProxyForwarding.paperConfigForwarding(
                 PaperLikeServer.spigotWithVelocityForwarding(true), PaperLikeSpigotApi.class, logger));
-        assertEquals(false, SpigotProxyForwarding.velocityForwardingEnabled(
+        assertEquals(DetectedForwarding.none(), SpigotProxyForwarding.paperConfigForwarding(
                 PaperLikeServer.spigotWithVelocityForwarding(false), PaperLikeSpigotApi.class, logger));
     }
 
     @Test
     void aServerApiWithoutPaperSettingsMeansNoVelocityForwarding() {
-        assertEquals(false, SpigotProxyForwarding.velocityForwardingEnabled(new Object(), Object.class, logger));
+        assertEquals(DetectedForwarding.none(), SpigotProxyForwarding.paperConfigForwarding(new Object(), Object.class, logger));
     }
 
     @Test
     void anUnreadablePaperConfigFallsBackToTheConfigFiles() {
-        assertNull(SpigotProxyForwarding.velocityForwardingEnabled(new PaperLikeSpigotApi(), PaperLikeSpigotApi.class, logger));
+        assertNull(SpigotProxyForwarding.paperConfigForwarding(new PaperLikeSpigotApi(), PaperLikeSpigotApi.class, logger));
     }
 
     @Test
     void paperSpigot188ReadsSpigotYmlThroughGetSpigotConfigBecauseItsGetConfigIsBukkitYml() {
-        assertEquals(ProxyForwarding.BUNGEECORD, SpigotProxyForwarding.fromServerApi(
+        assertEquals(DetectedForwarding.by(ForwardingSetting.SPIGOT_BUNGEECORD), SpigotProxyForwarding.fromServerApi(
                 PaperLikeServer.paperSpigot188(true), LegacyPaperSpigotApi.class, logger));
-        assertEquals(ProxyForwarding.NONE, SpigotProxyForwarding.fromServerApi(
+        assertEquals(DetectedForwarding.none(), SpigotProxyForwarding.fromServerApi(
                 PaperLikeServer.paperSpigot188(false), LegacyPaperSpigotApi.class, logger));
     }
 
     @Test
     void spigotReadsSpigotYmlThroughGetConfig() {
-        assertEquals(ProxyForwarding.BUNGEECORD, SpigotProxyForwarding.fromServerApi(
+        assertEquals(DetectedForwarding.by(ForwardingSetting.SPIGOT_BUNGEECORD), SpigotProxyForwarding.fromServerApi(
                 PaperLikeServer.spigot(true), SpigotOnlyApi.class, logger));
     }
 
     @Test
     void modernPaperPrefersVelocityModernForwarding() {
-        assertEquals(ProxyForwarding.VELOCITY, SpigotProxyForwarding.fromServerApi(
+        assertEquals(DetectedForwarding.by(ForwardingSetting.PAPER_VELOCITY), SpigotProxyForwarding.fromServerApi(
                 PaperLikeServer.paper(true, false), PaperLikeSpigotApi.class, logger));
-        assertEquals(ProxyForwarding.BUNGEECORD, SpigotProxyForwarding.fromServerApi(
+        assertEquals(DetectedForwarding.by(ForwardingSetting.SPIGOT_BUNGEECORD), SpigotProxyForwarding.fromServerApi(
                 PaperLikeServer.paper(false, true), PaperLikeSpigotApi.class, logger));
+    }
+
+    @Test
+    void paper264ReadsBungeeCordForwardingFromPaperGlobal() {
+        assertEquals(DetectedForwarding.by(ForwardingSetting.PAPER_BUNGEECORD), SpigotProxyForwarding.fromServerApi(
+                PaperLikeServer.paperWithBungeeCordOnlyInPaperGlobal(), PaperLikeSpigotApi.class, logger));
     }
 
     @Test

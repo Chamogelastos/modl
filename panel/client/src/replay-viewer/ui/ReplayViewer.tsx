@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Progress } from '@/components/ui/progress';
-import { formatFileSize } from '@/utils/file-utils';
-import type { LoadedAssets } from '../assets/loadAssets';
-import type { ReplayPlayer } from '../engine/ReplayPlayer';
-import type { PreparedReplay } from '../engine/PreparedReplay';
-import { isRetryable, LOAD_FAILURE_LABELS, loadFailureOf, loadSession, type LoadFailure, type LoadProgress, type SessionSource } from './load/load-session';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { Progress } from '@/components/ui/Progress';
+import { formatFileSize } from '@/lib/file-utils';
+import type { LoadedAssets } from '../assets/load-assets';
+import { createReplayPlayer } from '../engine/create-replay-player';
+import type { ReplayPlayer } from '../engine/replay-player';
+import type { PreparedReplay } from '../engine/prepared-replay';
+import { isRetryable, LOAD_FAILURE_LABELS, loadFailureOf, loadSession, type LoadFailure, type LoadProgress, sessionSourceKey, type SessionSource } from './load/load-session';
 import { FailureNotice } from './FailureNotice';
-import { LabelPanel } from './labeling/LabelPanel';
 import type { LabelDraftStore } from './labeling/label-drafts';
 import { ReplayStage } from './stage/ReplayStage';
 import { useViewport } from './stage/use-viewport';
 import { REPLAY_WORLD_MARKER } from './stage/world-focus';
-import { createReplayPlayer } from './viewer-core';
+
+const LabelPanel = lazy(async () => ({ default: (await import('./labeling/LabelPanel')).LabelPanel }));
 
 type Phase =
   | { readonly kind: 'loading'; readonly progress: LoadProgress | null }
@@ -24,6 +26,7 @@ export interface ReplayLabeling {
   readonly open: boolean;
   readonly store: LabelDraftStore;
   readonly onClose: () => void;
+  readonly onFailed: () => void;
 }
 
 export interface ReplayViewerProps {
@@ -54,13 +57,17 @@ function throttledProgress(apply: (progress: LoadProgress) => void): { readonly 
   };
 }
 
-export default function ReplayViewer({ source, shortcutScope, onRetry, labeling }: ReplayViewerProps) {
+export default function ReplayViewer(props: ReplayViewerProps) {
+  return <ReplayViewerSession key={sessionSourceKey(props.source)} {...props} />;
+}
+
+function ReplayViewerSession({ source, shortcutScope, onRetry, labeling }: ReplayViewerProps) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLDivElement>(null);
   const viewport = useViewport(rootRef);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'loading', progress: null });
-  const { replayUrl, access, minecraftVersion } = source;
+  const { replayUrl, access, minecraftVersion, formatVersion } = source;
 
   useEffect(() => {
     if (canvas === null) return undefined;
@@ -68,7 +75,7 @@ export default function ReplayViewer({ source, shortcutScope, onRetry, labeling 
     const progress = throttledProgress((value) => { setPhase({ kind: 'loading', progress: value }); });
     let player: ReplayPlayer | null = null;
     let assets: LoadedAssets | null = null;
-    loadSession({ replayUrl, access, minecraftVersion }, controller.signal, progress.report)
+    loadSession({ replayUrl, access, minecraftVersion, formatVersion }, controller.signal, progress.report)
       .then((session) => {
         if (controller.signal.aborted) {
           session.assets.dispose();
@@ -90,7 +97,7 @@ export default function ReplayViewer({ source, shortcutScope, onRetry, labeling 
       player?.dispose();
       assets?.dispose();
     };
-  }, [access, canvas, minecraftVersion, replayUrl]);
+  }, [access, canvas, formatVersion, minecraftVersion, replayUrl]);
 
   useEffect(() => {
     if (phase.kind === 'ready') canvas?.focus({ preventScroll: true });
@@ -99,21 +106,25 @@ export default function ReplayViewer({ source, shortcutScope, onRetry, labeling 
   return (
     <div className="relative flex h-full w-full">
       <div ref={rootRef} tabIndex={-1} className="relative h-full min-w-0 flex-1 select-none overflow-hidden bg-black outline-none">
-        <canvas ref={setCanvas} {...REPLAY_WORLD_MARKER} tabIndex={0} aria-label={t('replayViewer.world')} className="absolute inset-0 block h-full w-full outline-none" />
+        <canvas ref={setCanvas} {...REPLAY_WORLD_MARKER} tabIndex={0} aria-label={t('replayViewer.world')} className="absolute inset-0 block h-full w-full touch-none outline-none" />
         {phase.kind === 'ready' && viewport !== null && (
-          <ReplayStage root={rootRef} shortcutScope={shortcutScope} viewport={viewport} player={phase.player} assets={phase.assets} markerMs={phase.replay.header.markerMs} onRetry={onRetry} />
+          <ReplayStage root={rootRef} shortcutScope={shortcutScope} viewport={viewport} player={phase.player} assets={phase.assets} onRetry={onRetry} />
         )}
         {phase.kind === 'loading' && <LoadingState progress={phase.progress} />}
         {phase.kind === 'failed' && <FailureNotice message={t(LOAD_FAILURE_LABELS[phase.failure])} onRetry={isRetryable(phase.failure) ? onRetry : null} />}
       </div>
       {phase.kind === 'ready' && labeling !== null && (
-        <LabelPanel
-          hidden={!labeling.open}
-          replayId={labeling.replayId}
-          player={phase.player}
-          store={labeling.store}
-          onClose={labeling.onClose}
-        />
+        <ErrorBoundary resetKey={labeling.replayId} onFailed={labeling.onFailed}>
+          <Suspense fallback={null}>
+            <LabelPanel
+              hidden={!labeling.open}
+              replayId={labeling.replayId}
+              player={phase.player}
+              store={labeling.store}
+              onClose={labeling.onClose}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </div>
   );

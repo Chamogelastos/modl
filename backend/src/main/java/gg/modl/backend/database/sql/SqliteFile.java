@@ -1,14 +1,10 @@
 package gg.modl.backend.database.sql;
 
-import static gg.modl.backend.database.jooq.Tables.AUTH_CODES;
-import static gg.modl.backend.database.jooq.Tables.EVIDENCE_UPLOAD_TOKENS;
-import static gg.modl.backend.database.jooq.Tables.MINECRAFT_LINK_CODES;
-import static gg.modl.backend.database.jooq.Tables.PANEL_LOGIN_TOKENS;
-import static gg.modl.backend.database.jooq.Tables.PANEL_SESSIONS;
 import static gg.modl.backend.database.jooq.Tables.STAFF;
-import static gg.modl.backend.database.jooq.Tables.WEBAUTHN_CHALLENGES;
 
 import gg.modl.backend.database.DatabaseDialect;
+import gg.modl.backend.database.expiry.ExpiringRows;
+import gg.modl.backend.database.expiry.ShortLivedCredentials;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,7 +15,6 @@ import java.util.List;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.jooq.DSLContext;
-import org.jooq.Table;
 
 public final class SqliteFile {
     private static final String INTEGRITY_OK = "ok";
@@ -146,9 +141,8 @@ public final class SqliteFile {
     public void revokeShortLivedAccess() throws IOException {
         try (Connection connection = migrations.getConnection()) {
             DSLContext dsl = access.queries(connection, DatabaseDialect.SQLITE);
-            for (Table<?> table : List.of(PANEL_SESSIONS, AUTH_CODES, WEBAUTHN_CHALLENGES, PANEL_LOGIN_TOKENS, MINECRAFT_LINK_CODES,
-                EVIDENCE_UPLOAD_TOKENS)) {
-                dsl.deleteFrom(table).execute();
+            for (ExpiringRows rows : ShortLivedCredentials.ROWS) {
+                dsl.deleteFrom(rows.table()).execute();
             }
             dsl.update(STAFF)
                 .setNull(STAFF.TWO_FACTOR_TOKEN_HASH)

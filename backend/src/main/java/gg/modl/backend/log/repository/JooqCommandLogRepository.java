@@ -2,10 +2,11 @@ package gg.modl.backend.log.repository;
 
 import static gg.modl.backend.database.jooq.Tables.COMMAND_LOGS;
 
-import gg.modl.backend.database.TextLimits;
-import gg.modl.backend.database.UnitOfWork;
 import gg.modl.backend.database.jooq.tables.records.CommandLogsRecord;
+import gg.modl.backend.database.text.TextLimits;
+import gg.modl.backend.database.unit.UnitOfWork;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
@@ -27,6 +28,11 @@ public class JooqCommandLogRepository implements CommandLogRepository {
     @Override
     public List<CommandLogRow> findRecentByPlayer(String playerId, int limit) {
         return table.findRecentByPlayer(playerId, limit);
+    }
+
+    @Override
+    public List<CommandLogRow> findStoredBetween(Collection<String> playerIds, Instant from, Instant to) {
+        return table.findStoredBetween(playerIds, from, to);
     }
 
     @Override

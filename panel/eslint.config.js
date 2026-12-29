@@ -31,6 +31,27 @@ const asyncComponents = [
   'VariableDeclarator[id.name=/^[A-Z]/] > ArrowFunctionExpression[async=true]',
   'VariableDeclarator[id.name=/^[A-Z]/] > FunctionExpression[async=true]',
 ].map((selector) => ({ selector, message: asyncComponentMessage }));
+const zodMessage = 'Import z from client/src/lib/zod, which runs zod jitless so it never probes eval, which the panel CSP refuses.';
+const zodSubpaths = { group: ['zod/*'], message: zodMessage };
+
+const zodPath = { name: 'zod', message: zodMessage };
+const noComponents = {
+  regex: '(^|/)[A-Z][^/]*$',
+  caseSensitive: true,
+  allowTypeImports: true,
+  message: 'Components use rules, never the other way round, so move the shared code into a rule file.',
+};
+
+function restrictedImports(...patterns) {
+  return { 'no-restricted-imports': ['error', { paths: [zodPath], patterns: [zodSubpaths, ...patterns] }] };
+}
+
+function noImportsFrom(...folders) {
+  return {
+    group: folders.flatMap((folder) => [`@/${folder}/**`, `**/${folder}/**`]),
+    message: 'lib knows nothing about modl topics, so move the code to the topic that owns it.',
+  };
+}
 
 function asErrors(rules) {
   return Object.fromEntries(Object.entries(rules).map(([name, level]) => [name, level === 'off' ? 'off' : 'error']));
@@ -47,8 +68,20 @@ export default defineConfig(
     project: ['./tsconfig.json', './tsconfig.node.json'],
     restrictedSyntax: [...untranslatedText, ...asyncComponents],
   }),
+  { files: typeScriptFiles, ignores: ['client/src/lib/zod.ts'], rules: restrictedImports() },
   {
-    files: ['client/src/lib/copy-text.ts'],
+    files: ['client/src/{app,api,features}/**/*.ts'],
+    ignores: ['**/use-*.ts', 'client/src/features/setup/steps/registry.ts'],
+    rules: restrictedImports(noComponents),
+  },
+  {
+    files: ['client/src/lib/**/*.ts', 'client/src/lib/**/*.tsx'],
+    ignores: ['client/src/lib/zod.ts'],
+    rules: restrictedImports(noImportsFrom('app', 'api', 'features', 'components')),
+  },
+  { files: ['client/src/lib/**/*.test.ts'], rules: restrictedImports(noImportsFrom('app', 'features', 'components')) },
+  {
+    files: ['client/src/lib/browser/copy-text.ts'],
     rules: {
       '@typescript-eslint/no-deprecated': ['error', { allow: [{ from: 'lib', name: 'execCommand' }] }],
     },

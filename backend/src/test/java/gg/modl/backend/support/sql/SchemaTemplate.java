@@ -2,8 +2,8 @@ package gg.modl.backend.support.sql;
 
 import gg.modl.backend.backup.FileTrees;
 import gg.modl.backend.database.DatabaseDialect;
-import gg.modl.backend.database.WriteAttemptHook;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
+import gg.modl.backend.database.unit.WriteAttemptHook;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -32,8 +32,9 @@ final class SchemaTemplate {
         this.copyStatements = copyStatements;
     }
 
-    static SqlDatabaseProperties migratedCopy(DialectTarget target) {
+    static SqlDatabaseProperties migratedCopy(DialectTarget target, Path dataDirectory) {
         if (target.isSqlite()) {
+            SqliteTemplate.MIGRATED.copyInto(dataDirectory);
             return TestDialects.freshDatabase(target);
         }
         return TEMPLATES.computeIfAbsent(target.name(), key -> migrate(target)).copy();
@@ -91,19 +92,16 @@ final class SchemaTemplate {
     }
 
     private SqlDatabaseProperties copy() {
-        String copyName = TestDialects.newDatabaseName();
         if (target.dialect() == DatabaseDialect.POSTGRESQL) {
-            TestDialects.execute(target, "CREATE DATABASE " + copyName + " TEMPLATE " + name);
-            return TestDialects.database(target, copyName);
+            return TestDialects.postgresqlCopy(target, name);
         }
-        TestDialects.execute(target, "CREATE DATABASE " + copyName);
-        SqlDatabaseProperties copy = TestDialects.database(target, copyName);
+        SqlDatabaseProperties copy = TestDialects.freshDatabase(target);
         try (Connection connection = TestDialects.connect(target, copy); Statement statement = connection.createStatement()) {
             for (String sql : copyStatements) {
                 statement.execute(sql);
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("Could not copy the schema template into " + copyName + " on " + target, e);
+            throw new IllegalStateException("Could not copy the schema template into " + TestDialects.databaseName(copy) + " on " + target, e);
         }
         return copy;
     }

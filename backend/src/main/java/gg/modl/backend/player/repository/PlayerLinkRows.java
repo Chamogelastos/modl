@@ -7,11 +7,14 @@ import static gg.modl.backend.database.jooq.Tables.PLAYER_LINKS;
 
 import gg.modl.backend.database.InClauseChunks;
 import gg.modl.backend.database.InsertIfAbsent;
-import gg.modl.backend.database.TextLimits;
 import gg.modl.backend.database.jooq.tables.PlayerIps;
 import gg.modl.backend.database.jooq.tables.PlayerLinks;
 import gg.modl.backend.database.jooq.tables.records.PlayerLinksRecord;
+import gg.modl.backend.database.text.TextLimits;
 import gg.modl.backend.iplookup.model.VpnStatus;
+import gg.modl.backend.iplookup.repository.AddressVpnStatus;
+import gg.modl.backend.player.address.AddressShare;
+import gg.modl.backend.player.address.LinkCandidate;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -25,13 +28,12 @@ import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.impl.DSL;
+import org.jspecify.annotations.Nullable;
 
-final class PlayerLinkRows {
+public final class PlayerLinkRows {
     private static final Comparator<PlayerLinksRecord> KEY_ORDER = Comparator
         .comparing(PlayerLinksRecord::getPlayerId)
         .thenComparing(PlayerLinksRecord::getLinkedPlayerId);
-    private static final String CLEAN = VpnStatus.NO.name();
-    private static final String FLAGGED = VpnStatus.YES.name();
     private static final Integer FLAG_SET = 1;
 
     private final DSLContext dsl;
@@ -44,22 +46,28 @@ final class PlayerLinkRows {
         this.writer = writer;
     }
 
-    List<AddressShare> addressShares(String playerId) {
+    List<AddressShare> addressShares(String playerId, int sharedAccountLimit) {
         PlayerIps mine = PLAYER_IPS.as("m");
-        PlayerIps sharer = PLAYER_IPS.as("s");
-        Field<Integer> accounts = DSL.count(sharer.PLAYER_ID).as("accounts");
-        Field<String> vpn = DSL.max(IP_LOOKUPS.VPN).as("vpn");
-        Field<Integer> knownProxy = DSL.max(DSL.when(mine.IS_PROXY.isTrue(), DSL.inline(1)).otherwise(DSL.inline(0)))
-            .as("known_proxy");
-        return dsl.select(mine.IP, accounts, vpn, knownProxy)
+        Field<String> beyondLimit = accountBeyond(mine.IP, null, sharedAccountLimit).as("beyond_limit");
+        Field<String> vpn = AddressVpnStatus.of(mine.IS_PROXY).as("vpn");
+        return dsl.select(mine.IP, beyondLimit, vpn)
             .from(mine)
-            .join(sharer).on(sharer.IP.eq(mine.IP))
-            .leftJoin(IP_LOOKUPS).on(IP_LOOKUPS.IP.eq(mine.IP))
+            .leftJoin(IP_LOOKUPS).on(AddressVpnStatus.lookupOf(mine.IP))
             .where(mine.PLAYER_ID.eq(playerId))
-            .groupBy(mine.IP)
             .orderBy(mine.IP)
-            .fetch(row -> new AddressShare(row.value1(), row.value2(),
-                vpnStatus(row.value3(), FLAG_SET.equals(row.value4()))));
+            .fetch(row -> new AddressShare(row.value1(), row.value2() != null, VpnStatus.fromStored(row.value3())));
+    }
+
+    public static Field<String> accountBeyond(Field<String> ip, @Nullable String excludedPlayerId, int limit) {
+        PlayerIps sharer = PLAYER_IPS.as("sharer");
+        Condition counted = excludedPlayerId == null ? DSL.noCondition() : sharer.PLAYER_ID.ne(excludedPlayerId);
+        return DSL.field(DSL.select(sharer.PLAYER_ID)
+            .from(sharer)
+            .where(sharer.IP.eq(ip))
+            .and(counted)
+            .orderBy(sharer.PLAYER_ID)
+            .limit(1)
+            .offset(limit));
     }
 
     List<LinkCandidate> findLinkCandidates(String playerId, Collection<String> addresses, int limit) {
@@ -68,13 +76,13 @@ final class PlayerLinkRows {
         }
         PlayerIps other = PLAYER_IPS.as("o");
         PlayerLinks linked = PLAYER_LINKS.as("l");
-        Condition cleanAddress = IP_LOOKUPS.VPN.eq(CLEAN);
+        Condition cleanAddress = AddressVpnStatus.isClean(other.IS_PROXY);
         Field<Integer> clean = DSL.max(DSL.when(cleanAddress, DSL.inline(1)).otherwise(DSL.inline(0)));
         Condition notLinkedYet = linked.PLAYER_ID.isNull();
         Condition upgradable = linked.SHARED_CLEAN_ADDRESS.isFalse().and(cleanAddress);
         List<LinkCandidate> perChunk = InClauseChunks.collect(addresses, chunk -> dsl.select(other.PLAYER_ID, clean)
             .from(other)
-            .leftJoin(IP_LOOKUPS).on(IP_LOOKUPS.IP.eq(other.IP))
+            .leftJoin(IP_LOOKUPS).on(AddressVpnStatus.lookupOf(other.IP))
             .leftJoin(linked).on(linked.PLAYER_ID.eq(playerId).and(linked.LINKED_PLAYER_ID.eq(other.PLAYER_ID)))
             .where(other.IP.in(chunk))
             .and(other.PLAYER_ID.ne(playerId))
@@ -152,13 +160,6 @@ final class PlayerLinkRows {
             .and(PLAYER_LINKS.LINKED_PLAYER_ID.eq(pair.getLinkedPlayerId()))
             .and(PLAYER_LINKS.SHARED_CLEAN_ADDRESS.isFalse())
             .execute() > 0;
-    }
-
-    private static VpnStatus vpnStatus(String stored, boolean knownProxy) {
-        if (knownProxy || FLAGGED.equals(stored)) {
-            return VpnStatus.YES;
-        }
-        return CLEAN.equals(stored) ? VpnStatus.NO : VpnStatus.UNKNOWN;
     }
 
     private static PlayerLinksRecord pair(String playerId, String linkedPlayerId, Instant now, boolean sharedCleanAddress) {

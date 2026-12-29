@@ -6,6 +6,7 @@ import gg.modl.minecraft.api.http.response.ImportStatusResponse;
 import gg.modl.minecraft.core.imports.source.ImportSource;
 import gg.modl.minecraft.core.imports.source.SourceInventory;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.text.ChatText;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
@@ -23,15 +24,15 @@ final class ImportReporter {
     private static final String NOT_REPORTED = "-";
 
     private final LocaleManager locale;
-    private final Consumer<String> console;
+    private final Consumer<ChatText> console;
     private final ImportSources sources;
 
     void say(String key) {
-        console.accept(locale.getMessage(key));
+        console.accept(locale.text(key));
     }
 
     void say(String key, Map<String, String> values) {
-        console.accept(locale.getMessageWithRawValues(key, values));
+        console.accept(locale.text(key, values));
     }
 
     void say(ImportSource source, String key) {
@@ -64,11 +65,13 @@ final class ImportReporter {
         values.put("ip_wide", String.valueOf(inventory.getIpWide()));
         values.put("server_scoped", String.valueOf(inventory.getServerScoped()));
         values.put("without_account", String.valueOf(inventory.getWithoutAccount()));
+        values.put("unreadable_end", String.valueOf(inventory.getUnreadableEnd()));
         values.put("days", String.valueOf(status.getIpHistoryDays()));
         values.put("old_entries", String.valueOf(oldHistoryEntries));
         values.put("old_megabytes", String.valueOf(mebibytesRoundedUp(oldHistoryEntries * BYTES_PER_HISTORY_ENTRY)));
         say("import.preview.counts", values);
         if (inventory.getWithoutAccount() > 0) say("import.preview.not_imported", values);
+        if (inventory.getUnreadableEnd() > 0) say("import.preview.unreadable_end", values);
         say("import.preview.scoped", values);
         say("import.preview.ip_history", values);
         if (status.getIpHistoryKeptBefore() != null) say("import.preview.ip_history_kept", values);

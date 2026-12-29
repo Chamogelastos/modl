@@ -4,15 +4,17 @@ import static gg.modl.backend.database.jooq.Tables.DATABASE_DEPARTURE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import gg.modl.backend.database.DataDirectoryProperties;
-import gg.modl.backend.database.WriteAttemptHook;
+import gg.modl.backend.database.unit.WriteAttemptHook;
 import gg.modl.backend.databasemove.repository.JooqDatabaseDepartureRepository;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.ExternalDialectTest;
 import gg.modl.backend.support.sql.SqlTestDatabase;
 import gg.modl.backend.support.sql.TestDialects;
+import gg.modl.update.state.AttemptClock;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -28,6 +30,15 @@ class PendingTargetCheckTest {
             .isLessThan(AdvisoryInstanceLock.Timing.DEFAULT.acquireBudget());
         assertThat(PendingTargetCheck.Outcome.READY.waitBudget()).isZero();
         assertThat(PendingTargetCheck.Outcome.REFUSED.waitBudget()).isZero();
+    }
+
+    @Test
+    void aProbeOfATargetThatNeverAnswersEndsWithinTheEmbeddedStallWindow() {
+        Duration probe = DriverDataSource.DEFAULT_LOGIN_TIMEOUT.plus(ConnectionCheck.SOCKET_TIMEOUT);
+
+        assertThat(probe).isLessThan(Duration.ofSeconds(AttemptClock.EMBEDDED_IDLE_SECONDS));
+        assertThat(PendingTargetCheck.Outcome.UNREACHABLE.waitBudget().plus(probe))
+            .isLessThan(Duration.ofSeconds(AttemptClock.EMBEDDED_IDLE_SECONDS));
     }
 
     @Test
@@ -48,14 +59,14 @@ class PendingTargetCheckTest {
         DataDirectoryProperties dataDirectory = new DataDirectoryProperties(directory.toString());
         try (SqlTestDatabase built = SqlTestDatabase.start(TestDialects.SQLITE, directory)) {
             assertThat(PendingTargetCheck.check(SqlDatabaseProperties.builtIn(), dataDirectory, TOKEN))
-                .as("a database without the mark").isEqualTo(PendingTargetCheck.Result.refused(PendingTargetCheck.NO_COPY));
+                .as("a database without the mark").isEqualTo(PendingTargetCheck.Result.missing(MissingCopy.NO_MOVE_RECORD));
 
             JooqDatabaseDepartureRepository repository = new JooqDatabaseDepartureRepository(built.dsl());
             built.unitOfWork().write(() -> repository.mark(new DatabaseDeparture(TOKEN, "copy", SqlTestDatabase.START)));
 
             assertThat(PendingTargetCheck.check(SqlDatabaseProperties.builtIn(), dataDirectory, TOKEN).ready()).isTrue();
             assertThat(PendingTargetCheck.check(SqlDatabaseProperties.builtIn(), dataDirectory, "another-move"))
-                .isEqualTo(PendingTargetCheck.Result.refused(PendingTargetCheck.NO_COPY));
+                .isEqualTo(PendingTargetCheck.Result.missing(MissingCopy.ANOTHER_MOVE));
             assertThat(built.dsl().fetchCount(DATABASE_DEPARTURE)).as("the check only reads").isEqualTo(1);
         }
     }
@@ -65,7 +76,7 @@ class PendingTargetCheckTest {
         DataDirectoryProperties dataDirectory = new DataDirectoryProperties(directory.toString());
         SqlDatabaseProperties external = TestDialects.freshDatabase(target);
         assertThat(PendingTargetCheck.check(external, dataDirectory, TOKEN))
-            .isEqualTo(PendingTargetCheck.Result.refused(PendingTargetCheck.NO_COPY));
+            .as("a database without modl tables").isEqualTo(PendingTargetCheck.Result.missing(MissingCopy.NO_MODL_TABLES));
 
         try (SqlTestDatabase holder = SqlTestDatabase.start(target, directory.resolve("holder"), external, WriteAttemptHook.NONE)) {
             JooqDatabaseDepartureRepository repository = new JooqDatabaseDepartureRepository(holder.dsl());
@@ -77,6 +88,6 @@ class PendingTargetCheckTest {
 
         assertThat(PendingTargetCheck.check(external, dataDirectory, TOKEN).ready()).isTrue();
         assertThat(PendingTargetCheck.check(external, dataDirectory, "another-move"))
-            .isEqualTo(PendingTargetCheck.Result.refused(PendingTargetCheck.NO_COPY));
+            .isEqualTo(PendingTargetCheck.Result.missing(MissingCopy.ANOTHER_MOVE));
     }
 }

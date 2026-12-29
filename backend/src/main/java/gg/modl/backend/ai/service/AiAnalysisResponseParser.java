@@ -1,11 +1,20 @@
 package gg.modl.backend.ai.service;
 
+import gg.modl.backend.ai.analysis.EvidenceLine;
+import gg.modl.backend.ai.analysis.EvidenceText;
+import gg.modl.backend.ai.analysis.ModerationVerdict;
+import gg.modl.backend.ai.analysis.ReportEvidence;
 import gg.modl.backend.ai.data.AIAnalysisResult;
+import gg.modl.backend.ai.data.AnalysisQuote;
+import gg.modl.backend.ai.prompt.ModerationSchema;
+import gg.modl.backend.content.CappedText;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -17,7 +26,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class AiAnalysisResponseParser {
     static final int MAX_ANALYSIS_CODE_POINTS = 500;
-    static final int MAX_RAW_RESPONSE = 8192;
+    static final int MAX_QUOTE_CODE_POINTS = 500;
+    static final int MAX_QUOTES = 8;
 
     private static final JsonMapper STRICT = JsonMapper.builder()
         .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -26,11 +36,35 @@ public class AiAnalysisResponseParser {
     private static final String THINK_OPEN = "<think>";
     private static final String THINK_CLOSE = "</think>";
     private static final String FENCE = "```";
-    private static final Pattern COLOUR_CODES = Pattern.compile("[§&][0-9A-FK-ORXa-fk-orx]");
-    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}  ]");
-    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
-    public Optional<AIAnalysisResult> parse(String text, Collection<String> allowedTypeIds, Instant now) {
+    public Optional<ModerationVerdict> parse(String text, Collection<String> allowedTypeIds, ReportEvidence evidence, Instant now) {
+        return rootObject(text).flatMap(root -> verdictOf(root, allowedTypeIds, evidence, now));
+    }
+
+    public Map<String, ModerationVerdict> parseEpisodes(String text, Collection<String> allowedTypeIds,
+                                                        Map<String, ReportEvidence> episodes, Instant now) {
+        Optional<JsonNode> root = rootObject(text);
+        Map<String, ModerationVerdict> verdicts = new LinkedHashMap<>();
+        JsonNode entries = root.map(node -> node.path(ModerationSchema.VERDICTS)).orElse(null);
+        if (entries == null || !entries.isArray()) {
+            return verdicts;
+        }
+        for (JsonNode entry : entries.values()) {
+            JsonNode episode = entry.path(ModerationSchema.EPISODE);
+            if (!entry.isObject() || !episode.isString()) {
+                continue;
+            }
+            String episodeId = episode.stringValue();
+            ReportEvidence evidence = episodes.get(episodeId);
+            if (evidence == null || verdicts.containsKey(episodeId)) {
+                continue;
+            }
+            verdictOf(entry, allowedTypeIds, evidence, now).ifPresent(verdict -> verdicts.put(episodeId, verdict));
+        }
+        return verdicts;
+    }
+
+    private static Optional<JsonNode> rootObject(String text) {
         Optional<String> json = unwrapped(text);
         if (json.isEmpty()) {
             return Optional.empty();
@@ -41,9 +75,11 @@ public class AiAnalysisResponseParser {
         } catch (JacksonException malformed) {
             return Optional.empty();
         }
-        if (root == null || !root.isObject()) {
-            return Optional.empty();
-        }
+        return root != null && root.isObject() ? Optional.of(root) : Optional.empty();
+    }
+
+    private static Optional<ModerationVerdict> verdictOf(JsonNode root, Collection<String> allowedTypeIds, ReportEvidence evidence,
+                                                         Instant now) {
         String analysis = sanitisedAnalysis(root.path("analysis"));
         Double confidence = confidence(root.path("confidence"));
         String typeId = typeId(root.path("punishmentTypeId"));
@@ -51,15 +87,45 @@ public class AiAnalysisResponseParser {
         if (analysis == null || confidence == null || typeId == null || severity == null) {
             return Optional.empty();
         }
-        boolean noAction = ChatModerationSchema.NONE.equals(typeId);
-        if (!noAction && (ChatModerationSchema.NONE.equals(severity) || !allowedTypeIds.contains(typeId))) {
+        boolean noAction = ModerationSchema.NONE.equals(typeId);
+        if (!noAction && (ModerationSchema.NONE.equals(severity) || !allowedTypeIds.contains(typeId))) {
             return Optional.empty();
         }
         AIAnalysisResult.SuggestedAction suggestion = noAction ? null
             : new AIAnalysisResult.SuggestedAction(Integer.parseInt(typeId), severity);
-        AIAnalysisResult result = new AIAnalysisResult(analysis, suggestion, now, capped(STRICT.writeValueAsString(root)));
-        result.setConfidence(confidence);
-        return Optional.of(result);
+        Map<String, Quoted> quoted = noAction ? Map.of() : validQuotes(root.path(ModerationSchema.QUOTES), evidence);
+        List<EvidenceLine> quotedLines = quoted.values().stream().map(Quoted::line).toList();
+        AIAnalysisResult result = AIAnalysisResult.builder()
+            .analysis(analysis)
+            .suggestedAction(suggestion)
+            .createdAt(now)
+            .confidence(confidence)
+            .quotes(quoted.values().stream().map(Quoted::quote).toList())
+            .unverified(!noAction && quotedLines.stream().noneMatch(EvidenceLine::bySubject))
+            .build();
+        return Optional.of(new ModerationVerdict(result, quotedLines, evidence));
+    }
+
+    private static Map<String, Quoted> validQuotes(JsonNode quotes, ReportEvidence evidence) {
+        Map<String, Quoted> valid = new LinkedHashMap<>();
+        if (!quotes.isArray()) {
+            return valid;
+        }
+        for (JsonNode entry : quotes.values()) {
+            if (valid.size() >= MAX_QUOTES) {
+                break;
+            }
+            JsonNode ref = entry.path(ModerationSchema.QUOTE_REF);
+            JsonNode quotedText = entry.path(ModerationSchema.QUOTE_TEXT);
+            if (!ref.isString() || !quotedText.isString() || valid.containsKey(ref.stringValue())) {
+                continue;
+            }
+            evidence.line(ref.stringValue())
+                .filter(line -> EvidenceText.quotes(line.text(), quotedText.stringValue()))
+                .ifPresent(line -> valid.put(line.ref(), new Quoted(line,
+                    line.quote(CappedText.of(EvidenceText.displayable(quotedText.stringValue()), MAX_QUOTE_CODE_POINTS)))));
+        }
+        return valid;
     }
 
     private static Optional<String> unwrapped(String text) {
@@ -86,16 +152,8 @@ public class AiAnalysisResponseParser {
         if (!node.isString()) {
             return null;
         }
-        String cleaned = COLOUR_CODES.matcher(node.stringValue()).replaceAll("");
-        cleaned = INVISIBLE.matcher(cleaned).replaceAll(" ");
-        cleaned = WHITESPACE.matcher(cleaned).replaceAll(" ").strip();
-        if (cleaned.isEmpty()) {
-            return null;
-        }
-        if (cleaned.codePointCount(0, cleaned.length()) > MAX_ANALYSIS_CODE_POINTS) {
-            cleaned = cleaned.substring(0, cleaned.offsetByCodePoints(0, MAX_ANALYSIS_CODE_POINTS));
-        }
-        return cleaned;
+        String cleaned = EvidenceText.displayable(node.stringValue());
+        return cleaned.isEmpty() ? null : CappedText.of(cleaned, MAX_ANALYSIS_CODE_POINTS);
     }
 
     @Nullable
@@ -111,8 +169,8 @@ public class AiAnalysisResponseParser {
     private static String typeId(JsonNode node) {
         if (node.isString()) {
             String value = node.stringValue().strip();
-            if (value.equalsIgnoreCase(ChatModerationSchema.NONE)) {
-                return ChatModerationSchema.NONE;
+            if (value.equalsIgnoreCase(ModerationSchema.NONE)) {
+                return ModerationSchema.NONE;
             }
             return value.matches("\\d{1,9}") ? String.valueOf(Integer.parseInt(value)) : null;
         }
@@ -128,10 +186,9 @@ public class AiAnalysisResponseParser {
             return null;
         }
         String value = node.stringValue().strip().toLowerCase(Locale.ROOT);
-        return ChatModerationSchema.SEVERITIES.contains(value) ? value : null;
+        return ModerationSchema.SEVERITIES.contains(value) ? value : null;
     }
 
-    private static String capped(String raw) {
-        return raw.length() <= MAX_RAW_RESPONSE ? raw : raw.substring(0, MAX_RAW_RESPONSE);
+    private record Quoted(EvidenceLine line, AnalysisQuote quote) {
     }
 }

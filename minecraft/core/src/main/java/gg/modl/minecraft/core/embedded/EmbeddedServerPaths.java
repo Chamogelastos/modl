@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.embedded;
 
+import gg.modl.minecraft.core.embedded.payload.EmbeddedPayloadLayout;
 import lombok.Value;
 
 import java.nio.file.Path;
@@ -16,7 +17,7 @@ public class EmbeddedServerPaths {
     public static EmbeddedServerPaths forPluginDataFolder(Path pluginDataFolder) {
         Path absolute = pluginDataFolder.toAbsolutePath().normalize();
         Path server = absolute.resolve("server");
-        return new EmbeddedServerPaths(absolute.resolve("data"), server, server.resolve(EmbeddedPayload.LIBRARY_DIRECTORY),
+        return new EmbeddedServerPaths(absolute.resolve("data"), server, server.resolve(EmbeddedPayloadLayout.LIBRARY_DIRECTORY),
                 server.resolve("logs"), server.resolve("server.lock"), absolute.resolve("setup-code.txt"));
     }
 

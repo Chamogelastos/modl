@@ -1,6 +1,5 @@
 package gg.modl.backend.ticket.controller;
 
-import gg.modl.backend.ai.service.AITicketAnalysisService;
 import gg.modl.backend.infrastructure.authorization.MemberAccessible;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
@@ -8,7 +7,6 @@ import gg.modl.backend.infrastructure.validation.RequestValidationLimits;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.serverkey.service.MemberRequestPolicy;
 import gg.modl.backend.ticket.data.Ticket;
-import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.dto.request.MinecraftClaimTicketRequest;
 import gg.modl.backend.ticket.dto.request.MinecraftCreateTicketRequest;
 import gg.modl.backend.ticket.dto.request.MinecraftTicketsByIdsRequest;
@@ -23,9 +21,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,13 +33,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @Validated
-@Slf4j
 @RestController
 @RequestMapping(RESTMappingV1.MINECRAFT_TICKETS)
 @RequiredArgsConstructor
 public class MinecraftTicketsController {
     private final MinecraftTicketService minecraftTicketService;
-    private final AITicketAnalysisService aiTicketAnalysisService;
     private final MemberRequestPolicy memberRequestPolicy;
 
     @PostMapping
@@ -54,14 +48,8 @@ public class MinecraftTicketsController {
     ) {
         Server server = RequestUtil.getRequestServer(httpRequest);
         MinecraftCreateTicketRequest request = memberRequestPolicy.admitTicket(httpRequest, submitted);
-        Ticket ticket = minecraftTicketService.createMinecraftTicket(server, request);
-
-        if (TicketCategory.fromCanonicalId(request.type()) == TicketCategory.CHAT
-            && request.chatMessages() != null
-            && !request.chatMessages().isEmpty()) {
-            aiTicketAnalysisService.analyzeTicketAsync(server, ticket.getId());
-        }
-
+        Ticket ticket = minecraftTicketService.createMinecraftTicket(
+            server, request, List.of(), memberRequestPolicy.member(httpRequest));
         return ResponseEntity.ok(new MinecraftV1Response.TicketCreated(
             200, true, ticket.getId(), "Ticket created successfully", minecraftTicketService.publicUrl(ticket)));
     }
@@ -101,11 +89,8 @@ public class MinecraftTicketsController {
         HttpServletRequest httpRequest
     ) {
         Server server = RequestUtil.getRequestServer(httpRequest);
-        Ticket ticket = minecraftTicketService.getMinecraftTicket(server, id).orElse(null);
-        if (ticket == null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new MinecraftV1Response.NotFound(404, "Ticket not found"));
-        }
+        Ticket ticket = minecraftTicketService.getMinecraftTicket(server, id)
+            .orElseThrow(MinecraftTicketRefusals::ticketNotFound);
 
         return ResponseEntity.ok(new MinecraftV1Response.TicketDetail(200, minecraftTicketService.toTicketDetail(ticket)));
     }
@@ -134,10 +119,8 @@ public class MinecraftTicketsController {
         MinecraftTicketService.MinecraftTicketClaimResult result = minecraftTicketService.claimMinecraftTicket(server, id, request);
 
         return switch (result.status()) {
-            case NOT_FOUND -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(
-                new MinecraftV1Response.TicketClaim(404, false, "Ticket not found", null, null, null));
-            case ALREADY_LINKED -> ResponseEntity.status(HttpStatus.CONFLICT).body(
-                new MinecraftV1Response.TicketClaim(409, false, "Ticket is already linked to a Minecraft account", null, null, null));
+            case NOT_FOUND -> throw MinecraftTicketRefusals.ticketNotFound();
+            case ALREADY_LINKED -> throw MinecraftTicketRefusals.alreadyLinked();
             case SUCCESS -> ResponseEntity.ok(new MinecraftV1Response.TicketClaim(
                 200, true, "Ticket successfully linked to your account", id, result.subject(),
                 minecraftTicketService.publicUrl(result.ticket())));
@@ -149,10 +132,6 @@ public class MinecraftTicketsController {
         @RequestBody @Valid MinecraftTicketsByIdsRequest request,
         HttpServletRequest httpRequest
     ) {
-        if (request.ids() == null || request.ids().isEmpty()) {
-            return ResponseEntity.ok(new MinecraftV1Response.TicketLookupList(200, List.of()));
-        }
-
         Server server = RequestUtil.getRequestServer(httpRequest);
         List<MinecraftTicketLookupView> ticketList = minecraftTicketService.getMinecraftTicketsByIds(server, request.ids())
             .stream()
@@ -161,5 +140,4 @@ public class MinecraftTicketsController {
 
         return ResponseEntity.ok(new MinecraftV1Response.TicketLookupList(200, ticketList));
     }
-
 }

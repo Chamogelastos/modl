@@ -1,7 +1,8 @@
-import gg.modl.build.JavaStrictness
-import gg.modl.build.ModlJavaExtension
-import gg.modl.build.library
-import gg.modl.build.versionCatalog
+import gg.modl.build.jvm.JavaStrictness
+import gg.modl.build.jvm.ModlJavaExtension
+import gg.modl.build.license.VendoredComponent
+import gg.modl.build.version.library
+import gg.modl.build.version.versionCatalog
 
 plugins {
     id("modl.java")
@@ -11,8 +12,8 @@ group = "com.alessiodp.libby"
 version = "2.0.0-SNAPSHOT"
 
 the<ModlJavaExtension>().apply {
-    usesJdkInternalApis = true
     strictness = JavaStrictness.EXEMPT
+    vendored.add(VendoredComponent.LIBBY)
 }
 
 dependencies {

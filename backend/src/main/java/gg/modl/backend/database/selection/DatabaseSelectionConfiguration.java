@@ -5,6 +5,7 @@ import gg.modl.backend.database.DatabaseDialect;
 import gg.modl.backend.database.sql.PendingTargetCheck;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import gg.modl.backend.infrastructure.startup.AttemptProgress;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,9 +17,11 @@ public class DatabaseSelectionConfiguration {
     public static final String REOPEN_PROPERTY = PROPERTIES_PREFIX + ".reopen";
 
     @Bean
-    DatabaseSelection databaseSelection(Environment environment, DataDirectoryProperties dataDirectory, OperatorNotice notice) {
+    DatabaseSelection databaseSelection(Environment environment, DataDirectoryProperties dataDirectory, OperatorNotice notice,
+                                        AttemptProgress progress) {
         return DatabaseSelection.resolve(configured(Binder.get(environment)), dataDirectory,
-            (target, moveToken) -> PendingTargetCheck.check(target, dataDirectory, moveToken), ArrivalWait.atStart(), notice);
+            (target, moveToken) -> PendingTargetCheck.check(target, dataDirectory, moveToken),
+            ArrivalWait.atStart(progress), notice);
     }
 
     @Bean

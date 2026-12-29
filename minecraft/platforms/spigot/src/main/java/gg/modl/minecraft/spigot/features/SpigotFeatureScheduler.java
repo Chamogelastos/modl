@@ -4,24 +4,26 @@ import gg.modl.minecraft.core.util.PluginLogger;
 import gg.modl.minecraft.core.util.Scheduling;
 import gg.modl.minecraft.features.FeatureScheduler;
 import gg.modl.minecraft.features.FeatureTask;
+import gg.modl.minecraft.spigot.SpigotMainThread;
 import gg.modl.minecraft.spigot.features.folia.FoliaScheduler;
-import lombok.Getter;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 import org.jspecify.annotations.Nullable;
 
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import org.bukkit.scheduler.BukkitTask;
 
 public class SpigotFeatureScheduler implements FeatureScheduler {
     private final JavaPlugin plugin;
     private final PluginLogger logger;
-    @Getter private final boolean folia;
+    private final boolean folia;
     private final FoliaScheduler foliaScheduler;
+    private final SpigotMainThread mainThread;
+    private final SpigotPlayerTasks playerTasks;
     private final @Nullable ScheduledExecutorService delayExecutor;
 
     public SpigotFeatureScheduler(JavaPlugin plugin) {
@@ -33,6 +35,8 @@ public class SpigotFeatureScheduler implements FeatureScheduler {
         this.logger = PluginLogger.fromJul(plugin.getLogger());
         this.folia = folia;
         this.foliaScheduler = new FoliaScheduler(plugin);
+        this.mainThread = new SpigotMainThread(plugin, foliaScheduler, folia);
+        this.playerTasks = new SpigotPlayerTasks(plugin, mainThread, foliaScheduler, folia);
         if (!folia) {
             this.delayExecutor = null;
         } else {
@@ -50,41 +54,17 @@ public class SpigotFeatureScheduler implements FeatureScheduler {
 
     @Override
     public void runOnMainThread(Runnable task) {
-        if (folia) {
-            foliaScheduler.runGlobal(task);
-        } else {
-            if (Bukkit.isPrimaryThread()) {
-                task.run();
-            } else {
-                Bukkit.getScheduler().runTask(plugin, task);
-            }
-        }
+        mainThread.run(task);
     }
 
     @Override
     public void runForPlayer(UUID playerUuid, Runnable task) {
-        if (folia) {
-            Player player = Bukkit.getPlayer(playerUuid);
-            if (player != null && player.isOnline()) {
-                foliaScheduler.runForEntity(player, task);
-            }
-        } else {
-            runOnMainThread(task);
-        }
+        playerTasks.run(playerUuid, task);
     }
 
     @Override
     public void runForPlayer(UUID playerUuid, Runnable task, Runnable gone) {
-        if (!folia) {
-            runOnMainThread(() -> {
-                Player player = Bukkit.getPlayer(playerUuid);
-                if (player != null && player.isOnline()) task.run();
-                else gone.run();
-            });
-            return;
-        }
-        Player player = Bukkit.getPlayer(playerUuid);
-        if (player == null || !player.isOnline() || !foliaScheduler.runForEntity(player, task, gone)) gone.run();
+        playerTasks.run(playerUuid, task, gone);
     }
 
     @Override
@@ -125,14 +105,14 @@ public class SpigotFeatureScheduler implements FeatureScheduler {
             Object foliaTask = foliaScheduler.runAsyncTimer(task, delay, period, unit);
             return () -> foliaScheduler.cancelFoliaTask(foliaTask);
         } else {
-            long delayTicks = unit.toSeconds(delay) * 20L;
-            long periodTicks = unit.toSeconds(period) * 20L;
-            if (delayTicks < 1) delayTicks = 1;
-            if (periodTicks < 1) periodTicks = 1;
             BukkitTask bukkitTask = Bukkit.getScheduler()
-                    .runTaskTimerAsynchronously(plugin, task, delayTicks, periodTicks);
+                    .runTaskTimerAsynchronously(plugin, task, ticks(delay, unit), ticks(period, unit));
             return bukkitTask::cancel;
         }
+    }
+
+    static long ticks(long amount, TimeUnit unit) {
+        return Math.max(1L, unit.toMillis(amount) / 50L);
     }
 
     @Override
@@ -143,9 +123,5 @@ public class SpigotFeatureScheduler implements FeatureScheduler {
     public void shutdown() {
         ScheduledExecutorService foliaDelays = delayExecutor;
         if (foliaDelays != null) foliaDelays.shutdownNow();
-    }
-
-    public JavaPlugin getPlugin() {
-        return plugin;
     }
 }

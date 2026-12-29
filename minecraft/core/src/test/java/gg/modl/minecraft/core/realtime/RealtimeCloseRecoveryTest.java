@@ -2,15 +2,17 @@ package gg.modl.minecraft.core.realtime;
 
 import gg.modl.minecraft.core.boot.VersionMismatchFailure;
 import gg.modl.minecraft.core.boot.VersionMismatchReports;
+import gg.modl.minecraft.core.connection.BackendConnections;
 import gg.modl.minecraft.core.connection.BackendEndpoint;
 import gg.modl.minecraft.core.plugin.PluginInfo;
 import gg.modl.minecraft.core.support.RecordingPluginLogger;
 import gg.modl.minecraft.core.support.TestConnections;
-import gg.modl.update.CompatibilityHeaders;
+import gg.modl.update.version.CompatibilityHeaders;
 import gg.modl.proto.modl.v1.ErrorCode;
 import gg.modl.proto.modl.v1.RealtimeCloseCode;
 import gg.modl.proto.modl.v1.RealtimeEnvelope;
 import gg.modl.proto.modl.v1.ServerHello;
+import gg.modl.proto.modl.v1.ServerRole;
 import gg.modl.proto.modl.v1.Topic;
 import org.java_websocket.WebSocket;
 import org.java_websocket.handshake.ClientHandshake;
@@ -35,10 +37,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RealtimeCloseRecoveryTest {
     private static final long RECONNECT_WAIT_SECONDS = 45;
-    private static final long NO_RECONNECT_WAIT_MILLIS = 3_500;
+    private static final long HANDSHAKE_TIMEOUT_MILLIS = RealtimeTimings.STANDARD.getHandshakeTimeoutMillis();
+    private static final long INITIAL_RECONNECT_DELAY_MILLIS = 50;
+    private static final long LONGEST_FIRST_RECONNECT_MILLIS = 2 * INITIAL_RECONNECT_DELAY_MILLIS;
+    private static final long NO_RECONNECT_WAIT_MILLIS = 5 * LONGEST_FIRST_RECONNECT_MILLIS;
 
     private final VersionMismatchReports mismatches = new VersionMismatchReports();
+    private final RecordingPluginLogger logger = new RecordingPluginLogger();
+    private final CountDownLatch keyRejected = new CountDownLatch(1);
     private ClosingBackend backend;
+    private BackendConnections connections;
     private RealtimeConnection connection;
 
     @AfterEach
@@ -89,6 +97,7 @@ class RealtimeCloseRecoveryTest {
 
         assertTrue(backend.hellos.get() >= 2);
         assertTrue(listener.terminations.isEmpty());
+        assertEquals(Collections.emptyList(), logger.warnings());
     }
 
     @Test
@@ -99,6 +108,49 @@ class RealtimeCloseRecoveryTest {
         assertTrue(listener.terminated.await(RECONNECT_WAIT_SECONDS, TimeUnit.SECONDS), "realtime was not ended");
         assertNoFurtherConnection();
         assertEquals(Collections.singletonList(TerminationReason.CREDENTIALS_REJECTED), listener.terminations);
+        assertEquals(Collections.emptyList(), logger.warnings());
+        assertTrue(logger.debugs().contains("[Realtime] Backend ended realtime (4010): REALTIME_CLOSE_CODE_AUTHENTICATION_FAILED"));
+        assertTrue(keyRejected.await(RECONNECT_WAIT_SECONDS, TimeUnit.SECONDS), "the rejected key was not reported");
+    }
+
+    @Test
+    void anAcceptedNewKeyResumesRealtimeEndedByTheRejectedKey() throws Exception {
+        RecordingListener listener = new RecordingListener(2);
+        start(RealtimeCloseCode.REALTIME_CLOSE_CODE_AUTHENTICATION_FAILED, null, Closes.FIRST_CONNECTION, listener);
+        connections.onKeyAccepted(connection::resumeWithNewKey);
+        assertTrue(keyRejected.await(RECONNECT_WAIT_SECONDS, TimeUnit.SECONDS), "the rejected key was not reported");
+
+        connections.useApiKey("renewed");
+        connections.reportKeyAccepted();
+
+        assertTrue(listener.connections.await(RECONNECT_WAIT_SECONDS, TimeUnit.SECONDS), "realtime did not resume");
+        assertEquals("renewed", backend.handshakeApiKey.get());
+        assertEquals(Collections.singletonList(TerminationReason.CREDENTIALS_REJECTED), listener.terminations);
+        assertTrue(connection.isConnected());
+    }
+
+    @Test
+    void aNewKeyNeverResumesRealtimeEndedForAnotherReason() throws Exception {
+        RecordingListener listener = new RecordingListener(2);
+        start(RealtimeCloseCode.REALTIME_CLOSE_CODE_DISABLED, listener);
+        assertTrue(listener.terminated.await(RECONNECT_WAIT_SECONDS, TimeUnit.SECONDS), "realtime was not ended");
+
+        connection.resumeWithNewKey();
+
+        assertNoFurtherConnection();
+        assertEquals(1, keyRejected.getCount());
+    }
+
+    @Test
+    void aStoppedConnectionNeverResumesWithANewKey() throws Exception {
+        RecordingListener listener = new RecordingListener(2);
+        start(RealtimeCloseCode.REALTIME_CLOSE_CODE_AUTHENTICATION_FAILED, listener);
+        assertTrue(keyRejected.await(RECONNECT_WAIT_SECONDS, TimeUnit.SECONDS), "the rejected key was not reported");
+
+        connection.stop();
+        connection.resumeWithNewKey();
+
+        assertNoFurtherConnection();
     }
 
     @Test
@@ -136,9 +188,8 @@ class RealtimeCloseRecoveryTest {
     }
 
     private void assertNoFurtherConnection() throws InterruptedException {
-        int hellosAtTheEnd = backend.hellos.get();
         TimeUnit.MILLISECONDS.sleep(NO_RECONNECT_WAIT_MILLIS);
-        assertEquals(hellosAtTheEnd, backend.hellos.get());
+        assertEquals(1, backend.hellos.get());
     }
 
     private void start(RealtimeCloseCode closeCode, RecordingListener listener) throws InterruptedException {
@@ -157,9 +208,12 @@ class RealtimeCloseRecoveryTest {
         backend.start();
         assertTrue(backend.started.await(RECONNECT_WAIT_SECONDS, TimeUnit.SECONDS));
         BackendEndpoint endpoint = BackendEndpoint.of("http://127.0.0.1:" + backend.getPort(), "key");
-        connection = new RealtimeConnection(TestConnections.reportingTo(endpoint, mismatches), 1,
+        connections = TestConnections.reportingTo(endpoint, mismatches);
+        connections.onKeyRejected(keyRejected::countDown);
+        connection = new RealtimeConnection(connections, 1,
                 Collections.singleton(Topic.TOPIC_MINECRAFT_PUNISHMENTS), () -> "Server 1", null,
-                new RecordingPluginLogger(), false);
+                ServerRole.SERVER_ROLE_CORE, logger, false,
+                new RealtimeTimings(HANDSHAKE_TIMEOUT_MILLIS, INITIAL_RECONNECT_DELAY_MILLIS));
         connection.addListener(listener);
         connection.start();
     }
@@ -246,10 +300,6 @@ class RealtimeCloseRecoveryTest {
 
         @Override
         public void onDisconnected() {
-        }
-
-        @Override
-        public void onResyncAdvised() {
         }
 
         @Override

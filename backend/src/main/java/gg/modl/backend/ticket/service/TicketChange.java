@@ -1,31 +1,37 @@
 package gg.modl.backend.ticket.service;
 
 import gg.modl.backend.role.service.PermissionService;
-import gg.modl.backend.settings.data.QuickResponseSettings;
 import gg.modl.backend.ticket.dto.request.BulkTicketUpdateRequest;
 import gg.modl.backend.ticket.dto.request.UpdateTicketRequest;
 import org.jspecify.annotations.Nullable;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public enum TicketChange {
-    REPLY(PermissionService.TICKET_REPLY_ALL),
-    ASSIGNMENT(PermissionService.TICKET_REPLY_ALL),
-    DETAILS(PermissionService.TICKET_REPLY_ALL),
-    STATUS(PermissionService.TICKET_CLOSE_ALL),
-    VISIBILITY(PermissionService.TICKET_MANAGE_HIDE),
-    TAGS(PermissionService.TICKET_MANAGE_TAGS),
-    NOTE(PermissionService.TICKET_REPLY_ALL_NOTES);
+    REPLY(PermissionService.TICKET_REPLY_ALL, "reply"),
+    ASSIGNMENT(PermissionService.TICKET_REPLY_ALL, "assignees"),
+    DETAILS(PermissionService.TICKET_REPLY_ALL, "details"),
+    STATUS(PermissionService.TICKET_CLOSE_ALL, "status"),
+    VISIBILITY(PermissionService.TICKET_MANAGE_HIDE, "visibility"),
+    TAGS(PermissionService.TICKET_MANAGE_TAGS, "tags"),
+    NOTE(PermissionService.TICKET_REPLY_ALL_NOTES, "note");
 
     private final String permission;
+    private final String label;
 
-    TicketChange(String permission) {
+    TicketChange(String permission, String label) {
         this.permission = permission;
+        this.label = label;
     }
 
     public String permission() {
         return permission;
+    }
+
+    public static String describe(Collection<TicketChange> changes) {
+        return changes.stream().sorted().map(change -> change.label).collect(Collectors.joining(", "));
     }
 
     public static Set<TicketChange> requestedBy(UpdateTicketRequest request) {
@@ -36,7 +42,7 @@ public enum TicketChange {
         if (request.assignedTo() != null) {
             changes.add(ASSIGNMENT);
         }
-        if (request.data() != null) {
+        if (request.data() != null && !request.data().isEmpty()) {
             changes.add(DETAILS);
         }
         if (request.status() != null || request.locked() != null) {
@@ -44,9 +50,6 @@ public enum TicketChange {
         }
         if (request.hidden() != null) {
             changes.add(VISIBILITY);
-        }
-        if (request.tags() != null) {
-            changes.add(TAGS);
         }
         if (request.newNote() != null) {
             changes.add(NOTE);
@@ -59,6 +62,9 @@ public enum TicketChange {
         if (request.locked() != null) {
             changes.add(STATUS);
         }
+        if (request.assignees() != null) {
+            changes.add(ASSIGNMENT);
+        }
         if (request.hidden() != null) {
             changes.add(VISIBILITY);
         }
@@ -66,10 +72,6 @@ public enum TicketChange {
             changes.add(TAGS);
         }
         return changes;
-    }
-
-    public static Set<TicketChange> requestedBy(QuickResponseSettings.Action action) {
-        return Boolean.TRUE.equals(action.getCloseTicket()) ? EnumSet.of(STATUS) : EnumSet.noneOf(TicketChange.class);
     }
 
     private static boolean hasAny(@Nullable Collection<String> values) {

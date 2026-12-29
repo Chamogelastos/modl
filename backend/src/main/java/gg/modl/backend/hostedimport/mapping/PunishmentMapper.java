@@ -5,24 +5,23 @@ import static gg.modl.backend.database.jooq.Tables.PUNISHMENT_EVIDENCE;
 import static gg.modl.backend.database.jooq.Tables.PUNISHMENT_MODIFICATIONS;
 import static gg.modl.backend.database.jooq.Tables.PUNISHMENT_NOTES;
 
-import gg.modl.backend.player.data.punishment.PunishmentIssuerKind;
+import gg.modl.backend.punishment.data.PunishmentIssuerKind;
 import gg.modl.backend.hostedimport.archive.ArchiveDocument;
 import gg.modl.backend.hostedimport.mapping.ImportedIds.IdKind;
 import gg.modl.backend.hostedimport.model.ImportSubject;
 import gg.modl.backend.hostedimport.model.IssueCode;
-import gg.modl.backend.migration.service.LegacyModificationTypes;
-import gg.modl.backend.player.data.punishment.EnforcementCategoryResolver;
-import gg.modl.backend.player.data.punishment.IdentityRestriction;
-import gg.modl.backend.player.data.punishment.IssuedReason;
-import gg.modl.backend.player.data.punishment.Punishment;
-import gg.modl.backend.player.data.punishment.PunishmentData;
-import gg.modl.backend.player.data.punishment.PunishmentDataView;
-import gg.modl.backend.player.data.punishment.PunishmentEvidence;
-import gg.modl.backend.player.data.punishment.PunishmentModification;
-import gg.modl.backend.player.data.punishment.PunishmentModificationType;
-import gg.modl.backend.player.data.punishment.PunishmentNote;
-import gg.modl.backend.player.data.punishment.ResolvedCategory;
-import gg.modl.backend.settings.data.PunishmentType;
+import gg.modl.backend.punishment.data.EnforcementCategoryResolver;
+import gg.modl.backend.punishment.data.IdentityRestriction;
+import gg.modl.backend.punishment.data.IssuedReason;
+import gg.modl.backend.punishment.data.Punishment;
+import gg.modl.backend.punishment.data.PunishmentData;
+import gg.modl.backend.punishment.data.PunishmentDataView;
+import gg.modl.backend.punishment.data.PunishmentEvidence;
+import gg.modl.backend.punishment.data.PunishmentModification;
+import gg.modl.backend.punishment.data.PunishmentModificationType;
+import gg.modl.backend.punishment.data.PunishmentNote;
+import gg.modl.backend.punishment.data.ResolvedCategory;
+import gg.modl.backend.punishment.type.PunishmentType;
 import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -61,6 +60,7 @@ final class PunishmentMapper {
             String sourceId = source.id();
             ArchiveDocument earlier = sourceId == null ? null : seen.get(sourceId);
             if (earlier != null && earlier.fields().equals(source.fields())) {
+                context.issues().skipped(ImportSubject.PUNISHMENTS);
                 continue;
             }
             String id = id(sourceId, playerUuid, index, earlier != null);
@@ -290,6 +290,7 @@ final class PunishmentMapper {
         PunishmentDataView data = punishment.data();
         String stored = data.asMap() != null && data.asMap().get(PunishmentData.ENFORCEMENT_CATEGORY) instanceof String text ? text : null;
         PunishmentType type = context.types().byOrdinal(punishment.getTypeOrdinal());
+        IdentityRestriction.retainRestricted(type, data);
         data.setEnforcementCategory(category(punishment, type, stored));
         if (type != null && type.restrictsIdentity()) {
             data.removeOptions();

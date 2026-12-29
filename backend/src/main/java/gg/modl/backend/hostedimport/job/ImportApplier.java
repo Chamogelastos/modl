@@ -14,7 +14,7 @@ import gg.modl.backend.hostedimport.model.ImportStatus;
 import gg.modl.backend.hostedimport.model.IssueLog;
 import gg.modl.backend.hostedimport.repository.HostedImportStateRepository;
 import gg.modl.backend.instance.InstanceContext;
-import gg.modl.backend.player.config.IpHistoryPolicy;
+import gg.modl.backend.player.address.IpHistoryPolicy;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.staff.data.Staff;
 import gg.modl.backend.staff.service.ImportedStaffAccounts;
@@ -85,29 +85,40 @@ public class ImportApplier {
             if (resumedAfterRestart) {
                 notices.resumedAfterRestart();
             }
-            run(job.get(), stop);
+            ImportJob ended = run(job.get(), stop);
+            if (ended.status() == ImportStatus.COMPLETED) {
+                files.delete(importId);
+            }
         } catch (ImportFailure failure) {
             if (failure.reason() == ImportReason.NOT_ELIGIBLE) {
                 outcomes.failed(importId, ImportStatus.APPLYING, failure, stop);
             } else {
                 outcomes.paused(importId, failure, stop);
             }
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | VirtualMachineError failure) {
             outcomes.paused(importId, failure, stop);
         }
     }
 
-    private void run(ImportJob started, BooleanSupplier stop) {
+    private ImportJob run(ImportJob started, BooleanSupplier stop) {
         ImportChoices choices = stateRepository.choices().orElseThrow(() -> new ImportFailure(ImportReason.UNEXPECTED));
+        if (!files.exists(started.id())) {
+            throw new ImportFailure(ImportReason.ARCHIVE_MISSING);
+        }
+        Optional<ArchiveIndex> remembered = session.indexFor(started.id());
+        if (remembered.isEmpty()) {
+            requireVerifiedFile(started, stop);
+        }
         try (HostedArchive archive = HostedArchive.open(files.pathOf(started.id()))) {
-            ArchiveIndex index = session.indexFor(started.id()).orElseGet(() -> reanalyse(started, archive, stop));
+            ArchiveIndex index = remembered.orElseGet(() -> reanalyse(started, archive, stop));
             ImportJob job = started;
             while (job.status() == ImportStatus.APPLYING) {
                 if (stop.getAsBoolean()) {
-                    return;
+                    return job;
                 }
                 job = runPhase(job, index, choices, archive, stop);
             }
+            return job;
         }
     }
 
@@ -139,9 +150,10 @@ public class ImportApplier {
         if (after.status() != ImportStatus.APPLYING) {
             return after;
         }
-        ImportPhase next = phase.next().orElseThrow(() -> new IllegalStateException("The last import phase did not finish the import"));
+        ImportPhase next = after.nextPhase()
+            .orElseThrow(() -> new IllegalStateException("The last import phase did not finish the import"));
         return states.transition(after.id(), ImportStatus.APPLYING,
-                current -> current.enteringPhase(next, clock.instant()).withPhaseTotal(step(next).total(index)))
+                current -> current.enteringPhase(next, clock.instant()).withPhaseTotal(step(next).total(plan, choices)))
             .orElseThrow(() -> new ImportFailure(ImportReason.CANCELLED));
     }
 
@@ -153,11 +165,14 @@ public class ImportApplier {
         return step;
     }
 
-    private ArchiveIndex reanalyse(ImportJob job, HostedArchive archive, BooleanSupplier stop) {
+    private void requireVerifiedFile(ImportJob job, BooleanSupplier stop) {
         if (files.size(job.id()) != job.sizeBytes() || job.archiveSha256() == null
             || !job.archiveSha256().equals(files.sha256(job.id(), stop))) {
             throw new ImportFailure(ImportReason.ARCHIVE_MISSING);
         }
+    }
+
+    private ArchiveIndex reanalyse(ImportJob job, HostedArchive archive, BooleanSupplier stop) {
         ArchiveManifest manifest = ImportVerifier.manifest(archive);
         ArchiveIndex index = new ArchiveAnalyzer(archive, manifest, job.requireAcceptedAt(), ipHistory.ipHistoryDays(), stop)
             .analyse(false, done -> { });

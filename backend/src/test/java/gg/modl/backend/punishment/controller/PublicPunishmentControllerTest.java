@@ -11,14 +11,15 @@ import com.google.protobuf.Struct;
 import gg.modl.backend.infrastructure.exception.GlobalExceptionHandler;
 import gg.modl.backend.infrastructure.proto.ProtobufErrorResponseWriter;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
-import gg.modl.backend.player.dto.response.AppealEligibility;
-import gg.modl.backend.player.dto.response.AppealInfoView;
-import gg.modl.backend.player.service.PunishmentQueryService;
+import gg.modl.backend.punishment.dto.response.AppealEligibility;
+import gg.modl.backend.punishment.dto.response.AppealInfoView;
+import gg.modl.backend.punishment.service.PunishmentQueryService;
 import gg.modl.backend.infrastructure.rest.RequestAttribute;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.support.ApplicationJson;
 import gg.modl.proto.modl.v1.PublicPunishmentAppealInfoResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,7 +52,7 @@ class PublicPunishmentControllerTest {
     void getAppealInfoUsesWorkflowStatusForExistingAppeals() {
         Server server = TestServers.server("server", "admin@example.com");
 
-        Map<String, Object> existingAppealData = new java.util.HashMap<>();
+        Map<String, Object> existingAppealData = new HashMap<>();
         existingAppealData.put("status", "rejected");
         existingAppealData.put("appealWorkflowStatus", "rejected");
         AppealInfoView info = new AppealInfoView(

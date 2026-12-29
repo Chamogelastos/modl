@@ -1,9 +1,10 @@
 package gg.modl.minecraft.features.replay;
 
-import gg.modl.minecraft.core.service.ReplayCaptureResult;
-import gg.modl.minecraft.core.service.ReplayRecordingOutcome;
-import gg.modl.minecraft.core.service.ReplayRecordingResult;
-import gg.modl.minecraft.core.service.ReplayService;
+import gg.modl.minecraft.core.replay.ReplayCaptureResult;
+import gg.modl.minecraft.core.replay.ReplayCaptureStatus;
+import gg.modl.minecraft.core.replay.ReplayRecordingOutcome;
+import gg.modl.minecraft.core.replay.ReplayRecordingResult;
+import gg.modl.minecraft.core.replay.ReplayService;
 import gg.modl.minecraft.core.util.PluginLogger;
 import gg.modl.minecraft.features.FeaturePlayer;
 import gg.modl.minecraft.features.FeaturePlayerProvider;
@@ -25,11 +26,47 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class MemberReplayCaptureTest {
     private static final PluginLogger LOGGER = PluginLogger.fromJul(Logger.getLogger("MemberReplayCaptureTest"));
 
+    private static final ReplayRecordingResult RECORDING_OK = ReplayRecordingResult.of(ReplayRecordingOutcome.OK);
+
     private final UUID target = UUID.randomUUID();
     private final Set<UUID> online = new HashSet<>();
     private final LocalReplays local = new LocalReplays();
     private ReplayService service = local;
     private final MemberReplayCapture capture = new MemberReplayCapture(new OnlinePlayers(), () -> service, LOGGER);
+
+    @Test
+    void aCaptureOfAPlayerHereAnswersWithTheReplay() {
+        online.add(target);
+        local.captured = ReplayCaptureResult.ok("replay-1");
+
+        ReplayCaptureResult result = capture.capture(target, "Steve").join();
+
+        assertEquals(ReplayCaptureStatus.OK, result.getStatus());
+        assertEquals("replay-1", result.getReplayId());
+        assertEquals(Collections.singletonList("capture Steve"), local.calls);
+    }
+
+    @Test
+    void aCaptureOfAPlayerWhoIsNotHereIsNotLocal() {
+        assertEquals(ReplayCaptureStatus.NOT_LOCAL, capture.capture(target, "Steve").join().getStatus());
+        assertEquals(Collections.emptyList(), local.calls);
+    }
+
+    @Test
+    void withoutRecordingOnThisServerThereIsNothingToCapture() {
+        online.add(target);
+        service = null;
+
+        assertEquals(ReplayCaptureStatus.NO_ACTIVE_RECORDING, capture.capture(target, "Steve").join().getStatus());
+    }
+
+    @Test
+    void aFailedCaptureAnswersAnError() {
+        online.add(target);
+        local.failure = new IllegalStateException("boom");
+
+        assertEquals(ReplayCaptureStatus.ERROR, capture.capture(target, "Steve").join().getStatus());
+    }
 
     @Test
     void aRecordingRequestForAPlayerHereReachesTheLocalRecorder() {
@@ -76,40 +113,41 @@ class MemberReplayCaptureTest {
         }
 
         @Override
-        public void dispatchConsoleCommand(String command) {
+        public boolean dispatchConsoleCommand(String command) {
+            return true;
         }
     }
 
     private static final class LocalReplays implements ReplayService {
         private final List<String> calls = new ArrayList<>();
         private RuntimeException failure;
+        private ReplayCaptureResult captured = ReplayCaptureResult.noActiveRecording();
 
         @Override
         public CompletableFuture<ReplayCaptureResult> captureReplayResult(UUID targetUuid, String targetName) {
-            calls.add("capture " + targetName);
-            return CompletableFuture.completedFuture(ReplayCaptureResult.noActiveRecording());
+            return answer("capture " + targetName, captured);
         }
 
         @Override
         public CompletableFuture<ReplayRecordingResult> startRecording(UUID targetUuid, String targetName) {
-            return answer("start " + targetName);
+            return answer("start " + targetName, RECORDING_OK);
         }
 
         @Override
         public CompletableFuture<ReplayRecordingResult> stopRecording(UUID targetUuid, String targetName) {
-            return answer("stop " + targetName);
+            return answer("stop " + targetName, RECORDING_OK);
         }
 
         @Override
         public CompletableFuture<ReplayRecordingResult> recordingStatus(UUID targetUuid, String targetName) {
-            return answer("status " + targetName);
+            return answer("status " + targetName, RECORDING_OK);
         }
 
-        private CompletableFuture<ReplayRecordingResult> answer(String call) {
+        private <T> CompletableFuture<T> answer(String call, T success) {
             calls.add(call);
-            CompletableFuture<ReplayRecordingResult> result = new CompletableFuture<>();
+            CompletableFuture<T> result = new CompletableFuture<>();
             if (failure != null) result.completeExceptionally(failure);
-            else result.complete(ReplayRecordingResult.of(ReplayRecordingOutcome.OK));
+            else result.complete(success);
             return result;
         }
     }

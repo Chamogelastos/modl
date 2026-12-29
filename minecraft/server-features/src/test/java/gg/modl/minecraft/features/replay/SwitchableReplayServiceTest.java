@@ -1,10 +1,10 @@
 package gg.modl.minecraft.features.replay;
 
-import gg.modl.minecraft.core.service.ReplayCaptureResult;
-import gg.modl.minecraft.core.service.ReplayCaptureStatus;
-import gg.modl.minecraft.core.service.ReplayRecordingOutcome;
-import gg.modl.minecraft.core.service.ReplayRecordingResult;
-import gg.modl.minecraft.core.service.ReplayService;
+import gg.modl.minecraft.core.replay.ReplayCaptureResult;
+import gg.modl.minecraft.core.replay.ReplayCaptureStatus;
+import gg.modl.minecraft.core.replay.ReplayRecordingOutcome;
+import gg.modl.minecraft.core.replay.ReplayRecordingResult;
+import gg.modl.minecraft.core.replay.ReplayService;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -28,6 +28,7 @@ class SwitchableReplayServiceTest {
         assertEquals(ReplayRecordingOutcome.NOT_AVAILABLE, replays.stopRecording(PLAYER, "Target").join().getOutcome());
         assertEquals(ReplayRecordingOutcome.NOT_AVAILABLE, replays.recordingStatus(PLAYER, "Target").join().getOutcome());
         assertEquals(ReplayCaptureStatus.NO_ACTIVE_RECORDING, replays.captureReplayResult(PLAYER, "Target").join().getStatus());
+        assertFalse(replays.offersCapture(PLAYER, "Target").join());
         replays.recordOnSuspicion(PLAYER);
     }
 
@@ -40,16 +41,26 @@ class SwitchableReplayServiceTest {
         replays.recordOnSuspicion(PLAYER);
         assertTrue(replays.isActive());
         assertEquals(ReplayCaptureStatus.OK, replays.getReplayStatus(PLAYER));
+        assertTrue(replays.offersCapture(PLAYER, "Target").join());
+        recorder.offered = false;
+        assertFalse(replays.offersCapture(PLAYER, "Target").join());
         assertEquals(ReplayRecordingOutcome.OK, replays.startRecording(PLAYER, "Target").join().getOutcome());
 
         replays.use(null);
         replays.recordOnSuspicion(PLAYER);
         assertEquals(1, recorder.suspicions.size());
         assertEquals(ReplayCaptureStatus.NO_ACTIVE_RECORDING, replays.getReplayStatus(PLAYER));
+        assertFalse(replays.offersCapture(PLAYER, "Target").join());
     }
 
     private static final class Recorder implements ReplayService {
         private final List<UUID> suspicions = new ArrayList<>();
+        private boolean offered = true;
+
+        @Override
+        public CompletableFuture<Boolean> offersCapture(UUID playerUuid, String playerName) {
+            return CompletableFuture.completedFuture(offered);
+        }
 
         @Override
         public CompletableFuture<ReplayCaptureResult> captureReplayResult(UUID targetUuid, String targetName) {

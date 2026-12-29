@@ -1,25 +1,25 @@
 package gg.modl.backend.player.controller;
 
+import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
+import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
 import gg.modl.backend.infrastructure.validation.RegExpConstants;
 import gg.modl.backend.infrastructure.validation.RequestValidationLimits;
-import gg.modl.backend.infrastructure.validation.ValidIpAddress;
+import gg.modl.backend.player.address.LinkedAccountsResult;
 import gg.modl.backend.player.data.PlayerNoteKind;
 import gg.modl.backend.player.dto.request.MinecraftCreatePlayerNoteRequest;
 import gg.modl.backend.player.dto.request.OnlinePlayerPage;
 import gg.modl.backend.player.dto.response.CreateNoteResult;
-import gg.modl.backend.player.dto.response.LinkedAccountsResult;
 import gg.modl.backend.player.dto.response.OnlinePlayersResult;
 import gg.modl.backend.player.dto.response.PaginatedNotesResult;
-import gg.modl.backend.player.dto.response.PaginatedPunishmentsResult;
-import gg.modl.backend.player.dto.response.PardonResult;
 import gg.modl.backend.player.dto.response.PlayerFetchResult;
-import gg.modl.backend.player.dto.response.PlayerLoginResult;
 import gg.modl.backend.player.dto.response.PlayerLookupResult;
 import gg.modl.backend.player.dto.response.PlayerProfileResult;
 import gg.modl.backend.player.service.MinecraftPlayerService;
 import gg.modl.backend.player.service.PlayerLookupService;
+import gg.modl.backend.punishment.dto.response.PaginatedPunishmentsResult;
+import gg.modl.backend.punishment.dto.response.PardonResult;
 import gg.modl.backend.role.service.MinecraftIssuer;
 import gg.modl.backend.server.data.Server;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,49 +52,14 @@ public class MinecraftPlayerController {
     private final MinecraftPlayerService minecraftPlayerService;
     private final PlayerLookupService playerLookupService;
 
-    @PostMapping("/login")
-    public ResponseEntity<Map<String, Object>> login(
-        @RequestBody @Valid LoginRequest request,
-        HttpServletRequest httpRequest
-    ) {
-        Server server = RequestUtil.getRequestServer(httpRequest);
-        PlayerLoginResult result = minecraftPlayerService.login(
-            server,
-            UUID.fromString(request.minecraftUUID()),
-            request.username(),
-            request.ip(),
-            request.skinHash(),
-            request.serverName()
-        );
-
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("status", result.status());
-        body.put("activePunishments", result.activePunishments());
-        body.put("pendingNotifications", result.pendingNotifications());
-        if (!result.pendingStatWipes().isEmpty()) {
-            body.put("pendingStatWipes", result.pendingStatWipes());
-        }
-        return ResponseEntity.status(result.status()).body(body);
-    }
-
-    @PostMapping("/disconnect")
-    public ResponseEntity<Map<String, Object>> disconnect(
-        @RequestBody @Valid DisconnectRequest request,
-        HttpServletRequest httpRequest
-    ) {
-        Server server = RequestUtil.getRequestServer(httpRequest);
-        boolean success = minecraftPlayerService.disconnect(server, request.minecraftUuid()).success();
-        return ResponseEntity.ok(successBody(success));
-    }
-
     @PostMapping("/update-server")
     public ResponseEntity<Map<String, Object>> updateServer(
         @RequestBody @Valid UpdateServerRequest request,
         HttpServletRequest httpRequest
     ) {
         Server server = RequestUtil.getRequestServer(httpRequest);
-        boolean success = minecraftPlayerService.updateServer(server, request.minecraftUuid(), request.serverName()).success();
-        return ResponseEntity.ok(successBody(success));
+        minecraftPlayerService.updateServer(server, request.minecraftUuid(), request.serverName());
+        return ResponseEntity.ok(successBody(true));
     }
 
     @GetMapping("/online")
@@ -157,7 +122,7 @@ public class MinecraftPlayerController {
                 "message", found.message(),
                 "data", found.data()
             ));
-            case PlayerLookupResult.NotFound notFound -> notFound(notFound.message());
+            case PlayerLookupResult.NotFound notFound -> throw new ResourceNotFoundException(notFound.message());
         };
     }
 
@@ -188,7 +153,7 @@ public class MinecraftPlayerController {
                 "success", true,
                 "message", created.message()
             ));
-            case CreateNoteResult.NotFound notFound -> notFound(notFound.message());
+            case CreateNoteResult.NotFound notFound -> throw new ResourceNotFoundException(notFound.message());
         };
     }
 
@@ -213,7 +178,7 @@ public class MinecraftPlayerController {
                 }
                 yield ResponseEntity.ok(body);
             }
-            case LinkedAccountsResult.NotFound notFound -> notFound(notFound.message());
+            case LinkedAccountsResult.NotFound notFound -> throw new ResourceNotFoundException(notFound.message());
         };
     }
 
@@ -235,7 +200,7 @@ public class MinecraftPlayerController {
                 body.put("hasMore", found.hasMore());
                 yield ResponseEntity.ok(body);
             }
-            case PaginatedPunishmentsResult.NotFound notFound -> notFound(notFound.message());
+            case PaginatedPunishmentsResult.NotFound notFound -> throw new ResourceNotFoundException(notFound.message());
         };
     }
 
@@ -257,7 +222,7 @@ public class MinecraftPlayerController {
                 body.put("hasMore", found.hasMore());
                 yield ResponseEntity.ok(body);
             }
-            case PaginatedNotesResult.NotFound notFound -> notFound(notFound.message());
+            case PaginatedNotesResult.NotFound notFound -> throw new ResourceNotFoundException(notFound.message());
         };
     }
 
@@ -293,7 +258,7 @@ public class MinecraftPlayerController {
                 "pardonedCount", pardoned.pardonedCount(),
                 "message", pardoned.message()
             ));
-            case PardonResult.PlayerNotFound notFound -> notFound(notFound.message());
+            case PardonResult.PlayerNotFound notFound -> throw new ResourceNotFoundException(notFound.message());
         };
     }
 
@@ -303,7 +268,7 @@ public class MinecraftPlayerController {
                 "status", 200,
                 "profile", found.profile()
             ));
-            case PlayerProfileResult.NotFound notFound -> notFound(notFound.message());
+            case PlayerProfileResult.NotFound notFound -> throw new ResourceNotFoundException(notFound.message());
         };
     }
 
@@ -314,46 +279,18 @@ public class MinecraftPlayerController {
                 "message", found.message(),
                 "player", found.player()
             ));
-            case PlayerFetchResult.NotFound notFound -> notFound(notFound.message());
-            case PlayerFetchResult.InvalidRequest invalid -> ResponseEntity.status(400).body(Map.of(
-                "status", 400,
-                "message", invalid.message()
-            ));
+            case PlayerFetchResult.NotFound notFound -> throw new ResourceNotFoundException(notFound.message());
+            case PlayerFetchResult.InvalidRequest invalid -> throw new ValidationException(invalid.message());
         };
-    }
-
-    private ResponseEntity<Map<String, Object>> notFound(String message) {
-        return ResponseEntity.status(404).body(Map.of(
-            "status", 404,
-            "message", message
-        ));
     }
 
     private Map<String, Object> successBody(boolean success) {
         return Map.of("status", 200, "success", success);
     }
 
-    public record LoginRequest(
-        @NotBlank @Pattern(regexp = RegExpConstants.UUID) String minecraftUUID,
-        @NotBlank @Pattern(regexp = RegExpConstants.MINECRAFT_USERNAME) String username,
-        @NotBlank @ValidIpAddress String ip,
-        @Size(max = RequestValidationLimits.ID_MAX_LENGTH) String skinHash,
-        @Size(max = RequestValidationLimits.LOG_SERVER_NAME_MAX_LENGTH) String serverName,
-        String serverInstanceId
-    ) {
-    }
-
-    public record DisconnectRequest(
-        @NotBlank @Pattern(regexp = RegExpConstants.UUID) String minecraftUuid,
-        @Min(0) long sessionDurationMs,
-        String serverInstanceId
-    ) {
-    }
-
     public record UpdateServerRequest(
         @NotBlank @Pattern(regexp = RegExpConstants.UUID) String minecraftUuid,
-        @NotBlank @Size(max = RequestValidationLimits.LOG_SERVER_NAME_MAX_LENGTH) String serverName,
-        String serverInstanceId
+        @NotBlank @Size(max = RequestValidationLimits.LOG_SERVER_NAME_MAX_LENGTH) String serverName
     ) {
     }
 

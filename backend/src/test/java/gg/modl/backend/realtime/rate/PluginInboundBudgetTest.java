@@ -72,10 +72,10 @@ class PluginInboundBudgetTest {
         assertThat(budget.admit(core)).isEqualTo(Verdict.DROP_AND_WARN);
     }
 
-    private static RealtimeConnectionState connection(ServerRole role) {
-        RealtimeConnectionState state = new RealtimeConnectionState(new RealtimeOutbox(10, 65_536));
+    private RealtimeConnectionState connection(ServerRole role) {
+        RealtimeConnectionState state = new RealtimeConnectionState(new RealtimeOutbox(10, 65_536), clock);
         MinecraftCredential credential = role == ServerRole.SERVER_ROLE_MEMBER
-            ? new MinecraftCredential(ServerKeyScope.BEHIND_PROXY, "k1", "lobby")
+            ? MinecraftCredential.serverKey(ServerKeyScope.BEHIND_PROXY, "k1", "lobby")
             : MinecraftCredential.instanceKey();
         state.authenticate(RealtimePrincipal.minecraft(TestServers.server("Server", "owner@example.com"), "instance",
             credential, role, "lobby", "3.0.0"));

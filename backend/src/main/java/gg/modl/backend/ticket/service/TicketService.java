@@ -1,16 +1,19 @@
 package gg.modl.backend.ticket.service;
 
 import gg.modl.backend.database.EntityIds;
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.text.TextLimits;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.infrastructure.exception.ConflictException;
 import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
+import gg.modl.backend.infrastructure.exception.ValidationException;
+import gg.modl.backend.infrastructure.validation.RequestValidationLimits;
 import gg.modl.backend.infrastructure.util.UuidUtils;
-import gg.modl.backend.player.service.PunishmentModificationAuthorizer;
+import gg.modl.backend.log.service.PanelActionAuditor;
+import gg.modl.backend.punishment.view.IssuerNameResolver;
+import gg.modl.backend.punishment.view.PunishmentIssuer;
 import gg.modl.backend.server.data.Server;
-import gg.modl.backend.settings.data.QuickResponseSettings;
-import gg.modl.backend.settings.data.TicketFormSettings;
-import gg.modl.backend.settings.service.QuickResponseSettingsService;
-import gg.modl.backend.settings.service.TicketFormSettingsService;
+import gg.modl.backend.ticket.settings.TicketFormSettings;
+import gg.modl.backend.ticket.settings.TicketFormSettingsService;
 import gg.modl.backend.ticket.data.AppealWorkflowStatus;
 import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.data.TicketCategory;
@@ -18,17 +21,16 @@ import gg.modl.backend.ticket.data.TicketNote;
 import gg.modl.backend.ticket.data.TicketPriority;
 import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.data.TicketStatus;
+import gg.modl.backend.ticket.dto.request.AddReplyRequest;
 import gg.modl.backend.ticket.dto.request.BulkTicketUpdateRequest;
 import gg.modl.backend.ticket.dto.request.CreateTicketRequest;
-import gg.modl.backend.ticket.dto.request.QuickResponseRequest;
 import gg.modl.backend.ticket.dto.request.SubmitTicketFormRequest;
 import gg.modl.backend.ticket.dto.request.UpdateTicketRequest;
-import gg.modl.backend.ticket.dto.response.QuickResponseResult;
 import gg.modl.backend.ticket.dto.response.TicketResponse;
 import gg.modl.backend.ticket.repository.TicketHeaderPatch;
 import gg.modl.backend.ticket.repository.TicketRepository;
 import gg.modl.backend.ticket.repository.TicketSummary;
-import gg.modl.backend.ticket.util.TicketAssigneeUtil;
+import gg.modl.backend.ticket.assignment.TicketAssigneeUtil;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -41,17 +43,28 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import gg.modl.backend.ticket.access.ContactEmailPolicy;
+import gg.modl.backend.ticket.assignment.TicketAssigneeReplacement;
+import gg.modl.backend.ticket.content.TicketContentService;
+import gg.modl.backend.ticket.content.TicketDataKeys;
+import gg.modl.backend.ticket.content.TicketInputLimits;
+import gg.modl.backend.ticket.content.TicketMessages;
+import gg.modl.backend.ticket.media.TicketUploads;
+import gg.modl.backend.ticket.notification.TicketNotificationService;
+import gg.modl.backend.ticket.notification.TicketOpenedAnnouncer;
+import gg.modl.backend.ticket.notification.TicketPanelInvalidation;
 
 @Service
 @RequiredArgsConstructor
 public class TicketService {
     private static final String NOT_FOUND_MESSAGE = "Ticket not found";
     private static final String ALREADY_SUBMITTED = "TICKET_ALREADY_SUBMITTED";
+    public static final String REPORT_NOT_OPEN = "REPORT_NOT_OPEN";
     private static final String DEFAULT_CREATOR_NAME = "API User";
+    private static final String NO_CHANGE_REQUESTED = "No ticket change requested";
 
     private final TicketRepository ticketRepository;
     private final TicketResponseAssembler ticketResponseAssembler;
-    private final QuickResponseSettingsService quickResponseSettingsService;
     private final TicketFormSettingsService ticketFormSettingsService;
     private final TicketNotificationService notificationService;
     private final TicketInserter ticketInserter;
@@ -61,14 +74,16 @@ public class TicketService {
     private final TicketOpenedAnnouncer openedAnnouncer;
     private final ContactEmailPolicy contactEmailPolicy;
     private final TicketChangeAuthorizer changeAuthorizer;
-    private final PunishmentModificationAuthorizer modificationAuthorizer;
     private final AppealWorkflowTransitionService appealTransitions;
+    private final ReportCloser reportCloser;
+    private final TicketReplyAppender replyAppender;
+    private final TicketAssigneeReplacement assigneeReplacement;
+    private final TicketPanelInvalidation panelInvalidation;
+    private final PanelActionAuditor auditor;
+    private final TicketClosureListener closureListener;
+    private final IssuerNameResolver issuerNames;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
-
-    public TicketResponse getTicketById(Server server, String ticketId) {
-        return ticketResponseAssembler.toTicketResponse(server, requireTicket(ticketId));
-    }
 
     public TicketResponse toResponse(Server server, Ticket ticket) {
         return ticketResponseAssembler.toTicketResponse(server, ticket);
@@ -79,26 +94,21 @@ public class TicketService {
     }
 
     public TicketResponse createTicket(Server server, CreateTicketRequest request) {
-        return createTicketInternal(server, request, false);
-    }
-
-    public TicketResponse createUnfinishedTicket(Server server, CreateTicketRequest request) {
-        return createTicketInternal(server, request, true);
-    }
-
-    private TicketResponse createTicketInternal(Server server, CreateTicketRequest request, boolean forceUnfinished) {
         requireWithinLimits(request);
-        TicketCategory category = TicketCategory.fromCanonicalId(request.type());
+        TicketCategory category = TicketCategory.fromRequest(request.type());
         TicketCategories.requireOpenableAsTicket(category);
         String creatorEmail = contactEmailPolicy.accept(request.creatorEmail(), contactEmailPolicy.forTickets());
         boolean emailAuth = Boolean.TRUE.equals(request.emailAuthEnabled()) || requiresEmailAuth(server, category);
         List<Object> requestedAttachments = contentService.normalizeAttachments(request.attachments());
+        boolean opens = category.isReport() || hasSubject(request);
 
         Ticket created = unitOfWork.write(() -> {
-            TicketUploads.Attached uploads = ticketUploads.attach(requestedAttachments, request.formData());
-            Ticket ticket = newTicket(request, category, forceUnfinished, creatorEmail, emailAuth, uploads, clock.instant());
+            TicketUploads.Attached uploads = opens
+                ? ticketUploads.attach(requestedAttachments, request.formData())
+                : new TicketUploads.Attached(requestedAttachments, request.formData());
+            Ticket ticket = newTicket(request, category, opens, creatorEmail, emailAuth, uploads, clock.instant());
             Ticket saved = ticketInserter.insertNew(server, category.getTicketPrefix(), ticket);
-            if (saved.getStatus() == TicketStatus.OPEN) {
+            if (opens) {
                 openedAnnouncer.opened(server, saved);
             }
             return saved;
@@ -111,7 +121,7 @@ public class TicketService {
         TicketInputLimits.requireLine("creatorIdentifier", request.creatorIdentifier());
         TicketInputLimits.requireText("description", request.description());
         TicketInputLimits.requireForm("formData", request.formData());
-        TicketInputLimits.requireForm("fieldLabels", request.fieldLabels());
+        TicketInputLimits.requireLabels("fieldLabels", request.fieldLabels());
         TicketInputLimits.requireAttachments(request.attachments());
     }
 
@@ -119,19 +129,19 @@ public class TicketService {
         TicketInputLimits.requireLine("subject", request.subject());
         TicketInputLimits.requireLine("creatorIdentifier", request.creatorIdentifier());
         TicketInputLimits.requireForm("formData", request.formData());
-        TicketInputLimits.requireForm("fieldLabels", request.fieldLabels());
+        TicketInputLimits.requireLabels("fieldLabels", request.fieldLabels());
         TicketInputLimits.requireAttachments(request.attachments());
     }
 
-    private Ticket newTicket(CreateTicketRequest request, TicketCategory category, boolean forceUnfinished,
+    private static boolean hasSubject(CreateTicketRequest request) {
+        return request.subject() != null && !request.subject().isBlank();
+    }
+
+    private Ticket newTicket(CreateTicketRequest request, TicketCategory category, boolean opens,
                              @Nullable String creatorEmail, boolean emailAuth, TicketUploads.Attached uploads,
                              Instant now) {
         TicketContentService.FormDataProcessingResult formData = contentService.processFormDataForContent(uploads.formData());
         List<Object> attachments = contentService.mergeAttachments(uploads.attachments(), formData.attachments());
-        boolean hasSubject = request.subject() != null && !request.subject().isBlank();
-        TicketStatus status = !forceUnfinished && (category.isReport() || hasSubject)
-            ? TicketStatus.OPEN
-            : TicketStatus.UNFINISHED;
         String creatorName = request.creatorName() != null ? request.creatorName() : DEFAULT_CREATOR_NAME;
 
         Map<String, Object> data = new LinkedHashMap<>();
@@ -148,11 +158,10 @@ public class TicketService {
             replies.add(openingReply(creatorName, content, attachments, request.creatorIdentifier(), now));
         }
 
-        List<Map<String, Object>> chat = request.chatMessages();
         return Ticket.builder()
             .type(category)
-            .subject(hasSubject ? request.subject() : category.getDisplayName())
-            .status(status)
+            .subject(hasSubject(request) ? request.subject() : category.getDisplayName())
+            .status(opens ? TicketStatus.OPEN : TicketStatus.UNFINISHED)
             .appealWorkflowStatus(category.isAppeal() ? AppealWorkflowStatus.OPEN : null)
             .creatorName(creatorName)
             .creatorUuid(UuidUtils.normalizeIfPresent(request.creatorUuid()))
@@ -160,10 +169,9 @@ public class TicketService {
             .reportedPlayerUuid(UuidUtils.normalizeIfPresent(request.reportedPlayerUuid()))
             .tags(request.tags() != null ? new ArrayList<>(request.tags()) : new ArrayList<>())
             .replies(replies)
-            .chatMessages(chat == null || chat.isEmpty() ? null : contentService.sanitizeChatMessages(chat, now))
             .formData(uploads.formData() != null ? new LinkedHashMap<>(uploads.formData()) : null)
             .data(data)
-            .locked(status.isTerminal())
+            .locked(false)
             .priority(TicketPriority.resolveOrDefault(request.priority()))
             .emailAuthEnabled(emailAuth)
             .created(now)
@@ -172,59 +180,77 @@ public class TicketService {
     }
 
     public TicketResponse updateTicket(Server server, String ticketId, UpdateTicketRequest request, @Nullable String staffEmail) {
-        changeAuthorizer.requirePermitted(server, staffEmail, TicketChange.requestedBy(request));
-        Ticket updated = unitOfWork.write(() -> applyUpdate(server, ticketId, request));
+        Set<TicketChange> changes = TicketChange.requestedBy(request);
+        if (changes.isEmpty()) {
+            throw new ValidationException(NO_CHANGE_REQUESTED);
+        }
+        requireWithinLimits(request);
+        changeAuthorizer.requirePermitted(server, staffEmail, changes);
+        Ticket updated = unitOfWork.write(() -> {
+            Ticket applied = applyUpdate(server, ticketId, request, staffEmail);
+            auditor.recordStaffAction(server, staffEmail, "Updated ticket " + applied.getId() + " (" + TicketChange.describe(changes) + ")");
+            return applied;
+        });
         return ticketResponseAssembler.toTicketResponse(server, updated);
     }
 
-    private Ticket applyUpdate(Server server, String ticketId, UpdateTicketRequest request) {
+    private static void requireWithinLimits(UpdateTicketRequest request) {
+        if (request.data() != null && request.data().size() > RequestValidationLimits.TICKET_DATA_MAX_ENTRIES) {
+            throw new ValidationException("data exceeds maximum of " + RequestValidationLimits.TICKET_DATA_MAX_ENTRIES + " entries");
+        }
+        requireAssigneeLengths(request.assignedTo());
+    }
+
+    private static void requireAssigneeLengths(@Nullable List<String> assignees) {
+        if (assignees != null && assignees.stream().anyMatch(
+            assignee -> TextLimits.exceeds(assignee, RequestValidationLimits.TICKET_ASSIGNEE_MAX_LENGTH))) {
+            throw new ValidationException("assignee exceeds maximum length of " + RequestValidationLimits.TICKET_ASSIGNEE_MAX_LENGTH);
+        }
+    }
+
+    private Ticket applyUpdate(Server server, String ticketId, UpdateTicketRequest request, @Nullable String staffEmail) {
         Ticket ticket = requireTicket(ticketId);
         String id = ticket.getId();
         if (request.data() != null) {
             TicketDataKeys.requireProtectedUnchanged(ticket.getData(), request.data());
         }
         Instant now = clock.instant();
+        TicketStatus status = requestedStatus(ticket.getStatus(), request);
         TicketReply reply = request.newReply() != null ? ticketMessages.staffReply(request.newReply(), now) : null;
         if (reply != null) {
-            reply.setAttachments(ticketUploads.attach(reply.getAttachments()));
+            replyAppender.requireOpenForStaffReply(ticket, status);
         }
         TicketNote note = request.newNote() != null ? ticketMessages.requestedNote(request.newNote(), request.issuerName(), now) : null;
         if (note != null) {
             note.setAttachments(ticketUploads.attach(note.getAttachments()));
         }
 
-        TicketStatus status = requestedStatus(ticket.getStatus(), request);
         Map<String, Object> data = request.data() != null && !request.data().isEmpty()
-            ? merged(ticket.getData(), request.data())
+            ? TicketData.merged(ticket.getData(), request.data())
             : null;
-        if (status != null) {
-            requireReopenable(id, ticket.getType(), ticket.appealedPunishmentId().orElse(null), ticket.getAppealWorkflowStatus(), status);
-        }
-        if (status != null || request.hidden() != null || data != null) {
+        appealTransition(id, ticket.getType(), ticket.appealedPunishmentId().orElse(null), ticket.getAppealWorkflowStatus(), status)
+            .ifPresent(appealTransitions::requireReopenable);
+        if (status != null || request.hidden() != null || data != null || reply != null) {
             TicketHeaderPatch.TicketHeaderPatchBuilder patch = status != null
                 ? TicketLifecycle.change(ticket.getType(), ticket.getAppealWorkflowStatus(), status, now)
                 : TicketHeaderPatch.builder().updatedAt(now);
             ticketRepository.updateHeader(id, ticket.getVersion(), patch.hidden(request.hidden()).data(data).build());
         }
-        if (request.tags() != null) {
-            replaceTags(ticket, request.tags(), now);
-        }
-        if (request.assignedTo() != null) {
-            ticketRepository.replaceAssignees(id, TicketAssigneeUtil.normalizeCollection(request.assignedTo()), now);
-        }
 
-        if (reply != null) {
-            ticketRepository.appendReply(id, reply, now);
-        }
+        TicketReply storedReply = reply != null ? replyAppender.appendToDecidedTicket(id, reply, now) : null;
         if (note != null) {
             ticketRepository.appendNote(id, note, now);
         }
+        if (request.assignedTo() != null) {
+            assigneeReplacement.replace(server, List.of(id), TicketAssigneeUtil.normalizeCollection(request.assignedTo()), now);
+        }
 
         Ticket saved = requireTicket(id);
-        if (reply != null && reply.isStaff()) {
-            unitOfWork.afterCommit(() -> notificationService.notifyTicketReply(server, saved, reply));
+        if (storedReply != null) {
+            unitOfWork.afterCommit(() -> notificationService.notifyTicketReply(server, saved, storedReply));
         }
         if (!ticket.getStatus().isTerminal() && saved.getStatus().isTerminal()) {
+            closureListener.closedWithoutAction(ClosedTicket.of(saved), issuerNames.panelIssuer(server, staffEmail));
             unitOfWork.afterCommit(() -> notificationService.notifyTicketClosed(server, saved));
         }
         return saved;
@@ -232,63 +258,73 @@ public class TicketService {
 
     @Nullable
     private static TicketStatus requestedStatus(TicketStatus current, UpdateTicketRequest request) {
-        TicketStatus requested = request.status() != null ? TicketStatus.fromCanonicalId(request.status()) : null;
+        TicketStatus requested = request.status() != null ? TicketStatus.fromRequest(request.status()) : null;
         if (request.locked() == null) {
             return requested;
         }
         return statusForLock(requested != null ? requested : current, request.locked());
     }
 
-    private void requireReopenable(String id, TicketCategory type, @Nullable String appealedPunishmentId,
-                                   @Nullable AppealWorkflowStatus workflow, TicketStatus status) {
-        if (type == TicketCategory.APPEAL) {
-            appealTransitions.requireReopenable(
-                id, appealedPunishmentId, workflow, AppealWorkflowStatus.afterLifecycleChange(workflow, status));
+    private static Optional<AppealTransition> appealTransition(String id, TicketCategory type,
+                                                              @Nullable String appealedPunishmentId,
+                                                              @Nullable AppealWorkflowStatus workflow,
+                                                              @Nullable TicketStatus status) {
+        if (type != TicketCategory.APPEAL || status == null) {
+            return Optional.empty();
         }
+        return Optional.of(new AppealTransition(
+            id, appealedPunishmentId, workflow, AppealWorkflowStatus.afterLifecycleChange(workflow, status)));
     }
 
-    private void replaceTags(Ticket ticket, List<String> tags, Instant now) {
-        List<String> removed = ticket.getTags().stream().filter(tag -> !tags.contains(tag)).toList();
-        ticketRepository.removeTags(ticket.getId(), removed, now);
-        ticketRepository.addTags(ticket.getId(), tags, now);
+    private static Optional<AppealTransition> bulkAppealTransition(TicketSummary ticket, BulkTicketUpdateRequest request) {
+        return appealTransition(ticket.getId(), ticket.getType(), ticket.getAppealPunishmentId(),
+            ticket.getAppealWorkflowStatus(), bulkStatus(ticket, request));
+    }
+
+    @Nullable
+    private static TicketStatus bulkStatus(TicketSummary ticket, BulkTicketUpdateRequest request) {
+        return request.locked() != null ? statusForLock(ticket.getStatus(), request.locked()) : null;
     }
 
     public int bulkUpdateTickets(Server server, BulkTicketUpdateRequest request, @Nullable String staffEmail) {
-        if (!hasBulkChanges(request)) {
+        Set<TicketChange> changes = TicketChange.requestedBy(request);
+        if (changes.isEmpty()) {
             return 0;
         }
-        changeAuthorizer.requirePermitted(server, staffEmail, TicketChange.requestedBy(request));
+        requireAssigneeLengths(request.assignees());
+        changeAuthorizer.requirePermitted(server, staffEmail, changes);
+        List<String> assignees = request.assignees() != null ? TicketAssigneeUtil.normalizeCollection(request.assignees()) : null;
         return unitOfWork.write(() -> {
             List<TicketSummary> tickets = ticketRepository.findSummaries(request.ticketIds());
+            appealTransitions.lockPunishmentsReopenedBy(tickets.stream()
+                .map(ticket -> bulkAppealTransition(ticket, request))
+                .flatMap(Optional::stream)
+                .toList());
             Instant now = clock.instant();
-            List<String> closed = new ArrayList<>();
+            List<ClosedTicket> closed = new ArrayList<>();
             for (TicketSummary ticket : tickets) {
                 if (applyBulkUpdate(ticket, request, now)) {
-                    closed.add(ticket.getId());
+                    closed.add(ClosedTicket.of(ticket));
                 }
             }
             if (!closed.isEmpty()) {
-                unitOfWork.afterCommit(() -> closed.forEach(id -> ticketRepository.findById(id)
-                    .ifPresent(ticket -> notificationService.notifyTicketClosed(server, ticket))));
+                PunishmentIssuer closedBy = issuerNames.panelIssuer(server, staffEmail);
+                closed.forEach(closedTicket -> closureListener.closedWithoutAction(closedTicket, closedBy));
+                unitOfWork.afterCommit(() -> closed.forEach(closedTicket -> ticketRepository.findById(closedTicket.id())
+                    .ifPresent(reloaded -> notificationService.notifyTicketClosed(server, reloaded))));
             }
+            if (assignees != null) {
+                assigneeReplacement.replace(server, tickets.stream().map(TicketSummary::getId).toList(), assignees, now);
+            }
+            auditor.recordStaffAction(server, staffEmail, "Bulk updated " + tickets.size() + " ticket(s)");
             return tickets.size();
         });
     }
 
-    private static boolean hasBulkChanges(BulkTicketUpdateRequest request) {
-        return request.locked() != null
-            || request.hidden() != null
-            || request.assignTo() != null
-            || (request.addLabels() != null && !request.addLabels().isEmpty())
-            || (request.removeLabels() != null && !request.removeLabels().isEmpty());
-    }
-
     private boolean applyBulkUpdate(TicketSummary ticket, BulkTicketUpdateRequest request, Instant now) {
         String id = ticket.getId();
-        TicketStatus status = request.locked() != null ? statusForLock(ticket.getStatus(), request.locked()) : null;
-        if (status != null) {
-            requireReopenable(id, ticket.getType(), ticket.getAppealPunishmentId(), ticket.getAppealWorkflowStatus(), status);
-        }
+        TicketStatus status = bulkStatus(ticket, request);
+        bulkAppealTransition(ticket, request).ifPresent(appealTransitions::requireReopenableOnLockedPunishment);
         if (status != null || request.hidden() != null) {
             TicketHeaderPatch.TicketHeaderPatchBuilder patch = status != null
                 ? TicketLifecycle.change(ticket.getType(), ticket.getAppealWorkflowStatus(), status, now)
@@ -301,67 +337,7 @@ public class TicketService {
         if (request.removeLabels() != null && !request.removeLabels().isEmpty()) {
             ticketRepository.removeTags(id, request.removeLabels(), now);
         }
-        if (request.assignTo() != null) {
-            ticketRepository.replaceAssignees(id, TicketAssigneeUtil.normalizeAssignment(request.assignTo()), now);
-        }
         return status != null && status.isTerminal() && !ticket.getStatus().isTerminal();
-    }
-
-    public QuickResponseResult processQuickResponse(Server server, String ticketId, QuickResponseRequest request,
-                                                    @Nullable String staffEmail, @Nullable String staffUsername) {
-        QuickResponseSettings settings = quickResponseSettingsService.getQuickResponseSettings(server);
-        QuickResponseSettings.Action action = settings != null
-            ? quickResponseSettingsService.findAction(settings, request.categoryId(), request.actionId())
-            : null;
-        if (action != null) {
-            changeAuthorizer.requirePermitted(server, staffEmail, TicketChange.requestedBy(action));
-            if (action.approvesAppeal()) {
-                modificationAuthorizer.requireAppealApproval(server, staffEmail);
-            }
-            if (action.reducesAppeal()) {
-                modificationAuthorizer.shorteningBy(server, staffEmail).require();
-            }
-        }
-
-        return unitOfWork.write(() -> {
-            Ticket ticket = ticketRepository.findById(ticketId).orElse(null);
-            if (ticket == null) {
-                return quickResponseFailure(NOT_FOUND_MESSAGE, null);
-            }
-            if (settings == null) {
-                return quickResponseFailure("Quick response settings not found", ticketId);
-            }
-            if (action == null) {
-                return quickResponseFailure("Action not found", ticketId);
-            }
-            return applyQuickResponse(server, ticket, action, staffUsername);
-        });
-    }
-
-    private static QuickResponseResult quickResponseFailure(String message, @Nullable String ticketId) {
-        return new QuickResponseResult(false, message, ticketId, null, false, false, null);
-    }
-
-    private QuickResponseResult applyQuickResponse(Server server, Ticket ticket, QuickResponseSettings.Action action,
-                                                   @Nullable String staffUsername) {
-        Instant now = clock.instant();
-        boolean closes = Boolean.TRUE.equals(action.getCloseTicket());
-        if (closes) {
-            ticketRepository.updateHeader(ticket.getId(), ticket.getVersion(),
-                TicketLifecycle.change(ticket.getType(), ticket.getAppealWorkflowStatus(), TicketStatus.CLOSED, now).build());
-        }
-        TicketReply reply = ticketMessages.staffReply(staffUsername != null ? staffUsername : "System", action.getMessage(), null, null, now);
-        ticketRepository.appendReply(ticket.getId(), reply, now);
-
-        Ticket saved = requireTicket(ticket.getId());
-        unitOfWork.afterCommit(() -> {
-            notificationService.notifyTicketReply(server, saved, reply);
-            if (closes) {
-                notificationService.notifyTicketClosed(server, saved);
-            }
-        });
-        return new QuickResponseResult(true, "Quick response applied successfully", ticket.getId(), action.getName(),
-            closes, false, action.getAppealAction());
     }
 
     public TicketResponse submitTicketForm(Server server, String ticketId, SubmitTicketFormRequest request, boolean emailVerified) {
@@ -394,28 +370,26 @@ public class TicketService {
         if (request.creatorIdentifier() != null) {
             data.put(TicketDataKeys.CREATOR_IDENTIFIER, request.creatorIdentifier());
         }
-        if (emailAuth) {
-            data.put(TicketDataKeys.EMAIL_AUTH_ENABLED, true);
-        }
 
+        Map<String, Object> formDataOfDraftAndSubmission = TicketData.merged(ticket.getFormData(),
+            request.formData() != null ? request.formData() : Map.of());
+        TicketInputLimits.requireForm("formData", formDataOfDraftAndSubmission);
+        ticket.getReplies().stream().findFirst().ifPresent(opening -> ticketUploads.attach(opening.getAttachments()));
         TicketUploads.Attached uploads =
-            ticketUploads.attach(contentService.normalizeAttachments(request.attachments()), request.formData());
-        Map<String, Object> submittedFormData = uploads.formData();
-        Map<String, Object> storedFormData = submittedFormData == null || submittedFormData.isEmpty()
-            ? null
-            : merged(ticket.getFormData(), submittedFormData);
-        TicketInputLimits.requireForm("formData", storedFormData);
+            ticketUploads.attach(contentService.normalizeAttachments(request.attachments()), formDataOfDraftAndSubmission);
+        Map<String, Object> storedFormData = uploads.formData();
         ticketRepository.updateHeader(ticket.getId(), ticket.getVersion(), TicketHeaderPatch.builder()
             .updatedAt(now)
+            .createdAt(now)
             .status(TicketStatus.OPEN)
             .locked(false)
             .subject(request.subject() != null && !request.subject().isBlank() ? request.subject() : null)
             .emailAuthEnabled(emailAuth)
             .data(data)
-            .formData(storedFormData)
+            .formData(storedFormData == null || storedFormData.isEmpty() ? null : storedFormData)
             .build());
 
-        TicketContentService.FormDataProcessingResult formData = contentService.processFormDataForContent(uploads.formData());
+        TicketContentService.FormDataProcessingResult formData = contentService.processFormDataForContent(storedFormData);
         List<Object> attachments = contentService.mergeAttachments(uploads.attachments(), formData.attachments());
         if (ticket.getReplies().isEmpty()) {
             String content = contentService.buildFormDataContent(formData.formData(), request.fieldLabels());
@@ -438,31 +412,48 @@ public class TicketService {
         return formOptIn != null && Boolean.parseBoolean(formOptIn.toString());
     }
 
-    public void closeTicketForPunishment(Server server, String ticketId, String issuerName) {
+    public void closeTicketForPunishment(Server server, String ticketId, String punishedPlayerUuid, String issuerName) {
         unitOfWork.write(() -> {
-            Instant now = clock.instant();
-            boolean report = ticketRepository.findSummaries(List.of(ticketId)).stream()
-                .anyMatch(ticket -> ticket.getType().isReport());
-            if (!report || ticketRepository.closeIfUnlocked(List.of(ticketId), now) == 0) {
-                return;
+            if (reportAbout(ticketId, punishedPlayerUuid).isPresent()) {
+                reportCloser.closeForAction(server, ticketId, ticketMessages.staffReply(
+                    issuerName, "Report accepted - punishment has been issued.", "report_accepted", null, clock.instant()));
             }
-            ticketRepository.appendReply(ticketId,
-                ticketMessages.staffReply(issuerName, "Report accepted - punishment has been issued.", "report_accepted", null, now), now);
         });
     }
 
-    public void reopenTicketForPunishment(Server server, String ticketId, String issuerName) {
-        unitOfWork.write(() -> ticketRepository.findSummaries(List.of(ticketId)).stream()
+    public void closeReportWithReply(Server server, String ticketId, String punishedPlayerUuid, AddReplyRequest reply) {
+        unitOfWork.write(() -> {
+            boolean closed = reportAbout(ticketId, punishedPlayerUuid).isPresent()
+                && reportCloser.closeForAction(server, ticketId, ticketMessages.staffReply(reply, clock.instant())).isPresent();
+            if (!closed) {
+                throw new ConflictException("This report is no longer open for this player, so nothing was issued",
+                    REPORT_NOT_OPEN);
+            }
+        });
+    }
+
+    public void reopenTicketForPunishment(Server server, String ticketId, String punishedPlayerUuid, String issuerName) {
+        unitOfWork.write(() -> reportAbout(ticketId, punishedPlayerUuid)
+            .filter(ticket -> ticket.getStatus().isTerminal())
+            .ifPresent(ticket -> {
+                Instant now = clock.instant();
+                ticketRepository.updateHeader(ticket.getId(), ticket.getVersion(),
+                    TicketLifecycle.change(ticket.getType(), ticket.getAppealWorkflowStatus(), TicketStatus.OPEN, now).build());
+                ticketRepository.appendReply(ticket.getId(),
+                    TicketMessages.systemReply(issuerName, "Report reopened: removed from punishment.", "REOPENED", now), now);
+                panelInvalidation.afterCommit(server, ticket.getId());
+            }));
+    }
+
+    private Optional<TicketSummary> reportAbout(String ticketId, String playerUuid) {
+        String punishedPlayer = UuidUtils.normalize(playerUuid);
+        return ticketRepository.findSummaries(List.of(ticketId)).stream()
             .filter(ticket -> ticket.getType().isReport())
-            .findFirst()
-            .ifPresent(ticket -> ticketRepository.updateHeader(ticket.getId(), ticket.getVersion(),
-                TicketLifecycle.change(ticket.getType(), ticket.getAppealWorkflowStatus(), TicketStatus.OPEN, clock.instant()).build())));
+            .filter(ticket -> punishedPlayer.equals(UuidUtils.normalizeIfPresent(ticket.getReportedPlayerUuid())))
+            .findFirst();
     }
 
     public Set<String> getPublicFormFieldIds(Server server, Ticket ticket) {
-        if (ticket == null || ticket.getType() == null) {
-            return Set.of();
-        }
         TicketFormSettings.TicketForm form = ticketFormSettingsService.getFormByType(server, ticket.getType().getId());
         if (form == null || form.getFields() == null) {
             return Set.of();
@@ -478,7 +469,7 @@ public class TicketService {
         return form != null && form.isRequireEmailAuth();
     }
 
-    private Ticket requireTicket(String ticketId) {
+    public Ticket requireTicket(String ticketId) {
         return ticketRepository.findById(ticketId).orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND_MESSAGE));
     }
 
@@ -494,15 +485,6 @@ public class TicketService {
             .attachments(attachments)
             .creatorIdentifier(creatorIdentifier)
             .build();
-    }
-
-    private static Map<String, Object> merged(@Nullable Map<String, Object> existing, Map<String, Object> changes) {
-        Map<String, Object> merged = new LinkedHashMap<>();
-        if (existing != null) {
-            merged.putAll(existing);
-        }
-        merged.putAll(changes);
-        return merged;
     }
 
     private static TicketStatus statusForLock(TicketStatus current, boolean locked) {

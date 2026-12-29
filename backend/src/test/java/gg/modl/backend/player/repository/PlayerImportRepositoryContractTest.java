@@ -19,11 +19,11 @@ import gg.modl.backend.player.data.NoteEntry;
 import gg.modl.backend.player.data.Player;
 import gg.modl.backend.player.data.PlayerNoteKind;
 import gg.modl.backend.player.data.UsernameEntry;
-import gg.modl.backend.player.data.punishment.Punishment;
-import gg.modl.backend.player.data.punishment.PunishmentModification;
-import gg.modl.backend.player.data.punishment.PunishmentModificationType;
-import gg.modl.backend.player.data.punishment.PunishmentState;
-import gg.modl.backend.player.data.punishment.ResolvedCategory;
+import gg.modl.backend.punishment.data.Punishment;
+import gg.modl.backend.punishment.data.PunishmentModification;
+import gg.modl.backend.punishment.data.PunishmentModificationType;
+import gg.modl.backend.punishment.data.PunishmentState;
+import gg.modl.backend.punishment.data.ResolvedCategory;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.RetryInjection;
 import gg.modl.backend.support.sql.SqlContractTest;
@@ -48,7 +48,10 @@ class PlayerImportRepositoryContractTest {
                 punishment("mute", ResolvedCategory.MUTE, Duration.ofDays(1).toMillis()),
                 punishment("none", ResolvedCategory.NONE, Long.MAX_VALUE));
 
-            assertThat(imports.importBatch(List.of(player), NOW, ImportedAddressRetention.STANDARD)).isEqualTo(new ImportBatchResult(1, 0, 0));
+            String imported = uuid("imported").toString();
+            assertThat(imports.importBatch(List.of(player), NOW, ImportedAddressRetention.STANDARD)).isEqualTo(new ImportBatchResult(1, 0, 0,
+                List.of(new ImportedPunishment(imported, "ban"), new ImportedPunishment(imported, "mute"),
+                    new ImportedPunishment(imported, "none"))));
 
             assertThat(stored(database, "ban").getEnforcementCategory()).isEqualTo("BAN");
             assertThat(stored(database, "ban").getActiveUntilAt()).isEqualTo(PunishmentState.MAX);
@@ -71,7 +74,7 @@ class PlayerImportRepositoryContractTest {
             imports.importBatch(List.of(player), NOW, ImportedAddressRetention.STANDARD);
             ImportBatchResult again = imports.importBatch(List.of(player), NOW.plusSeconds(60), ImportedAddressRetention.STANDARD);
 
-            assertThat(again).isEqualTo(new ImportBatchResult(0, 1, 0));
+            assertThat(again).isEqualTo(new ImportBatchResult(0, 1, 0, List.of()));
             assertThat(database.dsl().fetchCount(PLAYERS)).isEqualTo(1);
             assertThat(database.dsl().fetchCount(PUNISHMENTS)).isEqualTo(2);
             assertThat(database.dsl().fetchCount(PLAYER_NOTES)).isEqualTo(1);
@@ -87,11 +90,13 @@ class PlayerImportRepositoryContractTest {
             imports.importBatch(List.of(player("owner", punishment("shared", ResolvedCategory.BAN, null))), NOW, ImportedAddressRetention.STANDARD);
             Player second = player("second", punishment("shared", ResolvedCategory.MUTE, null));
 
-            imports.importBatch(List.of(second), NOW, ImportedAddressRetention.STANDARD);
-            imports.importBatch(List.of(second), NOW, ImportedAddressRetention.STANDARD);
+            ImportBatchResult first = imports.importBatch(List.of(second), NOW, ImportedAddressRetention.STANDARD);
+            ImportBatchResult again = imports.importBatch(List.of(second), NOW, ImportedAddressRetention.STANDARD);
 
             assertThat(stored(database, "shared").getEnforcementCategory()).isEqualTo("BAN");
             PunishmentsRecord replaced = database.dsl().fetchSingle(PUNISHMENTS, PUNISHMENTS.ID.ne("shared"));
+            assertThat(first.punishments()).containsExactly(new ImportedPunishment(uuid("second").toString(), replaced.getId()));
+            assertThat(again.punishments()).isEmpty();
             assertThat(replaced.getEnforcementCategory()).isEqualTo("MUTE");
             assertThat(replaced.getId()).hasSize(8);
             assertThat(database.jsonColumns().readMap(replaced.getExtraJson())).containsEntry("importedId", "shared");
@@ -121,6 +126,7 @@ class PlayerImportRepositoryContractTest {
             staff.setId("staff0000000001");
             staff.setEmail("mod@example.com");
             staff.setUsername("Mod");
+            staff.setUsernameLower("mod");
             staff.setCreatedAt(NOW);
             staff.setUpdatedAt(NOW);
             database.unitOfWork().write(() -> database.dsl().insertInto(STAFF).set(staff).execute());
@@ -166,6 +172,27 @@ class PlayerImportRepositoryContractTest {
     }
 
     @SqlContractTest
+    void mergingLowersTheFirstJoinToTheEarliestKnownOne(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            PlayerRepositories repositories = PlayerRepositories.on(database);
+            for (String name : List.of("Earlier", "Later", "Unknown")) {
+                PlayerFixtures.login(repositories.players(), name, null, NOW);
+            }
+            Player earlier = player("Earlier");
+            earlier.data().setFirstJoin(NOW.minusSeconds(500));
+            Player later = player("Later");
+            later.data().setFirstJoin(NOW.plusSeconds(500));
+
+            repositories.imports().importBatch(List.of(earlier, later, player("Unknown")), NOW.plusSeconds(600),
+                ImportedAddressRetention.STANDARD);
+
+            assertThat(firstJoin(database, "Earlier")).isEqualTo(NOW.minusSeconds(500));
+            assertThat(firstJoin(database, "Later")).isEqualTo(NOW);
+            assertThat(firstJoin(database, "Unknown")).isEqualTo(NOW);
+        }
+    }
+
+    @SqlContractTest
     void repeatedRecordsInOneBatchMergeAndSurviveARetry(DialectTarget target) {
         RetryInjection retry = new RetryInjection();
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory, retry)) {
@@ -175,7 +202,9 @@ class PlayerImportRepositoryContractTest {
 
             ImportBatchResult result = PlayerRepositories.on(database).imports().importBatch(List.of(first, second), NOW, ImportedAddressRetention.STANDARD);
 
-            assertThat(result).isEqualTo(new ImportBatchResult(1, 1, 0));
+            String twice = uuid("twice").toString();
+            assertThat(result).isEqualTo(new ImportBatchResult(1, 1, 0,
+                List.of(new ImportedPunishment(twice, "p-1"), new ImportedPunishment(twice, "p-2"))));
             assertThat(retry.injected()).isPositive();
             assertThat(database.dsl().fetchCount(PUNISHMENTS)).isEqualTo(2);
         }
@@ -187,7 +216,7 @@ class PlayerImportRepositoryContractTest {
             Player broken = Player.builder().build();
 
             assertThat(PlayerRepositories.on(database).imports().importBatch(List.of(broken), NOW, ImportedAddressRetention.STANDARD))
-                .isEqualTo(new ImportBatchResult(0, 0, 1));
+                .isEqualTo(new ImportBatchResult(0, 0, 1, List.of()));
             assertThat(database.dsl().fetchCount(PLAYERS)).isZero();
         }
     }
@@ -228,6 +257,10 @@ class PlayerImportRepositoryContractTest {
 
     private static IPEntry address(Instant first, Instant last, long count) {
         return IPEntry.builder().ipAddress("203.0.113.7").firstLogin(first).lastLogin(last).loginCount(count).build();
+    }
+
+    private static Instant firstJoin(SqlTestDatabase database, String name) {
+        return database.dsl().fetchSingle(PLAYERS, PLAYERS.MINECRAFT_UUID.eq(uuid(name).toString())).getFirstJoinAt();
     }
 
     private static PunishmentsRecord stored(SqlTestDatabase database, String id) {

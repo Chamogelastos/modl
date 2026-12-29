@@ -38,7 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-final class MinecraftTicketProtoMapper {
+public final class MinecraftTicketProtoMapper {
     private MinecraftTicketProtoMapper() {
     }
 
@@ -63,7 +63,7 @@ final class MinecraftTicketProtoMapper {
         return response.build();
     }
 
-    static ReportsResponse toReportsResponse(int status, List<MinecraftReportView> reports) {
+    public static ReportsResponse toReportsResponse(int status, List<MinecraftReportView> reports) {
         ReportsResponse.Builder response = ReportsResponse.newBuilder()
             .setStatus(status);
         addAll(reports, MinecraftTicketProtoMapper::toReportEntry, response::addReports);
@@ -81,7 +81,7 @@ final class MinecraftTicketProtoMapper {
         MinecraftCreateTicketRequestOrBuilder request
     ) {
         return new MinecraftCreateTicketRequest(
-            request.getCreatorUuid(),
+            optionalString(request.hasCreatorUuid(), request.getCreatorUuid()),
             optionalString(request.hasCreatorName(), request.getCreatorName()),
             request.getType(),
             optionalString(request.hasSubject(), request.getSubject()),
@@ -92,7 +92,8 @@ final class MinecraftTicketProtoMapper {
             request.getTagsList(),
             optionalString(request.hasPriority(), request.getPriority()),
             optionalString(request.hasCreatedServer(), request.getCreatedServer()),
-            optionalString(request.hasReplayUrl(), request.getReplayUrl())
+            optionalString(request.hasReplayUrl(), request.getReplayUrl()),
+            optionalString(request.hasAutomatedSource(), request.getAutomatedSource())
         );
     }
 

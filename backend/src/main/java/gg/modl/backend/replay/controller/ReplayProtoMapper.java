@@ -2,7 +2,6 @@ package gg.modl.backend.replay.controller;
 
 import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.nullToEmpty;
 
-import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.replay.data.ReplayLabel;
 import gg.modl.backend.replay.dto.PanelReplayView;
 import gg.modl.proto.modl.v1.PanelReplayResponse;
@@ -15,20 +14,43 @@ import org.springframework.stereotype.Component;
 @Component
 public class ReplayProtoMapper {
 
-    private static final int MAX_REPLAY_LABELS = 64;
-
     public PanelReplayResponse toPanelReplay(PanelReplayView replay) {
         return PanelReplayResponse.newBuilder()
             .setReplayId(nullToEmpty(replay.replayId()))
             .setMcVersion(nullToEmpty(replay.mcVersion()))
-            .setStatus(nullToEmpty(replay.status()))
+            .setStatus(replay.status().id())
             .setFileSize(replay.fileSize())
             .setCreatedAt(replay.createdAt())
             .setTargetUuid(nullToEmpty(replay.targetUuid()))
             .setTargetName(nullToEmpty(replay.targetName()))
-            .setLabeled(replay.labeled())
+            .addAllLabels(replay.labels().stream().map(ReplayProtoMapper::toProtoLabel).toList())
             .setReplayUrl(nullToEmpty(replay.replayUrl()))
             .setFormatVersion(replay.formatVersion() == null ? 0 : replay.formatVersion())
+            .build();
+    }
+
+    private static SubmitReplayLabelsRequest.ReplayLabel toProtoLabel(ReplayLabel label) {
+        return SubmitReplayLabelsRequest.ReplayLabel.newBuilder()
+            .setUuid(label.getUuid())
+            .setPlayerName(nullToEmpty(label.getPlayerName()))
+            .setVerdict(label.getVerdict())
+            .setConfidence(label.getConfidence())
+            .addAllCheats(label.getCheats().stream().map(ReplayProtoMapper::toProtoCheat).toList())
+            .setNotes(nullToEmpty(label.getNotes()))
+            .build();
+    }
+
+    private static SubmitReplayLabelsRequest.ReplayLabel.CheatDetail toProtoCheat(ReplayLabel.CheatDetail cheat) {
+        return SubmitReplayLabelsRequest.ReplayLabel.CheatDetail.newBuilder()
+            .setType(cheat.getType())
+            .addAllTimeRanges(cheat.getTimeRanges().stream().map(ReplayProtoMapper::toProtoRange).toList())
+            .build();
+    }
+
+    private static SubmitReplayLabelsRequest.ReplayLabel.TimeRange toProtoRange(ReplayLabel.TimeRange range) {
+        return SubmitReplayLabelsRequest.ReplayLabel.TimeRange.newBuilder()
+            .setStartMs(range.getStartMs())
+            .setEndMs(range.getEndMs())
             .build();
     }
 
@@ -39,9 +61,6 @@ public class ReplayProtoMapper {
     }
 
     public List<ReplayLabel> toReplayLabels(SubmitReplayLabelsRequest request) {
-        if (request.getPlayersCount() > MAX_REPLAY_LABELS) {
-            throw new ValidationException("Too many player labels (max " + MAX_REPLAY_LABELS + ")");
-        }
         List<ReplayLabel> labels = new ArrayList<>(request.getPlayersCount());
         for (SubmitReplayLabelsRequest.ReplayLabel player : request.getPlayersList()) {
             labels.add(toReplayLabel(player));

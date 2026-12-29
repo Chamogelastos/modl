@@ -3,9 +3,9 @@ package gg.modl.backend.storage.repository;
 import static gg.modl.backend.database.jooq.Tables.STORAGE_RESERVATIONS;
 
 import gg.modl.backend.database.InClauseChunks;
-import gg.modl.backend.database.TextLimits;
-import gg.modl.backend.database.UnitOfWork;
 import gg.modl.backend.database.jooq.tables.records.StorageReservationsRecord;
+import gg.modl.backend.database.text.TextLimits;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.storage.ReservedBytes;
 import gg.modl.backend.storage.UploadOrigin;
 import java.math.BigDecimal;
@@ -39,6 +39,17 @@ public class JooqStorageReservationRepository implements StorageReservationRepos
         unitOfWork.write(() -> {
             dsl.insertInto(STORAGE_RESERVATIONS).set(row).execute();
         });
+    }
+
+    @Override
+    public Optional<StorageReservation> find(String key) {
+        if (!StorageKeyQueries.canBeStored(STORAGE_RESERVATIONS.STORAGE_KEY, key)) {
+            return Optional.empty();
+        }
+        String bound = TextLimits.require(STORAGE_RESERVATIONS.STORAGE_KEY, key);
+        return dsl.selectFrom(STORAGE_RESERVATIONS)
+            .where(STORAGE_RESERVATIONS.STORAGE_KEY.eq(bound))
+            .fetchOptional(JooqStorageReservationRepository::toReservation);
     }
 
     @Override
@@ -89,10 +100,11 @@ public class JooqStorageReservationRepository implements StorageReservationRepos
     }
 
     @Override
-    public List<String> findSettleableKeys(Instant now, int limit) {
+    public List<String> findSettleableKeys(Instant now, Instant createdSince, int limit) {
         return dsl.select(STORAGE_RESERVATIONS.STORAGE_KEY)
             .from(STORAGE_RESERVATIONS)
             .where(STORAGE_RESERVATIONS.SETTLE_AFTER_AT.lt(now))
+            .and(STORAGE_RESERVATIONS.CREATED_AT.ge(createdSince))
             .orderBy(STORAGE_RESERVATIONS.SETTLE_AFTER_AT, STORAGE_RESERVATIONS.STORAGE_KEY)
             .limit(limit)
             .fetch(STORAGE_RESERVATIONS.STORAGE_KEY);
@@ -122,7 +134,8 @@ public class JooqStorageReservationRepository implements StorageReservationRepos
     public boolean anyCreatedBefore(Instant cutoff) {
         return unitOfWork.read(() -> dsl.fetchExists(dsl.selectOne()
             .from(STORAGE_RESERVATIONS)
-            .where(STORAGE_RESERVATIONS.CREATED_AT.lt(cutoff))));
+            .where(STORAGE_RESERVATIONS.CREATED_AT.lt(cutoff))
+            .and(STORAGE_RESERVATIONS.IS_LANDED.eq(false))));
     }
 
     private static StorageReservation toReservation(StorageReservationsRecord row) {

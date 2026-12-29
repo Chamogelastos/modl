@@ -30,6 +30,18 @@ public final class AuthFailures {
     public static final String INVITATION_INVALID = "INVITATION_INVALID";
     public static final String SECOND_FACTOR_ENROLLMENT_REQUIRED = "SECOND_FACTOR_ENROLLMENT_REQUIRED";
     public static final String SECOND_FACTOR_REQUIRED = "SECOND_FACTOR_REQUIRED";
+    public static final String LOGIN_CODE_INVALID = "LOGIN_CODE_INVALID";
+    public static final String PASSKEY_LIMIT_REACHED = "PASSKEY_LIMIT_REACHED";
+    public static final String PASSKEY_OTHER_ACCOUNT = "PASSKEY_OTHER_ACCOUNT";
+    public static final String OWNER_EMAIL_MANAGED_BY_CONFIG = "OWNER_EMAIL_MANAGED_BY_CONFIG";
+    public static final String PASSKEY_ADDRESS_UNSUPPORTED = "PASSKEY_ADDRESS_UNSUPPORTED";
+    public static final String PASSKEY_VERIFICATION_FAILED = "PASSKEY_VERIFICATION_FAILED";
+    public static final String PASSKEY_REGISTRATION_FAILED = "PASSKEY_REGISTRATION_FAILED";
+    public static final String PASSKEY_CEREMONY_EXPIRED = "PASSKEY_CEREMONY_EXPIRED";
+    public static final String PASSKEY_NOT_RECOGNIZED = "PASSKEY_NOT_RECOGNIZED";
+    public static final String PASSKEY_ACCOUNT_NOT_AUTHORIZED = "PASSKEY_ACCOUNT_NOT_AUTHORIZED";
+    public static final String LOGIN_LINK_INVALID = "LOGIN_LINK_INVALID";
+    public static final String TWO_FACTOR_LINK_INVALID = "TWO_FACTOR_LINK_INVALID";
 
     private static final Duration HASHING_RETRY_AFTER = Duration.ofSeconds(2);
 
@@ -51,6 +63,11 @@ public final class AuthFailures {
     public static ServiceUnavailableException hashingBusy() {
         return new ServiceUnavailableException("The server is busy; try again in a few seconds", PASSWORD_HASHING_BUSY,
             HASHING_RETRY_AFTER);
+    }
+
+    public static ForbiddenException passkeyOfAnotherAccount() {
+        return new ForbiddenException("This passkey belongs to another account; use a passkey of the account you signed in with",
+            PASSKEY_OTHER_ACCOUNT);
     }
 
     public static ValidationException secondFactorInvalid() {
@@ -110,7 +127,57 @@ public final class AuthFailures {
         return new ValidationException("Invalid or expired invitation token.", INVITATION_INVALID);
     }
 
-    public static ResourceNotFoundException staffNotFound() {
-        return new ResourceNotFoundException("Staff member not found");
+    public static UnauthorizedException loginLinkInvalid() {
+        return new UnauthorizedException("The login link is invalid or has expired", LOGIN_LINK_INVALID);
+    }
+
+    public static ResourceNotFoundException twoFactorLinkInvalid() {
+        return new ResourceNotFoundException(
+            "This verification link is invalid, expired, already used, or belongs to another staff account", TWO_FACTOR_LINK_INVALID);
+    }
+
+    public static ValidationException loginCodeInvalid() {
+        return new ValidationException(AuthResponseMessage.INVALID_CODE, LOGIN_CODE_INVALID);
+    }
+
+    public static ResourceNotFoundException sessionNotFound() {
+        return new ResourceNotFoundException("Session not found");
+    }
+
+    public static ResourceNotFoundException passkeyNotFound() {
+        return new ResourceNotFoundException("Passkey not found");
+    }
+
+    public static ConflictException ownerEmailManagedByConfig() {
+        return new ConflictException("The owner email is set by MODL_ADMIN_EMAIL and cannot be changed from the panel",
+            OWNER_EMAIL_MANAGED_BY_CONFIG);
+    }
+
+    public static ConflictException passkeyLimitReached(int limit) {
+        return new ConflictException("An account can have at most " + limit + " passkeys; remove one first", PASSKEY_LIMIT_REACHED);
+    }
+
+    public static UnauthorizedException passkeyVerificationFailed() {
+        return new UnauthorizedException("The passkey could not be verified", PASSKEY_VERIFICATION_FAILED);
+    }
+
+    public static ValidationException passkeyRegistrationFailed() {
+        return new ValidationException("The passkey could not be registered", PASSKEY_REGISTRATION_FAILED);
+    }
+
+    public static ResourceNotFoundException passkeyCeremonyExpired() {
+        return new ResourceNotFoundException("The passkey request expired; start again", PASSKEY_CEREMONY_EXPIRED);
+    }
+
+    public static UnauthorizedException passkeyNotRecognized() {
+        return new UnauthorizedException("This passkey is not registered on this panel", PASSKEY_NOT_RECOGNIZED);
+    }
+
+    public static ForbiddenException passkeyAccountNotAuthorized() {
+        return new ForbiddenException("The account of this passkey has no access to the panel", PASSKEY_ACCOUNT_NOT_AUTHORIZED);
+    }
+
+    public static ConflictException passkeyAddressUnsupported() {
+        return new ConflictException("Passkeys need a Panel URL with a domain name, not an IP address", PASSKEY_ADDRESS_UNSUPPORTED);
     }
 }

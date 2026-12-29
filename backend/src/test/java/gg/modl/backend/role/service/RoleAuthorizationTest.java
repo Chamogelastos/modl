@@ -9,14 +9,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import gg.modl.backend.auth.ImmediateUnitOfWork;
+import gg.modl.backend.support.ImmediateUnitOfWork;
 import gg.modl.backend.infrastructure.exception.ForbiddenException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
+import gg.modl.backend.log.service.PanelActionAuditor;
+import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.role.data.StaffRole;
 import gg.modl.backend.role.repository.StaffRoleRepository;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.server.service.ServerTimestampService;
-import gg.modl.backend.settings.service.PunishmentTypeService;
+import gg.modl.backend.punishment.type.PunishmentTypeService;
 import gg.modl.backend.staff.data.Staff;
 import gg.modl.backend.staff.repository.StaffRepository;
 import gg.modl.backend.staff.service.StaffLookupCache;
@@ -25,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +40,7 @@ class RoleAuthorizationTest {
     private static final String HIGHER_AUTHORITY_MESSAGE =
         "You do not have authority over a role at or above your own level";
 
+    private final List<StaffRole> roles = new ArrayList<>();
     private StaffRoleRepository roleRepository;
     private StaffRepository staffRepository;
     private PunishmentTypeService punishmentTypeService;
@@ -56,13 +60,16 @@ class RoleAuthorizationTest {
         server = TestServers.server("server", ADMIN_EMAIL);
         server.setId("server-id");
         when(punishmentTypeService.getPunishmentTypes(server)).thenReturn(List.of());
+        when(roleRepository.findAllOrdered()).thenAnswer(invocation -> roles.stream()
+            .sorted(Comparator.comparingInt(StaffRole::getOrder))
+            .toList());
     }
 
     @Test
-    void minecraftPerformerMapsResolvedStaffRoleIdAndIdentity() {
+    void aStaffIdResolvesToItsRoleAndIdentity() {
         givenStaff("staff-mgr", "mgr@example.com", "mgr");
 
-        RoleAuthorization.PerformerAuthority performer = roleAuthorization.minecraftPerformer(server, "staff-mgr");
+        RoleAuthorization.PerformerAuthority performer = roleAuthorization.staffPerformer(server, "staff-mgr");
 
         assertTrue(performer.identified());
         assertFalse(performer.superAdmin());
@@ -70,22 +77,49 @@ class RoleAuthorizationTest {
     }
 
     @Test
-    void minecraftPerformerFlagsSuperAdminByEmail() {
+    void theStaffIdOfTheOwnerIsSuperAdmin() {
         givenStaff("staff-admin", ADMIN_EMAIL, null);
 
-        RoleAuthorization.PerformerAuthority performer = roleAuthorization.minecraftPerformer(server, "staff-admin");
+        RoleAuthorization.PerformerAuthority performer = roleAuthorization.staffPerformer(server, "staff-admin");
 
         assertTrue(performer.superAdmin());
         assertTrue(performer.identified());
     }
 
     @Test
-    void minecraftPerformerIsUnidentifiedForMissingOrBlankActor() {
+    void theStaffPerformerIsUnidentifiedForMissingOrBlankActor() {
         when(staffRepository.findById("ghost")).thenReturn(Optional.empty());
 
-        assertFalse(roleAuthorization.minecraftPerformer(server, null).identified());
-        assertFalse(roleAuthorization.minecraftPerformer(server, "  ").identified());
-        assertFalse(roleAuthorization.minecraftPerformer(server, "ghost").identified());
+        assertFalse(roleAuthorization.staffPerformer(server, null).identified());
+        assertFalse(roleAuthorization.staffPerformer(server, "  ").identified());
+        assertFalse(roleAuthorization.staffPerformer(server, "ghost").identified());
+    }
+
+    @Test
+    void aStaffIssuerResolvesToThatStaffMembersAuthority() {
+        givenStaff("staff-mgr", "mgr@example.com", "mgr");
+
+        RoleAuthorization.PerformerAuthority performer =
+            roleAuthorization.minecraftIssuerPerformer(server, MinecraftIssuer.of("staff-mgr", false));
+
+        assertTrue(performer.identified());
+        assertEquals("mgr", performer.roleId());
+        assertEquals("mgr@example.com", performer.email());
+    }
+
+    @Test
+    void theConsoleAndUnknownStaffHoldNoStaffManagementAuthority() {
+        when(staffRepository.findById("ghost")).thenReturn(Optional.empty());
+
+        RoleAuthorization.PerformerAuthority console = roleAuthorization.minecraftIssuerPerformer(server, MinecraftIssuer.of(null, true));
+        RoleAuthorization.PerformerAuthority ghost = roleAuthorization.minecraftIssuerPerformer(server, MinecraftIssuer.of("ghost", false));
+
+        assertFalse(console.identified());
+        assertFalse(ghost.identified());
+        assertThrows(ForbiddenException.class,
+            () -> roleAuthorization.requireStaffManage(server, console, PermissionService.ADMIN_STAFF_MANAGE_MEMBERS));
+        assertThrows(ForbiddenException.class,
+            () -> roleAuthorization.requireStaffManage(server, ghost, PermissionService.ADMIN_STAFF_MANAGE_MEMBERS));
     }
 
     @Test
@@ -100,6 +134,20 @@ class RoleAuthorizationTest {
         Staff owner = Staff.builder().email(ADMIN_EMAIL).roleId(RoleAuthorization.SUPER_ADMIN_ROLE_ID).build();
 
         assertEquals(RoleAuthorization.SUPER_ADMIN_ROLE_ID, RoleAuthorization.effectiveRoleId(server, owner));
+    }
+
+    @Test
+    void theOwnerIsSuperAdminWhateverRoleIsStored() {
+        assertEquals(RoleAuthorization.SUPER_ADMIN_ROLE_ID,
+            RoleAuthorization.effectiveRoleId(server, Staff.builder().email(ADMIN_EMAIL).roleId("helper").build()));
+        assertEquals(RoleAuthorization.SUPER_ADMIN_ROLE_ID,
+            RoleAuthorization.effectiveRoleId(server, Staff.builder().email(ADMIN_EMAIL).build()));
+    }
+
+    @Test
+    void everyoneElseKeepsTheStoredRole() {
+        assertEquals("helper",
+            RoleAuthorization.effectiveRoleId(server, Staff.builder().email("helper@example.com").roleId("helper").build()));
     }
 
     @Test
@@ -166,7 +214,7 @@ class RoleAuthorizationTest {
     void requireStaffManageDeniesResolvedPerformerWithNullRoleId() {
         givenStaff("staff-null-role", "orphan@example.com", null);
         RoleAuthorization.PerformerAuthority performer =
-            roleAuthorization.minecraftPerformer(server, "staff-null-role");
+            roleAuthorization.staffPerformer(server, "staff-null-role");
         assertTrue(performer.identified());
         assertNull(performer.roleId());
 
@@ -199,7 +247,7 @@ class RoleAuthorizationTest {
         StaffRole helper = givenRole("helper", 3, "ticket.view.all", "ticket.reply.all", "appeal.modify");
 
         RoleAuthorization.PerformerAuthority performer =
-            roleAuthorization.minecraftPerformer(server, "staff-mgr");
+            roleAuthorization.staffPerformer(server, "staff-mgr");
         boolean updated = roleService().updateRolePermissions(
             server, "helper", helper.getPermissions(), performer);
 
@@ -214,7 +262,7 @@ class RoleAuthorizationTest {
         StaffRole higher = givenRole("higher", 1, "ticket.reply.all");
 
         RoleAuthorization.PerformerAuthority performer =
-            roleAuthorization.minecraftPerformer(server, "staff-mgr");
+            roleAuthorization.staffPerformer(server, "staff-mgr");
         RoleService roleService = roleService();
 
         ForbiddenException peerError = assertThrows(ForbiddenException.class,
@@ -230,7 +278,7 @@ class RoleAuthorizationTest {
     void effectivePermissionIdsExpandSettingsViewIntoItsSubPermissions() {
         givenRole("admin", 1, PermissionService.ADMIN_SETTINGS_VIEW);
 
-        List<String> effective = roleAuthorization.effectivePermissionIds(server, staffPerformer("admin"));
+        List<String> effective = roleAuthorization.effectivePermissionIds(server, performerWithRole("admin"));
 
         assertTrue(effective.contains(PermissionService.ADMIN_SETTINGS_VIEW));
         assertTrue(effective.contains("admin.settings.view.content"));
@@ -251,7 +299,7 @@ class RoleAuthorizationTest {
     void effectivePermissionIdsDropStoredSuperAdminOnlyPermissionWithoutMigration() {
         givenRole("admin", 1, PermissionService.ADMIN_AUDIT_ROLLBACK, "ticket.view.all");
 
-        List<String> effective = roleAuthorization.effectivePermissionIds(server, staffPerformer("admin"));
+        List<String> effective = roleAuthorization.effectivePermissionIds(server, performerWithRole("admin"));
 
         assertFalse(effective.contains(PermissionService.ADMIN_AUDIT_ROLLBACK));
         assertTrue(effective.contains("ticket.view.all"));
@@ -285,9 +333,75 @@ class RoleAuthorizationTest {
         givenRole("admin", 1);
         StaffRole helper = givenRole("helper", 3);
 
-        assertThrows(ForbiddenException.class, () -> roleAuthorization.assertGrantableRoleId(server, staffPerformer("mgr"), "peer"));
-        assertThrows(ForbiddenException.class, () -> roleAuthorization.assertGrantableRoleId(server, staffPerformer("mgr"), "admin"));
-        assertEquals(helper, roleAuthorization.assertGrantableRoleId(server, staffPerformer("mgr"), "helper"));
+        assertThrows(ForbiddenException.class, () -> roleAuthorization.assertGrantableRoleId(server, performerWithRole("mgr"), "peer"));
+        assertThrows(ForbiddenException.class, () -> roleAuthorization.assertGrantableRoleId(server, performerWithRole("mgr"), "admin"));
+        assertEquals(helper, roleAuthorization.assertGrantableRoleId(server, performerWithRole("mgr"), "helper"));
+    }
+
+    @Test
+    void aRoleWithAPermissionThePerformerLacksCannotBeGranted() {
+        givenRole("mgr", 1, PermissionService.ADMIN_STAFF_MANAGE_MEMBERS, "ticket.view.all");
+        givenRole("mod", 2, "ticket.view.all", PermissionService.PUNISHMENT_MODIFY);
+
+        ForbiddenException error = assertThrows(ForbiddenException.class,
+            () -> roleAuthorization.assertGrantableRoleId(server, performerWithRole("mgr"), "mod"));
+
+        assertEquals("ROLE_PERMISSION_NOT_HELD", error.getMachineCode());
+        assertEquals("Your role does not have the permission " + PermissionService.PUNISHMENT_MODIFY, error.getMessage());
+    }
+
+    @Test
+    void aPermissionHeldThroughItsParentOrNoLongerInTheCatalogBlocksNoGrant() {
+        givenRole("mgr", 1, PermissionService.ADMIN_STAFF_MANAGE, PermissionService.PUNISHMENT_MODIFY);
+        StaffRole mod = givenRole("mod", 2, PermissionService.PUNISHMENT_MODIFY_NOTE,
+            PermissionService.punishmentApplyPermissionId(99), PermissionService.ADMIN_AUDIT_ROLLBACK);
+
+        assertEquals(mod, roleAuthorization.assertGrantableRoleId(server, performerWithRole("mgr"), "mod"));
+    }
+
+    @Test
+    void aStaffMemberWithMoreThanThePerformersPermissionsCanBeRemovedButNotGivenAnotherAccount() {
+        givenRole("mgr", 1, PermissionService.ADMIN_STAFF_MANAGE_MEMBERS);
+        givenRole("mod", 2, PermissionService.PUNISHMENT_MODIFY);
+        Staff mod = Staff.builder().email("mod@example.com").roleId("mod").build();
+
+        assertDoesNotThrow(() -> roleAuthorization.assertCanActOnStaff(server, performerWithRole("mgr"), mod));
+        ForbiddenException error = assertThrows(ForbiddenException.class,
+            () -> roleAuthorization.assertCanAssignMinecraftPlayer(server, performerWithRole("mgr"), mod));
+        assertEquals("ROLE_PERMISSION_NOT_HELD", error.getMachineCode());
+        assertDoesNotThrow(() -> roleAuthorization.assertCanAssignMinecraftPlayer(server, ownerPerformer(), mod));
+    }
+
+    @Test
+    void theRightsAnswerWhatTheAssertsEnforce() {
+        givenRole(RoleAuthorization.SUPER_ADMIN_ROLE_ID, 0);
+        givenRole("mgr", 1, PermissionService.ADMIN_STAFF_MANAGE_MEMBERS, "ticket.view.all");
+        givenRole("mod", 2, PermissionService.PUNISHMENT_MODIFY);
+        givenRole("helper", 3, "ticket.view.all");
+        Staff mod = Staff.builder().email("mod@example.com").roleId("mod").build();
+        Staff owner = Staff.builder().email(ADMIN_EMAIL).roleId("helper").build();
+
+        StaffRights manager = roleAuthorization.rightsOf(server, performerWithRole("mgr"));
+        assertEquals(List.of("helper"), manager.grantableRoles().stream().map(StaffRole::getId).toList());
+        assertTrue(manager.mayGrant("helper"));
+        assertFalse(manager.mayGrant("mod"));
+        assertFalse(manager.mayGrant("deleted"));
+        assertTrue(manager.mayActOn(mod));
+        assertFalse(manager.mayAssignMinecraftPlayer(mod));
+        assertFalse(manager.mayActOn(owner));
+        assertTrue(manager.mayRevokeInvitation("mod"));
+        assertFalse(manager.mayRevokeInvitation("mgr"));
+
+        StaffRights ownerRights = roleAuthorization.rightsOf(server, ownerPerformer());
+        assertEquals(List.of("mgr", "mod", "helper"), ownerRights.grantableRoles().stream().map(StaffRole::getId).toList());
+        assertFalse(ownerRights.mayActOn(owner));
+        assertTrue(ownerRights.mayAssignMinecraftPlayer(owner));
+
+        StaffRights nobody = roleAuthorization.rightsOf(server, RoleAuthorization.PerformerAuthority.unidentified());
+        assertEquals(List.of(), nobody.grantableRoles());
+        assertFalse(nobody.mayActOn(mod));
+        assertFalse(nobody.mayAssignMinecraftPlayer(mod));
+        assertFalse(nobody.mayRevokeInvitation("helper"));
     }
 
     @Test
@@ -301,8 +415,8 @@ class RoleAuthorizationTest {
         givenRole("peer", 2);
         givenRole("helper", 3);
 
-        assertThrows(ForbiddenException.class, () -> roleAuthorization.assertCanRevokeInvitation(server, staffPerformer("mgr"), "peer"));
-        assertDoesNotThrow(() -> roleAuthorization.assertCanRevokeInvitation(server, staffPerformer("mgr"), "helper"));
+        assertThrows(ForbiddenException.class, () -> roleAuthorization.assertCanRevokeInvitation(server, performerWithRole("mgr"), "peer"));
+        assertDoesNotThrow(() -> roleAuthorization.assertCanRevokeInvitation(server, performerWithRole("mgr"), "helper"));
         assertDoesNotThrow(() -> roleAuthorization.assertCanRevokeInvitation(server, ownerPerformer(), "peer"));
     }
 
@@ -310,7 +424,7 @@ class RoleAuthorizationTest {
     void invitationsForADeletedRoleCanBeRevokedByAnyIdentifiedManager() {
         givenRole("mgr", 2, PermissionService.ADMIN_STAFF_MANAGE_MEMBERS);
 
-        assertDoesNotThrow(() -> roleAuthorization.assertCanRevokeInvitation(server, staffPerformer("mgr"), "deleted"));
+        assertDoesNotThrow(() -> roleAuthorization.assertCanRevokeInvitation(server, performerWithRole("mgr"), "deleted"));
         assertThrows(ForbiddenException.class, () -> roleAuthorization.assertCanRevokeInvitation(
             server, RoleAuthorization.PerformerAuthority.unidentified(), "deleted"));
     }
@@ -319,7 +433,7 @@ class RoleAuthorizationTest {
         return new RoleAuthorization.PerformerAuthority(ADMIN_EMAIL, null, true, true);
     }
 
-    private RoleAuthorization.PerformerAuthority staffPerformer(String roleId) {
+    private static RoleAuthorization.PerformerAuthority performerWithRole(String roleId) {
         return new RoleAuthorization.PerformerAuthority("staff@example.com", roleId, false, true);
     }
 
@@ -331,6 +445,8 @@ class RoleAuthorizationTest {
             roleAuthorization,
             mock(RankLocks.class),
             serverTimestampService,
+            mock(RealtimeEventPublisher.class),
+            mock(PanelActionAuditor.class),
             new ImmediateUnitOfWork(),
             Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
     }
@@ -346,7 +462,9 @@ class RoleAuthorizationTest {
             .name(roleId)
             .order(order)
             .permissions(new ArrayList<>(List.of(permissions)))
+            .updatedAt(Instant.EPOCH)
             .build();
+        roles.add(role);
         when(roleRepository.findById(roleId)).thenReturn(Optional.of(role));
         when(roleRepository.findByIdForUpdate(roleId)).thenReturn(Optional.of(role));
         return role;
@@ -376,5 +494,24 @@ class RoleAuthorizationTest {
 
         assertFalse(RoleAuthorization.roleGrants(parentOnly, PermissionService.TICKET_VIEW_ALL_NOTES));
         assertTrue(RoleAuthorization.roleGrants(explicit, PermissionService.TICKET_VIEW_ALL_NOTES));
+    }
+
+    @Test
+    void theSuperAdminRoleIsRecognisedByItsIdAlone() {
+        StaffRole namedLikeSuperAdmin = StaffRole.builder()
+            .id("custom-x")
+            .name(RoleAuthorization.SUPER_ADMIN_ROLE_NAME)
+            .permissions(List.of())
+            .build();
+        StaffRole builtIn = StaffRole.builder()
+            .id(RoleAuthorization.SUPER_ADMIN_ROLE_ID)
+            .name("Renamed")
+            .permissions(List.of())
+            .build();
+
+        assertFalse(RoleAuthorization.isSuperAdminRole(namedLikeSuperAdmin));
+        assertFalse(RoleAuthorization.roleGrants(namedLikeSuperAdmin, PermissionService.TICKET_VIEW_ALL));
+        assertTrue(RoleAuthorization.isSuperAdminRole(builtIn));
+        assertTrue(RoleAuthorization.roleGrants(builtIn, PermissionService.TICKET_VIEW_ALL));
     }
 }

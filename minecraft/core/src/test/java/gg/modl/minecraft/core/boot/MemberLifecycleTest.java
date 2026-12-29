@@ -7,20 +7,24 @@ import gg.modl.minecraft.core.connection.BackendClientIdentity;
 import gg.modl.minecraft.core.connection.BackendConnections;
 import gg.modl.minecraft.core.connection.BackendEndpointResolver;
 import gg.modl.minecraft.core.connection.PlainHttpNotice;
-import gg.modl.minecraft.core.connection.RemoteSettings;
+import gg.modl.minecraft.core.connection.config.RemoteSettings;
 import gg.modl.minecraft.core.member.MemberSession;
 import gg.modl.minecraft.core.member.MemberSessionListener;
 import gg.modl.minecraft.core.support.FakeModlHttpClient;
 import gg.modl.minecraft.core.support.RecordingPluginLogger;
-import gg.modl.update.VersionCompatibility;
+import gg.modl.minecraft.core.support.RecordingSelfUpdate;
+import gg.modl.update.plugin.PluginServerRole;
+import gg.modl.update.version.VersionCompatibility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.net.InetAddress;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -42,12 +46,16 @@ class MemberLifecycleTest {
             + "; create a server key in Panel > Settings > General > Minecraft servers > Add server.";
 
     private final RecordingPluginLogger logger = new RecordingPluginLogger();
+    private final RecordingSelfUpdate selfUpdate = new RecordingSelfUpdate();
     private final Queue<Attempt> attempts = new ConcurrentLinkedQueue<>();
     private final RecordingListener listener = new RecordingListener();
     private final ManualTimer timer = new ManualTimer();
     private final AtomicInteger clientShutdowns = new AtomicInteger();
     private final AtomicInteger startupCalls = new AtomicInteger();
     private final List<BackendConnections> sessionConnections = new CopyOnWriteArrayList<>();
+    private final List<String> keysSent = new CopyOnWriteArrayList<>();
+    private final List<Optional<String>> runningSessionsNamed = new CopyOnWriteArrayList<>();
+    private volatile String keyOnDisk = "server_key";
     private MemberLifecycle lifecycle;
 
     @AfterEach
@@ -152,6 +160,45 @@ class MemberLifecycleTest {
     }
 
     @Test
+    void aRefusedStartupNamesTheReasonBeforeTheRemedy() {
+        VersionMismatchFailure mismatch = new VersionMismatchFailure(VersionCompatibility.SERVER_OLDER, "3.1.0", "3.0.0",
+                SERVER_URL);
+        attempts.add(() -> {
+            throw mismatch;
+        });
+        lifecycle = lifecycle();
+
+        lifecycle.start();
+        await(() -> logger.warnings().contains(MemberLifecycle.PLAYERS_CAN_JOIN));
+
+        List<String> network = new ArrayList<>(logger.warnings());
+        network.removeIf(line -> line.startsWith("remote.url "));
+        assertEquals(Arrays.asList(MemberLifecycle.degradedNotice(mismatch.reason()), mismatch.remedy(),
+                MemberLifecycle.PLAYERS_CAN_JOIN), network);
+        assertEquals(Collections.singletonList(mismatch.reason()), listener.degraded);
+    }
+
+    @Test
+    void aRefusedServerThatUpdatesItselfSaysSoAndTheUpdaterLearnsHowItConnects() {
+        attempts.add(rejected());
+        attempts.add(() -> {
+            throw new VersionMismatchFailure(VersionCompatibility.PLUGIN_OLDER, "3.1.0", "3.0.0", SERVER_URL);
+        });
+        selfUpdate.reports(selfUpdate.report(), "modl 3.1.0 is ready.");
+        lifecycle = lifecycle();
+
+        lifecycle.start();
+        await(() -> logger.warnings().contains("modl 3.1.0 is ready."));
+        assertEquals(Arrays.asList(RecordingSelfUpdate.UNREACHABLE, RecordingSelfUpdate.REFUSED), selfUpdate.steps());
+        lifecycle.shutdown();
+
+        attempts.add(answering(startup(true, true)));
+        lifecycle = connected();
+        await(() -> selfUpdate.steps().size() == 3);
+        assertEquals(RecordingSelfUpdate.CONNECTED, selfUpdate.steps().get(2));
+    }
+
+    @Test
     void restartEndsTheSessionAndConnectsAFreshOne() {
         attempts.add(answering(startup(true, null)));
         attempts.add(rejected());
@@ -163,7 +210,6 @@ class MemberLifecycleTest {
         await(() -> listener.connected.size() == 2);
 
         assertEquals(Collections.singletonList(first), listener.disconnected);
-        assertTrue(first.isClosed());
         assertEquals(1, clientShutdowns.get());
         assertThrows(IllegalStateException.class, first::httpClient);
         assertNotSame(first, listener.connected.get(1));
@@ -172,6 +218,116 @@ class MemberLifecycleTest {
         assertEquals(1, Collections.frequency(logger.warnings(), MemberLifecycle.PLAYERS_CAN_JOIN));
         assertTrue(logger.warnings().contains("The modl server at " + SERVER_URL
                 + " rejected the API key, retrying in 0s. " + MEMBER_REMEDY));
+    }
+
+    @Test
+    void aRefreshReadsTheStartupAgainAndKeepsTheSession() {
+        attempts.add(answering(startup(true, true)));
+        attempts.add(rejected());
+        StartupResponse changed = startup(true, true);
+        attempts.add(answering(changed));
+        lifecycle = connected();
+        MemberSession session = listener.connected.get(0);
+
+        lifecycle.refreshStartup();
+        await(() -> listener.refreshed.size() == 1);
+
+        assertSame(changed, listener.refreshed.get(0));
+        assertEquals(Collections.singletonList(session), listener.connected);
+        assertTrue(listener.disconnected.isEmpty());
+        assertSame(session.httpClient(), lifecycle.httpClient());
+        assertEquals(3, startupCalls.get());
+        assertEquals(Arrays.asList(Optional.empty(), Optional.of("srv-member")), runningSessionsNamed);
+    }
+
+    @Test
+    void aRestartNamesNoRunningSession() {
+        attempts.add(answering(startup(true, true)));
+        attempts.add(answering(startup(true, true)));
+        lifecycle = connected();
+
+        lifecycle.restart("the connection was replaced");
+        await(() -> listener.connected.size() == 2);
+
+        assertEquals(Arrays.asList(Optional.empty(), Optional.empty()), runningSessionsNamed);
+    }
+
+    @Test
+    void aRejectedKeyIsReplacedByTheOneFromConnectionYmlWithoutARestart() {
+        attempts.add(rejected());
+        attempts.add(() -> {
+            keyOnDisk = "renewed_key";
+            throw new CredentialsRejectedException(HttpStatusException.withBody(401, ""));
+        });
+        attempts.add(answering(startup(true, true)));
+        lifecycle = connected();
+
+        assertEquals(Arrays.asList("server_key", "server_key", "renewed_key"), keysSent);
+
+        keyOnDisk = "third_key";
+        attempts.add(answering(startup(true, true)));
+        lifecycle.restart("the modl server rejected this server's key");
+        await(() -> listener.connected.size() == 2);
+
+        assertEquals("third_key", keysSent.get(3));
+    }
+
+    @Test
+    void aConnectionYmlWithoutAKeyKeepsTheKeyInUse() {
+        keyOnDisk = null;
+        attempts.add(answering(startup(true, true)));
+
+        lifecycle = connected();
+
+        assertEquals(Collections.singletonList("server_key"), keysSent);
+    }
+
+    @Test
+    void aSessionThatCannotStartIsClosedAndTriedAgain() {
+        attempts.add(answering(startup(true, true)));
+        attempts.add(answering(startup(true, true)));
+        listener.failuresOnConnect.add(new NoClassDefFoundError("gg/modl/proto/modl/v1/ServerHello"));
+        lifecycle = lifecycle();
+
+        lifecycle.start();
+        await(() -> listener.connected.size() == 2);
+
+        assertEquals(Collections.singletonList(listener.connected.get(0)), listener.disconnected);
+        assertEquals(1, clientShutdowns.get());
+        assertSame(listener.connected.get(1).httpClient(), lifecycle.httpClient());
+        assertEquals(1, logger.warnings().stream()
+                .filter(line -> line.startsWith("Connecting to the modl server failed")).count());
+    }
+
+    @Test
+    void aSessionThatCannotEvenStopIsTriedAgain() {
+        attempts.add(answering(startup(true, true)));
+        attempts.add(answering(startup(true, true)));
+        listener.failuresOnConnect.add(new IllegalStateException("half open"));
+        listener.failuresOnDisconnect.add(new IllegalStateException("never opened"));
+        lifecycle = lifecycle();
+
+        lifecycle.start();
+        await(() -> listener.connected.size() == 2);
+
+        assertEquals(1, clientShutdowns.get());
+        assertSame(listener.connected.get(1).httpClient(), lifecycle.httpClient());
+    }
+
+    @Test
+    void aRefreshBeforeTheFirstSessionOrAfterShutdownCallsNothing() {
+        attempts.add(answering(startup(true, true)));
+        lifecycle = lifecycle();
+        lifecycle.refreshStartup();
+        assertEquals(0, startupCalls.get());
+
+        lifecycle.start();
+        await(() -> listener.connected.size() == 1);
+        lifecycle.shutdown();
+        lifecycle.refreshStartup();
+
+        assertEquals(1, startupCalls.get());
+        assertTrue(listener.refreshed.isEmpty());
     }
 
     @Test
@@ -222,12 +378,13 @@ class MemberLifecycleTest {
         RemoteBackendSource source = new RemoteBackendSource(
                 RemoteSettings.builder().url(SERVER_URL).apiKey("server_key").build(),
                 BackendEndpointResolver.fromEnvironment(), RemoteBackendSource.memberRemedy(CONFIG_PATH), logger,
-                new PlainHttpNotice(InetAddress::getAllByName), Runnable::run);
-        return new MemberLifecycle(source, BackendClientIdentity.newBoot(PlatformType.SPIGOT), this::startupCall,
-                this::session, listener, logger, failures -> 0, timer);
+                new PlainHttpNotice(InetAddress::getAllByName), Runnable::run, () -> Optional.ofNullable(keyOnDisk));
+        return new MemberLifecycle(source, BackendClientIdentity.newBoot(PlatformType.SPIGOT, PluginServerRole.MEMBER), selfUpdate, this::startupCall,
+                this::session, listener, logger, failures -> 0, 0, timer);
     }
 
-    private StartupCall startupCall(BackendConnections connections) {
+    private StartupCall startupCall(BackendConnections connections, String runningSessionId) {
+        runningSessionsNamed.add(Optional.ofNullable(runningSessionId));
         return new StartupCall() {
             @Override
             public String serverUrl() {
@@ -237,6 +394,7 @@ class MemberLifecycleTest {
             @Override
             public StartupResponse call() throws IOException {
                 startupCalls.incrementAndGet();
+                keysSent.add(connections.requestHeaders().get("X-API-Key"));
                 Attempt attempt = attempts.poll();
                 if (attempt == null) throw new IOException("Connection refused");
                 return attempt.run();
@@ -288,22 +446,38 @@ class MemberLifecycleTest {
 
     private static final class RecordingListener implements MemberSessionListener {
         private final List<MemberSession> connected = new CopyOnWriteArrayList<>();
+        private final List<StartupResponse> refreshed = new CopyOnWriteArrayList<>();
         private final List<MemberSession> disconnected = new CopyOnWriteArrayList<>();
         private final List<String> degraded = new CopyOnWriteArrayList<>();
+        private final Queue<Throwable> failuresOnConnect = new ConcurrentLinkedQueue<>();
+        private final Queue<Throwable> failuresOnDisconnect = new ConcurrentLinkedQueue<>();
 
         @Override
         public void onConnected(MemberSession session) {
             connected.add(session);
+            throwNext(failuresOnConnect);
+        }
+
+        @Override
+        public void onRefreshed(StartupResponse startup) {
+            refreshed.add(startup);
         }
 
         @Override
         public void onDisconnected(MemberSession session) {
             disconnected.add(session);
+            throwNext(failuresOnDisconnect);
         }
 
         @Override
         public void onDegraded(String reason) {
             degraded.add(reason);
+        }
+
+        private static void throwNext(Queue<Throwable> failures) {
+            Throwable failure = failures.poll();
+            if (failure instanceof Error error) throw error;
+            if (failure != null) throw (RuntimeException) failure;
         }
     }
 

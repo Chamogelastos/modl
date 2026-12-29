@@ -1,15 +1,15 @@
 package gg.modl.backend.database.sql;
 
-import gg.modl.backend.player.data.punishment.PunishmentIssuerKind;
+import gg.modl.backend.punishment.data.PunishmentIssuerKind;
 import gg.modl.backend.audit.data.AuditLog;
 import gg.modl.backend.database.InsertIfAbsent;
 import gg.modl.backend.database.Upserts;
 import gg.modl.backend.instance.repository.JooqInstanceRepository;
 import gg.modl.backend.log.repository.JooqAuditLogRepository;
-import gg.modl.backend.player.data.punishment.Punishment;
-import gg.modl.backend.player.data.punishment.PunishmentEvidence;
-import gg.modl.backend.player.data.punishment.PunishmentNote;
-import gg.modl.backend.player.data.punishment.ResolvedCategory;
+import gg.modl.backend.punishment.data.Punishment;
+import gg.modl.backend.punishment.data.PunishmentEvidence;
+import gg.modl.backend.punishment.data.PunishmentNote;
+import gg.modl.backend.punishment.data.ResolvedCategory;
 import gg.modl.backend.player.repository.PlayerRepositories;
 import gg.modl.backend.support.sql.SqlTestDatabase;
 import gg.modl.backend.ticket.data.Ticket;
@@ -17,6 +17,7 @@ import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.data.TicketStatus;
 import gg.modl.backend.ticket.repository.JooqTicketRepository;
+import gg.modl.backend.ticket.service.TicketLifecycle;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -98,7 +99,7 @@ enum CrashWorkload {
         void claim(String serverName) {
             InsertIfAbsent insertIfAbsent = database.insertIfAbsent();
             Upserts upserts = database.upserts();
-            JooqInstanceRepository instance = new JooqInstanceRepository(database.dsl(), insertIfAbsent, upserts);
+            JooqInstanceRepository instance = new JooqInstanceRepository(database.dsl(), insertIfAbsent, upserts, database.dialect());
             database.unitOfWork().write(() -> {
                 instance.ensure(serverName, SqlTestDatabase.START);
                 instance.claim(OWNER_EMAIL, null, SqlTestDatabase.START);
@@ -139,7 +140,9 @@ enum CrashWorkload {
                         .created(SqlTestDatabase.START)
                         .build(), SqlTestDatabase.START);
                 }
-                tickets.closeIfUnlocked(List.of(id), SqlTestDatabase.START);
+                Ticket open = tickets.findById(id).orElseThrow();
+                tickets.updateHeader(id, open.getVersion(), TicketLifecycle.change(open.getType(), open.getAppealWorkflowStatus(),
+                    TicketStatus.CLOSED, SqlTestDatabase.START).build());
                 recordIssued(id);
                 beforeCommit.run();
             });

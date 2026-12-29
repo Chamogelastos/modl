@@ -11,12 +11,17 @@ public interface MinecraftCreateTicketRequestOrBuilder extends
     com.google.protobuf.MessageOrBuilder {
 
   /**
-   * <code>string creator_uuid = 1 [json_name = "creatorUuid", (.buf.validate.field) = { ... }</code>
+   * <code>optional string creator_uuid = 1 [json_name = "creatorUuid", (.buf.validate.field) = { ... }</code>
+   * @return Whether the creatorUuid field is set.
+   */
+  boolean hasCreatorUuid();
+  /**
+   * <code>optional string creator_uuid = 1 [json_name = "creatorUuid", (.buf.validate.field) = { ... }</code>
    * @return The creatorUuid.
    */
   java.lang.String getCreatorUuid();
   /**
-   * <code>string creator_uuid = 1 [json_name = "creatorUuid", (.buf.validate.field) = { ... }</code>
+   * <code>optional string creator_uuid = 1 [json_name = "creatorUuid", (.buf.validate.field) = { ... }</code>
    * @return The bytes for creatorUuid.
    */
   com.google.protobuf.ByteString
@@ -219,4 +224,46 @@ public interface MinecraftCreateTicketRequestOrBuilder extends
    */
   com.google.protobuf.ByteString
       getReplayUrlBytes();
+
+  /**
+   * <code>optional string automated_source = 13 [json_name = "automatedSource", (.buf.validate.field) = { ... }</code>
+   * @return Whether the automatedSource field is set.
+   */
+  boolean hasAutomatedSource();
+  /**
+   * <code>optional string automated_source = 13 [json_name = "automatedSource", (.buf.validate.field) = { ... }</code>
+   * @return The automatedSource.
+   */
+  java.lang.String getAutomatedSource();
+  /**
+   * <code>optional string automated_source = 13 [json_name = "automatedSource", (.buf.validate.field) = { ... }</code>
+   * @return The bytes for automatedSource.
+   */
+  com.google.protobuf.ByteString
+      getAutomatedSourceBytes();
+
+  /**
+   * <code>repeated string voice_clip_ids = 14 [json_name = "voiceClipIds", (.buf.validate.field) = { ... }</code>
+   * @return A list containing the voiceClipIds.
+   */
+  java.util.List<java.lang.String>
+      getVoiceClipIdsList();
+  /**
+   * <code>repeated string voice_clip_ids = 14 [json_name = "voiceClipIds", (.buf.validate.field) = { ... }</code>
+   * @return The count of voiceClipIds.
+   */
+  int getVoiceClipIdsCount();
+  /**
+   * <code>repeated string voice_clip_ids = 14 [json_name = "voiceClipIds", (.buf.validate.field) = { ... }</code>
+   * @param index The index of the element to return.
+   * @return The voiceClipIds at the given index.
+   */
+  java.lang.String getVoiceClipIds(int index);
+  /**
+   * <code>repeated string voice_clip_ids = 14 [json_name = "voiceClipIds", (.buf.validate.field) = { ... }</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the voiceClipIds at the given index.
+   */
+  com.google.protobuf.ByteString
+      getVoiceClipIdsBytes(int index);
 }

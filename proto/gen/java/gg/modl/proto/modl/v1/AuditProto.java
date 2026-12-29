@@ -32,11 +32,6 @@ public final class AuditProto extends com.google.protobuf.GeneratedFile {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_modl_v1_RollbackRequest_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_DateRangeRollbackRequest_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_DateRangeRollbackRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_modl_v1_BulkPunishmentActionRequest_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -97,6 +92,11 @@ public final class AuditProto extends com.google.protobuf.GeneratedFile {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_modl_v1_AuditPunishmentsResponse_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_modl_v1_AuditPunishmentStaffResponse_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_modl_v1_AuditPunishmentStaffResponse_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_modl_v1_AuditPunishmentTypesResponse_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -117,11 +117,6 @@ public final class AuditProto extends com.google.protobuf.GeneratedFile {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_modl_v1_AuditBulkOperationResponse_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_modl_v1_AuditDatabaseTableResponse_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_modl_v1_AuditDatabaseTableResponse_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_modl_v1_PanelLogResponse_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -141,126 +136,117 @@ public final class AuditProto extends com.google.protobuf.GeneratedFile {
   static {
     java.lang.String[] descriptorData = {
       "\n\023modl/v1/audit.proto\022\007modl.v1\032\033buf/vali" +
-      "date/validate.proto\032\034google/protobuf/str" +
-      "uct.proto\032\037google/protobuf/timestamp.pro" +
-      "to\"9\n\017RollbackRequest\022\033\n\006reason\030\001 \001(\tH\000R" +
-      "\006reason\210\001\001B\t\n\007_reason\"\264\001\n\030DateRangeRollb" +
-      "ackRequest\0229\n\nstart_date\030\001 \001(\0132\032.google." +
-      "protobuf.TimestampR\tstartDate\0225\n\010end_dat" +
-      "e\030\002 \001(\0132\032.google.protobuf.TimestampR\007end" +
-      "Date\022\033\n\006reason\030\003 \001(\tH\000R\006reason\210\001\001B\t\n\007_re" +
-      "ason\"\264\001\n\033BulkPunishmentActionRequest\022-\n\r" +
-      "type_ordinals\030\001 \003(\005B\010\272H\005\222\001\002\020@R\014typeOrdin" +
-      "als\022\026\n\006reason\030\002 \001(\tR\006reason\022:\n\017new_durat" +
-      "ion_ms\030\003 \001(\003B\r\272H\n\"\010\030\200\360\246\234\271\226\007H\000R\rnewDurati" +
-      "onMs\210\001\001B\022\n\020_new_duration_ms\"\302\002\n\030StaffPer" +
-      "formanceResponse\022\016\n\002id\030\001 \001(\tR\002id\022\032\n\010user" +
-      "name\030\002 \001(\tR\010username\022\022\n\004role\030\003 \001(\tR\004role" +
-      "\022#\n\rtotal_actions\030\004 \001(\005R\014totalActions\022)\n" +
-      "\020ticket_responses\030\005 \001(\005R\017ticketResponses" +
-      "\022-\n\022punishments_issued\030\006 \001(\005R\021punishment" +
-      "sIssued\022*\n\021avg_response_time\030\007 \001(\005R\017avgR" +
-      "esponseTime\022;\n\013last_active\030\010 \001(\0132\032.googl" +
-      "e.protobuf.TimestampR\nlastActive\"\320\013\n\024Sta" +
-      "ffDetailsResponse\022\032\n\010username\030\001 \001(\tR\010use" +
-      "rname\022\026\n\006period\030\002 \001(\tR\006period\022P\n\013punishm" +
-      "ents\030\003 \003(\0132..modl.v1.StaffDetailsRespons" +
-      "e.PunishmentDetailR\013punishments\022D\n\007ticke" +
-      "ts\030\004 \003(\0132*.modl.v1.StaffDetailsResponse." +
-      "TicketDetailR\007tickets\022R\n\016daily_activity\030" +
-      "\005 \003(\0132+.modl.v1.StaffDetailsResponse.Dai" +
-      "lyActivityR\rdailyActivity\022q\n\031punishment_" +
-      "type_breakdown\030\006 \003(\01325.modl.v1.StaffDeta" +
-      "ilsResponse.PunishmentTypeBreakdownR\027pun" +
-      "ishmentTypeBreakdown\022?\n\007summary\030\010 \001(\0132%." +
-      "modl.v1.StaffDetailsResponse.SummaryR\007su" +
-      "mmary\032\213\003\n\020PunishmentDetail\022\016\n\002id\030\001 \001(\tR\002" +
-      "id\022\033\n\tplayer_id\030\002 \001(\tR\010playerId\022\037\n\013playe" +
-      "r_name\030\003 \001(\tR\nplayerName\022\022\n\004type\030\004 \001(\tR\004" +
-      "type\022\026\n\006reason\030\005 \001(\tR\006reason\022\032\n\010duration" +
-      "\030\006 \001(\tR\010duration\0222\n\006issued\030\007 \001(\0132\032.googl" +
-      "e.protobuf.TimestampR\006issued\022\037\n\013rolled_b" +
-      "ack\030\t \001(\010R\nrolledBack\0222\n\022effective_categ" +
-      "ory\030\n \001(\tH\000R\021effectiveCategory\210\001\001\0223\n\005pha" +
-      "se\030\013 \001(\0162\035.modl.v1.AuditPunishmentPhaseR" +
-      "\005phaseB\025\n\023_effective_categoryJ\004\010\010\020\tR\006act" +
-      "ive\032\322\001\n\014TicketDetail\022\016\n\002id\030\001 \001(\tR\002id\022\030\n\007" +
-      "subject\030\002 \001(\tR\007subject\022\032\n\010category\030\003 \001(\t" +
-      "R\010category\022\026\n\006status\030\004 \001(\tR\006status\022?\n\rla" +
-      "st_activity\030\005 \001(\0132\032.google.protobuf.Time" +
-      "stampR\014lastActivity\022#\n\rresponse_time\030\006 \001" +
-      "(\005R\014responseTime\032o\n\rDailyActivity\022\022\n\004dat" +
-      "e\030\001 \001(\tR\004date\022 \n\013punishments\030\002 \001(\005R\013puni" +
-      "shments\022\030\n\007tickets\030\003 \001(\005R\007ticketsJ\004\010\004\020\005R" +
-      "\010evidence\032C\n\027PunishmentTypeBreakdown\022\022\n\004" +
-      "type\030\001 \001(\tR\004type\022\024\n\005count\030\002 \001(\005R\005count\032\262" +
-      "\001\n\007Summary\022+\n\021total_punishments\030\001 \001(\005R\020t" +
-      "otalPunishments\022#\n\rtotal_tickets\030\002 \001(\005R\014" +
-      "totalTickets\022*\n\021avg_response_time\030\003 \001(\005R" +
-      "\017avgResponseTime\022)\n\020evidence_uploads\030\004 \001" +
-      "(\005R\017evidenceUploadsJ\004\010\007\020\010R\020evidence_uplo" +
-      "ads\"\351\006\n\017AuditPunishment\022\016\n\002id\030\001 \001(\tR\002id\022" +
-      "\033\n\tplayer_id\030\002 \001(\tR\010playerId\022\037\n\013player_n" +
-      "ame\030\003 \001(\tR\nplayerName\022\022\n\004type\030\004 \001(\tR\004typ" +
-      "e\022!\n\014type_ordinal\030\005 \001(\005R\013typeOrdinal\022\032\n\010" +
-      "category\030\006 \001(\tR\010category\022\035\n\nstaff_name\030\007" +
-      " \001(\tR\tstaffName\022\026\n\006reason\030\010 \001(\tR\006reason\022" +
-      "\037\n\010duration\030\t \001(\003H\000R\010duration\210\001\001\0222\n\006issu" +
-      "ed\030\n \001(\0132\032.google.protobuf.TimestampR\006is" +
-      "sued\0224\n\007started\030\013 \001(\0132\032.google.protobuf." +
-      "TimestampR\007started\0224\n\007expires\030\014 \001(\0132\032.go" +
-      "ogle.protobuf.TimestampR\007expires\022!\n\014has_" +
-      "evidence\030\016 \001(\010R\013hasEvidence\022%\n\016evidence_" +
-      "count\030\017 \001(\005R\revidenceCount\022A\n\010evidence\030\020" +
-      " \003(\0132%.modl.v1.AuditPunishment.EvidenceI" +
-      "temR\010evidence\022.\n\023attached_ticket_ids\030\021 \003" +
-      "(\tR\021attachedTicketIds\0222\n\022effective_categ" +
-      "ory\030\022 \001(\tH\001R\021effectiveCategory\210\001\001\0223\n\005pha" +
-      "se\030\023 \001(\0162\035.modl.v1.AuditPunishmentPhaseR" +
-      "\005phase\032e\n\014EvidenceItem\022\022\n\004text\030\001 \001(\tR\004te" +
-      "xt\022\020\n\003url\030\002 \001(\tR\003url\022\022\n\004type\030\003 \001(\tR\004type" +
-      "\022\033\n\tfile_name\030\004 \001(\tR\010fileNameB\013\n\t_durati" +
-      "onB\025\n\023_effective_categoryJ\004\010\r\020\016R\006active\"" +
-      "W\n\034StaffPerformanceListResponse\0227\n\005staff" +
-      "\030\001 \003(\0132!.modl.v1.StaffPerformanceRespons" +
-      "eR\005staff\"\247\001\n\030AuditPunishmentsResponse\022:\n" +
-      "\013punishments\030\001 \003(\0132\030.modl.v1.AuditPunish" +
-      "mentR\013punishments\022$\n\013next_cursor\030\002 \001(\tH\000" +
-      "R\nnextCursor\210\001\001\022\031\n\010has_more\030\003 \001(\010R\007hasMo" +
-      "reB\016\n\014_next_cursor\"\355\001\n\034AuditPunishmentTy" +
-      "pesResponse\022E\n\005types\030\001 \003(\0132/.modl.v1.Aud" +
-      "itPunishmentTypesResponse.TypeEntryR\005typ" +
-      "es\032\205\001\n\tTypeEntry\022\030\n\007ordinal\030\001 \001(\005R\007ordin" +
-      "al\022\022\n\004name\030\002 \001(\tR\004name\022!\n\014active_count\030\003" +
-      " \001(\005R\013activeCount\022\'\n\017unstarted_count\030\004 \001" +
-      "(\005R\016unstartedCount\"K\n\025AuditRollbackRespo" +
-      "nse\022\030\n\007success\030\001 \001(\010R\007success\022\030\n\007message" +
-      "\030\002 \001(\tR\007message\"f\n\032AuditBulkOperationRes" +
-      "ponse\022\030\n\007success\030\001 \001(\010R\007success\022\024\n\005count" +
-      "\030\002 \001(\005R\005count\022\030\n\007message\030\003 \001(\tR\007message\"" +
-      "\211\001\n\032AuditDatabaseTableResponse\022+\n\004data\030\001" +
-      " \003(\0132\027.google.protobuf.StructR\004data\022\024\n\005t" +
-      "otal\030\002 \001(\003R\005total\022\024\n\005limit\030\003 \001(\005R\005limit\022" +
-      "\022\n\004skip\030\004 \001(\005R\004skip\"\250\001\n\020PanelLogResponse" +
-      "\022\016\n\002id\030\001 \001(\tR\002id\022 \n\013description\030\002 \001(\tR\013d" +
-      "escription\022\024\n\005level\030\003 \001(\tR\005level\022\026\n\006sour" +
-      "ce\030\004 \001(\tR\006source\0224\n\007created\030\005 \001(\0132\032.goog" +
-      "le.protobuf.TimestampR\007created\"B\n\021PanelL" +
-      "ogsResponse\022-\n\004logs\030\001 \003(\0132\031.modl.v1.Pane" +
-      "lLogResponseR\004logs*\251\001\n\024AuditPunishmentPh" +
-      "ase\022&\n\"AUDIT_PUNISHMENT_PHASE_UNSPECIFIE" +
-      "D\020\000\022!\n\035AUDIT_PUNISHMENT_PHASE_ACTIVE\020\001\022$" +
-      "\n AUDIT_PUNISHMENT_PHASE_UNSTARTED\020\002\022 \n\034" +
-      "AUDIT_PUNISHMENT_PHASE_ENDED\020\003B`\n\025gg.mod" +
-      "l.proto.modl.v1B\nAuditProtoP\001\242\002\003MXX\252\002\007Mo" +
-      "dl.V1\312\002\007Modl\\V1\342\002\023Modl\\V1\\GPBMetadata\352\002\010" +
-      "Modl::V1b\006proto3"
+      "date/validate.proto\032\037google/protobuf/tim" +
+      "estamp.proto\"9\n\017RollbackRequest\022\033\n\006reaso" +
+      "n\030\001 \001(\tH\000R\006reason\210\001\001B\t\n\007_reason\"\264\001\n\033Bulk" +
+      "PunishmentActionRequest\022-\n\rtype_ordinals" +
+      "\030\001 \003(\005B\010\272H\005\222\001\002\020@R\014typeOrdinals\022\026\n\006reason" +
+      "\030\002 \001(\tR\006reason\022:\n\017new_duration_ms\030\003 \001(\003B" +
+      "\r\272H\n\"\010\030\200\360\246\234\271\226\007H\000R\rnewDurationMs\210\001\001B\022\n\020_n" +
+      "ew_duration_ms\"\205\002\n\030StaffPerformanceRespo" +
+      "nse\022\016\n\002id\030\001 \001(\tR\002id\022\032\n\010username\030\002 \001(\tR\010u" +
+      "sername\022\022\n\004role\030\003 \001(\tR\004role\022#\n\rtotal_act" +
+      "ions\030\004 \001(\005R\014totalActions\022)\n\020ticket_respo" +
+      "nses\030\005 \001(\005R\017ticketResponses\022-\n\022punishmen" +
+      "ts_issued\030\006 \001(\005R\021punishmentsIssuedJ\004\010\007\020\010" +
+      "J\004\010\010\020\tR\021avg_response_timeR\013last_active\"\372" +
+      "\013\n\024StaffDetailsResponse\022\032\n\010username\030\001 \001(" +
+      "\tR\010username\022\026\n\006period\030\002 \001(\tR\006period\022P\n\013p" +
+      "unishments\030\003 \003(\0132..modl.v1.StaffDetailsR" +
+      "esponse.PunishmentDetailR\013punishments\022D\n" +
+      "\007tickets\030\004 \003(\0132*.modl.v1.StaffDetailsRes" +
+      "ponse.TicketDetailR\007tickets\022R\n\016daily_act" +
+      "ivity\030\005 \003(\0132+.modl.v1.StaffDetailsRespon" +
+      "se.DailyActivityR\rdailyActivity\022q\n\031punis" +
+      "hment_type_breakdown\030\006 \003(\01325.modl.v1.Sta" +
+      "ffDetailsResponse.PunishmentTypeBreakdow" +
+      "nR\027punishmentTypeBreakdown\022?\n\007summary\030\010 " +
+      "\001(\0132%.modl.v1.StaffDetailsResponse.Summa" +
+      "ryR\007summary\032\265\003\n\020PunishmentDetail\022\016\n\002id\030\001" +
+      " \001(\tR\002id\022\033\n\tplayer_id\030\002 \001(\tR\010playerId\022\037\n" +
+      "\013player_name\030\003 \001(\tR\nplayerName\022\022\n\004type\030\004" +
+      " \001(\tR\004type\022\026\n\006reason\030\005 \001(\tR\006reason\0222\n\006is" +
+      "sued\030\007 \001(\0132\032.google.protobuf.TimestampR\006" +
+      "issued\022\037\n\013rolled_back\030\t \001(\010R\nrolledBack\022" +
+      "2\n\022effective_category\030\n \001(\tH\000R\021effective" +
+      "Category\210\001\001\0223\n\005phase\030\013 \001(\0162\035.modl.v1.Aud" +
+      "itPunishmentPhaseR\005phase\022$\n\013duration_ms\030" +
+      "\014 \001(\003H\001R\ndurationMs\210\001\001B\025\n\023_effective_cat" +
+      "egoryB\016\n\014_duration_msJ\004\010\006\020\007J\004\010\010\020\tR\010durat" +
+      "ionR\006active\032\322\001\n\014TicketDetail\022\016\n\002id\030\001 \001(\t" +
+      "R\002id\022\030\n\007subject\030\002 \001(\tR\007subject\022\032\n\010catego" +
+      "ry\030\003 \001(\tR\010category\022\026\n\006status\030\004 \001(\tR\006stat" +
+      "us\022?\n\rlast_activity\030\005 \001(\0132\032.google.proto" +
+      "buf.TimestampR\014lastActivity\022#\n\rresponse_" +
+      "time\030\006 \001(\005R\014responseTime\032o\n\rDailyActivit" +
+      "y\022\022\n\004date\030\001 \001(\tR\004date\022 \n\013punishments\030\002 \001" +
+      "(\005R\013punishments\022\030\n\007tickets\030\003 \001(\005R\007ticket" +
+      "sJ\004\010\004\020\005R\010evidence\032C\n\027PunishmentTypeBreak" +
+      "down\022\022\n\004type\030\001 \001(\tR\004type\022\024\n\005count\030\002 \001(\005R" +
+      "\005count\032\262\001\n\007Summary\022+\n\021total_punishments\030" +
+      "\001 \001(\005R\020totalPunishments\022#\n\rtotal_tickets" +
+      "\030\002 \001(\005R\014totalTickets\022*\n\021avg_response_tim" +
+      "e\030\003 \001(\005R\017avgResponseTime\022)\n\020evidence_upl" +
+      "oads\030\004 \001(\005R\017evidenceUploadsJ\004\010\007\020\010R\020evide" +
+      "nce_uploads\"\330\006\n\017AuditPunishment\022\016\n\002id\030\001 " +
+      "\001(\tR\002id\022\033\n\tplayer_id\030\002 \001(\tR\010playerId\022\037\n\013" +
+      "player_name\030\003 \001(\tR\nplayerName\022\022\n\004type\030\004 " +
+      "\001(\tR\004type\022!\n\014type_ordinal\030\005 \001(\005R\013typeOrd" +
+      "inal\022\032\n\010category\030\006 \001(\tR\010category\022\035\n\nstaf" +
+      "f_name\030\007 \001(\tR\tstaffName\022\026\n\006reason\030\010 \001(\tR" +
+      "\006reason\022\037\n\010duration\030\t \001(\003H\000R\010duration\210\001\001" +
+      "\0222\n\006issued\030\n \001(\0132\032.google.protobuf.Times" +
+      "tampR\006issued\0224\n\007started\030\013 \001(\0132\032.google.p" +
+      "rotobuf.TimestampR\007started\0224\n\007expires\030\014 " +
+      "\001(\0132\032.google.protobuf.TimestampR\007expires" +
+      "\022!\n\014has_evidence\030\016 \001(\010R\013hasEvidence\022A\n\010e" +
+      "vidence\030\020 \003(\0132%.modl.v1.AuditPunishment." +
+      "EvidenceItemR\010evidence\022.\n\023attached_ticke" +
+      "t_ids\030\021 \003(\tR\021attachedTicketIds\0222\n\022effect" +
+      "ive_category\030\022 \001(\tH\001R\021effectiveCategory\210" +
+      "\001\001\0223\n\005phase\030\023 \001(\0162\035.modl.v1.AuditPunishm" +
+      "entPhaseR\005phase\032e\n\014EvidenceItem\022\022\n\004text\030" +
+      "\001 \001(\tR\004text\022\020\n\003url\030\002 \001(\tR\003url\022\022\n\004type\030\003 " +
+      "\001(\tR\004type\022\033\n\tfile_name\030\004 \001(\tR\010fileNameB\013" +
+      "\n\t_durationB\025\n\023_effective_categoryJ\004\010\r\020\016" +
+      "J\004\010\017\020\020R\006activeR\016evidence_count\"W\n\034StaffP" +
+      "erformanceListResponse\0227\n\005staff\030\001 \003(\0132!." +
+      "modl.v1.StaffPerformanceResponseR\005staff\"" +
+      "\247\001\n\030AuditPunishmentsResponse\022:\n\013punishme" +
+      "nts\030\001 \003(\0132\030.modl.v1.AuditPunishmentR\013pun" +
+      "ishments\022$\n\013next_cursor\030\002 \001(\tH\000R\nnextCur" +
+      "sor\210\001\001\022\031\n\010has_more\030\003 \001(\010R\007hasMoreB\016\n\014_ne" +
+      "xt_cursor\"4\n\034AuditPunishmentStaffRespons" +
+      "e\022\024\n\005names\030\001 \003(\tR\005names\"\355\001\n\034AuditPunishm" +
+      "entTypesResponse\022E\n\005types\030\001 \003(\0132/.modl.v" +
+      "1.AuditPunishmentTypesResponse.TypeEntry" +
+      "R\005types\032\205\001\n\tTypeEntry\022\030\n\007ordinal\030\001 \001(\005R\007" +
+      "ordinal\022\022\n\004name\030\002 \001(\tR\004name\022!\n\014active_co" +
+      "unt\030\003 \001(\005R\013activeCount\022\'\n\017unstarted_coun" +
+      "t\030\004 \001(\005R\016unstartedCount\"K\n\025AuditRollback" +
+      "Response\022\030\n\007success\030\001 \001(\010R\007success\022\030\n\007me" +
+      "ssage\030\002 \001(\tR\007message\"f\n\032AuditBulkOperati" +
+      "onResponse\022\030\n\007success\030\001 \001(\010R\007success\022\024\n\005" +
+      "count\030\002 \001(\005R\005count\022\030\n\007message\030\003 \001(\tR\007mes" +
+      "sage\"\250\001\n\020PanelLogResponse\022\016\n\002id\030\001 \001(\tR\002i" +
+      "d\022 \n\013description\030\002 \001(\tR\013description\022\024\n\005l" +
+      "evel\030\003 \001(\tR\005level\022\026\n\006source\030\004 \001(\tR\006sourc" +
+      "e\0224\n\007created\030\005 \001(\0132\032.google.protobuf.Tim" +
+      "estampR\007created\"B\n\021PanelLogsResponse\022-\n\004" +
+      "logs\030\001 \003(\0132\031.modl.v1.PanelLogResponseR\004l" +
+      "ogs*\251\001\n\024AuditPunishmentPhase\022&\n\"AUDIT_PU" +
+      "NISHMENT_PHASE_UNSPECIFIED\020\000\022!\n\035AUDIT_PU" +
+      "NISHMENT_PHASE_ACTIVE\020\001\022$\n AUDIT_PUNISHM" +
+      "ENT_PHASE_UNSTARTED\020\002\022 \n\034AUDIT_PUNISHMEN" +
+      "T_PHASE_ENDED\020\003B`\n\025gg.modl.proto.modl.v1" +
+      "B\nAuditProtoP\001\242\002\003MXX\252\002\007Modl.V1\312\002\007Modl\\V1" +
+      "\342\002\023Modl\\V1\\GPBMetadata\352\002\010Modl::V1b\006proto" +
+      "3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
         new com.google.protobuf.Descriptors.FileDescriptor[] {
           com.buf.validate.ValidateProto.getDescriptor(),
-          com.google.protobuf.StructProto.getDescriptor(),
           com.google.protobuf.TimestampProto.getDescriptor(),
         });
     internal_static_modl_v1_RollbackRequest_descriptor =
@@ -269,26 +255,20 @@ public final class AuditProto extends com.google.protobuf.GeneratedFile {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_RollbackRequest_descriptor,
         new java.lang.String[] { "Reason", });
-    internal_static_modl_v1_DateRangeRollbackRequest_descriptor =
-      getDescriptor().getMessageType(1);
-    internal_static_modl_v1_DateRangeRollbackRequest_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_DateRangeRollbackRequest_descriptor,
-        new java.lang.String[] { "StartDate", "EndDate", "Reason", });
     internal_static_modl_v1_BulkPunishmentActionRequest_descriptor =
-      getDescriptor().getMessageType(2);
+      getDescriptor().getMessageType(1);
     internal_static_modl_v1_BulkPunishmentActionRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_BulkPunishmentActionRequest_descriptor,
         new java.lang.String[] { "TypeOrdinals", "Reason", "NewDurationMs", });
     internal_static_modl_v1_StaffPerformanceResponse_descriptor =
-      getDescriptor().getMessageType(3);
+      getDescriptor().getMessageType(2);
     internal_static_modl_v1_StaffPerformanceResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_StaffPerformanceResponse_descriptor,
-        new java.lang.String[] { "Id", "Username", "Role", "TotalActions", "TicketResponses", "PunishmentsIssued", "AvgResponseTime", "LastActive", });
+        new java.lang.String[] { "Id", "Username", "Role", "TotalActions", "TicketResponses", "PunishmentsIssued", });
     internal_static_modl_v1_StaffDetailsResponse_descriptor =
-      getDescriptor().getMessageType(4);
+      getDescriptor().getMessageType(3);
     internal_static_modl_v1_StaffDetailsResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_StaffDetailsResponse_descriptor,
@@ -298,7 +278,7 @@ public final class AuditProto extends com.google.protobuf.GeneratedFile {
     internal_static_modl_v1_StaffDetailsResponse_PunishmentDetail_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_StaffDetailsResponse_PunishmentDetail_descriptor,
-        new java.lang.String[] { "Id", "PlayerId", "PlayerName", "Type", "Reason", "Duration", "Issued", "RolledBack", "EffectiveCategory", "Phase", });
+        new java.lang.String[] { "Id", "PlayerId", "PlayerName", "Type", "Reason", "Issued", "RolledBack", "EffectiveCategory", "Phase", "DurationMs", });
     internal_static_modl_v1_StaffDetailsResponse_TicketDetail_descriptor =
       internal_static_modl_v1_StaffDetailsResponse_descriptor.getNestedType(1);
     internal_static_modl_v1_StaffDetailsResponse_TicketDetail_fieldAccessorTable = new
@@ -324,11 +304,11 @@ public final class AuditProto extends com.google.protobuf.GeneratedFile {
         internal_static_modl_v1_StaffDetailsResponse_Summary_descriptor,
         new java.lang.String[] { "TotalPunishments", "TotalTickets", "AvgResponseTime", "EvidenceUploads", });
     internal_static_modl_v1_AuditPunishment_descriptor =
-      getDescriptor().getMessageType(5);
+      getDescriptor().getMessageType(4);
     internal_static_modl_v1_AuditPunishment_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_AuditPunishment_descriptor,
-        new java.lang.String[] { "Id", "PlayerId", "PlayerName", "Type", "TypeOrdinal", "Category", "StaffName", "Reason", "Duration", "Issued", "Started", "Expires", "HasEvidence", "EvidenceCount15", "Evidence16", "AttachedTicketIds", "EffectiveCategory", "Phase", });
+        new java.lang.String[] { "Id", "PlayerId", "PlayerName", "Type", "TypeOrdinal", "Category", "StaffName", "Reason", "Duration", "Issued", "Started", "Expires", "HasEvidence", "Evidence", "AttachedTicketIds", "EffectiveCategory", "Phase", });
     internal_static_modl_v1_AuditPunishment_EvidenceItem_descriptor =
       internal_static_modl_v1_AuditPunishment_descriptor.getNestedType(0);
     internal_static_modl_v1_AuditPunishment_EvidenceItem_fieldAccessorTable = new
@@ -336,17 +316,23 @@ public final class AuditProto extends com.google.protobuf.GeneratedFile {
         internal_static_modl_v1_AuditPunishment_EvidenceItem_descriptor,
         new java.lang.String[] { "Text", "Url", "Type", "FileName", });
     internal_static_modl_v1_StaffPerformanceListResponse_descriptor =
-      getDescriptor().getMessageType(6);
+      getDescriptor().getMessageType(5);
     internal_static_modl_v1_StaffPerformanceListResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_StaffPerformanceListResponse_descriptor,
         new java.lang.String[] { "Staff", });
     internal_static_modl_v1_AuditPunishmentsResponse_descriptor =
-      getDescriptor().getMessageType(7);
+      getDescriptor().getMessageType(6);
     internal_static_modl_v1_AuditPunishmentsResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_AuditPunishmentsResponse_descriptor,
         new java.lang.String[] { "Punishments", "NextCursor", "HasMore", });
+    internal_static_modl_v1_AuditPunishmentStaffResponse_descriptor =
+      getDescriptor().getMessageType(7);
+    internal_static_modl_v1_AuditPunishmentStaffResponse_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_modl_v1_AuditPunishmentStaffResponse_descriptor,
+        new java.lang.String[] { "Names", });
     internal_static_modl_v1_AuditPunishmentTypesResponse_descriptor =
       getDescriptor().getMessageType(8);
     internal_static_modl_v1_AuditPunishmentTypesResponse_fieldAccessorTable = new
@@ -371,27 +357,20 @@ public final class AuditProto extends com.google.protobuf.GeneratedFile {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_AuditBulkOperationResponse_descriptor,
         new java.lang.String[] { "Success", "Count", "Message", });
-    internal_static_modl_v1_AuditDatabaseTableResponse_descriptor =
-      getDescriptor().getMessageType(11);
-    internal_static_modl_v1_AuditDatabaseTableResponse_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_modl_v1_AuditDatabaseTableResponse_descriptor,
-        new java.lang.String[] { "Data", "Total", "Limit", "Skip", });
     internal_static_modl_v1_PanelLogResponse_descriptor =
-      getDescriptor().getMessageType(12);
+      getDescriptor().getMessageType(11);
     internal_static_modl_v1_PanelLogResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_PanelLogResponse_descriptor,
         new java.lang.String[] { "Id", "Description", "Level", "Source", "Created", });
     internal_static_modl_v1_PanelLogsResponse_descriptor =
-      getDescriptor().getMessageType(13);
+      getDescriptor().getMessageType(12);
     internal_static_modl_v1_PanelLogsResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_PanelLogsResponse_descriptor,
         new java.lang.String[] { "Logs", });
     descriptor.resolveAllFeaturesImmutable();
     com.buf.validate.ValidateProto.getDescriptor();
-    com.google.protobuf.StructProto.getDescriptor();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.google.protobuf.ExtensionRegistry registry =
         com.google.protobuf.ExtensionRegistry.newInstance();

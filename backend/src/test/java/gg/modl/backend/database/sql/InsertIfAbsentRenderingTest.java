@@ -8,20 +8,21 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
-import gg.modl.backend.database.ConstraintViolations;
+import gg.modl.backend.database.failure.ConstraintViolations;
 import gg.modl.backend.database.DatabaseDialect;
-import gg.modl.backend.database.DiskFullNotice;
+import gg.modl.backend.database.failure.DiskFullNotice;
 import gg.modl.backend.database.InsertIfAbsent;
-import gg.modl.backend.database.ReportExecutor;
-import gg.modl.backend.database.ReadLanes;
-import gg.modl.backend.database.TransactionalUnitOfWork;
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.ReportExecutor;
+import gg.modl.backend.database.unit.ReadLanes;
+import gg.modl.backend.database.unit.TransactionalUnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.database.Upserts;
-import gg.modl.backend.database.WriteAttemptHook;
-import gg.modl.backend.database.WritePause;
+import gg.modl.backend.database.unit.WriteAttemptHook;
+import gg.modl.backend.database.unit.WritePause;
 import gg.modl.backend.database.jooq.tables.records.PlayersRecord;
 import gg.modl.backend.database.jooq.tables.records.SettingsRecord;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -157,7 +158,7 @@ class InsertIfAbsentRenderingTest {
             return new MockResult[] {new MockResult(1)};
         });
         DataSource dataSource = new SingleConnectionDataSource(connection, true);
-        ConstraintViolations violations = new ConstraintViolations(dialect, new DiskFullNotice(new OperatorNotice()));
+        ConstraintViolations violations = new ConstraintViolations(dialect, new DiskFullNotice(new OperatorNotice(), Clock.systemUTC()));
         DSLContext dsl = DSL.using(JooqConfiguration.configuration(dataSource, dialect, statementDeadline, violations));
         UnitOfWork unitOfWork = new TransactionalUnitOfWork(new DataSourceTransactionManager(dataSource), violations,
             ReadLanes.of(dialect), mock(ReportExecutor.class), WriteAttemptHook.NONE, new WritePause());

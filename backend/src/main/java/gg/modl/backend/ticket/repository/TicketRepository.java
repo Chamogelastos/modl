@@ -3,13 +3,13 @@ package gg.modl.backend.ticket.repository;
 import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.data.TicketNote;
 import gg.modl.backend.ticket.data.TicketReply;
-import org.jspecify.annotations.Nullable;
+import gg.modl.backend.ticket.data.TicketStatus;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 public interface TicketRepository {
     boolean insertIfAbsent(Ticket ticket);
@@ -22,29 +22,21 @@ public interface TicketRepository {
 
     TicketSearchPage search(TicketSearchFilter filter, TicketSortOption sort, int page, int limit);
 
-    TicketCounts count(TicketSearchFilter filter);
+    List<TicketSummary> findByPlayer(String playerUuid);
 
-    List<Ticket> findByPlayer(String playerUuid);
+    List<ListedTicket> findMinecraftTickets(@Nullable TicketStatus status, @Nullable String type, int limit);
 
-    List<Ticket> findByTag(String tag);
+    List<ListedTicket> findReports(@Nullable TicketStatus status, @Nullable String playerUuid, @Nullable String type, int limit);
 
-    List<Ticket> findReportedPlayerTickets(String reportedPlayerUuid, int limit);
-
-    List<ListedTicket> findMinecraftTickets(@Nullable String status, @Nullable String type, int limit);
-
-    List<ListedTicket> findReports(@Nullable String status, @Nullable String playerUuid, int limit, boolean sortByCreatedDesc);
+    List<OpenReport> findOpenReportsWithoutAnalysis(OpenReport after, Instant createdBefore, int limit);
 
     List<Ticket> findRecentByCreator(String creatorUuid, int limit);
 
-    List<Ticket> findPlayerTicketsWithReplayUrl(String playerUuid, int limit);
-
-    List<Ticket> findAppealsByPunishmentId(String punishmentId);
+    List<Ticket> findPlayerTicketsWithReplay(String playerUuid, int limit);
 
     List<TicketSummary> findAppealSummariesByPunishmentId(String punishmentId);
 
-    List<Ticket> findCreatedAfterExcludingUnfinished(Instant after, int limit);
-
-    List<TicketSummary> findRecentActiveWithRepliesByIds(Collection<String> ids, int limit);
+    List<Ticket> findNewestCreatedSince(Instant since, int limit);
 
     List<TicketSummary> findRecentAssignedWithReplies(String assignee, int limit);
 
@@ -62,22 +54,29 @@ public interface TicketRepository {
 
     void removeTags(String id, Collection<String> tags, Instant now);
 
+    void retireTags(Map<String, String> renamed, Collection<String> removed);
+
     void replaceAssignees(String id, Collection<String> assignees, Instant now);
+
+    void lock(Collection<String> ids);
+
+    boolean addAssignee(String id, String assignee, Instant now);
+
+    boolean removeAssignee(String id, String assignee, Instant now);
+
+    void renameAssignees(Map<String, String> newNameByOldName);
+
+    void releaseAssignee(String assignee);
+
+    boolean isAssignee(String name);
 
     void updateHeader(String id, int expectedVersion, TicketHeaderPatch patch);
 
-    long clearReplayReferences(Collection<String> replayIds);
-
-    Map<String, String> findReplayIdsByTicketId(Collection<String> replayIds);
-
-    Set<String> findReplayIdsReferencedByUnresolvedTicket(Collection<String> replayIds);
+    long deleteDrafts(Instant updatedBefore, int batchSize);
 
     Map<String, TicketReply> firstReplies(Collection<String> ticketIds);
 
-
-    Optional<ThreadSize> findThreadSize(String id);
+    Optional<ThreadSize> lockThreadSize(String id);
 
     int storedCharacters(TicketReply reply);
-
-    int closeIfUnlocked(Collection<String> ids, Instant now);
 }

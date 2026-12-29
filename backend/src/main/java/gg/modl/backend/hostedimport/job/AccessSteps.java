@@ -1,11 +1,11 @@
 package gg.modl.backend.hostedimport.job;
 
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.hostedimport.archive.ArchiveDocument;
-import gg.modl.backend.hostedimport.mapping.ArchiveIndex;
 import gg.modl.backend.hostedimport.mapping.StaffPlan;
 import gg.modl.backend.hostedimport.mapping.StaffPlan.Candidate;
 import gg.modl.backend.hostedimport.mapping.StaffRecords;
+import gg.modl.backend.hostedimport.model.ImportChoices;
 import gg.modl.backend.hostedimport.model.ImportFailure;
 import gg.modl.backend.hostedimport.model.ImportPhase;
 import gg.modl.backend.hostedimport.model.ImportReason;
@@ -14,13 +14,16 @@ import gg.modl.backend.hostedimport.model.IssueCode;
 import gg.modl.backend.hostedimport.repository.ImportTargetRepository;
 import gg.modl.backend.role.service.PermissionService;
 import gg.modl.backend.staff.data.Staff;
+import gg.modl.backend.staff.data.StaffNameKey;
 import gg.modl.backend.staff.repository.StaffInsertOutcome;
 import gg.modl.backend.staff.repository.StaffRepository;
 import gg.modl.backend.staff.service.ImportedStaffAccounts;
 import gg.modl.backend.staff.service.StaffLookupCache;
+import gg.modl.backend.ticket.repository.TicketRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +41,7 @@ public class AccessSteps {
 
     private final ImportedStaffAccounts accounts;
     private final StaffRepository staffRepository;
+    private final TicketRepository tickets;
     private final ImportTargetRepository targets;
     private final PermissionService permissionService;
     private final StaffLookupCache staffLookupCache;
@@ -55,7 +59,7 @@ public class AccessSteps {
         }
 
         @Override
-        public long total(ArchiveIndex index) {
+        public long total(ImportPlan plan, ImportChoices choices) {
             return RESTORED;
         }
 
@@ -78,10 +82,16 @@ public class AccessSteps {
                 if (owner.getAssignedMinecraftUuid() != null) {
                     claimedMinecraft.add(owner.getAssignedMinecraftUuid());
                 }
-                plan.ownerDocument(run.choices().mergeArchivedOwner()).ifPresent(document -> ownerPreferences(owner, document, run));
+                Map<String, String> storedNames = new HashMap<>();
+                plan.ownerDocument(run.choices().mergeArchivedOwner()).ifPresent(document -> {
+                    ownerPreferences(owner, document, run);
+                    rename(document, owner, storedNames);
+                });
                 plan.candidates().stream()
                     .filter(candidate -> selected.contains(candidate.sourceId()))
-                    .forEach(candidate -> restore(candidate, claimedMinecraft, run));
+                    .forEach(candidate -> restore(candidate, claimedMinecraft, run)
+                        .ifPresent(staff -> rename(candidate, staff, storedNames)));
+                tickets.renameAssignees(storedNames);
                 unitOfWork.afterCommit(() -> {
                     permissionService.evictPermissionCache();
                     staffLookupCache.evictAll();
@@ -95,14 +105,18 @@ public class AccessSteps {
             if (ownerId == null) {
                 throw new IllegalStateException("The stored owner record has no id");
             }
-            Instant now = clock.instant();
-            staffRepository.updateProfile(ownerId, null, archived.getLanguage(), archived.getDateFormat(), now);
-            if (archived.getTicketSubscriptionSettings() != null) {
-                staffRepository.updateTicketSubscriptionSettings(ownerId, archived.getTicketSubscriptionSettings(), now);
+            staffRepository.updateProfile(ownerId, null, archived.getLanguage(), archived.getDateFormat(), clock.instant());
+        }
+
+        private static void rename(Candidate archived, Staff stored, Map<String, String> storedNames) {
+            String archivedName = StaffNameKey.of(archived.username().trim());
+            String storedName = StaffNameKey.of(stored.getUsername());
+            if (!archivedName.isEmpty() && !archivedName.equals(storedName)) {
+                storedNames.put(archivedName, storedName);
             }
         }
 
-        private void restore(Candidate candidate, Set<String> claimedMinecraft, PhaseRun run) {
+        private Optional<Staff> restore(Candidate candidate, Set<String> claimedMinecraft, PhaseRun run) {
             Staff staff = StaffRecords.toStaff(candidate, run.context().fit(), run.context().exportTime());
             String minecraft = candidate.minecraftUuid();
             if (minecraft != null) {
@@ -118,12 +132,13 @@ public class AccessSteps {
             StaffInsertOutcome outcome = accounts.insertRestored(staff);
             if (outcome != StaffInsertOutcome.INSERTED) {
                 run.issues().report(IssueCode.STAFF_NOT_RESTORED, candidate.email());
-                return;
+                return Optional.empty();
             }
             if (!Objects.equals(requested, staff.getUsername())) {
                 run.issues().report(IssueCode.STAFF_RENAMED, candidate.email());
             }
             run.issues().imported(ImportSubject.STAFF);
+            return Optional.of(staff);
         }
     }
 
@@ -134,33 +149,32 @@ public class AccessSteps {
         }
 
         @Override
-        public long total(ArchiveIndex index) {
-            return index.staff().size();
+        public long total(ImportPlan plan, ImportChoices choices) {
+            return holders(plan.staff(), choices).size();
         }
 
         @Override
         public void run(PhaseRun run) {
-            List<Holder> holders = holders(run);
+            List<Holder> holders = holders(run.plan().staff(), run.choices());
             for (int index = (int) run.cursor(); index < holders.size(); index++) {
                 Holder holder = holders.get(index);
-                List<Subscription> subscriptions = subscriptions(holder.source(), run);
+                String email = holder.email(run.ownerEmail());
+                List<Subscription> subscriptions = subscriptions(holder.document().source(), run);
                 run.commitState(index + 1L, () -> subscriptions.forEach(subscription -> {
-                    staffRepository.subscribe(holder.email(), subscription.ticketId(), subscription.subscribedAt());
+                    staffRepository.subscribe(email, subscription.ticketId(), subscription.subscribedAt());
                     if (subscription.lastReadAt() != null) {
-                        staffRepository.markSubscriptionRead(holder.email(), subscription.ticketId(), subscription.lastReadAt());
+                        staffRepository.markSubscriptionRead(email, subscription.ticketId(), subscription.lastReadAt());
                     }
                 }));
             }
         }
 
-        private List<Holder> holders(PhaseRun run) {
-            StaffPlan plan = run.plan().staff();
+        private static List<Holder> holders(StaffPlan plan, ImportChoices choices) {
             List<Holder> holders = new ArrayList<>();
-            Optional<Candidate> owner = plan.ownerDocument(run.choices().mergeArchivedOwner());
-            owner.ifPresent(document -> holders.add(new Holder(run.ownerEmail(), document.source())));
+            plan.ownerDocument(choices.mergeArchivedOwner()).ifPresent(document -> holders.add(new Holder(document, true)));
             plan.candidates().stream()
-                .filter(candidate -> run.choices().staffIds().contains(candidate.sourceId()))
-                .forEach(candidate -> holders.add(new Holder(candidate.email(), candidate.source())));
+                .filter(candidate -> choices.staffIds().contains(candidate.sourceId()))
+                .forEach(candidate -> holders.add(new Holder(candidate, false)));
             return holders;
         }
 
@@ -181,7 +195,10 @@ public class AccessSteps {
         }
     }
 
-    private record Holder(String email, ArchiveDocument source) {
+    private record Holder(Candidate document, boolean owner) {
+        String email(String ownerEmail) {
+            return owner ? ownerEmail : document.email();
+        }
     }
 
     private record Subscription(String ticketId, Instant subscribedAt, @Nullable Instant lastReadAt) {

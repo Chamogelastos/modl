@@ -2,14 +2,15 @@ syntax = "proto3";
 package modl.v1;
 
 import "buf/validate/validate.proto";
-import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import "modl/v1/common.proto";
 import "modl/v1/sign_in.proto";
 
 // --- Requests ---
 
 message ApplyAIPunishmentRequest {
-  optional string staff_name = 1 [json_name = "staffName"];
+  reserved 1;
+  reserved "staff_name";
 }
 
 message PatchDataRetentionSettingsRequest {
@@ -31,6 +32,32 @@ message PatchDataRetentionSettingsRequest {
       lte: 3650
     }
   ];
+  optional int32 voice_clip_days = 4 [
+    json_name = "voiceClipDays",
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 365
+    }
+  ];
+  optional int32 voice_log_days = 5 [
+    json_name = "voiceLogDays",
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 90
+    }
+  ];
+}
+
+message PatchReplayRetentionSettingsRequest {
+  int64 expected_version = 1 [
+    json_name = "expectedVersion",
+    (buf.validate.field).int64.gte = 0
+  ];
+  optional bool enabled = 2;
+  optional int32 days = 3 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 365
+  }];
 }
 
 message PatchGeneralSettingsRequest {
@@ -41,9 +68,18 @@ message PatchGeneralSettingsRequest {
   reserved 3;
   reserved "discord_webhook_url";
 
-  optional string server_display_name = 2 [json_name = "serverDisplayName"];
-  optional string homepage_icon_url = 4 [json_name = "homepageIconUrl"];
-  optional string panel_icon_url = 5 [json_name = "panelIconUrl"];
+  optional string server_display_name = 2 [
+    json_name = "serverDisplayName",
+    (buf.validate.field).string.max_len = 80
+  ];
+  optional string homepage_icon_url = 4 [
+    json_name = "homepageIconUrl",
+    (buf.validate.field).string.max_len = 2048
+  ];
+  optional string panel_icon_url = 5 [
+    json_name = "panelIconUrl",
+    (buf.validate.field).string.max_len = 2048
+  ];
   optional string default_language = 6 [json_name = "defaultLanguage"];
   optional string public_url = 7 [
     json_name = "publicUrl",
@@ -64,7 +100,7 @@ message PatchStatusThresholdSettingsRequest {
     json_name = "expectedVersion",
     (buf.validate.field).int64.gte = 0
   ];
-  OffenderThresholdSettings settings = 2;
+  OffenderThresholdSettings settings = 2 [(buf.validate.field).required = true];
 }
 
 message PatchTicketFormSettingsRequest {
@@ -72,7 +108,7 @@ message PatchTicketFormSettingsRequest {
     json_name = "expectedVersion",
     (buf.validate.field).int64.gte = 0
   ];
-  TicketFormSettings settings = 2;
+  TicketFormSettings settings = 2 [(buf.validate.field).required = true];
 }
 
 message PatchTicketLabelSettingsRequest {
@@ -80,28 +116,31 @@ message PatchTicketLabelSettingsRequest {
     json_name = "expectedVersion",
     (buf.validate.field).int64.gte = 0
   ];
-  repeated Label labels = 2;
+  repeated Label labels = 2 [(buf.validate.field).repeated.max_items = 100];
 }
 
 message PunishmentTypeRequest {
-  string name = 1 [(buf.validate.field).string = {
+  optional string name = 1 [(buf.validate.field).string = {
     min_len: 1
     max_len: 64
   }];
-  string category = 2 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 32
+  optional string category = 2 [(buf.validate.field).string = {
+    in: [
+      "Social",
+      "Gameplay",
+      "Administrative"
+    ]
   }];
   PunishmentDurations durations = 3;
   OffenseLevelDurations single_severity_durations = 4 [json_name = "singleSeverityDurations"];
   optional int32 single_severity_points = 5 [json_name = "singleSeverityPoints"];
   PunishmentPoints points = 6;
   optional int32 custom_points = 7 [json_name = "customPoints"];
-  string staff_description = 8 [
+  optional string staff_description = 8 [
     json_name = "staffDescription",
     (buf.validate.field).string.max_len = 2000
   ];
-  string player_description = 9 [
+  optional string player_description = 9 [
     json_name = "playerDescription",
     (buf.validate.field).string.max_len = 2000
   ];
@@ -112,16 +151,40 @@ message PunishmentTypeRequest {
   AppealForm appeal_form = 14 [json_name = "appealForm"];
   optional bool permanent_until_skin_change = 15 [json_name = "permanentUntilSkinChange"];
   optional bool permanent_until_username_change = 16 [json_name = "permanentUntilUsernameChange"];
+  optional VoiceScope voice_scope = 17 [
+    json_name = "voiceScope",
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
 }
 
 message UpdateAIModerationSettingsRequest {
+  reserved 3;
+  reserved "ai_punishment_configs";
+
   optional bool enable_ai_review = 1 [json_name = "enableAIReview"];
   optional bool enable_automated_actions = 2 [json_name = "enableAutomatedActions"];
-  map<string, AIPunishmentConfigRequest> ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];
   int64 expected_version = 4 [
     json_name = "expectedVersion",
     (buf.validate.field).int64.gte = 0
   ];
+  optional ReportTranscriptionMode report_transcription = 5 [
+    json_name = "reportTranscription",
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  optional bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];
+  optional bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];
+  repeated ProcessingAcknowledgementInput acknowledgements = 8 [(buf.validate.field).repeated.max_items = 8];
+  AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];
+}
+
+message AIPunishmentConfigsUpdate {
+  map<string, AIPunishmentConfigRequest> configs = 1;
 }
 
 message AIPunishmentConfigRequest {
@@ -175,7 +238,10 @@ message WebhookEmbedTemplatesRequest {
 message WebhookEmbedTemplateRequest {
   string title = 1 [(buf.validate.field).string.max_len = 256];
   string description = 2 [(buf.validate.field).string.max_len = 4096];
-  string color = 3 [(buf.validate.field).string.max_len = 16];
+  string color = 3 [(buf.validate.field).string = {
+    max_len: 16
+    pattern: "^(#?[0-9a-fA-F]{6})?$"
+  }];
   repeated WebhookEmbedFieldRequest fields = 4 [(buf.validate.field).repeated.max_items = 25];
 }
 
@@ -194,13 +260,11 @@ message WebhookEmbedFieldRequest {
 // --- Responses ---
 
 message PublicSettingsResponse {
-  bool server_exists = 1 [json_name = "serverExists"];
   string server_display_name = 2 [json_name = "serverDisplayName"];
   string panel_icon_url = 3 [json_name = "panelIconUrl"];
   string homepage_icon_url = 4 [json_name = "homepageIconUrl"];
-  google.protobuf.Struct ticket_forms = 5 [json_name = "ticketForms"];
-  reserved 6, 7;
-  reserved "maintenance_mode", "maintenance_message";
+  reserved 1, 5, 6, 7;
+  reserved "server_exists", "ticket_forms", "maintenance_mode", "maintenance_message";
   string default_language = 8 [json_name = "defaultLanguage"];
   bool email_delivery = 9 [json_name = "emailDelivery"];
   SignInMethod sign_in_method = 10 [json_name = "signInMethod"];
@@ -208,6 +272,13 @@ message PublicSettingsResponse {
   reserved "source_code_url";
   PublicTheme theme = 12;
   string custom_css_revision = 13 [json_name = "customCssRevision"];
+  string passkey_rp_id = 14 [json_name = "passkeyRpId"];
+  TicketFormSettings ticket_form_settings = 15 [json_name = "ticketFormSettings"];
+  bool homepage_enabled = 16 [json_name = "homepageEnabled"];
+}
+
+message UploadIconResponse {
+  string url = 1;
 }
 
 message ApiKeyGenerateResponse {
@@ -229,9 +300,8 @@ message WebhookTestResponse {
 }
 
 message AISuggestionActionResponse {
-  bool success = 1;
-  string error = 2;
-  string message = 3;
+  reserved 1, 2, 3;
+  reserved "success", "error", "message";
 }
 
 // --- Settings Data Types ---
@@ -250,8 +320,8 @@ message GeneralSettings {
 }
 
 message OffenderThresholdSettings {
-  CategoryThresholds social = 1;
-  CategoryThresholds gameplay = 2;
+  CategoryThresholds social = 1 [(buf.validate.field).required = true];
+  CategoryThresholds gameplay = 2 [(buf.validate.field).required = true];
 }
 
 message CategoryThresholds {
@@ -277,6 +347,9 @@ message TicketForm {
 }
 
 message FormField {
+  reserved 9;
+  reserved "go_to_section";
+
   string id = 1 [(buf.validate.field).string.max_len = 64];
   string type = 2 [(buf.validate.field).string.max_len = 32];
   string label = 3 [(buf.validate.field).string.max_len = 1000];
@@ -291,10 +364,6 @@ message FormField {
   int32 order = 7;
   string section_id = 8 [
     json_name = "sectionId",
-    (buf.validate.field).string.max_len = 64
-  ];
-  string go_to_section = 9 [
-    json_name = "goToSection",
     (buf.validate.field).string.max_len = 64
   ];
   map<string, string> option_section_mapping = 10 [
@@ -341,10 +410,14 @@ message TicketLabelSettings {
 }
 
 message Label {
-  string id = 1;
-  string name = 2;
-  string color = 3;
-  string description = 4;
+  string id = 1 [(buf.validate.field).string.max_len = 64];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+    pattern: ".*\\S.*"
+  }];
+  string color = 3 [(buf.validate.field).string.pattern = "^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$"];
+  string description = 4 [(buf.validate.field).string.max_len = 512];
 }
 
 message QuickResponseSettings {
@@ -382,6 +455,21 @@ message AIModerationSettings {
   bool enable_automated_actions = 2 [json_name = "enableAutomatedActions"];
   map<string, AIPunishmentConfig> ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];
   int64 version = 4;
+  ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription"];
+  bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];
+  bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];
+  bool transcription_ready = 8 [json_name = "transcriptionReady"];
+  bool voice_analysis_ready = 9 [json_name = "voiceAnalysisReady"];
+  bool voice_actions_supported = 10 [json_name = "voiceActionsSupported"];
+  repeated ProcessingAcknowledgement acknowledgements = 11;
+  repeated AcknowledgementRequirement acknowledgement_requirements = 12 [json_name = "acknowledgementRequirements"];
+}
+
+enum ReportTranscriptionMode {
+  REPORT_TRANSCRIPTION_MODE_UNSPECIFIED = 0;
+  REPORT_TRANSCRIPTION_MODE_OFF = 1;
+  REPORT_TRANSCRIPTION_MODE_ON_OPEN = 2;
+  REPORT_TRANSCRIPTION_MODE_AUTO = 3;
 }
 
 message AIPunishmentConfig {
@@ -459,6 +547,8 @@ message PunishmentType {
   optional bool permanent_until_skin_change = 18 [json_name = "permanentUntilSkinChange"];
   optional bool permanent_until_username_change = 19 [json_name = "permanentUntilUsernameChange"];
   optional bool accepts_ai_suggestions = 20 [json_name = "acceptsAiSuggestions"];
+  VoiceScope voice_scope = 21 [json_name = "voiceScope"];
+  optional bool voice_toggle_default = 22 [json_name = "voiceToggleDefault"];
 }
 
 message PunishmentDurations {
@@ -586,6 +676,8 @@ message ReplayRetentionSettingsEnvelope {
 message DataRetentionSettings {
   int32 chat_log_days = 1 [json_name = "chatLogDays"];
   int32 audit_log_days = 2 [json_name = "auditLogDays"];
+  int32 voice_clip_days = 3 [json_name = "voiceClipDays"];
+  int32 voice_log_days = 4 [json_name = "voiceLogDays"];
 }
 
 message DataRetentionSettingsEnvelope {
@@ -679,22 +771,10 @@ enum PublicColorScheme {
 }
 
 message PublicTheme {
-  string primary_color = 1 [
-    json_name = "primaryColor",
-    (buf.validate.field).string.pattern = "^(#[0-9a-fA-F]{6})?$"
-  ];
-  string accent_color = 2 [
-    json_name = "accentColor",
-    (buf.validate.field).string.pattern = "^(#[0-9a-fA-F]{6})?$"
-  ];
-  string background_color = 3 [
-    json_name = "backgroundColor",
-    (buf.validate.field).string.pattern = "^(#[0-9a-fA-F]{6})?$"
-  ];
-  string background_image_url = 4 [
-    json_name = "backgroundImageUrl",
-    (buf.validate.field).string.max_len = 2048
-  ];
+  string primary_color = 1 [json_name = "primaryColor"];
+  string accent_color = 2 [json_name = "accentColor"];
+  string background_color = 3 [json_name = "backgroundColor"];
+  string background_image_url = 4 [json_name = "backgroundImageUrl"];
   PublicThemeFont font = 5 [(buf.validate.field).enum = {
     defined_only: true
     not_in: [0]
@@ -743,7 +823,7 @@ message UpdatePublicCustomCssRequest {
     json_name = "expectedVersion",
     (buf.validate.field).int64.gte = 0
   ];
-  string css = 2 [(buf.validate.field).string.max_bytes = 1048576];
+  string css = 2;
 }
 
 enum HomepageFooterLinkKind {
@@ -765,11 +845,14 @@ message HomepageFooterLink {
 }
 
 message HomepageSettings {
+  reserved 5;
+  reserved "cards";
+
   string tagline = 1;
   string server_address = 2 [json_name = "serverAddress"];
   bool show_player_count = 3 [json_name = "showPlayerCount"];
   repeated HomepageFooterLink footer_links = 4 [json_name = "footerLinks"];
-  repeated HomepageCardDraft cards = 5 [(buf.validate.field).repeated.max_items = 50];
+  optional bool enabled = 6;
 }
 
 enum HomepageCardActionType {
@@ -780,11 +863,7 @@ enum HomepageCardActionType {
 
 message HomepageCardDraft {
   string id = 1 [(buf.validate.field).string.max_len = 36];
-  string title = 2 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 128
-    pattern: "(?s).*\\S.*"
-  }];
+  string title = 2 [(buf.validate.field).string.max_len = 128];
   string description = 3 [(buf.validate.field).string.max_len = 500];
   string icon = 4 [(buf.validate.field).string.max_len = 128];
   HomepageCardActionType action_type = 5 [
@@ -809,6 +888,7 @@ message HomepageCardDraft {
 message HomepageSettingsEnvelope {
   HomepageSettings data = 1;
   SettingsMeta meta = 2 [json_name = "_meta"];
+  repeated HomepageCardDraft cards = 3;
 }
 
 message UpdateHomepageSettingsRequest {
@@ -817,6 +897,11 @@ message UpdateHomepageSettingsRequest {
     (buf.validate.field).int64.gte = 0
   ];
   HomepageSettings settings = 2 [(buf.validate.field).required = true];
+  HomepageCardsUpdate cards_update = 3 [json_name = "cardsUpdate"];
+}
+
+message HomepageCardsUpdate {
+  repeated HomepageCardDraft cards = 1 [(buf.validate.field).repeated.max_items = 50];
 }
 
 message PublicHomepageResponse {
@@ -824,4 +909,38 @@ message PublicHomepageResponse {
   string server_address = 2 [json_name = "serverAddress"];
   optional int32 online_players = 3 [json_name = "onlinePlayers"];
   repeated HomepageFooterLink footer_links = 4 [json_name = "footerLinks"];
+}
+
+enum ProcessingAcknowledgementKind {
+  PROCESSING_ACKNOWLEDGEMENT_KIND_UNSPECIFIED = 0;
+  PROCESSING_ACKNOWLEDGEMENT_KIND_VOICE_EVIDENCE = 1;
+  PROCESSING_ACKNOWLEDGEMENT_KIND_REPORT_TRANSCRIPTION = 2;
+  PROCESSING_ACKNOWLEDGEMENT_KIND_LIVE_TRANSCRIPTION = 3;
+  PROCESSING_ACKNOWLEDGEMENT_KIND_PUBLIC_SCREENING = 4;
+  PROCESSING_ACKNOWLEDGEMENT_KIND_PROVIDER_TRAINING = 5;
+}
+
+message ProcessingAcknowledgement {
+  ProcessingAcknowledgementKind kind = 1;
+  uint32 text_revision = 2 [json_name = "textRevision"];
+  string acknowledged_by = 3 [json_name = "acknowledgedBy"];
+  google.protobuf.Timestamp acknowledged_at = 4 [json_name = "acknowledgedAt"];
+  string subject = 5;
+}
+
+message AcknowledgementRequirement {
+  ProcessingAcknowledgementKind kind = 1;
+  uint32 text_revision = 2 [json_name = "textRevision"];
+}
+
+message ProcessingAcknowledgementInput {
+  ProcessingAcknowledgementKind kind = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  uint32 text_revision = 2 [
+    json_name = "textRevision",
+    (buf.validate.field).uint32.gte = 1
+  ];
+  string subject = 3 [(buf.validate.field).string.max_len = 253];
 }

@@ -1,9 +1,14 @@
-import gg.modl.build.expandPluginDescriptor
-import gg.modl.build.pluginDescriptorProperties
+import gg.modl.build.jar.ModuleHost
+import gg.modl.build.jar.expandPluginDescriptor
+import gg.modl.build.jar.pluginDescriptorProperties
 
 plugins {
     id("modl.minecraft-module")
     id("modl.mockito-agent")
+}
+
+modlJava {
+    host = ModuleHost.SPIGOT
 }
 
 val grimApiJavaVersion = 17
@@ -17,15 +22,21 @@ dependencies {
         }
     }
     compileOnly(libs.polar.api)
-    compileOnly(libs.intave.access)
-    compileOnly(project(":minecraft:platforms:vulcan-api-stub"))
+    compileOnly(project(":minecraft:stubs:vulcan-api"))
+    compileOnly(project(":minecraft:stubs:intave-api"))
 
     compileOnly(libs.adventure.api)
-    compileOnly(libs.adventure.minimessage)
 
     implementation(project(":minecraft:core"))
+    implementation(project(":minecraft:platforms:bungee-chat"))
+    implementation(project(":minecraft:platforms:adventure-chat"))
     implementation(project(":minecraft:api"))
     implementation(project(":minecraft:server-features"))
+    implementation(project(":minecraft:platforms:voice-svc"))
+    compileOnly(libs.svc.api) {
+        isTransitive = false
+    }
+    implementation(project(":minecraft:platforms:voice-plasmo"))
 
     compileOnly(libs.lamp.common)
     compileOnly(libs.lamp.bukkit)
@@ -52,9 +63,8 @@ dependencies {
     testImplementation(libs.lamp.bukkit)
     testImplementation(libs.spigot.api)
     testImplementation(libs.packetevents.spigot)
-    testImplementation(libs.adventure.minimessage)
+    testImplementation(libs.adventure.text.serializer.legacy)
     testRuntimeOnly(project(":minecraft:platforms:spigot-sv"))
-    testImplementation(project(":minecraft:platforms:paper-stub"))
 }
 
 tasks.processResources {

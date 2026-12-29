@@ -4,7 +4,7 @@ import static gg.modl.backend.database.jooq.Tables.PASSWORD_RESET_TOKENS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import gg.modl.backend.database.ValueTooLongException;
+import gg.modl.backend.database.failure.ValueTooLongException;
 import gg.modl.backend.instance.ParallelCalls;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.SqlContractTest;
@@ -139,6 +139,21 @@ class CredentialRepositoriesContractTest {
             tokens.replace(EMAIL, "third", NOW, LATER);
             tokens.deleteByEmail("MOD@example.com");
             assertThat(database.dsl().fetchCount(PASSWORD_RESET_TOKENS)).isZero();
+        }
+    }
+
+    @SqlContractTest
+    void resetLinksCreatedAtOnceForOneAccountAllSucceedAndLeaveOne(DialectTarget target) throws Exception {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            PasswordResetTokenRepository tokens = AuthRepositories.on(database).resetTokens();
+
+            List<Boolean> stored = SimultaneousCalls.run(SimultaneousCalls.CALLERS, caller -> {
+                tokens.replace(EMAIL, "token-" + caller, NOW, LATER);
+                return true;
+            });
+
+            assertThat(stored).hasSize(SimultaneousCalls.CALLERS);
+            assertThat(database.dsl().fetchCount(PASSWORD_RESET_TOKENS)).isEqualTo(1);
         }
     }
 }

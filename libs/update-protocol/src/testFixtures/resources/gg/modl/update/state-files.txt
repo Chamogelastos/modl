@@ -1,0 +1,133 @@
+modl-update-state-files 1
+pending.json format 2
+pending.json format number
+pending.json id text
+pending.json kind text
+pending.json from text
+pending.json fromArtifact text
+pending.json to text
+pending.json toArtifact text
+pending.json direction text
+pending.json phase text
+pending.json attempts number
+pending.json schemaChanges flag
+pending.json databaseId text
+pending.json backup text
+pending.json backupSha256 text
+pending.json createdAt text
+pending.json timedOutAt text
+pending.json failure text
+pending.json heartbeat object
+pending.json heartbeat.at text
+pending.json heartbeat.budgetSeconds number
+requires pending.json . attempts backupSha256 createdAt direction format from id kind phase to
+requires pending.json heartbeat at budgetSeconds
+pending.json kind value JAR
+pending.json kind value EMBEDDED
+pending.json kind value MANUAL
+pending.json phase value STAGED
+pending.json phase value BACKING_UP
+pending.json phase value MIGRATING
+pending.json phase value STARTING
+pending.json direction closed FORWARD ROLLBACK
+committed.json format 2
+committed.json format number
+committed.json transactionId text
+committed.json kind text
+committed.json version text
+committed.json artifact text
+committed.json committedAt text
+requires committed.json . committedAt format kind transactionId version
+committed.json kind value JAR
+committed.json kind value EMBEDDED
+committed.json kind value MANUAL
+last-failure.json format 2
+last-failure.json format number
+last-failure.json from text
+last-failure.json to text
+last-failure.json failedAt text
+last-failure.json reason text
+last-failure.json restored flag
+last-failure.json transaction text
+requires last-failure.json . failedAt format from restored to
+revoked-keys.json format 1
+revoked-keys.json format number
+revoked-keys.json keys array
+revoked-keys.json keys[] text
+revoked-keys.json revocations array
+revoked-keys.json revocations[] object
+revoked-keys.json revocations[].key text
+revoked-keys.json revocations[].by array
+revoked-keys.json revocations[].by[] text
+requires revoked-keys.json . format
+requires revoked-keys.json revocations[] key
+plugin-update.json format 1
+plugin-update.json format number
+plugin-update.json current object
+plugin-update.json current.from text
+plugin-update.json current.to text
+plugin-update.json current.attempt number
+plugin-update.json current.stage text
+plugin-update.json current.placements number
+plugin-update.json current.starts number
+plugin-update.json current.problem text
+plugin-update.json current.failure text
+plugin-update.json current.createdAt text
+plugin-update.json refused object
+plugin-update.json refused.version text
+plugin-update.json refused.attempt number
+plugin-update.json refused.problem text
+plugin-update.json refused.reason text
+plugin-update.json refused.at text
+plugin-update.json accepted object
+plugin-update.json accepted.from text
+plugin-update.json accepted.to text
+plugin-update.json accepted.attempt number
+plugin-update.json accepted.at text
+requires plugin-update.json . format
+requires plugin-update.json current attempt createdAt from placements stage starts to
+requires plugin-update.json refused at attempt problem version
+requires plugin-update.json accepted at attempt from to
+plugin-update.json current.stage value STAGED
+plugin-update.json current.stage value PLACED
+plugin-update.json current.stage value STARTING
+plugin-update.json current.stage value STARTED
+plugin-update.json current.stage value RETURNING
+plugin-update.json current.problem value TURNED_OFF
+plugin-update.json current.problem value UNSIGNED_BUILD
+plugin-update.json current.problem value DOWNLOAD_FAILED
+plugin-update.json current.problem value RELEASE_REJECTED
+plugin-update.json current.problem value UPGRADE_PATH
+plugin-update.json current.problem value REQUIREMENT_UNMET
+plugin-update.json current.problem value REQUIREMENT_UNKNOWN
+plugin-update.json current.problem value SERVER_UNSUPPORTED
+plugin-update.json current.problem value DISK_FULL
+plugin-update.json current.problem value NOT_WRITABLE
+plugin-update.json current.problem value JAR_NOT_FOUND
+plugin-update.json current.problem value JAR_CHANGED
+plugin-update.json current.problem value JAR_LINKED
+plugin-update.json current.problem value JAR_DUPLICATED
+plugin-update.json current.problem value JAR_LOCKED
+plugin-update.json current.problem value UPDATE_FOLDER_OFF
+plugin-update.json current.problem value JAR_PUT_BACK
+plugin-update.json current.problem value START_FAILED
+plugin-update.json current.problem value WITHDRAWN
+plugin-update.json refused.problem value TURNED_OFF
+plugin-update.json refused.problem value UNSIGNED_BUILD
+plugin-update.json refused.problem value DOWNLOAD_FAILED
+plugin-update.json refused.problem value RELEASE_REJECTED
+plugin-update.json refused.problem value UPGRADE_PATH
+plugin-update.json refused.problem value REQUIREMENT_UNMET
+plugin-update.json refused.problem value REQUIREMENT_UNKNOWN
+plugin-update.json refused.problem value SERVER_UNSUPPORTED
+plugin-update.json refused.problem value DISK_FULL
+plugin-update.json refused.problem value NOT_WRITABLE
+plugin-update.json refused.problem value JAR_NOT_FOUND
+plugin-update.json refused.problem value JAR_CHANGED
+plugin-update.json refused.problem value JAR_LINKED
+plugin-update.json refused.problem value JAR_DUPLICATED
+plugin-update.json refused.problem value JAR_LOCKED
+plugin-update.json refused.problem value UPDATE_FOLDER_OFF
+plugin-update.json refused.problem value JAR_PUT_BACK
+plugin-update.json refused.problem value START_FAILED
+plugin-update.json refused.problem value WITHDRAWN

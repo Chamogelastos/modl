@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AssetLibrary } from '../../assets/AssetLibrary';
-import type { CameraMode, ReplayMarker, ReplayPlayer, ReplayPlayerInfo } from '../../engine/ReplayPlayer';
+import type { AssetLibrary } from '../../assets/asset-library';
+import type { CameraMode, ReplayPlayer, ReplayPlayerInfo } from '../../engine/replay-player';
 import { ControlStrip, stripLayout, type StripActions } from '../controls/ControlStrip';
 import { timeLabelWidth } from '../controls/timeline-math';
 import { GuiEnvironmentProvider } from '../gui/GuiCanvas';
@@ -14,7 +14,7 @@ import { INVENTORY_HEIGHT, INVENTORY_WIDTH } from '../hud/inventory-layout';
 import { PlayerTabList } from '../hud/PlayerTabList';
 import { FailureNotice } from '../FailureNotice';
 import { hasEntity, usePlayback, viewedPlayer } from './playback-store';
-import { ignoresShortcut, nextSpeed, shortcutFor, type ShortcutAction } from './shortcuts';
+import { ignoresShortcut, nextSpeed, repeatsWhileHeld, shortcutFor, type ShortcutAction } from './shortcuts';
 import { fullscreenAvailable, readGuiScaleChoice, storeGuiScaleChoice, useIsFullscreen, type MeasuredViewport } from './use-viewport';
 
 const CAMERA_CYCLE: readonly CameraMode[] = ['follow', 'first-person', 'free'];
@@ -27,13 +27,7 @@ interface ReplayStageProps {
   readonly viewport: MeasuredViewport;
   readonly player: ReplayPlayer;
   readonly assets: AssetLibrary;
-  readonly markerMs: number | null;
   readonly onRetry: () => void;
-}
-
-function withCaptureMarker(markers: readonly ReplayMarker[], captureMs: number | null): readonly ReplayMarker[] {
-  if (captureMs === null || markers.some((marker) => marker.kind === 'capture')) return markers;
-  return [...markers, { timeMs: captureMs, kind: 'capture' }];
 }
 
 function defaultFollowTarget(players: readonly ReplayPlayerInfo[]): number | null {
@@ -41,7 +35,7 @@ function defaultFollowTarget(players: readonly ReplayPlayerInfo[]): number | nul
   return (followable.find((info) => info.isTarget) ?? followable.find((info) => info.present))?.entityId ?? null;
 }
 
-export function ReplayStage({ root, shortcutScope, viewport, player, assets, markerMs, onRetry }: ReplayStageProps) {
+export function ReplayStage({ root, shortcutScope, viewport, player, assets, onRetry }: ReplayStageProps) {
   const { t } = useTranslation();
   const snapshot = usePlayback(player);
   const { state, players } = snapshot;
@@ -58,7 +52,7 @@ export function ReplayStage({ root, shortcutScope, viewport, player, assets, mar
   const canFullscreen = fullscreenAvailable();
   const viewed = viewedPlayer(snapshot);
   const hudPlayer = playerHudSubject(state.cameraMode, viewed);
-  const markers = useMemo(() => withCaptureMarker(player.markers(), markerMs), [markerMs, player]);
+  const markers = useMemo(() => player.markers(), [player]);
   const viewedEntity = viewed !== null && hasEntity(viewed) ? viewed.entityId : null;
   const renderPortrait = useCallback(
     (width: number, height: number) => (viewedEntity === null ? null : player.renderPlayerPortrait(viewedEntity, width, height)),
@@ -151,6 +145,7 @@ export function ReplayStage({ root, shortcutScope, viewport, player, assets, mar
     const action = shortcutFor(event);
     if (action === null || !(event.target instanceof Element) || ignoresShortcut(event.target, event.key)) return;
     event.preventDefault();
+    if (event.repeat && !repeatsWhileHeld(action)) return;
     run(action);
   });
 
@@ -208,12 +203,17 @@ export function ReplayStage({ root, shortcutScope, viewport, player, assets, mar
         <HudLayer player={player} hudPlayer={hudPlayer} timeMs={state.timeMs} width={frame.width} height={frame.height} bottomInset={strip.height} />
         {playersOpen && players.length > 0 && (
           <div className="pointer-events-auto absolute" style={place(OVERLAY_MARGIN, OVERLAY_MARGIN)}>
-            <PlayerTabList players={players} followedEntityId={state.cameraMode === 'free' ? null : state.followedEntityId} maxHeight={frame.height - strip.height - OVERLAY_MARGIN * 2} onSelect={selectPlayer} />
+            <PlayerTabList players={players} followedEntityId={state.cameraMode === 'free' ? null : state.followedEntityId} maxWidth={frame.width - OVERLAY_MARGIN * 2} maxHeight={frame.height - strip.height - OVERLAY_MARGIN * 2} onSelect={selectPlayer} />
           </div>
         )}
         {inventoryOpen && viewed !== null && (
           <div className="pointer-events-auto absolute" style={place(inventoryLeft, inventoryTop)}>
-            <InventoryScreen player={viewed} renderPortrait={renderPortrait} playing={state.playing} />
+            <InventoryScreen
+              player={viewed}
+              renderPortrait={renderPortrait}
+              playing={state.playing}
+              tooltipBounds={{ left: -inventoryLeft, right: frame.width - inventoryLeft }}
+            />
           </div>
         )}
         <div className="pointer-events-auto absolute left-0" style={{ top: (frame.height - strip.height) * frame.cssScale }}>

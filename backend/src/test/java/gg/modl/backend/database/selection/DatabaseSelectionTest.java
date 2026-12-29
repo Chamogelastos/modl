@@ -7,23 +7,30 @@ import gg.modl.backend.database.DataDirectoryProperties;
 import gg.modl.backend.database.DatabaseDialect;
 import gg.modl.backend.database.selection.DatabaseSelection.Source;
 import gg.modl.backend.database.selection.DatabaseSelection.StartReport;
+import gg.modl.backend.database.sql.MissingCopy;
 import gg.modl.backend.database.sql.PendingTargetCheck;
 import gg.modl.backend.database.sql.PendingTargetCheck.Result;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import gg.modl.backend.infrastructure.startup.AttemptProgress;
+import gg.modl.backend.infrastructure.startup.StartRefusedException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.helpers.MessageFormatter;
 
 class DatabaseSelectionTest {
     private static final DatabaseConnection MYSQL = new DatabaseConnection(DatabaseDialect.MYSQL, "db", 3306, "modl", false, "modl",
@@ -32,7 +39,7 @@ class DatabaseSelectionTest {
         "modl", "other");
     private static final String TOKEN = "move-token";
     private static final PendingTargetProbe REACHABLE = (database, token) -> TOKEN.equals(token) ? Result.READY
-        : Result.refused(PendingTargetCheck.NO_COPY);
+        : Result.missing(MissingCopy.ANOTHER_MOVE);
     private static final PendingTargetProbe UNREACHABLE = (database, token) -> Result.unreachable("Connection refused");
     private static final SqlDatabaseProperties CONFIGURED = new SqlDatabaseProperties("jdbc:postgresql://env:5432/modl", "envuser",
         "envpass", 10, null);
@@ -74,7 +81,7 @@ class DatabaseSelectionTest {
 
     @Test
     void aConfiguredDatabaseWinsAndLocksThePanel() throws IOException {
-        file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL));
+        file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL).adopted());
 
         DatabaseSelection selection = resolve(CONFIGURED, UNREACHABLE);
 
@@ -88,10 +95,42 @@ class DatabaseSelectionTest {
     }
 
     @Test
+    void aMoveThatWaitsForItsRestartIsKeptUntilTheConfiguredDatabaseIsOpen() throws IOException {
+        file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL));
+
+        DatabaseSelection selection = resolve(CONFIGURED, UNREACHABLE);
+
+        assertThat(selection.managed()).isTrue();
+        assertThat(selection.adopting()).isFalse();
+        assertThat(selection.effective()).isSameAs(CONFIGURED);
+        assertThat(selection.choice().startedMove(TOKEN)).isTrue();
+        assertThat(selection.choice().selected()).isEqualTo(DatabaseConnection.builtIn());
+        assertThat(file.read()).isPresent();
+
+        selection.retireOverridden(new OperatorNotice());
+
+        assertThat(selection.choice()).isEqualTo(PanelDatabaseChoice.initial());
+        assertThat(file.read()).isEmpty();
+        assertThat(directory.resolve(DatabaseChoiceFile.SUPERSEDED_FILE_NAME)).exists();
+    }
+
+    @Test
+    void anUnfinishedWriteIsRemovedByTheServerAndLeftAloneByTheTools() throws IOException {
+        Path unfinished = Files.writeString(directory.resolve(DatabaseChoiceFile.FILE_NAME + ".tmp"), "secret");
+
+        DatabaseSelection.forTools(SqlDatabaseProperties.builtIn(), dataDirectory);
+        assertThat(unfinished).exists();
+
+        resolve(SqlDatabaseProperties.builtIn(), REACHABLE);
+        assertThat(unfinished).doesNotExist();
+    }
+
+    @Test
     void aConfiguredDatabaseIgnoresAnUnreadableChoice() throws IOException {
         Files.writeString(file.path(), "damaged");
 
         assertThat(resolve(CONFIGURED, REACHABLE).effective()).isSameAs(CONFIGURED);
+        assertThat(file.path()).doesNotExist();
     }
 
     @Test
@@ -99,7 +138,7 @@ class DatabaseSelectionTest {
         Files.writeString(file.path(), "damaged");
 
         assertThatThrownBy(() -> resolve(SqlDatabaseProperties.builtIn(), REACHABLE))
-            .isInstanceOf(IllegalStateException.class)
+            .isInstanceOf(StartRefusedException.class)
             .hasMessageContaining(DatabaseChoiceFile.FILE_NAME);
     }
 
@@ -144,7 +183,7 @@ class DatabaseSelectionTest {
         Thread.currentThread().interrupt();
         try {
             assertThatThrownBy(() -> DatabaseSelection.resolve(SqlDatabaseProperties.builtIn(), dataDirectory, UNREACHABLE,
-                ArrivalWait.atStart(), new OperatorNotice()))
+                ArrivalWait.atStart(AttemptProgress.NONE), new OperatorNotice()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("MySQL at db:3306/modl");
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
@@ -158,18 +197,23 @@ class DatabaseSelectionTest {
         assertThat(stored.failure()).isNull();
     }
 
-    @Test
-    void aTargetWithoutTheCopyIsLeftAtOnceWithoutWaiting() throws IOException {
+    @ParameterizedTest
+    @EnumSource(MissingCopy.class)
+    void aTargetWithoutTheCopyIsLeftAtOnceWithoutWaiting(MissingCopy missing) throws IOException {
         file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL));
         AtomicInteger attempts = new AtomicInteger();
         PendingTargetProbe emptied = (database, token) -> {
             attempts.incrementAndGet();
-            return Result.refused(PendingTargetCheck.NO_COPY);
+            return Result.missing(missing);
         };
+        RecordedNotices notices = new RecordedNotices();
 
         DatabaseSelection selection = DatabaseSelection.resolve(SqlDatabaseProperties.builtIn(), dataDirectory, emptied,
-            new FakeTime().waiting(), new OperatorNotice());
+            new FakeTime().waiting(), notices);
 
+        assertThat(notices.lines()).as("the notice names the headline once and then why").containsExactly(MYSQL.describe()
+            + " does not hold the copy modl made (" + missing.reason() + "), so modl keeps using the built-in SQLite database."
+            + " Move again in Panel > Settings > System > Database.");
         assertThat(attempts).hasValue(1);
         assertThat(selection.effective().dialect()).isEqualTo(DatabaseDialect.SQLITE);
         PanelDatabaseChoice stored = file.read().orElseThrow();
@@ -196,7 +240,7 @@ class DatabaseSelectionTest {
         file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL));
         DatabaseSelection selection = resolve(SqlDatabaseProperties.builtIn(), REACHABLE);
 
-        assertThat(selection.abandonPending("gone")).isEqualTo(DatabaseConnection.builtIn());
+        assertThat(selection.abandonPending(MissingCopy.NO_MODL_TABLES)).isEqualTo(DatabaseConnection.builtIn());
 
         PanelDatabaseChoice stored = file.read().orElseThrow();
         assertThat(stored.selected()).isEqualTo(DatabaseConnection.builtIn());
@@ -204,7 +248,7 @@ class DatabaseSelectionTest {
         assertThat(stored.failure().failure().code()).isEqualTo(DatabaseSelection.COPY_MISSING_CODE);
         assertThat(resolve(SqlDatabaseProperties.builtIn(), REACHABLE).settleStart())
             .as("the next start reports the move that did not finish")
-            .contains(new StartReport.FellBack(MYSQL.location(), DatabaseConnection.builtIn(), "gone"));
+            .contains(new StartReport.FellBack(MYSQL.location(), DatabaseConnection.builtIn(), MissingCopy.NO_MODL_TABLES.reason()));
     }
 
     @Test
@@ -332,6 +376,33 @@ class DatabaseSelectionTest {
         assertThat(file.read().orElseThrow().failure().failure().code()).isEqualTo(DatabaseSelection.NOT_REACHED_CODE);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = PendingTargetCheck.Outcome.class, names = {"UNREACHABLE", "HELD"})
+    void everyRetryReportsProgressToTheHost(PendingTargetCheck.Outcome outcome) throws IOException {
+        file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL));
+        FakeTime time = new FakeTime();
+        AtomicInteger attempts = new AtomicInteger();
+        PendingTargetProbe neverReady = (database, token) -> {
+            attempts.incrementAndGet();
+            return new Result(outcome, "waiting");
+        };
+
+        DatabaseSelection.resolve(SqlDatabaseProperties.builtIn(), dataDirectory, neverReady, time.waiting(), new OperatorNotice());
+
+        assertThat(time.heartbeats).hasValue(attempts.get() - 1);
+        assertThat(time.heartbeats.get()).isPositive();
+    }
+
+    @Test
+    void aDatabaseReadyAtOnceReportsNoProgress() throws IOException {
+        file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL));
+        FakeTime time = new FakeTime();
+
+        DatabaseSelection.resolve(SqlDatabaseProperties.builtIn(), dataDirectory, REACHABLE, time.waiting(), new OperatorNotice());
+
+        assertThat(time.heartbeats).hasValue(0);
+    }
+
     @Test
     void anUnreachableTargetStopsWaitingAtItsOwnBudgetEvenAfterALockWasHeld() throws IOException {
         file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL));
@@ -351,12 +422,26 @@ class DatabaseSelectionTest {
         return DatabaseSelection.resolve(configured, dataDirectory, probe, new FakeTime().waiting(), new OperatorNotice());
     }
 
+    private static final class RecordedNotices extends OperatorNotice {
+        private final List<String> lines = new ArrayList<>();
+
+        @Override
+        public void publish(String message, @Nullable Object... arguments) {
+            lines.add(MessageFormatter.arrayFormat(message, arguments).getMessage());
+        }
+
+        List<String> lines() {
+            return lines;
+        }
+    }
+
     private static final class FakeTime {
         private final AtomicLong nanos = new AtomicLong(TimeUnit.DAYS.toNanos(1));
         private final long start = nanos.get();
+        private final AtomicInteger heartbeats = new AtomicInteger();
 
         ArrivalWait waiting() {
-            return new ArrivalWait(nanos::get, pause -> nanos.addAndGet(pause.toNanos()));
+            return new ArrivalWait(nanos::get, pause -> nanos.addAndGet(pause.toNanos()), budget -> heartbeats.incrementAndGet());
         }
 
         Duration elapsed() {

@@ -5,8 +5,9 @@ import gg.modl.backend.auth.repository.PanelSessionRepository;
 import gg.modl.backend.auth.repository.StaffCredentialRepository;
 import gg.modl.backend.auth.repository.StaffTotpRepository;
 import gg.modl.backend.auth.repository.WebAuthnCredentialRepository;
+import gg.modl.backend.auth.session.AuthSessionData;
 import gg.modl.backend.auth.settings.SignInSettingsService;
-import gg.modl.backend.database.UnitFrame;
+import gg.modl.backend.database.unit.UnitFrame;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -33,6 +34,13 @@ public class AccountFactors {
 
     public boolean hasSecondFactor(String email) {
         return totpEnabled(email) || passkeyCount(email) > 0;
+    }
+
+    public void afterFactorAdded(AuthSessionData session, boolean hadSecondFactor) {
+        UnitFrame.requireWrite();
+        if (!hadSecondFactor || session.isSecondFactorVerified()) {
+            sessionRepository.markSecondFactorVerified(session.publicId());
+        }
     }
 
     public void afterFactorRemoved(String email) {

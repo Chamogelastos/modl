@@ -1,20 +1,21 @@
 package gg.modl.minecraft.core.staff.action;
 
 import gg.modl.minecraft.api.AbstractPlayer;
-import gg.modl.minecraft.api.http.request.CreateTicketRequest;
 import gg.modl.minecraft.core.Platform;
-import gg.modl.minecraft.core.service.ReplayService;
-import gg.modl.minecraft.core.service.TicketKind;
-import gg.modl.minecraft.core.service.TicketService;
-import gg.modl.minecraft.core.util.Futures;
+import gg.modl.minecraft.core.cache.CooldownReservation;
+import gg.modl.minecraft.core.evidence.EvidenceCaptureCoordinator;
+import gg.modl.minecraft.core.evidence.EvidenceCaptureCoordinator.Gathering;
+import gg.modl.minecraft.core.replay.ReplayService;
+import gg.modl.minecraft.core.ticket.ReportTicket;
+import gg.modl.minecraft.core.ticket.TicketService;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import revxrsal.commands.command.CommandActor;
 
+import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-import static gg.modl.minecraft.core.util.Java8Collections.listOf;
+import static gg.modl.minecraft.core.util.Java8Collections.mapOf;
 
 @RequiredArgsConstructor
 public final class HackReportActions {
@@ -22,42 +23,36 @@ public final class HackReportActions {
             .playerOnly(true)
             .build();
 
-    private static final String TICKET_TYPE = "player";
+    private static final String CHEATING_TAG = "cheating";
 
     private final StaffActionContext context;
     private final TicketService tickets;
     private final Supplier<@Nullable ReplayService> replays;
+    private final EvidenceCaptureCoordinator evidenceCaptures;
 
     public void report(StaffActor actor, AbstractPlayer target, @Nullable String details) {
-        CommandActor commandActor = actor.commandActor();
-        if (tickets.checkCooldown(commandActor, TICKET_TYPE)) return;
-
         Platform platform = context.getPlatform();
-        AbstractPlayer reporter = platform.getAbstractPlayer(actor.uuid(), false);
+        AbstractPlayer reporter = platform.getAbstractPlayer(actor.uuid());
         if (reporter == null) {
             context.reply(actor, "general.player_not_found");
             return;
         }
-        if (tickets.denySelfReport(commandActor, reporter, target)) return;
+        if (tickets.denySelfReport(actor.commandActor(), reporter, target)) return;
 
-        String description = details != null && !details.isEmpty() ? details : null;
-        String createdServer = platform.getPlayerServer(actor.uuid());
-        Futures.whenComplete(captureReplay(target), (replayUrl, failure) -> {
-            CreateTicketRequest request = CreateTicketRequest.builder()
-                    .creatorUuid(reporter.getUuid().toString())
-                    .type(TICKET_TYPE)
-                    .creatorName(reporter.getUsername())
-                    .subject("Cheating: " + target.getUsername())
-                    .description(description)
-                    .reportedPlayerUuid(target.getUuid().toString())
-                    .reportedPlayerName(target.getUsername())
-                    .priority("normal")
-                    .createdServer(createdServer)
-                    .tags(listOf("report", "cheating"))
-                    .replayUrl(failure == null ? replayUrl : null)
-                    .build();
-            tickets.submitFinishedTicket(commandActor, request, TicketKind.REPORT, TICKET_TYPE);
-        }, platform.getLogger());
+        ReportTicket ticket = ReportTicket.builder()
+                .reporter(reporter)
+                .target(target)
+                .subject(context.getLocaleManager().text("menus.report_actions.hack_report_subject",
+                        mapOf("player", target.getUsername())).plainText())
+                .tag(CHEATING_TAG)
+                .details(details == null || details.isEmpty() ? null : details)
+                .createdServer(platform.getPlayerServer(actor.uuid()))
+                .build();
+        CooldownReservation reservation = tickets.startReport(actor.uuid(), actor::reply, ticket);
+        if (reservation == null) return;
+
+        Gathering evidence = evidenceCaptures.gather(captureReplay(target), Collections.emptyList());
+        tickets.submitReport(actor.uuid(), actor::reply, ticket, reservation, evidence.ready(), evidence::ticketCreated);
     }
 
     private CompletableFuture<@Nullable String> captureReplay(AbstractPlayer target) {

@@ -1,6 +1,6 @@
 package gg.modl.backend.instance;
 
-import gg.modl.backend.database.UnitOfWork;
+import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.email.EmailAddressUtil;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
 import gg.modl.backend.infrastructure.web.HttpOrigin;
@@ -40,9 +40,7 @@ public class InstanceBootstrapper implements SmartInitializingSingleton {
         requireUsableConfiguredApiKey();
         instanceSecretsService.ensureInitialized();
 
-        Server server = unitOfWork.write(() ->
-            instanceRepository.ensure(instanceProperties.initialServerName(), clock.instant()));
-        server = applyConfiguredIdentity(server);
+        Server server = applyConfiguredIdentity(unitOfWork.write(this::ensureInstance));
         provisioningService.provision(server);
         apiKeySettingsService.ensureInstanceKey(server);
         instanceContext.refresh();
@@ -51,6 +49,15 @@ public class InstanceBootstrapper implements SmartInitializingSingleton {
             setupCodeService.revoke();
             warnWhenPanelUrlUnknown();
         }
+    }
+
+    private Server ensureInstance() {
+        boolean fresh = instanceRepository.find().isEmpty();
+        Server server = instanceRepository.ensure(instanceProperties.initialServerName(), clock.instant());
+        if (fresh) {
+            provisioningService.seedContent(server);
+        }
+        return server;
     }
 
     private Server applyConfiguredIdentity(Server server) {

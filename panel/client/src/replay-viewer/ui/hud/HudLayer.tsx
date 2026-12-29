@@ -1,9 +1,9 @@
 import { useCallback, useMemo } from 'react';
-import type { ReplayPlayer, ReplayPlayerInfo } from '../../engine/ReplayPlayer';
+import type { ReplayPlayer, ReplayPlayerInfo } from '../../engine/replay-player';
 import { GuiCanvas, useGuiEnvironment } from '../gui/GuiCanvas';
 import type { GuiPainter } from '../gui/painter';
 import { TICK_MS } from '../stage/shortcuts';
-import { chatRows } from './chat-layout';
+import { chatRows, chatWidth } from './chat-layout';
 import { guiFeatures } from './gui-features';
 import { paintHud } from './paint-hud';
 
@@ -26,11 +26,13 @@ export function HudLayer({ player, hudPlayer, timeMs, width, height, bottomInset
 
   const paint = useCallback((painter: GuiPainter) => {
     const font = assets.font();
+    const chatAreaWidth = chatWidth(width);
     paintHud(painter, {
       width,
       bottom,
       player: hudPlayer,
-      chat: chatRows(lines, timeMs, (text, bold) => font.measure(text, bold)),
+      chat: chatRows(lines, timeMs, chatAreaWidth, (text, bold) => font.measure(text, bold)),
+      chatWidth: chatAreaWidth,
       chatBottom: bottom - CHAT_GAP_ABOVE_HUD,
       tick: Math.floor(timeMs / TICK_MS),
       offhandSlot,

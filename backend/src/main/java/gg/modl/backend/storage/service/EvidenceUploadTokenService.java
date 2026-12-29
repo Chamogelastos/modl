@@ -15,20 +15,22 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class EvidenceUploadTokenService {
-    private static final Duration TOKEN_TTL = Duration.ofMinutes(30);
+    static final Duration TOKEN_TTL = Duration.ofMinutes(30);
     private static final String UNKNOWN_ISSUER = "Unknown";
 
     private final EvidenceUploadTokenRepository tokenRepository;
     private final Clock clock;
 
-    public String createToken(Server server, String punishmentId, String playerUuid, @Nullable String issuerName) {
+    public String createToken(Server server, String punishmentId, String playerUuid, @Nullable String issuerName,
+                              @Nullable String issuerId) {
         String token = UUID.randomUUID().toString();
         Instant now = clock.instant();
         tokenRepository.insert(new EvidenceUploadToken(
             DigestUtils.sha256Hex(token),
             punishmentId,
             playerUuid,
-            issuerOrUnknown(issuerName),
+            issuerName,
+            issuerId,
             now,
             now.plus(TOKEN_TTL)
         ));
@@ -44,7 +46,8 @@ public class EvidenceUploadTokenService {
                 token,
                 stored.punishmentId(),
                 stored.playerUuid(),
-                issuerOrUnknown(stored.issuerName()),
+                stored.issuerId() == null ? issuerOrUnknown(stored.issuerName()) : stored.issuerName(),
+                stored.issuerId(),
                 stored.createdAt()
             ))
             .orElse(null);
@@ -62,7 +65,8 @@ public class EvidenceUploadTokenService {
         String token,
         String punishmentId,
         String playerUuid,
-        String issuerName,
+        @Nullable String issuerName,
+        @Nullable String issuerId,
         Instant createdAt
     ) {
     }

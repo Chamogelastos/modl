@@ -7,8 +7,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import revxrsal.commands.Lamp;
 import revxrsal.commands.annotation.Command;
+import revxrsal.commands.annotation.Default;
+import revxrsal.commands.annotation.Description;
 import revxrsal.commands.annotation.Named;
 import revxrsal.commands.annotation.Range;
+import revxrsal.commands.annotation.Subcommand;
 import revxrsal.commands.command.CommandActor;
 import revxrsal.commands.exception.CommandErrorException;
 import revxrsal.commands.exception.SendMessageException;
@@ -35,6 +38,35 @@ class CommandErrorLocalizationTest {
         CommandErrorLocalization.install(builder, locale, logger, catalog -> { });
         lamp = builder.build();
         lamp.register(new SampleCommands());
+        lamp.register(new GroupCommands());
+    }
+
+    @Test
+    void aRootHandlerRunsWhenNothingFollowsIt() {
+        assertReplies("group", GroupCommands.ROOT_REPLY);
+    }
+
+    @Test
+    void anUnknownSubcommandIsNotSwallowedByTheRootHandler() {
+        lamp.dispatch(actor, "group hlep");
+
+        List<String> replies = actor.messages();
+        assertEquals(expected("unknown_subcommand", "input", "group hlep"), replies.get(0));
+        assertTrue(replies.get(1).contains("group help"), replies.toString());
+        assertFalse(replies.contains(GroupCommands.ROOT_REPLY), replies.toString());
+        assertTrue(actor.errors().isEmpty(), actor.errors().toString());
+    }
+
+    @Test
+    void inputAfterTheLastParameterIsRejected() {
+        assertReplies("group help 2 extra", expected("too_many_arguments", "input", "extra"));
+        actor.messages().clear();
+        assertReplies("sample toggle true extra", expected("too_many_arguments", "input", "extra"));
+    }
+
+    @Test
+    void aTrailingTextParameterStillTakesTheRestOfTheInput() {
+        assertReplies("group say hello there", "hello there");
     }
 
     @Test
@@ -44,8 +76,8 @@ class CommandErrorLocalizationTest {
 
     @Test
     void aMistypedCommandGetsATranslatedSuggestion() {
-        assertReplies("sampel", locale.getMessageWithRawValues("command_errors.unknown_command_suggestions",
-                mapOf("input", "sampel", "suggestions", "sample")));
+        assertReplies("sampel", locale.text("command_errors.unknown_command_suggestions",
+                mapOf("input", "sampel", "suggestions", "sample")).legacyText());
     }
 
     @Test
@@ -60,14 +92,14 @@ class CommandErrorLocalizationTest {
 
     @Test
     void aSingleExpectedSubcommandIsTranslated() {
-        assertReplies("lonely other", locale.getMessageWithRawValues("command_errors.expected_literal",
-                mapOf("expected", "only", "input", "other")));
+        assertReplies("lonely other", locale.text("command_errors.expected_literal",
+                mapOf("expected", "only", "input", "other")).legacyText());
     }
 
     @Test
     void aMissingArgumentNamesTheParameterAndTheUsage() {
-        assertReplies("sample number", locale.getMessageWithRawValues("command_errors.missing_argument",
-                mapOf("parameter", "amount", "usage", "sample number <amount>")));
+        assertReplies("sample number", locale.text("command_errors.missing_argument",
+                mapOf("parameter", "amount", "usage", "sample number <amount>")).legacyText());
     }
 
     @Test
@@ -87,21 +119,21 @@ class CommandErrorLocalizationTest {
 
     @Test
     void aNumberOutsideItsRangeNamesTheLimit() {
-        assertReplies("sample number 9", locale.getMessageWithRawValues("command_errors.number_too_large",
-                mapOf("value", "9", "maximum", "5")));
+        assertReplies("sample number 9", locale.text("command_errors.number_too_large",
+                mapOf("value", "9", "maximum", "5")).legacyText());
         actor.messages().clear();
-        assertReplies("sample number 0", locale.getMessageWithRawValues("command_errors.number_too_small",
-                mapOf("value", "0", "minimum", "1")));
+        assertReplies("sample number 0", locale.text("command_errors.number_too_small",
+                mapOf("value", "0", "minimum", "1")).legacyText());
     }
 
     @Test
     void anUnclosedQuoteIsTranslated() {
-        assertReplies("sample text \"never closed", locale.getMessage("command_errors.unclosed_quote"));
+        assertReplies("sample text \"never closed", locale.text("command_errors.unclosed_quote").legacyText());
     }
 
     @Test
     void aLibraryErrorTextNeverReachesTheSenderInEnglish() {
-        assertReplies("sample library", locale.getMessage("general.invalid_syntax"));
+        assertReplies("sample library", locale.text("general.invalid_syntax").legacyText());
     }
 
     @Test
@@ -112,7 +144,7 @@ class CommandErrorLocalizationTest {
 
     @Test
     void aFailingCommandIsLoggedAndAnsweredWithoutItsDetails() {
-        assertReplies("sample crash", locale.getMessage("command_errors.failed"));
+        assertReplies("sample crash", locale.text("command_errors.failed").legacyText());
 
         assertEquals(1, logger.warnings().size());
         assertTrue(logger.warnings().get(0).startsWith("[commands] /sample failed"));
@@ -122,18 +154,17 @@ class CommandErrorLocalizationTest {
 
     @Test
     void echoedInputCannotAddFormattingOrLines() {
-        lamp.dispatch(actor, "sample number <dark_red><b>ADMIN<obf>\u001b<red>\u202e");
+        lamp.dispatch(actor, "sample number &4&lADMIN§k\u001b<red>\u202e");
 
-        assertEquals(expected("invalid_integer", "input", "<dark_red><b>ADMIN<obf><red>"), actor.lastMessage());
-        assertFalse(actor.lastMessage().contains("&"));
+        assertEquals(expected("invalid_integer", "input", "&4&lADMIN<red>"), actor.lastMessage());
     }
 
     @Test
     void hexAndTrailingCodesAreNeutralizedToo() {
         new CommandErrorReplies(locale).send(actor,
-                CommandError.of("invalid_player", mapOf("input", "<#ff0000>&x&<red>\n&")));
+                CommandError.of("invalid_player", mapOf("input", "&#ff0000&x&&c\n&")));
 
-        assertEquals(expected("invalid_player", "input", "<#ff0000>＆x＆<red>＆"), actor.lastMessage());
+        assertEquals(expected("invalid_player", "input", "&#ff0000&x&&c&"), actor.lastMessage());
     }
 
     @Test
@@ -151,12 +182,12 @@ class CommandErrorLocalizationTest {
 
         new CommandErrorReplies(locale).send(actor, CommandError.invalidPlayer(input));
 
-        int template = expected("invalid_player", "input", "").length();
-        assertEquals(template + CommandErrorReplies.MAX_VALUE_LENGTH, actor.lastMessage().length());
+        String shown = String.join("", Collections.nCopies(CommandErrorReplies.MAX_VALUE_LENGTH - 3, "9")) + "...";
+        assertEquals(expected("invalid_player", "input", shown), actor.lastMessage());
     }
 
     private String expected(String key, String placeholder, String value) {
-        return locale.getMessageWithRawValues("command_errors." + key, mapOf(placeholder, value));
+        return locale.text("command_errors." + key, mapOf(placeholder, value)).legacyText();
     }
 
     private void assertReplies(String input, String reply) {
@@ -206,6 +237,25 @@ class CommandErrorLocalizationTest {
 
         @Command("lonely only")
         public void lonely(CommandActor sender) {
+        }
+    }
+
+    @Command("group")
+    public static final class GroupCommands {
+        static final String ROOT_REPLY = "group root";
+
+        @Description("")
+        public void root(CommandActor sender) {
+            sender.reply(ROOT_REPLY);
+        }
+
+        @Subcommand("help")
+        public void help(CommandActor sender, @Default("1") int page) {
+        }
+
+        @Subcommand("say")
+        public void say(CommandActor sender, @Named("message") String message) {
+            sender.reply(message);
         }
     }
 }

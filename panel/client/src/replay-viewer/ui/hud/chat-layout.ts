@@ -1,4 +1,4 @@
-import type { ChatLine, ChatSegment } from '../../engine/ReplayPlayer';
+import type { ChatLine, ChatSegment } from '../../engine/replay-player';
 
 export const CHAT_WIDTH = 320;
 export const CHAT_LINE_HEIGHT = 9;
@@ -13,6 +13,10 @@ export interface ChatRow {
   readonly segments: readonly ChatSegment[];
   readonly textAlpha: number;
   readonly backgroundAlpha: number;
+}
+
+export function chatWidth(frameWidth: number): number {
+  return Math.max(1, Math.min(CHAT_WIDTH, frameWidth - 8));
 }
 
 export function chatOpacity(ageMs: number): number {
@@ -70,14 +74,14 @@ export function wrapSegments(segments: readonly ChatSegment[], width: number, me
   return rows.filter((row) => row.some((segment) => segment.text.trim() !== ''));
 }
 
-export function chatRows(lines: readonly ChatLine[], nowMs: number, measure: Measure): ChatRow[] {
+export function chatRows(lines: readonly ChatLine[], nowMs: number, width: number, measure: Measure): ChatRow[] {
   const rows: ChatRow[] = [];
   for (let lineIndex = lines.length - 1; lineIndex >= 0 && rows.length < CHAT_VISIBLE_LINES; lineIndex -= 1) {
     const line = lines[lineIndex];
     if (line === undefined) continue;
     const opacity = chatOpacity(nowMs - line.timeMs);
     if (opacity <= 0.01) break;
-    const wrapped = wrapSegments(line.segments, CHAT_WIDTH, measure);
+    const wrapped = wrapSegments(line.segments, width, measure);
     for (let rowIndex = wrapped.length - 1; rowIndex >= 0 && rows.length < CHAT_VISIBLE_LINES; rowIndex -= 1) {
       rows.push({
         key: `${String(lineIndex)}:${String(rowIndex)}`,

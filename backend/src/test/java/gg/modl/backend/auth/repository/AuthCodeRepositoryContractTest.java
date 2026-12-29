@@ -1,11 +1,13 @@
 package gg.modl.backend.auth.repository;
 
+import static gg.modl.backend.auth.data.AuthCodePurpose.EMAIL_CHANGE;
+import static gg.modl.backend.auth.data.AuthCodePurpose.SIGN_IN;
 import static gg.modl.backend.database.jooq.Tables.AUTH_CODES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import gg.modl.backend.auth.data.AuthCode;
-import gg.modl.backend.database.ValueTooLongException;
+import gg.modl.backend.database.failure.ValueTooLongException;
 import gg.modl.backend.database.jooq.tables.records.AuthCodesRecord;
 import gg.modl.backend.infrastructure.onetimecode.OneTimeCodeConditions;
 import gg.modl.backend.support.sql.DialectTarget;
@@ -37,7 +39,7 @@ class AuthCodeRepositoryContractTest {
 
             assertThat(issue(codes, "first", NOW)).isTrue();
 
-            AuthCode found = codes.find(" Mod@Example.com ").orElseThrow();
+            AuthCode found = codes.find(" Mod@Example.com ", SIGN_IN).orElseThrow();
             assertThat(found.getEmail()).isEqualTo(EMAIL);
             assertThat(found.getCodeHash()).isEqualTo("first");
             assertThat(found.getIssuedAt()).isEqualTo(NOW);
@@ -165,7 +167,7 @@ class AuthCodeRepositoryContractTest {
             assertThat(consume(codes, "wrong", NOW)).isEmpty();
             assertThat(consume(codes, "right", NOW)).isEmpty();
             assertThat(consume(codes, "Right", NOW.plus(CODE_LIFETIME))).isEmpty();
-            assertThat(codes.consumeIfHashMatches("other@example.com", "Right", NOW, NOW.minus(WINDOW), FAILURE_LIMIT)).isEmpty();
+            assertThat(codes.consumeIfHashMatches("other@example.com", SIGN_IN, "Right", NOW, NOW.minus(WINDOW), FAILURE_LIMIT)).isEmpty();
             assertThat(database.dsl().fetchCount(AUTH_CODES)).isEqualTo(1);
         }
     }
@@ -235,14 +237,14 @@ class AuthCodeRepositoryContractTest {
             AuthCodeRepository codes = AuthRepositories.on(database).authCodes();
             issue(codes, "first", NOW);
 
-            codes.recordFailedAttempt(EMAIL, NOW, NOW.minus(WINDOW), NOW.plusSeconds(1));
+            codes.recordFailedAttempt(EMAIL, SIGN_IN, NOW, NOW.minus(WINDOW), NOW.plusSeconds(1));
 
             assertThat(stored(database).getExpiresAt()).isEqualTo(NOW.plus(CODE_LIFETIME));
         }
     }
 
     @SqlContractTest
-    void simultaneousFailuresAreAllCounted(DialectTarget target) throws Exception {
+    void simultaneousFailuresAreCountedUpToTheAttemptsOfTheCode(DialectTarget target) throws Exception {
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             AuthCodeRepository codes = AuthRepositories.on(database).authCodes();
             issue(codes, "right", NOW);
@@ -252,8 +254,23 @@ class AuthCodeRepositoryContractTest {
                 return caller;
             });
 
-            assertThat(stored(database).getRecentFailures()).isEqualTo(SimultaneousCalls.CALLERS);
-            assertThat(stored(database).getFailedAttempts()).isEqualTo(SimultaneousCalls.CALLERS);
+            assertThat(stored(database).getRecentFailures()).isEqualTo(OneTimeCodeConditions.MAX_FAILED_ATTEMPTS);
+            assertThat(stored(database).getFailedAttempts()).isEqualTo(OneTimeCodeConditions.MAX_FAILED_ATTEMPTS);
+        }
+    }
+
+    @SqlContractTest
+    void guessesAgainstALockedCodeNoLongerSpendTheFailureWindow(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            AuthCodeRepository codes = AuthRepositories.on(database).authCodes();
+            issue(codes, "right", NOW);
+            for (int attempt = 0; attempt < OneTimeCodeConditions.MAX_FAILED_ATTEMPTS * 3; attempt++) {
+                fail(codes, NOW);
+            }
+
+            AuthCodesRecord after = stored(database);
+            assertThat(after.getFailedAttempts()).isEqualTo(OneTimeCodeConditions.MAX_FAILED_ATTEMPTS);
+            assertThat(after.getRecentFailures()).isEqualTo(OneTimeCodeConditions.MAX_FAILED_ATTEMPTS);
         }
     }
 
@@ -280,7 +297,7 @@ class AuthCodeRepositoryContractTest {
 
             database.clock().advance(CODE_LIFETIME);
 
-            assertThat(codes.find(EMAIL)).isEmpty();
+            assertThat(codes.find(EMAIL, SIGN_IN)).isEmpty();
             assertThat(database.dsl().fetchCount(AUTH_CODES)).isEqualTo(1);
         }
     }
@@ -290,12 +307,36 @@ class AuthCodeRepositoryContractTest {
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             AuthCodeRepository codes = AuthRepositories.on(database).authCodes();
             issue(codes, "mine", NOW);
-            codes.issue("other@example.com", "theirs", NOW, NOW.plus(CODE_LIFETIME), NOW.minus(COOLDOWN));
+            codes.issue("other@example.com", SIGN_IN, "theirs", NOW, NOW.plus(CODE_LIFETIME), NOW.minus(COOLDOWN));
 
             codes.delete("MOD@example.com");
 
-            assertThat(codes.find(EMAIL)).isEmpty();
-            assertThat(codes.find("other@example.com")).isPresent();
+            assertThat(codes.find(EMAIL, SIGN_IN)).isEmpty();
+            assertThat(codes.find("other@example.com", SIGN_IN)).isPresent();
+        }
+    }
+
+    @SqlContractTest
+    void codesOfTwoPurposesStandSideBySideAndAreDeletedTogether(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            AuthCodeRepository codes = AuthRepositories.on(database).authCodes();
+            assertThat(issue(codes, "sign-in", NOW)).isTrue();
+            assertThat(codes.issue(EMAIL, EMAIL_CHANGE, "change", NOW, NOW.plus(CODE_LIFETIME), NOW.minus(COOLDOWN))).isTrue();
+            fail(codes, NOW);
+
+            assertThat(consume(codes, "change", NOW)).isEmpty();
+            assertThat(codes.consumeIfHashMatches(EMAIL, EMAIL_CHANGE, "sign-in", NOW, NOW.minus(WINDOW), FAILURE_LIMIT)).isEmpty();
+            assertThat(consume(codes, "sign-in", NOW)).isPresent();
+
+            AuthCode change = codes.find(EMAIL, EMAIL_CHANGE).orElseThrow();
+            assertThat(change.getCodeHash()).isEqualTo("change");
+            assertThat(change.getPurpose()).isEqualTo(EMAIL_CHANGE);
+            assertThat(change.getRecentFailures()).isZero();
+            assertThat(codes.findIfHashMatches(EMAIL, EMAIL_CHANGE, "change", NOW, NOW.minus(WINDOW), FAILURE_LIMIT)).isPresent();
+
+            codes.delete(EMAIL);
+
+            assertThat(database.dsl().fetchCount(AUTH_CODES)).isZero();
         }
     }
 
@@ -305,9 +346,9 @@ class AuthCodeRepositoryContractTest {
             AuthCodeRepository codes = AuthRepositories.on(database).authCodes();
             String overlong = "a".repeat(255);
 
-            assertThat(codes.find(overlong)).isEmpty();
-            assertThat(codes.consumeIfHashMatches(overlong, "hash", NOW, NOW.minus(WINDOW), FAILURE_LIMIT)).isEmpty();
-            assertThatThrownBy(() -> codes.issue(overlong, "hash", NOW, NOW.plus(CODE_LIFETIME), NOW.minus(COOLDOWN)))
+            assertThat(codes.find(overlong, SIGN_IN)).isEmpty();
+            assertThat(codes.consumeIfHashMatches(overlong, SIGN_IN, "hash", NOW, NOW.minus(WINDOW), FAILURE_LIMIT)).isEmpty();
+            assertThatThrownBy(() -> codes.issue(overlong, SIGN_IN, "hash", NOW, NOW.plus(CODE_LIFETIME), NOW.minus(COOLDOWN)))
                 .isInstanceOf(ValueTooLongException.class);
             assertThatThrownBy(() -> issue(codes, "h".repeat(256), NOW)).isInstanceOf(ValueTooLongException.class);
             assertThat(database.dsl().fetchCount(AUTH_CODES)).isZero();
@@ -315,15 +356,15 @@ class AuthCodeRepositoryContractTest {
     }
 
     private static boolean issue(AuthCodeRepository codes, String hash, Instant at) {
-        return codes.issue(EMAIL, hash, at, at.plus(CODE_LIFETIME), at.minus(COOLDOWN));
+        return codes.issue(EMAIL, SIGN_IN, hash, at, at.plus(CODE_LIFETIME), at.minus(COOLDOWN));
     }
 
     private static void fail(AuthCodeRepository codes, Instant at) {
-        codes.recordFailedAttempt(EMAIL, at, at.minus(WINDOW), at.plus(WINDOW));
+        codes.recordFailedAttempt(EMAIL, SIGN_IN, at, at.minus(WINDOW), at.plus(WINDOW));
     }
 
     private static Optional<AuthCode> consume(AuthCodeRepository codes, String hash, Instant at) {
-        return codes.consumeIfHashMatches(EMAIL, hash, at, at.minus(WINDOW), FAILURE_LIMIT);
+        return codes.consumeIfHashMatches(EMAIL, SIGN_IN, hash, at, at.minus(WINDOW), FAILURE_LIMIT);
     }
 
     private static AuthCodesRecord stored(SqlTestDatabase database) {

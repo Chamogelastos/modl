@@ -170,7 +170,7 @@ public final class SignInProto extends com.google.protobuf.GeneratedFile {
       "B\n\272H\007r\005\020\001\030\200\010R\010password\"s\n\022SetPasswordReq" +
       "uest\022-\n\014new_password\030\001 \001(\tB\n\272H\007r\005\020\001\030\200\010R\013" +
       "newPassword\022.\n\005proof\030\002 \001(\0132\030.modl.v1.Cre" +
-      "dentialProofR\005proof\"\335\003\n\027AccountSecurityR" +
+      "dentialProofR\005proof\"\223\004\n\027AccountSecurityR" +
       "esponse\022-\n\006method\030\001 \001(\0162\025.modl.v1.SignIn" +
       "MethodR\006method\022!\n\014has_password\030\002 \001(\010R\013ha" +
       "sPassword\022!\n\014totp_enabled\030\003 \001(\010R\013totpEna" +
@@ -179,63 +179,68 @@ public final class SignInProto extends com.google.protobuf.GeneratedFile {
       "\030recovery_codes_remaining\030\005 \001(\005R\026recover" +
       "yCodesRemaining\022#\n\rpasskey_count\030\006 \001(\005R\014" +
       "passkeyCount\0224\n\026second_factor_required\030\007" +
-      " \001(\010R\024secondFactorRequired\022)\n\020session_ve" +
-      "rified\030\010 \001(\010R\017sessionVerified\0220\n\005state\030\t" +
-      " \001(\0162\032.modl.v1.SecondFactorStateR\005stateB" +
-      "\022\n\020_totp_enabled_at\"L\n\032StartTotpEnrollme" +
-      "ntRequest\022.\n\005proof\030\001 \001(\0132\030.modl.v1.Crede" +
-      "ntialProofR\005proof\"w\n\026TotpEnrollmentRespo" +
-      "nse\022\026\n\006secret\030\001 \001(\tR\006secret\022\027\n\007key_uri\030\002" +
-      " \001(\tR\006keyUri\022,\n\022expires_in_seconds\030\003 \001(\003" +
-      "R\020expiresInSeconds\"3\n\022ConfirmTotpRequest" +
-      "\022\035\n\004code\030\001 \001(\tB\t\272H\006r\004\020\006\030\020R\004code\"D\n\022Disab" +
-      "leTotpRequest\022.\n\005proof\030\001 \001(\0132\030.modl.v1.C" +
-      "redentialProofR\005proof\"P\n\036RegenerateRecov" +
-      "eryCodesRequest\022.\n\005proof\030\001 \001(\0132\030.modl.v1" +
-      ".CredentialProofR\005proof\"-\n\025RecoveryCodes" +
-      "Response\022\024\n\005codes\030\001 \003(\tR\005codes\"\261\002\n\026SignI" +
-      "nSettingsResponse\022-\n\006method\030\001 \001(\0162\025.modl" +
-      ".v1.SignInMethodR\006method\0224\n\026second_facto" +
-      "r_required\030\002 \001(\010R\024secondFactorRequired\022\030" +
-      "\n\007version\030\003 \001(\003R\007version\022#\n\raccount_coun" +
-      "t\030\004 \001(\005R\014accountCount\0224\n\026without_passwor" +
-      "d_count\030\005 \001(\005R\024withoutPasswordCount\022=\n\033w" +
-      "ithout_second_factor_count\030\006 \001(\005R\030withou" +
-      "tSecondFactorCount\"\302\001\n\033UpdateSignInSetti" +
-      "ngsRequest\0222\n\020expected_version\030\001 \001(\003B\007\272H" +
-      "\004\"\002(\000R\017expectedVersion\0229\n\006method\030\002 \001(\0162\025" +
-      ".modl.v1.SignInMethodB\n\272H\007\202\001\004\020\001 \000R\006metho" +
-      "d\0224\n\026second_factor_required\030\003 \001(\010R\024secon" +
-      "dFactorRequired\"\324\001\n\022StaffSecurityEntry\022\036" +
-      "\n\010staff_id\030\001 \001(\tH\000R\007staffId\210\001\001\022\024\n\005email\030" +
-      "\002 \001(\tR\005email\022!\n\014has_password\030\003 \001(\010R\013hasP" +
-      "assword\022!\n\014totp_enabled\030\004 \001(\010R\013totpEnabl" +
-      "ed\022\037\n\013has_passkey\030\005 \001(\010R\nhasPasskey\022\024\n\005o" +
-      "wner\030\006 \001(\010R\005ownerB\013\n\t_staff_id\"R\n\031StaffS" +
-      "ecurityListResponse\0225\n\007entries\030\001 \003(\0132\033.m" +
-      "odl.v1.StaffSecurityEntryR\007entries\"~\n\031Pa" +
-      "sswordResetLinkResponse\022\020\n\003url\030\001 \001(\tR\003ur" +
-      "l\022\024\n\005email\030\002 \001(\tR\005email\0229\n\nexpires_at\030\003 " +
-      "\001(\0132\032.google.protobuf.TimestampR\texpires" +
-      "At\"<\n\030InspectInvitationRequest\022 \n\005token\030" +
-      "\001 \001(\tB\n\272H\007r\005\020\001\030\200\001R\005token\"`\n\031InspectInvit" +
-      "ationResponse\022\024\n\005email\030\001 \001(\tR\005email\022-\n\006m" +
-      "ethod\030\002 \001(\0162\025.modl.v1.SignInMethodR\006meth" +
-      "od*j\n\014SignInMethod\022\036\n\032SIGN_IN_METHOD_UNS" +
-      "PECIFIED\020\000\022\035\n\031SIGN_IN_METHOD_EMAIL_CODE\020" +
-      "\001\022\033\n\027SIGN_IN_METHOD_PASSWORD\020\002*\243\001\n\022Secon" +
-      "dFactorMethod\022$\n SECOND_FACTOR_METHOD_UN" +
-      "SPECIFIED\020\000\022\035\n\031SECOND_FACTOR_METHOD_TOTP" +
-      "\020\001\022&\n\"SECOND_FACTOR_METHOD_RECOVERY_CODE" +
-      "\020\002\022 \n\034SECOND_FACTOR_METHOD_PASSKEY\020\003*\267\001\n" +
-      "\021SecondFactorState\022#\n\037SECOND_FACTOR_STAT" +
-      "E_UNSPECIFIED\020\000\022!\n\035SECOND_FACTOR_STATE_S" +
-      "ATISFIED\020\001\022+\n\'SECOND_FACTOR_STATE_ENROLL" +
-      "MENT_REQUIRED\020\002\022-\n)SECOND_FACTOR_STATE_V" +
-      "ERIFICATION_REQUIRED\020\003Ba\n\025gg.modl.proto." +
-      "modl.v1B\013SignInProtoP\001\242\002\003MXX\252\002\007Modl.V1\312\002" +
-      "\007Modl\\V1\342\002\023Modl\\V1\\GPBMetadata\352\002\010Modl::V" +
-      "1b\006proto3"
+      " \001(\010R\024secondFactorRequired\0220\n\005state\030\t \001(" +
+      "\0162\032.modl.v1.SecondFactorStateR\005state\022G\n\022" +
+      "email_change_proof\030\n \001(\0162\031.modl.v1.Email" +
+      "ChangeProofR\020emailChangeProofB\022\n\020_totp_e" +
+      "nabled_atJ\004\010\010\020\tR\020session_verified\"L\n\032Sta" +
+      "rtTotpEnrollmentRequest\022.\n\005proof\030\001 \001(\0132\030" +
+      ".modl.v1.CredentialProofR\005proof\"w\n\026TotpE" +
+      "nrollmentResponse\022\026\n\006secret\030\001 \001(\tR\006secre" +
+      "t\022\027\n\007key_uri\030\002 \001(\tR\006keyUri\022,\n\022expires_in" +
+      "_seconds\030\003 \001(\003R\020expiresInSeconds\"3\n\022Conf" +
+      "irmTotpRequest\022\035\n\004code\030\001 \001(\tB\t\272H\006r\004\020\006\030\020R" +
+      "\004code\"D\n\022DisableTotpRequest\022.\n\005proof\030\001 \001" +
+      "(\0132\030.modl.v1.CredentialProofR\005proof\"P\n\036R" +
+      "egenerateRecoveryCodesRequest\022.\n\005proof\030\001" +
+      " \001(\0132\030.modl.v1.CredentialProofR\005proof\"-\n" +
+      "\025RecoveryCodesResponse\022\024\n\005codes\030\001 \003(\tR\005c" +
+      "odes\"\241\002\n\026SignInSettingsResponse\022-\n\006metho" +
+      "d\030\001 \001(\0162\025.modl.v1.SignInMethodR\006method\0224" +
+      "\n\026second_factor_required\030\002 \001(\010R\024secondFa" +
+      "ctorRequired\022\030\n\007version\030\003 \001(\003R\007version\0224" +
+      "\n\026without_password_count\030\005 \001(\005R\024withoutP" +
+      "asswordCount\022=\n\033without_second_factor_co" +
+      "unt\030\006 \001(\005R\030withoutSecondFactorCountJ\004\010\004\020" +
+      "\005R\raccount_count\"\302\001\n\033UpdateSignInSetting" +
+      "sRequest\0222\n\020expected_version\030\001 \001(\003B\007\272H\004\"" +
+      "\002(\000R\017expectedVersion\0229\n\006method\030\002 \001(\0162\025.m" +
+      "odl.v1.SignInMethodB\n\272H\007\202\001\004\020\001 \000R\006method\022" +
+      "4\n\026second_factor_required\030\003 \001(\010R\024secondF" +
+      "actorRequired\"\324\001\n\022StaffSecurityEntry\022\036\n\010" +
+      "staff_id\030\001 \001(\tH\000R\007staffId\210\001\001\022\024\n\005email\030\002 " +
+      "\001(\tR\005email\022!\n\014has_password\030\003 \001(\010R\013hasPas" +
+      "sword\022!\n\014totp_enabled\030\004 \001(\010R\013totpEnabled" +
+      "\022\037\n\013has_passkey\030\005 \001(\010R\nhasPasskey\022\024\n\005own" +
+      "er\030\006 \001(\010R\005ownerB\013\n\t_staff_id\"R\n\031StaffSec" +
+      "urityListResponse\0225\n\007entries\030\001 \003(\0132\033.mod" +
+      "l.v1.StaffSecurityEntryR\007entries\"~\n\031Pass" +
+      "wordResetLinkResponse\022\020\n\003url\030\001 \001(\tR\003url\022" +
+      "\024\n\005email\030\002 \001(\tR\005email\0229\n\nexpires_at\030\003 \001(" +
+      "\0132\032.google.protobuf.TimestampR\texpiresAt" +
+      "\"<\n\030InspectInvitationRequest\022 \n\005token\030\001 " +
+      "\001(\tB\n\272H\007r\005\020\001\030\200\001R\005token\"`\n\031InspectInvitat" +
+      "ionResponse\022\024\n\005email\030\001 \001(\tR\005email\022-\n\006met" +
+      "hod\030\002 \001(\0162\025.modl.v1.SignInMethodR\006method" +
+      "*j\n\014SignInMethod\022\036\n\032SIGN_IN_METHOD_UNSPE" +
+      "CIFIED\020\000\022\035\n\031SIGN_IN_METHOD_EMAIL_CODE\020\001\022" +
+      "\033\n\027SIGN_IN_METHOD_PASSWORD\020\002*\243\001\n\022SecondF" +
+      "actorMethod\022$\n SECOND_FACTOR_METHOD_UNSP" +
+      "ECIFIED\020\000\022\035\n\031SECOND_FACTOR_METHOD_TOTP\020\001" +
+      "\022&\n\"SECOND_FACTOR_METHOD_RECOVERY_CODE\020\002" +
+      "\022 \n\034SECOND_FACTOR_METHOD_PASSKEY\020\003*\267\001\n\021S" +
+      "econdFactorState\022#\n\037SECOND_FACTOR_STATE_" +
+      "UNSPECIFIED\020\000\022!\n\035SECOND_FACTOR_STATE_SAT" +
+      "ISFIED\020\001\022+\n\'SECOND_FACTOR_STATE_ENROLLME" +
+      "NT_REQUIRED\020\002\022-\n)SECOND_FACTOR_STATE_VER" +
+      "IFICATION_REQUIRED\020\003*\252\001\n\020EmailChangeProo" +
+      "f\022\"\n\036EMAIL_CHANGE_PROOF_UNSPECIFIED\020\000\022$\n" +
+      " EMAIL_CHANGE_PROOF_AUTHENTICATOR\020\001\022\037\n\033E" +
+      "MAIL_CHANGE_PROOF_PASSWORD\020\002\022+\n\'EMAIL_CH" +
+      "ANGE_PROOF_CURRENT_ADDRESS_CODE\020\003Ba\n\025gg." +
+      "modl.proto.modl.v1B\013SignInProtoP\001\242\002\003MXX\252" +
+      "\002\007Modl.V1\312\002\007Modl\\V1\342\002\023Modl\\V1\\GPBMetadat" +
+      "a\352\002\010Modl::V1b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -296,7 +301,7 @@ public final class SignInProto extends com.google.protobuf.GeneratedFile {
     internal_static_modl_v1_AccountSecurityResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_AccountSecurityResponse_descriptor,
-        new java.lang.String[] { "Method", "HasPassword", "TotpEnabled", "TotpEnabledAt", "RecoveryCodesRemaining", "PasskeyCount", "SecondFactorRequired", "SessionVerified", "State", });
+        new java.lang.String[] { "Method", "HasPassword", "TotpEnabled", "TotpEnabledAt", "RecoveryCodesRemaining", "PasskeyCount", "SecondFactorRequired", "State", "EmailChangeProof", });
     internal_static_modl_v1_StartTotpEnrollmentRequest_descriptor =
       getDescriptor().getMessageType(9);
     internal_static_modl_v1_StartTotpEnrollmentRequest_fieldAccessorTable = new
@@ -338,7 +343,7 @@ public final class SignInProto extends com.google.protobuf.GeneratedFile {
     internal_static_modl_v1_SignInSettingsResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_modl_v1_SignInSettingsResponse_descriptor,
-        new java.lang.String[] { "Method", "SecondFactorRequired", "Version", "AccountCount", "WithoutPasswordCount", "WithoutSecondFactorCount", });
+        new java.lang.String[] { "Method", "SecondFactorRequired", "Version", "WithoutPasswordCount", "WithoutSecondFactorCount", });
     internal_static_modl_v1_UpdateSignInSettingsRequest_descriptor =
       getDescriptor().getMessageType(16);
     internal_static_modl_v1_UpdateSignInSettingsRequest_fieldAccessorTable = new

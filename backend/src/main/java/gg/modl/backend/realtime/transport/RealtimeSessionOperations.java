@@ -45,7 +45,9 @@ public class RealtimeSessionOperations {
         admitted(session, state, state.outbox().offerThenClose(message, status, metricReason));
     }
 
-    public boolean requestClose(WebSocketSession session, RealtimeConnectionState state, CloseStatus status, String metricReason) {
+    public boolean requestClose(WebSocketSession session, RealtimeConnectionState state, CloseStatus requested, String metricReason) {
+        state.decideClose(requested);
+        CloseStatus status = state.decidedClose(requested);
         WebSocketSession outboundSession = connectionRegistry.getSession(session).orElse(session);
         state.outbox().close();
         state.markClosing();
@@ -85,15 +87,24 @@ public class RealtimeSessionOperations {
         if (outboundExecutor.tryExecute(() -> drain(session, state))) {
             return true;
         }
-        requestClose(session, state, OVERLOADED, "outbox_rejected");
+        closeOffCallerThread(session, state, OVERLOADED, "outbox_rejected");
         return false;
     }
 
+    public void closeOverloaded(WebSocketSession session, RealtimeConnectionState state, String metricReason) {
+        closeOffCallerThread(session, state, OVERLOADED, metricReason);
+    }
+
     private void closeSlowConsumer(WebSocketSession session, RealtimeConnectionState state) {
+        closeOffCallerThread(session, state, SLOW_CONSUMER, SLOW_CONSUMER_REASON);
+    }
+
+    private void closeOffCallerThread(WebSocketSession session, RealtimeConnectionState state, CloseStatus status,
+                                      String metricReason) {
         state.outbox().close();
         state.markClosing();
-        if (!outboundExecutor.tryExecute(() -> requestClose(session, state, SLOW_CONSUMER, SLOW_CONSUMER_REASON))) {
-            requestClose(session, state, SLOW_CONSUMER, SLOW_CONSUMER_REASON);
+        if (state.decideClose(status)) {
+            outboundExecutor.close(() -> requestClose(session, state, status, metricReason));
         }
     }
 

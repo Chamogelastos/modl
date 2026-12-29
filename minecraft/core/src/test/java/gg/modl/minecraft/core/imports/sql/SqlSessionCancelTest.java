@@ -5,6 +5,8 @@ import gg.modl.minecraft.core.imports.source.SourcePlayer;
 import gg.modl.minecraft.core.imports.source.UnreadablePlayerException;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Collections;
@@ -15,6 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -55,6 +58,56 @@ class SqlSessionCancelTest {
         }
         assertTrue(fake.validationTimeouts().isEmpty());
         assertEquals(0, fake.prepared());
+    }
+
+    @Test
+    void aDriverThatRefusesTheCancelStillEndsEveryLaterQuery() throws SQLException {
+        PreparedStatement refusing = (PreparedStatement) Proxy.newProxyInstance(SqlSessionCancelTest.class.getClassLoader(),
+                new Class<?>[]{PreparedStatement.class}, (proxy, method, arguments) -> {
+                    if ("cancel".equals(method.getName())) throw new SQLException("Cancel is not supported");
+                    return null;
+                });
+        CancellableQueries queries = new CancellableQueries();
+        queries.open(refusing);
+
+        assertDoesNotThrow(queries::cancel);
+
+        assertTrue(queries.isCancelled());
+        assertThrows(SQLException.class, queries::requireActive);
+    }
+
+    @Test
+    void cancellingARemoteQueryThatNeverAnswersAbortsItsConnection() throws Exception {
+        FakeSqlConnection fake = FakeSqlConnection.unresponsive();
+        try (SqlSession session = fake.remoteSession()) {
+            CompletableFuture<Void> reading = CompletableFuture.runAsync(() -> {
+                try {
+                    session.query("SELECT * FROM history", row -> { });
+                } catch (SQLException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
+            assertTrue(fake.awaitQuery());
+
+            session.cancelRunning();
+
+            ExecutionException ended = assertThrows(ExecutionException.class,
+                    () -> reading.get(PROMPTLY_MILLIS, TimeUnit.MILLISECONDS));
+            assertEquals("Connection aborted", ended.getCause().getCause().getMessage());
+            assertEquals(1, fake.cancellingThreads().size());
+        }
+        assertEquals(1, fake.aborts());
+        assertEquals(1, fake.closes());
+    }
+
+    @Test
+    void aConnectionOfARunningPluginIsNeverAborted() throws SQLException {
+        FakeSqlConnection fake = FakeSqlConnection.empty();
+        try (SqlSession session = fake.session()) {
+            session.cancelRunning();
+        }
+        assertEquals(0, fake.aborts());
+        assertEquals(1, fake.closes());
     }
 
     @Test
