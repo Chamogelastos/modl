@@ -12,8 +12,8 @@ import gg.modl.minecraft.core.PluginServices;
 import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.config.ReportGuiConfig;
-import gg.modl.minecraft.core.impl.menus.util.MenuItems;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.service.ChatMessageCache;
 import gg.modl.minecraft.core.service.ReplayCaptureResult;
 import gg.modl.minecraft.core.service.ReplayCaptureStatus;
@@ -23,6 +23,7 @@ import gg.modl.minecraft.core.service.ReplayService;
 import gg.modl.minecraft.core.support.FakeModlHttpClient;
 import gg.modl.minecraft.core.support.FakePlatform;
 import gg.modl.minecraft.core.support.TestPluginServices;
+import gg.modl.minecraft.core.text.NamedColor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,7 @@ class ReportMenuTest {
     @BeforeEach
     void installServices() {
         locale = new LocaleManager();
-        services = TestPluginServices.install(new Cache(new CachedProfileRegistry()), locale);
+        services = TestPluginServices.install(new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled())), locale);
         CirrusServiceRegistry.register(MenuBuildService.class, menus);
     }
 
@@ -69,7 +70,7 @@ class ReportMenuTest {
         chooseCheating();
 
         ReportChatLogMenu evidence = assertInstanceOf(ReportChatLogMenu.class, lastOpened());
-        assertEquals(locale.getMessage("messages.report_capture_replay"),
+        assertEquals(locale.text("messages.report_capture_replay").legacyText(),
                 evidence.get(11).displayName().asLegacyText());
     }
 
@@ -100,23 +101,66 @@ class ReportMenuTest {
     }
 
     @Test
+    void aReplayOfferThatIsStillOpenNeverHoldsTheReporterUp() {
+        StatusReplayService replays = new StatusReplayService(ReplayCaptureStatus.OK);
+        replays.offer = new CompletableFuture<>();
+        services.setReplayService(replays);
+
+        chooseCheating();
+
+        assertInstanceOf(ReportDetailsMenu.class, lastOpened());
+    }
+
+    @Test
+    void aFailedReplayOfferCountsAsNoOffer() {
+        StatusReplayService replays = new StatusReplayService(ReplayCaptureStatus.OK);
+        replays.offer = new CompletableFuture<>();
+        replays.offer.completeExceptionally(new IllegalStateException("not connected"));
+        services.setReplayService(replays);
+
+        chooseCheating();
+
+        assertInstanceOf(ReportDetailsMenu.class, lastOpened());
+    }
+
+    @Test
+    void theReplayIsAskedForOncePerOpenedMenu() {
+        StatusReplayService replays = new StatusReplayService(ReplayCaptureStatus.OK);
+        services.setReplayService(replays);
+        ReportMenu menu = menu();
+
+        choose(menu, CHEATING_SLOT);
+        choose(menu, CHEATING_SLOT);
+
+        assertEquals(1, replays.offersAsked);
+    }
+
+    @Test
     void theCategoriesAndTheInfoItemFollowTheServersLocale() {
         LocaleManager german = new LocaleManager("de_DE");
 
         ReportMenu menu = new ReportMenu(REPORTER, TARGET, new FakeModlHttpClient(), german, new FakePlatform(),
                 ReportGuiConfig.createDefault(), new ChatMessageCache());
 
-        assertEquals(MenuItems.COLOR_RED + "Chat-Missbrauch", menu.get(CHAT_ABUSE_SLOT).displayName().asLegacyText());
+        assertEquals(NamedColor.RED.legacy() + "Chat-Missbrauch", menu.get(CHAT_ABUSE_SLOT).displayName().asLegacyText());
         assertTrue(menu.get(CHAT_ABUSE_SLOT).lore().stream()
                 .anyMatch(line -> line.asLegacyText().contains("Klicken zum Melden")));
-        assertEquals(german.getMessage("messages.report_info_title"), menu.get(INFO_SLOT).displayName().asLegacyText());
+        assertEquals(german.text("messages.report_info_title").legacyText(), menu.get(INFO_SLOT).displayName().asLegacyText());
     }
 
     private void chooseCheating() {
+        choose(menu(), CHEATING_SLOT);
+    }
+
+    private ReportMenu menu() {
         ReportMenu menu = new ReportMenu(REPORTER, TARGET, new FakeModlHttpClient(), locale, new FakePlatform(),
                 ReportGuiConfig.createDefault(), new ChatMessageCache());
         menu.registerActionHandlers();
-        menu.actionHandler(CHEATING_SLOT).orElseThrow(AssertionError::new).handle(click());
+        return menu;
+    }
+
+    private void choose(ReportMenu menu, int slot) {
+        menu.actionHandler(slot).orElseThrow(AssertionError::new).handle(click());
     }
 
     private Menu lastOpened() {
@@ -153,6 +197,8 @@ class ReportMenuTest {
 
     private static final class StatusReplayService implements ReplayService {
         private final ReplayCaptureStatus status;
+        private CompletableFuture<Boolean> offer;
+        private int offersAsked;
 
         private StatusReplayService(ReplayCaptureStatus status) {
             this.status = status;
@@ -161,6 +207,12 @@ class ReportMenuTest {
         @Override
         public CompletableFuture<ReplayCaptureResult> captureReplayResult(UUID targetUuid, String targetName) {
             return CompletableFuture.completedFuture(ReplayCaptureResult.noActiveRecording());
+        }
+
+        @Override
+        public CompletableFuture<Boolean> offersCapture(UUID playerUuid, String playerName) {
+            offersAsked++;
+            return offer != null ? offer : ReplayService.super.offersCapture(playerUuid, playerName);
         }
 
         @Override

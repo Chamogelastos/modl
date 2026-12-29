@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.impl.http.proto;
 
+import gg.modl.minecraft.api.EnforcementCategory;
 import gg.modl.minecraft.api.Evidence;
 import gg.modl.minecraft.api.Modification;
 import gg.modl.minecraft.api.Note;
@@ -18,12 +19,14 @@ import gg.modl.minecraft.api.http.response.PunishmentDetailResponse;
 import gg.modl.minecraft.api.http.response.PunishmentPreviewResponse;
 import gg.modl.minecraft.api.http.response.RecentPunishmentsResponse;
 import gg.modl.minecraft.core.impl.http.WireTimestamps;
+import com.google.protobuf.Struct;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 public final class PunishmentProtoMapper {
 
@@ -174,19 +177,10 @@ public final class PunishmentProtoMapper {
     public static PunishmentDetailResponse toDetailResponse(gg.modl.proto.modl.v1.PunishmentDetailResponse proto) {
         gg.modl.proto.modl.v1.PunishmentDetailResponse.PunishmentDetailEntry entry = proto.getPunishment();
 
-        List<Modification> modifications = new ArrayList<>();
-        entry.getModificationsList().forEach(s -> modifications.add(toDetailModification(ProtoConversions.structToMap(s))));
-
-        List<Note> notes = new ArrayList<>();
-        entry.getNotesList().forEach(s -> notes.add(toDetailNote(ProtoConversions.structToMap(s))));
-
-        List<Evidence> evidence = new ArrayList<>();
-        entry.getEvidenceList().forEach(s -> evidence.add(toDetailEvidence(ProtoConversions.structToMap(s))));
-
         PunishmentDetailResponse.PunishmentDetail detail = PunishmentDetailResponse.PunishmentDetail.builder()
             .id(entry.getId())
             .playerUuid(entry.getPlayerUuid())
-            .playerName(entry.getPlayerName())
+            .playerName(ProtoConversions.emptyToNull(entry.getPlayerName()))
             .issuerName(entry.getIssuerName())
             .issued(ProtoConversions.instantFromMillis(entry.getIssuedAt()))
             .started(entry.hasStartedAt() ? ProtoConversions.instantFromMillis(entry.getStartedAt()) : null)
@@ -195,13 +189,30 @@ public final class PunishmentProtoMapper {
             .type(entry.getType())
             .typeOrdinal(entry.getTypeOrdinal())
             .data(ProtoConversions.structToMap(entry.getData()))
-            .modifications(modifications)
-            .notes(notes)
-            .evidence(evidence)
+            .modifications(detailEntries(entry.getModificationEntriesList(), PlayerProtoMapper::toModification,
+                entry.getModificationsList(), PunishmentProtoMapper::toDetailModification))
+            .notes(detailEntries(entry.getNoteEntriesList(), PlayerProtoMapper::toNote,
+                entry.getNotesList(), PunishmentProtoMapper::toDetailNote))
+            .evidence(detailEntries(entry.getEvidenceEntriesList(), PlayerProtoMapper::toEvidence,
+                entry.getEvidenceList(), PunishmentProtoMapper::toDetailEvidence))
             .attachedTicketIds(new ArrayList<>(entry.getAttachedTicketIdsList()))
+            .channels(PlayerProtoMapper.muteSlots(entry.getChannelsList()))
+            .voiceChoice(entry.hasVoiceMute() ? entry.getVoiceMute() : null)
+            .category(EnforcementCategory.fromWire(entry.getEffectiveCategory()))
             .build();
 
         return new PunishmentDetailResponse(detail, proto.getStatus());
+    }
+
+    private static <T, E> List<T> detailEntries(List<E> typed, Function<E, T> fromTyped,
+                                                List<Struct> legacy, Function<Map<String, Object>, T> fromLegacy) {
+        List<T> entries = new ArrayList<>();
+        if (!typed.isEmpty()) {
+            typed.forEach(entry -> entries.add(fromTyped.apply(entry)));
+        } else {
+            legacy.forEach(entry -> entries.add(fromLegacy.apply(ProtoConversions.structToMap(entry))));
+        }
+        return entries;
     }
 
     static Modification toDetailModification(Map<String, Object> fields) {
@@ -210,7 +221,10 @@ public final class PunishmentProtoMapper {
             type instanceof String ? Modification.Type.fromName((String) type) : null,
             detailText(fields, "issuerName"),
             wireDate(fields.get("date")),
-            detailNumber(fields, "effectiveDuration"));
+            detailNumber(fields, "effectiveDuration"),
+            ProtoConversions.emptyToNull(detailText(fields, "reason")),
+            detailText(fields, "issuerId"),
+            detailText(fields, "appealTicketId"));
     }
 
     static Note toDetailNote(Map<String, Object> fields) {
@@ -266,7 +280,7 @@ public final class PunishmentProtoMapper {
         proto.getEvidenceList().forEach(e -> evidence.add(PlayerProtoMapper.toEvidence(e)));
 
         return RecentPunishmentsResponse.RecentPunishment.builder()
-            .playerName(proto.getPlayerName())
+            .playerName(ProtoConversions.emptyToNull(proto.getPlayerName()))
             .playerUuid(proto.getPlayerUuid())
             .id(proto.getId())
             .issuerName(proto.getIssuerName())
@@ -279,6 +293,9 @@ public final class PunishmentProtoMapper {
             .evidence(evidence)
             .attachedTicketIds(new ArrayList<>(proto.getAttachedTicketIdsList()))
             .data(proto.hasData() ? ProtoConversions.structToMap(proto.getData()) : null)
+            .channels(PlayerProtoMapper.muteSlots(proto.getChannelsList()))
+            .voiceChoice(proto.hasVoiceMute() ? proto.getVoiceMute() : null)
+            .category(EnforcementCategory.fromWire(proto.getEffectiveCategory()))
             .build();
     }
 }

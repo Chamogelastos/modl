@@ -19,7 +19,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.SortField;
@@ -50,11 +49,6 @@ public class JooqKnowledgebaseCategoryRepository implements KnowledgebaseCategor
         if (!insertIfAbsent.on(KNOWLEDGEBASE_CATEGORIES, Indexes.UQ_KNOWLEDGEBASE_CATEGORIES_SLUG).insert(row)) {
             throw new ConcurrentUpdateException("Another category took the slug " + category.getSlug());
         }
-    }
-
-    @Override
-    public boolean hasAny() {
-        return dsl.fetchExists(KNOWLEDGEBASE_CATEGORIES);
     }
 
     @Override
@@ -102,9 +96,8 @@ public class JooqKnowledgebaseCategoryRepository implements KnowledgebaseCategor
     }
 
     @Override
-    public boolean existsBySlug(String slug, @Nullable String excludedId) {
-        return dsl.fetchExists(KNOWLEDGEBASE_CATEGORIES, ColumnLookups.matches(KNOWLEDGEBASE_CATEGORIES.SLUG, slug)
-            .and(ColumnLookups.differsFrom(KNOWLEDGEBASE_CATEGORIES.ID, excludedId)));
+    public boolean existsBySlug(String slug) {
+        return dsl.fetchExists(KNOWLEDGEBASE_CATEGORIES, ColumnLookups.matches(KNOWLEDGEBASE_CATEGORIES.SLUG, slug));
     }
 
     @Override
@@ -113,8 +106,6 @@ public class JooqKnowledgebaseCategoryRepository implements KnowledgebaseCategor
         changes.put(KNOWLEDGEBASE_CATEGORIES.UPDATED_AT, patch.updatedAt());
         ContentRows.putIfPresent(changes, KNOWLEDGEBASE_CATEGORIES.NAME,
             TextLimits.requireIfPresent(KNOWLEDGEBASE_CATEGORIES.NAME, patch.name()));
-        ContentRows.putIfPresent(changes, KNOWLEDGEBASE_CATEGORIES.SLUG,
-            TextLimits.requireIfPresent(KNOWLEDGEBASE_CATEGORIES.SLUG, patch.slug()));
         ContentRows.putIfPresent(changes, KNOWLEDGEBASE_CATEGORIES.DESCRIPTION, patch.description());
         ContentRows.putIfPresent(changes, KNOWLEDGEBASE_CATEGORIES.IS_VISIBLE, patch.visible());
         dsl.update(KNOWLEDGEBASE_CATEGORIES).set(changes).where(ColumnLookups.matches(KNOWLEDGEBASE_CATEGORIES.ID, id)).execute();

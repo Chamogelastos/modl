@@ -1,8 +1,8 @@
-import { z } from './zod.ts';
-import { TICKET_FORM_FIELD_TYPES, type TicketFormField, type TicketFormSection, type TicketFormSettings } from '../types/forms.ts';
-import { byOrder, formFieldSchema, formSectionSchema, validEntries } from './form-definition.ts';
+import type { TicketFormField, TicketFormSettings } from '../types/forms.ts';
+import type { PublishedTicketForms } from '../hooks/data/ticket-forms.ts';
+import { byOrder } from './form-definition.ts';
 import { isFieldVisible, visibleFormSections } from './form-visibility.ts';
-import { optionalField } from './defined-fields.ts';
+import { ticketCategoryOfName, type TicketCategory } from './ticket-categories.ts';
 import type { TicketAttachmentInput } from './ticket-attachments.ts';
 import { isValidEmail, normalizeEmail } from '../utils/email-validation.ts';
 import { isEmailAuthSelected, type TicketEmailPolicy } from '../utils/ticket-email-policy.ts';
@@ -25,49 +25,13 @@ export interface TicketFormFileAttachment {
 
 export type TicketFormUploader = (file: File, field: TicketFormField) => Promise<{ url: string; key: string }>;
 
-const optionalFlag = z.boolean().optional().catch(undefined);
+const PUBLISHED_FORM_CATEGORIES = ['bug', 'support', 'application', 'player', 'chat'] as const satisfies readonly (keyof PublishedTicketForms & TicketCategory)[];
 
-const ticketFormFieldSchema = formFieldSchema(TICKET_FORM_FIELD_TYPES);
-
-const receivedTicketFormSchema = z.object({
-  fields: z.array(z.unknown()),
-  sections: z.array(z.unknown()).catch([]),
-  requireEmail: optionalFlag,
-  requireEmailAuth: optionalFlag,
-  allowEmailNotifications: optionalFlag,
-});
-
-const ticketFormsSchema = z.record(z.string(), z.unknown());
-
-function parseTicketFormSettings(value: unknown): TicketFormSettings | null {
-  const form = receivedTicketFormSchema.safeParse(value);
-  if (!form.success) return null;
-  return {
-    ...optionalField('requireEmail', form.data.requireEmail),
-    ...optionalField('requireEmailAuth', form.data.requireEmailAuth),
-    ...optionalField('allowEmailNotifications', form.data.allowEmailNotifications),
-    fields: validEntries<TicketFormField>(ticketFormFieldSchema, form.data.fields),
-    sections: validEntries<TicketFormSection>(formSectionSchema, form.data.sections),
-  };
-}
-
-export function isApplicationTicketType(ticketType: string): boolean {
-  const normalized = ticketType.toLowerCase();
-  return normalized === 'staff' || normalized === 'application';
-}
-
-export function ticketFormFor(ticketForms: unknown, ticketType: string): TicketFormSettings | null {
-  const forms = ticketFormsSchema.safeParse(ticketForms).data ?? {};
-  const candidates = [
-    forms[ticketType.toLowerCase()],
-    forms[ticketType],
-    isApplicationTicketType(ticketType) ? forms['application'] : undefined,
-  ];
-  for (const candidate of candidates) {
-    const form = parseTicketFormSettings(candidate);
-    if (form !== null) return form;
-  }
-  return null;
+export function ticketFormFor(ticketForms: PublishedTicketForms | undefined, ticketType: string): TicketFormSettings | null {
+  if (ticketForms === undefined) return null;
+  const category = ticketCategoryOfName(ticketType);
+  const published = PUBLISHED_FORM_CATEGORIES.find((candidate) => candidate === category);
+  return published === undefined ? null : ticketForms[published] ?? null;
 }
 
 function sameSection(first: TicketFormField, second: TicketFormField): boolean {
@@ -99,20 +63,27 @@ export function firstMissingRequiredField(
     && (formData[field.id] ?? '').trim() === '');
 }
 
+function drawnFields(form: TicketFormSettings, visibleSections: ReadonlySet<string>): TicketFormField[] {
+  return [
+    ...byOrder(form.fields.filter((field) => !field.sectionId)),
+    ...byOrder(form.sections)
+      .filter((section) => visibleSections.has(section.id))
+      .flatMap((section) => byOrder(form.fields.filter((field) => field.sectionId === section.id))),
+  ];
+}
+
 export function ticketFormSubmission(
-  fields: readonly TicketFormField[],
+  form: TicketFormSettings,
   formData: TicketFormData,
   visibleSections: ReadonlySet<string>,
 ) {
-  const fieldsById = new Map(fields.map((field) => [field.id, field]));
   const values: Record<string, string> = {};
   const fieldLabels: Record<string, string> = {};
-  for (const [fieldId, value] of Object.entries(formData)) {
-    const field = fieldsById.get(fieldId);
-    if (field?.type === 'file_upload') continue;
-    if (field !== undefined && !isFieldVisible(field, visibleSections)) continue;
-    values[fieldId] = value;
-    if (field?.label) fieldLabels[fieldId] = field.label;
+  for (const field of drawnFields(form, visibleSections)) {
+    const value = formData[field.id] ?? '';
+    if (field.type === 'description' || field.type === 'file_upload' || value.trim() === '') continue;
+    values[field.id] = value;
+    if (field.label) fieldLabels[field.id] = field.label;
   }
   return { formData: values, fieldLabels };
 }
@@ -124,11 +95,14 @@ export function visibleFileUploadFields(
   return fields.filter((field) => field.type === 'file_upload' && isFieldVisible(field, visibleSections));
 }
 
-export function hiddenPendingFileCount(pendingFiles: TicketPendingFiles, uploadFields: readonly TicketFormField[]): number {
-  const visibleIds = new Set(uploadFields.map((field) => field.id));
-  return Object.entries(pendingFiles)
-    .filter(([fieldId]) => !visibleIds.has(fieldId))
-    .reduce((count, [, files]) => count + files.length, 0);
+export function hiddenPendingFileCount(
+  fields: readonly TicketFormField[],
+  pendingFiles: TicketPendingFiles,
+  visibleSections: ReadonlySet<string>,
+): number {
+  return fields
+    .filter((field) => field.type === 'file_upload' && !isFieldVisible(field, visibleSections))
+    .reduce((count, field) => count + (pendingFiles[field.id]?.length ?? 0), 0);
 }
 
 export async function uploadTicketFormFiles(
@@ -237,12 +211,12 @@ export async function prepareTicketSubmission(
   pendingFiles: TicketPendingFiles,
   upload: TicketFormUploader,
 ): Promise<PreparedTicketSubmission> {
-  const submission = ticketFormSubmission(form.fields, formData, visibleSections);
+  const submission = ticketFormSubmission(form, formData, visibleSections);
   const uploadFields = visibleFileUploadFields(form.fields, visibleSections);
   const attachments = await uploadTicketFormFiles(uploadFields, pendingFiles, upload);
   return {
     ...submission,
     attachments: attachments.map(ticketFormFileAttachmentJson),
-    hiddenExcludedFiles: hiddenPendingFileCount(pendingFiles, uploadFields),
+    hiddenExcludedFiles: hiddenPendingFileCount(form.fields, pendingFiles, visibleSections),
   };
 }

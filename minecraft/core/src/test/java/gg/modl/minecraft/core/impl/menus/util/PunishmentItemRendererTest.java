@@ -1,18 +1,21 @@
 package gg.modl.minecraft.core.impl.menus.util;
 
 import dev.simplix.cirrus.item.CirrusItem;
+import gg.modl.minecraft.api.MuteSlot;
 import gg.modl.minecraft.api.Note;
 import gg.modl.minecraft.api.Punishment;
 import gg.modl.minecraft.core.PluginServices;
 import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.support.TestPluginServices;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -28,7 +31,7 @@ class PunishmentItemRendererTest {
 
     @BeforeEach
     void install() {
-        services = TestPluginServices.install(new Cache(new CachedProfileRegistry()), locale);
+        services = TestPluginServices.install(new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled())), locale);
     }
 
     @AfterEach
@@ -46,7 +49,7 @@ class PunishmentItemRendererTest {
 
         StringBuilder lore = new StringBuilder();
         item.lore().forEach(line -> lore.append(line.asLegacyText()).append('\n'));
-        assertTrue(lore.toString().contains(locale.getUnknownWord()));
+        assertTrue(lore.toString().contains(locale.unknownWord().legacyText()));
         assertTrue(lore.toString().contains("imported note"));
     }
 
@@ -54,9 +57,9 @@ class PunishmentItemRendererTest {
     void noteTextKeepsStaffTypedColorCodesLiteral() {
         Note note = new Note("&cred text", NOTE_DATE, "Moderator", null);
 
-        String formatted = PunishmentItemRenderer.formatNote(locale, note);
+        String formatted = PunishmentItemRenderer.formatNote(locale, note).legacyText();
 
-        assertTrue(formatted.contains("＆cred text"));
+        assertTrue(formatted.contains("&cred text"));
         assertTrue(formatted.contains("Moderator"));
     }
 
@@ -80,20 +83,37 @@ class PunishmentItemRendererTest {
                 .issued(NOTE_DATE).started(NOTE_DATE)
                 .dataMap(Collections.<String, Object>singletonMap("active", false)).build();
 
-        String statusLine = PunishmentItemRenderer.buildStatusLine(locale, punishment, false, false);
+        String statusLine = PunishmentItemRenderer.buildStatusLine(locale, punishment, false, false).legacyText();
 
-        assertEquals(locale.getMessage("menus.history_item.status_inactive",
-                Collections.singletonMap("expired", locale.getMessage("general.not_available"))), statusLine);
+        assertEquals(locale.text("menus.history_item.status_inactive",
+                Collections.singletonMap("expired", locale.text("general.not_available").legacyText())).legacyText(), statusLine);
     }
 
     @Test
     void aNoteWithoutAnIssuerNamesTheUnknownIssuer() {
         Note note = new Note("text", NOTE_DATE, null, null);
 
-        String formatted = PunishmentItemRenderer.formatNote(locale, note);
+        String formatted = PunishmentItemRenderer.formatNote(locale, note).legacyText();
 
-        assertTrue(formatted.contains(locale.getUnknownWord()));
-        assertTrue(formatted.contains(locale.formatDate(NOTE_DATE)));
+        assertTrue(formatted.contains(locale.unknownWord().legacyText()));
+        assertTrue(formatted.contains(locale.formatDate(NOTE_DATE).legacyText()));
         assertFalse(formatted.contains("{note_issuer}"));
+    }
+
+    @Test
+    void aMuteNamesTheChannelsItCoversAndABanNamesNone() {
+        Punishment mute = Punishment.builder().id("MUTE0001").typeOrdinal(6).issuerName("Console")
+                .issued(NOTE_DATE).started(NOTE_DATE).channels(Arrays.asList(MuteSlot.CHAT, MuteSlot.VOICE)).build();
+        Punishment voiceOnly = Punishment.builder().id("MUTE0002").typeOrdinal(6).issuerName("Console")
+                .issued(NOTE_DATE).started(NOTE_DATE).channels(Collections.singletonList(MuteSlot.VOICE)).build();
+        Punishment ban = Punishment.builder().id("BAN00004").typeOrdinal(2).issuerName("Console")
+                .issued(NOTE_DATE).started(NOTE_DATE).build();
+
+        assertEquals("Muted in chat and voice chat", PunishmentItemRenderer.channelsLine(locale, mute).plainText());
+        assertEquals("Muted in voice chat", PunishmentItemRenderer.channelsLine(locale, voiceOnly).plainText());
+        assertTrue(PunishmentItemRenderer.channelsLine(locale, ban).isEmpty());
+        StringBuilder lore = new StringBuilder();
+        PunishmentItemRenderer.renderSubject(mute).lore().forEach(line -> lore.append(line.asLegacyText()).append('\n'));
+        assertTrue(lore.toString().contains("Muted in chat and voice chat"));
     }
 }

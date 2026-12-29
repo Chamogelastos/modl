@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { create } from '@bufbuild/protobuf';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { PanelAuthResponseSchema, type PanelAuthResponse } from '@proto/modl/v1/auth_pb.ts';
+import {
+  PanelAuthResponseSchema,
+  PanelSendEmailCodeRequestSchema,
+  PanelVerifyEmailCodeRequestSchema,
+  type PanelAuthResponse,
+} from '@proto/modl/v1/auth_pb.ts';
 import {
   AccountSecurityResponseSchema,
   CompleteSecondFactorRequestSchema,
@@ -27,12 +32,12 @@ import {
   type AccountSecurityResponse,
   type SignInSettingsResponse,
 } from '@proto/modl/v1/sign_in_pb.ts';
-import { apiFetch } from '@/lib/api';
-import { protoFetch, protoHttpErrorOf, protoSend } from '@/lib/proto-fetch';
+import { protoFetch, protoSend, sendWithoutBody } from '@/lib/proto-fetch';
 import { optionalField } from '@/lib/defined-fields';
 import { PUBLIC_SETTINGS_QUERY_KEY } from '@/lib/public-queries';
 import type { EmailChangeProofKind } from '@/lib/reauthentication';
 import type { SecondFactorOption, SignInChallenge } from '@/lib/sign-in-outcome';
+import { toNum } from '@/lib/proto-ui';
 
 export type SignInMethodId = 'email-code' | 'password';
 export type SecondFactorStateId = 'satisfied' | 'enrollment-required' | 'verification-required';
@@ -147,10 +152,32 @@ function toSignInSettings(response: SignInSettingsResponse): SignInSettings {
   return {
     method: toSignInMethod(response.method),
     secondFactorRequired: response.secondFactorRequired,
-    version: Number(response.version),
+    version: toNum(response.version),
     withoutPasswordCount: response.withoutPasswordCount,
     withoutSecondFactorCount: response.withoutSecondFactorCount,
   };
+}
+
+export async function requestLoginCode(email: string): Promise<void> {
+  await protoSend(
+    'POST',
+    '/v1/panel/auth/send-email-code',
+    PanelSendEmailCodeRequestSchema,
+    create(PanelSendEmailCodeRequestSchema, { email }),
+    PanelAuthResponseSchema,
+    CALLER_RENDERS_LIMIT,
+  );
+}
+
+export async function sendEmailCodeLogin(email: string, code: string): Promise<PanelAuthResponse> {
+  return protoSend(
+    'POST',
+    '/v1/panel/auth/verify-email-code',
+    PanelVerifyEmailCodeRequestSchema,
+    create(PanelVerifyEmailCodeRequestSchema, { email, code }),
+    PanelAuthResponseSchema,
+    CALLER_RENDERS_LIMIT,
+  );
 }
 
 export async function sendPasswordLogin(email: string, password: string): Promise<PanelAuthResponse> {
@@ -176,10 +203,7 @@ export async function sendSecondFactorCode(challenge: string, code: string): Pro
 }
 
 export async function sendReauthenticationCode(): Promise<void> {
-  const response = await apiFetch('/v1/panel/auth/reauthentication/code', { method: 'POST' });
-  if (!response.ok) {
-    throw await protoHttpErrorOf(response);
-  }
+  await sendWithoutBody('POST', '/v1/panel/auth/reauthentication/code');
 }
 
 export function useAccountSecurity() {

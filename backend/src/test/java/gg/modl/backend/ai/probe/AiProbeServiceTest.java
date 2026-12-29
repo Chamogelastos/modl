@@ -8,7 +8,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import gg.modl.backend.ai.capability.CapabilityEnvironment;
 import gg.modl.backend.ai.connection.AiConnectionService;
+import gg.modl.backend.ai.http.AiConnectScopes;
 import gg.modl.backend.ai.model.AiCallFailure;
 import gg.modl.backend.ai.model.AiCompletionRequest;
 import gg.modl.backend.ai.model.AiConnection;
@@ -28,9 +30,10 @@ import gg.modl.backend.ai.protocol.AiShapeMemory;
 import gg.modl.backend.ai.protocol.NegotiatingAiCompleter;
 import gg.modl.backend.ai.provider.AiProviderCatalog;
 import gg.modl.backend.ai.service.AiAnalysisResponseParser;
-import gg.modl.backend.ai.service.ChatModerationPromptBuilder;
+import gg.modl.backend.ai.prompt.ModerationPromptBuilder;
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -49,13 +52,13 @@ class AiProbeServiceTest {
     private final AiRuntime runtime = mock(AiRuntime.class);
     private final AiShapeMemory memory = new AiShapeMemory();
     private final List<AiRequestShape> sent = new ArrayList<>();
-    private Function<AiRequestShape, AiOutcome> reply = shape -> new AiOutcome.Completed(VALID, shape);
+    private Function<AiRequestShape, AiOutcome> reply = shape -> new AiOutcome.Completed(VALID, shape, null);
     private AiProbeService probe;
 
     @BeforeEach
     void setUp() {
         when(connections.state()).thenReturn(new AiConnectionState(AiConnectionState.Readiness.READY, CONNECTION.provider(),
-            Optional.of(CONNECTION), AiConnectionState.Managed.NONE, AiUsageLimits.DEFAULTS));
+            Optional.of(CONNECTION), CapabilityEnvironment.Managed.NONE, AiUsageLimits.DEFAULTS));
         AiProtocolClient client = new AiProtocolClient() {
             @Override
             public AiProtocol protocol() {
@@ -75,8 +78,8 @@ class AiProbeServiceTest {
         };
         AiProtocolClients clients = new AiProtocolClients(List.of(client, idle(AiProtocol.ANTHROPIC_MESSAGES), idle(AiProtocol.GEMINI_GENERATE)));
         NegotiatingAiCompleter completer = new NegotiatingAiCompleter(clients, memory, connection -> Optional.empty());
-        probe = new AiProbeService(connections, completer, new AiProbeSample(new ChatModerationPromptBuilder()),
-            new AiAnalysisResponseParser(), memory, runtime, Clock.fixed(Instant.parse("2026-11-22T12:00:00Z"), ZoneOffset.UTC));
+        probe = new AiProbeService(connections, completer, new AiProbeSample(new ModerationPromptBuilder()),
+            new AiAnalysisResponseParser(), memory, runtime, Clock.fixed(Instant.parse("2026-11-22T12:00:00Z"), ZoneOffset.UTC), new AiConnectScopes());
     }
 
     @Test
@@ -88,7 +91,7 @@ class AiProbeServiceTest {
         assertThat(result.success()).isTrue();
         assertThat(result.outputMode()).isEqualTo(OutputMode.SCHEMA);
         assertThat(memory.recall(CONNECTION)).isPresent();
-        verify(connections).recordShape(eq(CONNECTION), any(), eq(Instant.parse("2026-11-22T12:00:00Z")));
+        verify(connections).recordVerified(eq(CONNECTION), any(), eq(Instant.parse("2026-11-22T12:00:00Z")), any());
         verify(runtime).reset();
     }
 
@@ -98,12 +101,12 @@ class AiProbeServiceTest {
 
         assertThat(result.success()).isTrue();
         assertThat(result.recordedForEffectiveConnection()).isFalse();
-        verify(connections, never()).recordShape(any(), any(), any());
+        verify(connections, never()).recordVerified(any(), any(), any(), any());
     }
 
     @Test
     void anInvalidAnswerStepsDownTheLadderEvenFromAStoredShape() {
-        reply = shape -> new AiOutcome.Completed(shape.outputMode() == OutputMode.SCHEMA ? "not json" : VALID, shape);
+        reply = shape -> new AiOutcome.Completed(shape.outputMode() == OutputMode.SCHEMA ? "not json" : VALID, shape, null);
 
         AiProbeResult result = probe.test(CONNECTION.withShape(new AiRequestShape(OutputMode.PROMPT_ONLY,
             AiRequestShape.TokenField.MAX_TOKENS, false)));
@@ -114,20 +117,30 @@ class AiProbeServiceTest {
     }
 
     @Test
-    void aProviderFailureIsReportedWithItsStatus() {
+    void anAnswerThatMissedTheSchemaIsAskedAgainWithTheSameShape() {
+        AiCallFailure missedSchema = new AiCallFailure(AiFailureKind.INVALID_RESPONSE, true, Duration.ofMillis(1), null, null);
+        reply = shape -> sent.size() == 1 ? new AiOutcome.Failed(missedSchema, shape) : new AiOutcome.Completed(VALID, shape, null);
+
+        AiProbeResult result = probe.test(CONNECTION);
+
+        assertThat(result.success()).isTrue();
+        assertThat(sent).extracting(AiRequestShape::outputMode).containsExactly(OutputMode.SCHEMA, OutputMode.SCHEMA);
+    }
+
+    @Test
+    void aProviderFailureIsReportedAndNotRepeated() {
         reply = shape -> new AiOutcome.Failed(AiCallFailure.of(AiFailureKind.AUTH).withStatus(401), shape);
 
         AiProbeResult result = probe.test(CONNECTION);
 
         assertThat(result.success()).isFalse();
         assertThat(result.failure()).isEqualTo(AiFailureKind.AUTH);
-        assertThat(result.upstreamStatus()).isEqualTo(401);
         assertThat(sent).hasSize(1);
     }
 
     @Test
     void anAnswerThatNeverParsesFailsAsInvalid() {
-        reply = shape -> new AiOutcome.Completed("{\"analysis\":\"x\"}", shape);
+        reply = shape -> new AiOutcome.Completed("{\"analysis\":\"x\"}", shape, null);
 
         AiProbeResult result = probe.test(CONNECTION);
 

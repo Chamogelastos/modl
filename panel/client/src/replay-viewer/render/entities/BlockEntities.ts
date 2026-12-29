@@ -4,34 +4,15 @@ import type { BlockState } from '../../format/BlockState.ts';
 import type { SharedUniforms } from '../WorldMaterials.ts';
 import { createEntityMaterial, setEntityLight } from './EntityMaterial.ts';
 import type { EntityTextures, LoadedTexture } from './EntityTextures.ts';
-import { type ModelDef, buildModel, cube, part } from './ModelParts.ts';
+import { type ModelDef, buildModel, part } from './ModelParts.ts';
 import type { LightProbe } from './EntityRenderer.ts';
-import { chestTexture } from './blockEntityStates.ts';
-
-type ChestKind = 'single' | 'left' | 'right';
+import { CHEST_CUBES, type ChestKind, chestSkin, chestTexture } from './blockEntityStates.ts';
+import { packedBlock, packedSky } from '../world/PackedLight.ts';
 
 const FACING_ANGLE: ReadonlyMap<string, number> = new Map([['south', 0], ['west', 90], ['north', 180], ['east', 270]]);
 
 function chestModel(kind: ChestKind): ModelDef {
-  if (kind === 'left') {
-    return { parts: [
-      part('bottom', [0, 0, 0], [cube(0, 19, [1, 0, 1], [15, 10, 14])]),
-      part('lid', [0, 9, 1], [cube(0, 0, [1, 0, 0], [15, 5, 14])]),
-      part('lock', [0, 8, 0], [cube(0, 0, [15, -2, 14], [1, 4, 1])]),
-    ] };
-  }
-  if (kind === 'right') {
-    return { parts: [
-      part('bottom', [0, 0, 0], [cube(0, 19, [0, 0, 1], [15, 10, 14])]),
-      part('lid', [0, 9, 1], [cube(0, 0, [0, 0, 0], [15, 5, 14])]),
-      part('lock', [0, 8, 0], [cube(0, 0, [0, -2, 14], [1, 4, 1])]),
-    ] };
-  }
-  return { parts: [
-    part('bottom', [0, 0, 0], [cube(0, 19, [1, 0, 1], [14, 10, 14])]),
-    part('lid', [0, 9, 1], [cube(0, 0, [1, 0, 0], [14, 5, 14])]),
-    part('lock', [0, 8, 0], [cube(0, 0, [7, -2, 14], [2, 4, 1])]),
-  ] };
+  return { parts: [part('chest', [0, 0, 0], CHEST_CUBES[kind])] };
 }
 
 function chestKind(state: BlockState): ChestKind {
@@ -70,12 +51,11 @@ export class BlockEntities {
     if (existing?.key === key) return;
     if (existing !== undefined) this.remove(position, existing);
     if (state === null || base === null) return;
-    const kind = chestKind(state);
-    const legacy = kind === 'single' ? [] : [`textures/entity/chest/${base}_double.png`];
-    void this.textures.first([`textures/entity/chest/${base}${kind === 'single' ? '' : `_${kind}`}.png`, ...legacy]).then((texture) => {
+    const skin = chestSkin(base, chestKind(state), (path) => this.textures.has(path));
+    if (skin === null) return;
+    void this.textures.request(skin.path).then((texture) => {
       if (texture === null || this.wanted.get(position) !== key || this.placed.has(position)) return;
-      if (kind !== 'single' && texture.width !== 64) return;
-      this.place(position, key, x, y, z, state, kind, texture);
+      this.place(position, key, x, y, z, state, skin.model, texture);
       this.onChange();
     }, () => undefined);
   }
@@ -95,7 +75,7 @@ export class BlockEntities {
     object.rotation.y = -(FACING_ANGLE.get(state.properties['facing'] ?? 'south') ?? 0) * Math.PI / 180;
     object.add(centered);
     const light = this.probe(x + 0.5, y + 0.5, z + 0.5);
-    setEntityLight(material, light >> 4, light & 15);
+    setEntityLight(material, packedSky(light), packedBlock(light));
     this.group.add(object);
     this.placed.set(position, { key, object, material });
   }

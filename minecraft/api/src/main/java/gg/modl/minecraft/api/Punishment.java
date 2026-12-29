@@ -1,6 +1,5 @@
 package gg.modl.minecraft.api;
 
-import com.google.gson.annotations.SerializedName;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -16,22 +15,25 @@ import java.util.function.Predicate;
 @Getter @Builder @NoArgsConstructor @AllArgsConstructor
 public class Punishment {
     public static final String DATA_KEY_WIPE_AFTER_EXPIRY = "wipeAfterExpiry", DATA_KEY_STATUS = "status",
-            DATA_KEY_TYPE_NAME = "typeName", STATUS_UNSTARTED = "Unstarted";
+            DATA_KEY_TYPE_NAME = "typeName", DATA_KEY_VOICE_MUTE = "voiceMute", STATUS_UNSTARTED = "Unstarted";
 
-    private static final String UNKNOWN = "Unknown", DATA_KEY_ACTIVE = "active",
+    private static final String DATA_KEY_ACTIVE = "active",
             DATA_KEY_EXPIRES = "expires", DATA_KEY_DURATION = "duration", DATA_KEY_REASON = "reason";
 
-    private @SerializedName("id") String id;
-    private @SerializedName("issuerName") String issuerName;
-    private @Nullable @SerializedName("issued") Instant issued;
-    private @Nullable @SerializedName("started") Instant started;
-    private @Nullable @SerializedName("type") Type type;
-    private @Nullable @SerializedName("typeOrdinal") Integer typeOrdinal;
-    private @Nullable @SerializedName("modifications") List<Modification> modifications;
-    private @Nullable @SerializedName("notes") List<Note> notes;
-    private @Nullable @SerializedName("evidence") List<Evidence> evidence;
-    private @Nullable @SerializedName("attachedTicketIds") List<String> attachedTicketIds;
-    private @Nullable @SerializedName("data") Map<String, Object> dataMap;
+    private String id;
+    private String issuerName;
+    private @Nullable Instant issued;
+    private @Nullable Instant started;
+    private @Nullable Type type;
+    private @Nullable Integer typeOrdinal;
+    private @Nullable List<Modification> modifications;
+    private @Nullable List<Note> notes;
+    private @Nullable List<Evidence> evidence;
+    private @Nullable List<String> attachedTicketIds;
+    private @Nullable Map<String, Object> dataMap;
+    private @Nullable List<MuteSlot> channels;
+    private @Nullable Boolean voiceChoice;
+    private @Nullable EnforcementCategory category;
 
     public Map<String, Object> getDataMap() {
         return dataMap != null ? dataMap : Collections.emptyMap();
@@ -66,25 +68,22 @@ public class Punishment {
     }
 
     public boolean isBanType() {
-        return PunishmentTypeClassifiers.active().isBan(getTypeOrdinal());
+        return category != null ? category == EnforcementCategory.BAN
+                : PunishmentTypeClassifiers.active().isBan(getTypeOrdinal());
     }
 
     public boolean isMuteType() {
-        return PunishmentTypeClassifiers.active().isMute(getTypeOrdinal());
+        return category != null ? category == EnforcementCategory.MUTE
+                : PunishmentTypeClassifiers.active().isMute(getTypeOrdinal());
     }
 
     public boolean isKickType() {
         return PunishmentTypeClassifiers.active().isKick(getTypeOrdinal());
     }
 
-    public String getTypeCategory() {
+    public @Nullable String getTypeName() {
         Object typeName = getDataMap().get(DATA_KEY_TYPE_NAME);
-        if (typeName instanceof String && !((String) typeName).isEmpty()) return (String) typeName;
-
-        if (isBanType()) return "Ban";
-        if (isMuteType()) return "Mute";
-        if (isKickType()) return "Kick";
-        return UNKNOWN;
+        return typeName instanceof String && !((String) typeName).isEmpty() ? (String) typeName : null;
     }
 
     public @Nullable String getPlayerFacingReason(@Nullable String typeDescription) {
@@ -123,6 +122,13 @@ public class Punishment {
         return STATUS_UNSTARTED.equals(getDataMap().get(DATA_KEY_STATUS));
     }
 
+    public boolean hasEnded(long now) {
+        if (isKickType() || hasEndedEnforcement()) return true;
+        if (started == null || isUnstarted()) return false;
+        Instant expiry = getEffectiveExpiry();
+        return expiry != null && expiry.toEpochMilli() < now;
+    }
+
     private boolean hasEndedEnforcement() {
         for (Modification mod : getModifications()) {
             if (mod.getType() != null && mod.getType().endsEnforcement()) return true;
@@ -149,6 +155,14 @@ public class Punishment {
 
     private @Nullable Modification getLastDurationChange() {
         return getLastModification(Modification.Type::isDurationChange);
+    }
+
+    public List<MuteSlot> getChannels() {
+        return channels != null ? channels : Collections.emptyList();
+    }
+
+    public boolean mutes(MuteSlot slot) {
+        return getChannels().contains(slot);
     }
 
     public boolean isWipeAfterExpiry() {
@@ -219,5 +233,4 @@ public class Punishment {
     public @Nullable Long getEffectiveDuration() {
         return Modification.effectiveDuration(getModifications(), getDuration());
     }
-
 }

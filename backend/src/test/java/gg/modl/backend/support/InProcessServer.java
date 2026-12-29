@@ -8,6 +8,8 @@ import gg.modl.backend.backup.FileTrees;
 import gg.modl.backend.database.UnitOfWork;
 import gg.modl.backend.database.WriteAttemptHook;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
+import gg.modl.backend.infrastructure.ratelimit.BucketPool;
+import gg.modl.backend.infrastructure.ratelimit.SkippableBuckets;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.RetryInjection;
 import gg.modl.backend.support.sql.TestDialects;
@@ -27,11 +29,14 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jooq.DSLContext;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
 public final class InProcessServer {
     private static final String DIALECT_VARIABLE = "MODL_TEST_HTTP_DIALECT";
+    private static final String BUCKET_POOL_BEAN = "bucketPool";
     private static final String API_KEY = "in-process-test-api-key-0123456789abcdefghijklmnop";
     private static final String OWNER_EMAIL = "owner@example.com";
     private static final String SETUP_CODE_FILE = "setup-code.txt";
@@ -40,15 +45,14 @@ public final class InProcessServer {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
     private final ConfigurableApplicationContext context;
-    private final RetryInjection retryInjection;
+    private final SkippableBuckets rateLimits;
     private final String baseUrl;
     private final String sessionToken;
     private final String sessionKey;
 
-    private InProcessServer(ConfigurableApplicationContext context, RetryInjection retryInjection, String baseUrl,
-                            OwnerSession session) {
+    private InProcessServer(ConfigurableApplicationContext context, SkippableBuckets rateLimits, String baseUrl, OwnerSession session) {
         this.context = context;
-        this.retryInjection = retryInjection;
+        this.rateLimits = rateLimits;
         this.baseUrl = baseUrl;
         this.sessionToken = session.token();
         this.sessionKey = session.key();
@@ -78,8 +82,8 @@ public final class InProcessServer {
         return context.getBean(DSLContext.class);
     }
 
-    public int injectedRetries() {
-        return retryInjection.injected();
+    void skipRateLimits(Duration duration) {
+        rateLimits.skip(duration);
     }
 
     public void forgetImportJobs() {
@@ -94,19 +98,30 @@ public final class InProcessServer {
             SpringApplication.getShutdownHandlers().add(() -> deleteDataDirectory(directory));
             RetryInjection retryInjection = new RetryInjection();
             SpringApplication application = BackendApplication.application(properties(directory));
-            application.addInitializers(context ->
-                context.getBeanFactory().registerSingleton(WriteAttemptHook.class.getName(), retryInjection));
+            SkippableBuckets rateLimits = new SkippableBuckets();
+            application.addInitializers(context -> {
+                context.getBeanFactory().registerSingleton(WriteAttemptHook.class.getName(), retryInjection);
+                ((BeanDefinitionRegistry) context.getBeanFactory()).registerBeanDefinition(BUCKET_POOL_BEAN,
+                    new RootBeanDefinition(BucketPool.class, rateLimits::pool));
+            });
             ConfigurableApplicationContext context = application.run();
             String baseUrl = "http://127.0.0.1:" + context.getEnvironment().getRequiredProperty("local.server.port");
             OwnerSession session = claim(baseUrl, directory.resolve(SETUP_CODE_FILE));
-            InProcessServer server = new InProcessServer(context, retryInjection, baseUrl, session);
-            new InProcessFixture(new ApiClient(baseUrl, API_KEY, session.token(), session.key())).seed();
+            InProcessServer server = new InProcessServer(context, rateLimits, baseUrl, session);
+            new InProcessFixture(new ApiClient(baseUrl, API_KEY, session.token(), session.key(), rateLimits::skip)).seed();
+            requireInjectedRetries(retryInjection);
             return server;
         } catch (IOException e) {
             throw new IllegalStateException("The in-process test server could not start", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while starting the in-process test server", e);
+        }
+    }
+
+    private static void requireInjectedRetries(RetryInjection retryInjection) {
+        if (retryInjection.injected() == 0) {
+            throw new IllegalStateException("The in-process test server ran no write unit twice, so its retry injection is not wired");
         }
     }
 
@@ -135,6 +150,12 @@ public final class InProcessServer {
         properties.put("modl.ai.provider", "");
         properties.put("modl.ai.api-key", "");
         properties.put("modl.ai.gemini-api-key", "");
+        properties.put("modl.transcription.provider", "");
+        properties.put("modl.transcription.api-key", "");
+        properties.put("modl.transcription.base-url", "");
+        properties.put("modl.screening.kind", "");
+        properties.put("modl.screening.api-key", "");
+        properties.put("modl.screening.base-url", "");
         properties.put("modl.storage.type", "local");
         properties.put("server.address", "127.0.0.1");
         properties.put("server.port", "0");

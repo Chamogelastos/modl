@@ -5,12 +5,14 @@ import static gg.modl.backend.database.jooq.Tables.TICKET_NOTES;
 import static gg.modl.backend.database.jooq.Tables.TICKET_REPLIES;
 
 import gg.modl.backend.ai.data.AIAnalysisResult;
+import gg.modl.backend.ai.data.StoredAnalysis;
 import gg.modl.backend.database.JsonColumns;
 import gg.modl.backend.database.TextLimits;
 import gg.modl.backend.database.jooq.tables.records.TicketNotesRecord;
 import gg.modl.backend.database.jooq.tables.records.TicketRepliesRecord;
 import gg.modl.backend.database.jooq.tables.records.TicketsRecord;
 import gg.modl.backend.infrastructure.util.UuidUtils;
+import gg.modl.backend.staff.data.StaffNameKey;
 import gg.modl.backend.ticket.data.AppealSubject;
 import gg.modl.backend.ticket.data.AppealWorkflowStatus;
 import gg.modl.backend.ticket.data.Ticket;
@@ -23,12 +25,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
 import org.jooq.Field;
 import org.jooq.TableField;
 import org.jooq.impl.DSL;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.type.TypeReference;
 
 final class TicketRows {
@@ -65,8 +66,6 @@ final class TicketRows {
         row.setAppealWorkflowStatus(
             TextLimits.requireIfPresent(TICKETS.APPEAL_WORKFLOW_STATUS, idOf(ticket.getAppealWorkflowStatus())));
         row.setAppealPunishmentId(appealPunishmentId(ticket.getData()));
-        row.setReplayUrl(ticket.getReplayUrl());
-        row.setReplayId(reference(TICKETS.REPLAY_ID, ticket.getReplayId()));
         row.setPublicAccessKey(TextLimits.require(TICKETS.PUBLIC_ACCESS_KEY, ticket.getPublicAccessKey()));
         row.setFormDataJson(json.writeIfPresent(ticket.getFormData()));
         row.setDataJson(json.writeIfPresent(ticket.getData()));
@@ -88,7 +87,7 @@ final class TicketRows {
         String authorName = reply.getName();
         if (authorName != null) {
             row.setAuthorName(TextLimits.require(TICKET_REPLIES.AUTHOR_NAME, authorName));
-            row.setAuthorNameLower(TextLimits.require(TICKET_REPLIES.AUTHOR_NAME_LOWER, lowerCase(authorName)));
+            row.setAuthorNameLower(TextLimits.require(TICKET_REPLIES.AUTHOR_NAME_LOWER, StaffNameKey.of(authorName)));
         }
         row.setAvatar(reply.getAvatar());
         row.setContent(reply.getContent());
@@ -116,6 +115,7 @@ final class TicketRows {
     Map<Field<?>, Object> changes(TicketHeaderPatch patch) {
         Map<Field<?>, Object> changes = new LinkedHashMap<>();
         changes.put(TICKETS.UPDATED_AT, patch.updatedAt());
+        putIfPresent(changes, TICKETS.CREATED_AT, patch.createdAt());
         TicketStatus status = patch.status();
         if (status != null) {
             changes.put(TICKETS.STATUS, TextLimits.require(TICKETS.STATUS, status.getId()));
@@ -157,8 +157,6 @@ final class TicketRows {
             .hidden(row.getIsHidden())
             .emailAuthEnabled(row.getEmailAuthEnabled())
             .appealWorkflowStatus(workflowStatus(row.getAppealWorkflowStatus()))
-            .replayUrl(row.getReplayUrl())
-            .replayId(row.getReplayId())
             .publicAccessKey(row.getPublicAccessKey())
             .formData(json.read(row.getFormDataJson(), MAP))
             .data(json.read(row.getDataJson(), MAP))
@@ -192,7 +190,6 @@ final class TicketRows {
             .hidden(row.getIsHidden())
             .appealWorkflowStatus(workflowStatus(row.getAppealWorkflowStatus()))
             .appealPunishmentId(row.getAppealPunishmentId())
-            .replayId(row.getReplayId())
             .publicAccessKey(row.getPublicAccessKey())
             .replyCount(row.getReplyCount())
             .lastReply(lastReply == null ? null : reply(lastReply))
@@ -270,10 +267,6 @@ final class TicketRows {
         return value != null && TextLimits.canMatch(field, value) ? TextLimits.require(field, value) : null;
     }
 
-    static String lowerCase(String value) {
-        return value.toLowerCase(Locale.ROOT);
-    }
-
     @Nullable
     private static Field<Instant> closedAt(TicketStatus status, Instant changedAt) {
         return status.isTerminal() ? DSL.coalesce(TICKETS.CLOSED_AT, DSL.val(changedAt, TICKETS.CLOSED_AT)) : null;
@@ -292,46 +285,6 @@ final class TicketRows {
     private static void putIfPresent(Map<Field<?>, Object> changes, Field<?> field, @Nullable Object value) {
         if (value != null) {
             changes.put(field, value);
-        }
-    }
-
-    private record StoredAction(int punishmentTypeId, String severity) {
-    }
-
-    private record StoredAnalysis(
-        String analysis,
-        @Nullable StoredAction suggestedAction,
-        Instant createdAt,
-        String rawResponse,
-        @Nullable Double confidence,
-        boolean wasAppliedAutomatically,
-        @Nullable String appliedBy,
-        boolean dismissed
-    ) {
-        static StoredAnalysis of(AIAnalysisResult result) {
-            AIAnalysisResult.SuggestedAction action = result.getSuggestedAction();
-            return new StoredAnalysis(
-                result.getAnalysis(),
-                action == null ? null : new StoredAction(action.getPunishmentTypeId(), action.getSeverity()),
-                result.getCreatedAt(),
-                result.getRawResponse(),
-                result.getConfidence(),
-                result.isWasAppliedAutomatically(),
-                result.getAppliedBy(),
-                result.isDismissed());
-        }
-
-        AIAnalysisResult toResult() {
-            AIAnalysisResult result = new AIAnalysisResult(analysis,
-                suggestedAction == null
-                    ? null
-                    : new AIAnalysisResult.SuggestedAction(suggestedAction.punishmentTypeId(), suggestedAction.severity()),
-                createdAt, rawResponse);
-            result.setConfidence(confidence);
-            result.setWasAppliedAutomatically(wasAppliedAutomatically);
-            result.setAppliedBy(appliedBy);
-            result.setDismissed(dismissed);
-            return result;
         }
     }
 }

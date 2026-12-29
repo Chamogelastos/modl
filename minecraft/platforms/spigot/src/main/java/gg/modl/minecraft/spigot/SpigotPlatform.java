@@ -11,19 +11,22 @@ import gg.modl.minecraft.core.cache.PlayerConnection;
 import gg.modl.minecraft.core.command.NetworkConsoleRun;
 import gg.modl.minecraft.core.command.error.CommandErrorCatalog;
 import gg.modl.minecraft.core.connection.ProxyForwarding;
+import gg.modl.minecraft.core.text.ChatText;
 import org.jspecify.annotations.Nullable;
 import revxrsal.commands.Lamp;
 import revxrsal.commands.command.CommandActor;
 import revxrsal.commands.bukkit.BukkitLamp;
 import revxrsal.commands.bukkit.BukkitLampConfig;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
+import gg.modl.minecraft.spigot.command.CommandBlockExecutors;
+import gg.modl.minecraft.spigot.command.SpigotCommandActor;
+import gg.modl.minecraft.spigot.command.SignCommands;
+import gg.modl.minecraft.spigot.command.SpigotCommandOrigins;
+import gg.modl.minecraft.spigot.features.SpigotPlayerTasks;
 import gg.modl.minecraft.spigot.features.folia.FoliaScheduler;
 import lombok.Setter;
-import net.md_5.bungee.api.chat.BaseComponent;
-import net.md_5.bungee.chat.ComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import java.util.function.Consumer;
@@ -46,30 +49,41 @@ public class SpigotPlatform implements Platform {
     private final ProxyForwarding proxyForwarding;
     private final PluginLogger pluginLogger;
     private final FoliaScheduler foliaScheduler;
+    private final SpigotMainThread mainThread;
+    private final SpigotPlayerTasks playerTasks;
+    private final SpigotChat chat;
+    private final SpigotDisconnects disconnects;
     private @Setter @Nullable StaffAudience staffAudience;
 
     private final SkinTextureSource skinTextures;
     private final SpigotCommandNames commandNames;
+    private final SignCommands signCommands;
+    private @Nullable CommandBlockExecutors commandBlockExecutors;
 
     public SpigotPlatform(JavaPlugin plugin, Logger logger, File dataFolder, String configServerName,
-                          ProxyForwarding proxyForwarding) {
+                          ProxyForwarding proxyForwarding, SpigotChat chat, SpigotDisconnects disconnects,
+                          SignCommands signCommands) {
         this.plugin = plugin;
+        this.chat = chat;
+        this.disconnects = disconnects;
+        this.signCommands = signCommands;
         this.logger = logger;
         this.dataFolder = dataFolder;
         this.configServerName = configServerName;
         this.proxyForwarding = proxyForwarding;
         this.pluginLogger = PluginLogger.fromJul(logger);
         this.foliaScheduler = new FoliaScheduler(plugin);
+        this.mainThread = new SpigotMainThread(plugin, foliaScheduler, FoliaScheduler.isFolia());
+        this.playerTasks = new SpigotPlayerTasks(plugin, mainThread, foliaScheduler, FoliaScheduler.isFolia());
         this.skinTextures = NativeSkinTextures.detect(Player.class, pluginLogger);
         this.commandNames = SpigotCommandNames.detect(plugin.getServer(), pluginLogger);
     }
 
     @Override
-    public void broadcast(String string) {
-        String message = Colors.get(string);
+    public void broadcast(ChatText text) {
         runOnMainThread(() -> {
-            Bukkit.getOnlinePlayers().forEach(player -> player.sendMessage(message));
-            Bukkit.getConsoleSender().sendMessage(message);
+            Bukkit.getOnlinePlayers().forEach(player -> chat.send(player, text));
+            chat.send(Bukkit.getConsoleSender(), text);
         });
     }
 
@@ -80,55 +94,26 @@ public class SpigotPlatform implements Platform {
     }
 
     @Override
-    public void staffBroadcast(String string) {
+    public void staffBroadcast(ChatText text) {
         StaffAudience audience = staffAudience;
-        if (audience != null) staffBroadcast(string, audience);
+        if (audience != null) staffBroadcast(text, audience);
     }
 
     @Override
-    public void staffBroadcast(String string, StaffAudience audience) {
-        String message = Colors.get(string);
+    public void staffBroadcast(ChatText text, StaffAudience audience) {
         runOnMainThread(() -> Bukkit.getOnlinePlayers().stream()
             .filter(player -> audience.includes(player.getUniqueId()))
-            .forEach(player -> player.sendMessage(message)));
+            .forEach(player -> chat.send(player, text)));
     }
 
     @Override
-    public void staffJsonBroadcast(String jsonMessage) {
-        StaffAudience audience = staffAudience;
-        if (audience != null) staffJsonBroadcast(jsonMessage, audience);
+    public void sendMessage(UUID uuid, ChatText message) {
+        chat.sendTo(uuid, message);
     }
 
     @Override
-    public void staffJsonBroadcast(String jsonMessage, StaffAudience audience) {
-        BaseComponent[] components = parseJson(jsonMessage);
-        if (components == null) return;
-        runOnMainThread(() -> Bukkit.getOnlinePlayers().stream()
-            .filter(player -> audience.includes(player.getUniqueId()))
-            .forEach(player -> player.spigot().sendMessage(components)));
-    }
-
-    @Override
-    public void sendMessage(UUID uuid, String message) {
-        Player player = Bukkit.getPlayer(uuid);
-        if (player != null && player.isOnline()) player.sendMessage(Colors.get(message));
-    }
-
-    @Override
-    public void sendJsonMessage(UUID uuid, String jsonMessage) {
-        Player player = Bukkit.getPlayer(uuid);
-        if (player == null || !player.isOnline()) return;
-        BaseComponent[] components = parseJson(jsonMessage);
-        if (components != null) player.spigot().sendMessage(components);
-    }
-
-    private BaseComponent @Nullable [] parseJson(String jsonMessage) {
-        try {
-            return ComponentSerializer.parse(jsonMessage);
-        } catch (RuntimeException e) {
-            logger.log(Level.WARNING, "Dropped a chat message whose component JSON could not be parsed", e);
-            return null;
-        }
+    public void sendActionBar(UUID uuid, ChatText message) {
+        chat.sendActionBarTo(uuid, message);
     }
 
     @Override
@@ -157,39 +142,47 @@ public class SpigotPlatform implements Platform {
     }
 
     @Override
-    public boolean hasConsoleSender(CommandActor actor) {
-        return actor instanceof BukkitCommandActor
-                && ((BukkitCommandActor) actor).sender() instanceof ConsoleCommandSender;
+    public @Nullable String commandBlockLimitation() {
+        if (!commandBlockExecutors().targetsUnreadable()) return null;
+        return "Command blocks cannot run modl commands on this Paper build: the target of /execute as cannot be read.";
     }
 
     private BukkitLampConfig<BukkitCommandActor> createLampConfig() {
-        return BukkitLampConfig.<BukkitCommandActor>builder(plugin).disableBrigadier().build();
+        return BukkitLampConfig.<BukkitCommandActor>builder(plugin)
+                .actorFactory(new SpigotCommandActor.Factory(new SpigotCommandOrigins(commandBlockExecutors(), signCommands, Bukkit::getPlayer), chat))
+                .disableBrigadier()
+                .build();
+    }
+
+    private synchronized CommandBlockExecutors commandBlockExecutors() {
+        CommandBlockExecutors detected = commandBlockExecutors;
+        if (detected == null) {
+            detected = CommandBlockExecutors.detect(plugin.getServer(), pluginLogger);
+            commandBlockExecutors = detected;
+        }
+        return detected;
     }
 
     @Override
-    public @Nullable AbstractPlayer getAbstractPlayer(UUID uuid, boolean queryMojang) {
+    public @Nullable AbstractPlayer getAbstractPlayer(UUID uuid) {
         Player player = Bukkit.getPlayer(uuid);
-        if (player != null) return toAbstractPlayer(player);
+        return player != null ? toAbstractPlayer(player) : null;
+    }
 
-        if (!queryMojang) return null;
-        return offlineProfile(uuid, Bukkit.getOfflinePlayer(uuid));
+    @Override
+    public @Nullable AbstractPlayer getAbstractPlayer(String username) {
+        Player player = Bukkit.getPlayerExact(username);
+        return player != null ? toAbstractPlayer(player) : null;
     }
 
     @Override
     @SuppressWarnings("deprecation")
-    public @Nullable AbstractPlayer getAbstractPlayer(String username, boolean queryMojang) {
-        Player player = Bukkit.getPlayerExact(username);
-        if (player != null) return toAbstractPlayer(player);
-
-        if (!queryMojang) return null;
-        OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(username);
-        if (!offlinePlayer.hasPlayedBefore()) return null;
-        return offlineProfile(offlinePlayer.getUniqueId(), offlinePlayer);
-    }
-
-    private static @Nullable AbstractPlayer offlineProfile(UUID uuid, OfflinePlayer offlinePlayer) {
-        String name = offlinePlayer.getName();
-        return name == null ? null : new AbstractPlayer(uuid, name, false);
+    public @Nullable AbstractPlayer localProfileBlocking(String name) {
+        if (!assignsOfflineUuids()) return null;
+        OfflinePlayer known = Bukkit.getOfflinePlayer(name);
+        String knownName = known.getName();
+        if (!known.hasPlayedBefore() || knownName == null) return null;
+        return new AbstractPlayer(known.getUniqueId(), knownName, false);
     }
 
     @Override
@@ -203,11 +196,6 @@ public class SpigotPlatform implements Platform {
         return Bukkit.getOnlinePlayers().stream()
             .map(this::toAbstractPlayer)
             .collect(Collectors.toList());
-    }
-
-    @Override
-    public @Nullable AbstractPlayer getPlayer(UUID uuid) {
-        return getAbstractPlayer(uuid, false);
     }
 
     @Override
@@ -227,25 +215,21 @@ public class SpigotPlatform implements Platform {
 
     @Override
     public void runOnMainThread(Runnable task) {
-        if (FoliaScheduler.isFolia()) {
-            foliaScheduler.runGlobal(task);
-            return;
-        }
-        if (Bukkit.isPrimaryThread()) {
-            task.run();
-            return;
-        }
-        Bukkit.getScheduler().runTask(plugin, task);
+        mainThread.run(task);
     }
 
     @Override
-    public void kickPlayer(AbstractPlayer player, String reason) {
+    public void runForPlayer(UUID uuid, Runnable task) {
+        playerTasks.run(uuid, task);
+    }
+
+    @Override
+    public void kickPlayer(AbstractPlayer player, ChatText message) {
         if (player == null) return;
-        String message = Colors.get(reason);
         if (!FoliaScheduler.isFolia()) {
-            runTaskWhileEnabled(() -> {
+            mainThread.runNextTick(() -> {
                 Player bukkitPlayer = Bukkit.getPlayer(player.getUuid());
-                if (bukkitPlayer != null) bukkitPlayer.kickPlayer(message);
+                if (bukkitPlayer != null) disconnects.kick(bukkitPlayer, message);
             });
             return;
         }
@@ -254,22 +238,18 @@ public class SpigotPlatform implements Platform {
     }
 
     @Override
-    public void kick(PlayerConnection connection, String reason) {
+    public void kick(PlayerConnection connection, ChatText reason) {
         Player bukkitPlayer = connection.as(Player.class);
-        if (bukkitPlayer != null) kickNextTick(bukkitPlayer, Colors.get(reason));
+        if (bukkitPlayer != null) kickNextTick(bukkitPlayer, reason);
     }
 
-    private void kickNextTick(Player bukkitPlayer, String message) {
+    private void kickNextTick(Player bukkitPlayer, ChatText message) {
         if (!plugin.isEnabled()) return;
         Runnable kick = () -> {
-            if (bukkitPlayer.isOnline()) bukkitPlayer.kickPlayer(message);
+            if (bukkitPlayer.isOnline()) disconnects.kick(bukkitPlayer, message);
         };
         if (FoliaScheduler.isFolia()) foliaScheduler.runForEntityLater(bukkitPlayer, kick, 1);
-        else runTaskWhileEnabled(kick);
-    }
-
-    private void runTaskWhileEnabled(Runnable task) {
-        if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, task);
+        else mainThread.runNextTick(kick);
     }
 
     @Override
@@ -303,11 +283,6 @@ public class SpigotPlatform implements Platform {
     }
 
     @Override
-    public boolean hostsServerFeatures() {
-        return true;
-    }
-
-    @Override
     public boolean assignsOfflineUuids() {
         return !Bukkit.getOnlineMode() && proxyForwarding == ProxyForwarding.NONE;
     }
@@ -332,17 +307,6 @@ public class SpigotPlatform implements Platform {
     }
 
     @Override
-    public void dispatchPlayerCommand(UUID uuid, String command) {
-        Player player = Bukkit.getPlayer(uuid);
-        if (player == null) return;
-        if (FoliaScheduler.isFolia()) {
-            foliaScheduler.runForEntity(player, () -> player.performCommand(command));
-        } else {
-            Bukkit.getScheduler().runTask(plugin, () -> player.performCommand(command));
-        }
-    }
-
-    @Override
     public @Nullable String getPlayerSkinTexture(UUID uuid) {
         Player player = Bukkit.getPlayer(uuid);
         if (player == null) return null;
@@ -355,7 +319,7 @@ public class SpigotPlatform implements Platform {
     }
 
     @Override
-    public void log(String msg) {
-        logger.info(msg);
+    public void log(ChatText message) {
+        logger.info(message.legacyText());
     }
 }

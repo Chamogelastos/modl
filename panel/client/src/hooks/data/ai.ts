@@ -1,4 +1,4 @@
-import { create } from '@bufbuild/protobuf';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AiConnectionDraftSchema,
@@ -9,6 +9,7 @@ import {
   AiOutputMode,
   AiProviderGroup,
   AiReadiness,
+  AiResolvedScope,
   AiSettingsResponseSchema,
   AiStatusResponseSchema,
   AiTestResponseSchema,
@@ -26,14 +27,18 @@ import {
   type AiSettingsResponse,
   type AiStatusResponse,
   type AiTestResponse,
+  type AiTokenPrices,
+  type AiTokenPricesSchema,
 } from '@proto/modl/v1/ai_pb.ts';
 import { apiErrorCode, isConflictError } from '@/lib/http-error';
+import { invalidateTargets, SETTINGS_TARGETS } from '@/lib/realtime-invalidation-targets';
 import { protoFetch, protoSend } from '@/lib/proto-fetch';
-import { tsToIso, tsToUtcDay } from '@/lib/proto-ui';
+import { tsToIso, tsToUtcDay, toNum } from '@/lib/proto-ui';
 import { optionalField } from '@/lib/defined-fields';
 
 export const AI_SETTINGS_PATH = '/v1/panel/settings/ai';
 export const AI_STATUS_PATH = `${AI_SETTINGS_PATH}/status`;
+export const AI_MODELS_PATH = `${AI_SETTINGS_PATH}/models`;
 const AI_SETTINGS_QUERY_KEY = [AI_SETTINGS_PATH] as const;
 const AI_STATUS_QUERY_KEY = [AI_STATUS_PATH] as const;
 
@@ -88,6 +93,13 @@ export interface AiProvider {
   keyPageUrl: string | null;
 }
 
+export type AiResolvedScopeId = 'local' | 'public';
+
+export interface AiTokenPricesValue {
+  inputPerMillionTokens: number | null;
+  outputPerMillionTokens: number | null;
+}
+
 export interface AiConnectionInfo {
   provider: string;
   baseUrl: string;
@@ -95,6 +107,9 @@ export interface AiConnectionInfo {
   model: string | null;
   outputMode: AiOutputModeId | null;
   verifiedAt: string | null;
+  liveModel: string | null;
+  livePrices: AiTokenPricesValue | null;
+  resolvedScope: AiResolvedScopeId | null;
 }
 
 export interface AiManaged {
@@ -176,6 +191,8 @@ export interface AiConnectionSave {
   baseUrl?: string;
   apiKey?: string;
   model?: string;
+  liveModel?: string;
+  livePrices?: AiTokenPricesValue;
   activate: boolean;
 }
 
@@ -210,7 +227,7 @@ const SAVE_ERROR_CODES: ReadonlyMap<string, AiSaveErrorId> = new Map([
   ['AI_MANAGED_BY_CONFIG', 'managedByConfig'],
 ]);
 
-const GROUPS: Record<AiProviderGroup, AiProviderGroupId> = {
+export const GROUPS: Record<AiProviderGroup, AiProviderGroupId> = {
   [AiProviderGroup.UNSPECIFIED]: 'custom',
   [AiProviderGroup.CLOUD]: 'cloud',
   [AiProviderGroup.GATEWAY]: 'gateway',
@@ -226,7 +243,7 @@ const REGIONS: Record<AiEndpointRegion, AiRegionId> = {
   [AiEndpointRegion.US]: 'us',
 };
 
-const READINESS: Record<AiReadiness, AiReadinessId> = {
+export const READINESS: Record<AiReadiness, AiReadinessId> = {
   [AiReadiness.UNSPECIFIED]: 'notConfigured',
   [AiReadiness.READY]: 'ready',
   [AiReadiness.NOT_CONFIGURED]: 'notConfigured',
@@ -244,7 +261,7 @@ const OUTPUT_MODES: Record<AiOutputMode, AiOutputModeId | null> = {
   [AiOutputMode.PROMPT_ONLY]: 'promptOnly',
 };
 
-const FAILURES: Record<AiFailure, AiFailureId | null> = {
+export const FAILURES: Record<AiFailure, AiFailureId | null> = {
   [AiFailure.UNSPECIFIED]: null,
   [AiFailure.AUTH]: 'auth',
   [AiFailure.PERMISSION]: 'permission',
@@ -297,6 +314,24 @@ function toProvider(info: AiProviderInfo): AiProvider {
   };
 }
 
+export const RESOLVED_SCOPES: Record<AiResolvedScope, AiResolvedScopeId | null> = {
+  [AiResolvedScope.UNSPECIFIED]: null,
+  [AiResolvedScope.LOCAL]: 'local',
+  [AiResolvedScope.PUBLIC]: 'public',
+};
+
+function toPrices(prices: AiTokenPrices | undefined): AiTokenPricesValue | null {
+  if (!prices) return null;
+  return { inputPerMillionTokens: prices.inputPerMillionTokens ?? null, outputPerMillionTokens: prices.outputPerMillionTokens ?? null };
+}
+
+function toPricesInit(prices: AiTokenPricesValue): MessageInitShape<typeof AiTokenPricesSchema> {
+  return {
+    ...optionalField('inputPerMillionTokens', prices.inputPerMillionTokens ?? undefined),
+    ...optionalField('outputPerMillionTokens', prices.outputPerMillionTokens ?? undefined),
+  };
+}
+
 function toConnection(info: AiConnectionInfoMessage): AiConnectionInfo {
   return {
     provider: info.provider,
@@ -305,6 +340,9 @@ function toConnection(info: AiConnectionInfoMessage): AiConnectionInfo {
     model: info.model ?? null,
     outputMode: OUTPUT_MODES[info.outputMode],
     verifiedAt: tsToIso(info.verifiedAt),
+    liveModel: info.liveModel ?? null,
+    livePrices: toPrices(info.livePrices),
+    resolvedScope: RESOLVED_SCOPES[info.resolvedScope],
   };
 }
 
@@ -345,7 +383,7 @@ function toSettings(response: AiSettingsResponse): AiSettingsState {
     },
     readiness: READINESS[response.readiness],
     limits: toLimits(response.limits),
-    limitsVersion: Number(response.limitsVersion),
+    limitsVersion: toNum(response.limitsVersion),
     health: toHealth(response.health),
   };
 }
@@ -384,11 +422,11 @@ function toTestResult(response: AiTestResponse): AiTestResult {
     success: response.success,
     failure: FAILURES[response.failure],
     outputMode: OUTPUT_MODES[response.outputMode],
-    latencyMs: Number(response.latencyMs),
+    latencyMs: toNum(response.latencyMs),
   };
 }
 
-function draftMessage(draft: AiDraftInput): AiConnectionDraft {
+export function draftMessage(draft: AiDraftInput): AiConnectionDraft {
   return create(AiConnectionDraftSchema, {
     provider: draft.provider,
     ...optionalField('baseUrl', draft.baseUrl),
@@ -426,7 +464,7 @@ function useAiSettingsMutation<Input>(send: (input: Input) => Promise<AiSettings
     mutationFn: async (input: Input) => toSettings(await send(input)),
     onSuccess: (state) => {
       queryClient.setQueryData(AI_SETTINGS_QUERY_KEY, state);
-      void queryClient.invalidateQueries({ queryKey: AI_STATUS_QUERY_KEY });
+      void invalidateTargets(queryClient, SETTINGS_TARGETS);
     },
     onError: (error) => {
       if (classifyAiSaveFailure(error) === 'managedByConfig' || isConflictError(error)) {
@@ -437,7 +475,7 @@ function useAiSettingsMutation<Input>(send: (input: Input) => Promise<AiSettings
 }
 
 export function useSaveAiConnection() {
-  return useAiSettingsMutation(async ({ provider, baseUrl, apiKey, model, activate }: AiConnectionSave) => protoSend(
+  return useAiSettingsMutation(async ({ provider, baseUrl, apiKey, model, liveModel, livePrices, activate }: AiConnectionSave) => protoSend(
     'PUT',
     `${AI_SETTINGS_PATH}/connections/${encodeURIComponent(provider)}`,
     SaveAiConnectionRequestSchema,
@@ -446,6 +484,8 @@ export function useSaveAiConnection() {
       ...optionalField('baseUrl', baseUrl),
       ...optionalField('apiKey', apiKey),
       ...optionalField('model', model),
+      ...optionalField('liveModel', liveModel),
+      ...optionalField('livePrices', livePrices && toPricesInit(livePrices)),
     }),
     AiSettingsResponseSchema,
   ));
@@ -472,11 +512,11 @@ export function useUpdateAiSettings() {
   ));
 }
 
-export function useAiModels() {
+export function useAiModels(path: string) {
   return useMutation({
     mutationFn: async ({ draft, refresh }: { draft: AiDraftInput; refresh: boolean }): Promise<AiModelList> => toModelList(await protoSend(
       'POST',
-      `${AI_SETTINGS_PATH}/models`,
+      path,
       ListAiModelsRequestSchema,
       create(ListAiModelsRequestSchema, { connection: draftMessage(draft), refresh }),
       AiModelsResponseSchema,

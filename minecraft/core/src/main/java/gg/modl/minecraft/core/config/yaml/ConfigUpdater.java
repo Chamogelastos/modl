@@ -2,8 +2,8 @@ package gg.modl.minecraft.core.config.yaml;
 
 import gg.modl.minecraft.core.util.DurableFiles;
 import gg.modl.minecraft.core.util.PluginLogger;
+import gg.modl.minecraft.core.util.YamlValues;
 import org.jspecify.annotations.Nullable;
-import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -12,7 +12,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -39,8 +38,8 @@ public final class ConfigUpdater {
                 return ConfigUpdate.created();
             }
             String userText = new String(Files.readAllBytes(target), StandardCharsets.UTF_8);
-            Map<String, Object> defaults = load(defaultText);
-            Map<String, Object> current = load(userText);
+            Map<String, Object> defaults = YamlMappings.load(defaultText);
+            Map<String, Object> current = YamlMappings.load(userText);
             if (defaults == null) {
                 logger.warning("[config] Packaged default is not valid YAML: " + resourcePath);
                 return ConfigUpdate.unchanged();
@@ -80,7 +79,7 @@ public final class ConfigUpdater {
 
     private static boolean isSafeReplacement(String updated, Map<String, Object> defaults,
                                             Map<String, Object> current, ConfigSchema schema) {
-        Map<String, Object> rendered = load(updated);
+        Map<String, Object> rendered = YamlMappings.load(updated);
         if (rendered == null) return false;
 
         List<String> stillMissing = new ArrayList<>();
@@ -88,7 +87,6 @@ public final class ConfigUpdater {
         return stillMissing.isEmpty() && retainsAll(current, rendered);
     }
 
-    @SuppressWarnings("unchecked")
     private static boolean retainsAll(Map<String, Object> original, Map<String, Object> rendered) {
         for (Map.Entry<String, Object> entry : original.entrySet()) {
             if (!rendered.containsKey(entry.getKey())) return false;
@@ -97,8 +95,8 @@ public final class ConfigUpdater {
 
             Object after = rendered.get(entry.getKey());
             if (before instanceof Map && after instanceof Map) {
-                if (!retainsAll(asStringKeyed((Map<Object, Object>) before),
-                        asStringKeyed((Map<Object, Object>) after))) {
+                if (!retainsAll(YamlValues.stringKeyed((Map<?, ?>) before),
+                        YamlValues.stringKeyed((Map<?, ?>) after))) {
                     return false;
                 }
             } else if (!before.equals(after)) {
@@ -108,7 +106,7 @@ public final class ConfigUpdater {
         return true;
     }
 
-    private static void backUpOnce(Path target) throws IOException {
+    public static void backUpOnce(Path target) throws IOException {
         Path backup = target.resolveSibling(target.getFileName() + BACKUP_SUFFIX);
         if (!Files.exists(backup)) Files.copy(target, backup, StandardCopyOption.COPY_ATTRIBUTES);
     }
@@ -192,7 +190,6 @@ public final class ConfigUpdater {
         return shifted;
     }
 
-    @SuppressWarnings("unchecked")
     private static void collectMissing(Map<String, Object> defaults, Map<String, Object> current,
                                        String parentPath, ConfigSchema schema, List<String> missing) {
         if (schema.isDynamic(parentPath)) return;
@@ -211,32 +208,12 @@ public final class ConfigUpdater {
 
             Object currentValue = current.get(key);
             if (currentValue == null) {
-                collectMissing(asStringKeyed((Map<Object, Object>) defaultValue),
+                collectMissing(YamlValues.stringKeyed((Map<?, ?>) defaultValue),
                         Collections.<String, Object>emptyMap(), path, schema, missing);
             } else if (currentValue instanceof Map) {
-                collectMissing(asStringKeyed((Map<Object, Object>) defaultValue),
-                        asStringKeyed((Map<Object, Object>) currentValue), path, schema, missing);
+                collectMissing(YamlValues.stringKeyed((Map<?, ?>) defaultValue),
+                        YamlValues.stringKeyed((Map<?, ?>) currentValue), path, schema, missing);
             }
-        }
-    }
-
-    private static Map<String, Object> asStringKeyed(Map<Object, Object> source) {
-        Map<String, Object> converted = new LinkedHashMap<>();
-        for (Map.Entry<Object, Object> entry : source.entrySet()) {
-            converted.put(String.valueOf(entry.getKey()), entry.getValue());
-        }
-        return converted;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static @Nullable Map<String, Object> load(String text) {
-        try {
-            Object loaded = new Yaml().load(text);
-            if (loaded == null) return new LinkedHashMap<>();
-            if (!(loaded instanceof Map)) return null;
-            return asStringKeyed((Map<Object, Object>) loaded);
-        } catch (RuntimeException e) {
-            return null;
         }
     }
 

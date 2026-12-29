@@ -1,14 +1,14 @@
 package gg.modl.backend.storage.backend;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import gg.modl.backend.infrastructure.util.Caches;
 import gg.modl.backend.storage.ListedObject;
 import gg.modl.backend.storage.ObjectStorage;
 import gg.modl.backend.storage.ServedObject;
 import gg.modl.backend.storage.StorageLocation;
 import gg.modl.backend.storage.StorageWriteTarget;
 import gg.modl.backend.storage.StorageType;
-import gg.modl.backend.storage.StorageFolders;
+import gg.modl.backend.storage.StorageUrlEligibility;
 import gg.modl.backend.storage.StorageUnavailableException;
 import gg.modl.backend.storage.StorageUnreachableException;
 import gg.modl.backend.storage.StoredObject;
@@ -32,7 +32,7 @@ public class SwitchableObjectStorage implements ObjectStorage, StorageLocation, 
     private final AtomicReference<StorageRoute> route;
     private final AtomicReference<List<Function<String, Optional<String>>>> formerUrlParsers =
         new AtomicReference<>(List.of());
-    private final Cache<String, ObjectStorage> locatedHolders = Caffeine.newBuilder().maximumSize(LOCATED_KEYS).build();
+    private final Cache<String, ObjectStorage> locatedHolders = Caches.newBuilder().maximumSize(LOCATED_KEYS).build();
     private final UnansweredBackends unanswered;
 
     SwitchableObjectStorage(StorageRoute initial) {
@@ -75,7 +75,7 @@ public class SwitchableObjectStorage implements ObjectStorage, StorageLocation, 
 
     @Override
     public String publicUrl(String key) {
-        if (!StorageFolders.servedByStorageUrl(key)) {
+        if (!StorageUrlEligibility.servedByStorageUrl(key)) {
             throw new IllegalArgumentException("The key " + key + " has no public storage URL");
         }
         return StoredObjectRoute.of(key);
@@ -134,11 +134,10 @@ public class SwitchableObjectStorage implements ObjectStorage, StorageLocation, 
         Set<String> failed = new LinkedHashSet<>();
         int keptInOldCopies = 0;
         for (ObjectStorage storage : current.deletionOrder()) {
-            Set<String> notDeleted = storage.deleteAll(keys);
             if (live.contains(storage)) {
-                failed.addAll(notDeleted);
+                failed.addAll(deleteFromLive(storage, keys));
             } else {
-                keptInOldCopies += notDeleted.size();
+                keptInOldCopies += deleteFromOldCopy(storage, keys);
             }
         }
         keys.forEach(locatedHolders::invalidate);
@@ -147,6 +146,27 @@ public class SwitchableObjectStorage implements ObjectStorage, StorageLocation, 
                 keptInOldCopies);
         }
         return failed;
+    }
+
+    private static Collection<String> deleteFromLive(ObjectStorage storage, Collection<String> keys) {
+        try {
+            return storage.deleteAll(keys);
+        } catch (StorageUnreachableException e) {
+            log.warn("{} file(s) could not be deleted because the file storage did not answer: {}", keys.size(), e.toString());
+            return keys;
+        }
+    }
+
+    private int deleteFromOldCopy(ObjectStorage storage, Collection<String> keys) {
+        if (!unanswered.answers(storage)) {
+            return keys.size();
+        }
+        try {
+            return storage.deleteAll(keys).size();
+        } catch (StorageUnreachableException e) {
+            unanswered.pause(storage, e);
+            return keys.size();
+        }
     }
 
     @Override
@@ -176,7 +196,7 @@ public class SwitchableObjectStorage implements ObjectStorage, StorageLocation, 
 
     @Override
     public ServedObject serve(String key) {
-        if (!StorageFolders.servedByStorageUrl(key)) {
+        if (!StorageUrlEligibility.servedByStorageUrl(key)) {
             return new ServedObject.Missing();
         }
         return holderOf(key).serve(key);

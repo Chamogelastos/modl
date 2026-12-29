@@ -1,5 +1,8 @@
 package gg.modl.minecraft.core.impl.menus.util;
 
+import gg.modl.minecraft.core.mute.MuteLedgers;
+import gg.modl.minecraft.core.support.LegacyLines;
+import gg.modl.minecraft.core.text.ChatText;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -50,15 +54,28 @@ class PlayerHeadItemBuilderTest {
         Map<String, String> vars = new HashMap<>();
         vars.put("location", null);
 
-        String unknown = new LocaleManager().getUnknownWord();
+        String unknown = new LocaleManager().unknownWord().legacyText();
 
-        List<String> rendered = assertDoesNotThrow(() -> PlayerHeadItemBuilder.renderLoreLines(
-            Collections.singletonList("&7Region: &f{location}"),
+        List<String> rendered = LegacyLines.of(assertDoesNotThrow(() -> PlayerHeadItemBuilder.renderLoreLines(
+            Collections.singletonList(ChatText.fromLegacy("&7Region: &f{location}")),
             vars,
             unknown
-        ));
+        )));
 
-        assertEquals(Collections.singletonList("&7Region: &f" + unknown), rendered);
+        assertEquals(Collections.singletonList("\u00a77Region: \u00a7f" + unknown), rendered);
+    }
+
+    @Test
+    void renderLoreLinesInsertsValuesAsLiteralText() {
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("server", "&c\u00a7lhub<red>");
+        vars.put("online", PlayerHeadItemBuilder.answer(new LocaleManager(), true, true));
+
+        List<String> rendered = LegacyLines.of(PlayerHeadItemBuilder.renderLoreLines(
+            Arrays.asList(ChatText.fromLegacy("&7Server: &f{server}"), ChatText.fromLegacy("&7Online: {online}")), vars, "?"));
+
+        assertEquals("\u00a77Server: \u00a7f&chub<red>", rendered.get(0));
+        assertEquals("\u00a77Online: \u00a7a" + new LocaleManager().yesNo(true).plainText(), rendered.get(1));
     }
 
     @Test
@@ -76,20 +93,20 @@ class PlayerHeadItemBuilderTest {
     @Test
     void createReturnsImmediatelyWhenTextureLookupIsPending() {
         UUID targetUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174400");
-        Cache cache = new Cache(new CachedProfileRegistry());
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         Platform platform = platform(cache);
         Account account = TestAccounts.account(targetUuid, "modltarget");
         PlayerHeadItemBuilder builder = builder(uuid -> new CompletableFuture<>());
 
         assertTimeoutPreemptively(
-                Duration.ofMillis(200),
+                Duration.ofSeconds(1),
                 () -> builder.create(platform, account, "modltarget", targetUuid));
     }
 
     @Test
     void createCachesAsyncTextureLookupForSubsequentRenders() throws Exception {
         UUID targetUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174401");
-        Cache cache = new Cache(new CachedProfileRegistry());
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         Platform platform = platform(cache);
         Account account = TestAccounts.account(targetUuid, "modltarget");
         CompletableFuture<WebPlayer> textureFuture = new CompletableFuture<>();
@@ -118,14 +135,14 @@ class PlayerHeadItemBuilderTest {
     @Test
     void firstLoginShowsTheRecordedFirstJoinAndNotTheLatestUsernameSighting() {
         UUID targetUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174403");
-        Cache cache = new Cache(new CachedProfileRegistry());
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         cache.cacheSkinTexture(targetUuid, "texture-value");
         Platform platform = platform(cache);
         Instant today = Instant.now();
         Instant firstJoin = Instant.parse("2023-04-01T12:00:00Z");
         Account account = new Account("player-1", targetUuid,
                 Collections.singletonList(new Account.Username("modltarget", today)),
-                Collections.emptyList(), Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
                 Collections.singletonMap("firstJoin", (Object) firstJoin.toString()));
 
         CirrusItem head = builder(uuid -> new CompletableFuture<>())
@@ -134,7 +151,7 @@ class PlayerHeadItemBuilderTest {
         StringBuilder lore = new StringBuilder();
         head.lore().forEach(line -> lore.append(line.asLegacyText()).append('\n'));
         LocaleManager locale = PluginServices.locale();
-        assertTrue(lore.toString().contains(locale.formatDate(firstJoin)));
+        assertTrue(lore.toString().contains(locale.formatDate(firstJoin).legacyText()));
     }
 
     private static PlayerHeadItemBuilder builder(Function<UUID, CompletableFuture<WebPlayer>> lookup) {

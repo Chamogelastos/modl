@@ -1,26 +1,35 @@
 package gg.modl.backend.update.api;
 
 import gg.modl.backend.infrastructure.proto.ProtoMapperSupport;
-import gg.modl.backend.update.Deployment;
 import gg.modl.backend.update.api.UpdateStatus.OfferedUpdate;
 import gg.modl.backend.update.check.CheckOutcome;
+import gg.modl.backend.update.deployment.DeploymentProfile;
 import gg.modl.backend.update.install.InstallProblem;
 import gg.modl.backend.update.install.InstallStage;
-import gg.modl.backend.update.install.Installability;
+import gg.modl.update.UnmetRequirement;
+import gg.modl.update.UpdateEligibility;
 import gg.modl.proto.modl.v1.AvailableRelease;
 import gg.modl.proto.modl.v1.DeploymentKind;
 import gg.modl.proto.modl.v1.FailedUpdate;
 import gg.modl.proto.modl.v1.InstallAvailability;
 import gg.modl.proto.modl.v1.InstallFailure;
 import gg.modl.proto.modl.v1.InstallPhase;
-import gg.modl.proto.modl.v1.RefusedPluginServer;
-import gg.modl.proto.modl.v1.ServerCompatibility;
+import gg.modl.proto.modl.v1.ServerRollout;
+import gg.modl.proto.modl.v1.ServerRolloutPhase;
+import gg.modl.proto.modl.v1.ServerUpdate;
 import gg.modl.proto.modl.v1.UpdateCheckOutcome;
 import gg.modl.proto.modl.v1.UpdateInstallState;
 import gg.modl.proto.modl.v1.UpdateSettings;
 import gg.modl.proto.modl.v1.UpdateStatusResponse;
+import gg.modl.backend.network.ServerUpdateProtos;
+import gg.modl.backend.server.connection.KnownServer;
+import gg.modl.backend.update.install.UpdateRoute;
+import gg.modl.backend.update.rollout.RolloutProgress;
+import gg.modl.backend.update.state.StoredRollout;
+import gg.modl.update.PluginUpdateReport;
 import gg.modl.update.ReleaseManifest;
-import gg.modl.update.VersionCompatibility;
+import gg.modl.update.ReleaseVersion;
+import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 final class UpdateProtoMapper {
@@ -35,10 +44,12 @@ final class UpdateProtoMapper {
             .setSettings(UpdateSettings.newBuilder()
                 .setChecksEnabled(status.checksEnabled())
                 .setChecksManagedByConfig(status.checksManagedByConfig())
-                .setIncludePrereleases(status.includePrereleases()))
+                .setIncludePrereleases(status.includePrereleases())
+                .setAutomaticPatches(status.automaticPatches())
+                .setAutomaticPatchesSupported(status.automaticPatchesSupported()))
             .setLastOutcome(outcome(status.lastOutcome()))
             .setInstall(install(status))
-            .setIncompatibleServers(status.refusedServers().size())
+            .setIncompatibleServers(status.refusedServers())
             .setPreUpdateBackup(status.preUpdateBackup());
         if (status.release() != null) {
             response.setRelease(release(status.release()));
@@ -56,37 +67,71 @@ final class UpdateProtoMapper {
                 .setFailedAt(ProtoMapperSupport.toTimestamp(status.lastFailure().failedAt().toEpochMilli()))
                 .setDatabaseRestored(status.lastFailure().restored()));
         }
-        status.refusedServers().forEach(refused -> response.addRefusedServers(RefusedPluginServer.newBuilder()
-            .setPlatform(refused.platform())
-            .setPluginVersion(refused.pluginVersion())
-            .setCompatibility(compatibility(refused.compatibility()))
-            .setRefusedAt(ProtoMapperSupport.toTimestamp(refused.refusedAt().toEpochMilli()))));
+        status.servers().forEach(server -> response.addServers(server(server)));
+        if (status.rollout() != null) {
+            response.setRollout(rollout(status.rollout()));
+        }
         return response.build();
     }
 
-    private static ServerCompatibility compatibility(VersionCompatibility compatibility) {
-        return switch (compatibility) {
-            case COMPATIBLE -> ServerCompatibility.SERVER_COMPATIBILITY_COMPATIBLE;
-            case PLUGIN_OLDER -> ServerCompatibility.SERVER_COMPATIBILITY_PLUGIN_OLDER;
-            case SERVER_OLDER -> ServerCompatibility.SERVER_COMPATIBILITY_SERVER_OLDER;
-            case UNKNOWN -> ServerCompatibility.SERVER_COMPATIBILITY_UNKNOWN;
-        };
+    private static ServerUpdate server(KnownServer server) {
+        ServerUpdate.Builder proto = ServerUpdate.newBuilder()
+            .setId(server.id())
+            .setName(server.name())
+            .setPlatform(server.platform())
+            .setPluginVersion(server.pluginVersion())
+            .setConnected(server.connected());
+        PluginUpdateReport update = server.update();
+        if (update != null) {
+            proto.setUpdate(ServerUpdateProtos.report(update));
+            UnmetRequirement unmet = update.requirement();
+            if (unmet != null) {
+                proto.setRequirementLabel(unmet.displayName());
+            }
+        }
+        return proto.build();
+    }
+
+    private static ServerRollout rollout(RolloutProgress progress) {
+        StoredRollout rollout = progress.rollout();
+        return ServerRollout.newBuilder()
+            .setVersion(rollout.version())
+            .setPhase(rollout.restarting() ? ServerRolloutPhase.SERVER_ROLLOUT_PHASE_RESTARTING
+                : ServerRolloutPhase.SERVER_ROLLOUT_PHASE_PREPARING)
+            .setStartedAt(ProtoMapperSupport.toTimestamp(rollout.startedAt().toEpochMilli()))
+            .setPanelReady(progress.panelReady())
+            .setContinued(rollout.continued())
+            .build();
     }
 
     private static AvailableRelease release(OfferedUpdate offered) {
         ReleaseManifest manifest = offered.release().manifest();
-        return AvailableRelease.newBuilder()
+        UpdateEligibility availability = offered.availability();
+        AvailableRelease.Builder release = AvailableRelease.newBuilder()
             .setVersion(manifest.version().toString())
             .setPrerelease(manifest.version().isPrerelease())
             .setCritical(manifest.critical())
-            .setPublishedAt(ProtoMapperSupport.toTimestamp(manifest.publishedAt().toEpochMilli()))
             .setReleaseUrl(offered.releaseUrl())
-            .setRequiresPluginUpdate(offered.requiresPluginUpdate())
-            .setInstallAvailability(availability(offered.availability()))
-            .setImageReference(offered.imageReference())
-            .setMinUpgradeFrom(manifest.minUpgradeFrom().toString())
-            .setMinJava(manifest.minJava())
-            .build();
+            .setInstallAvailability(offered.route() == UpdateRoute.WITH_SERVERS
+                ? InstallAvailability.INSTALL_AVAILABILITY_WITH_SERVERS : availability(availability.reason()))
+            .setMinJava(manifest.minJava());
+        Instant publishedAt = manifest.publishedAt();
+        if (publishedAt != null) {
+            release.setPublishedAt(ProtoMapperSupport.toTimestamp(publishedAt.toEpochMilli()));
+        }
+        ReleaseVersion minUpgradeFrom = manifest.minUpgradeFrom();
+        if (minUpgradeFrom != null) {
+            release.setMinUpgradeFrom(minUpgradeFrom.toString());
+        }
+        String imageReference = offered.imageReference();
+        if (imageReference != null) {
+            release.setImageReference(imageReference);
+        }
+        ReleaseVersion requiredVersion = availability.requiredVersion();
+        if (requiredVersion != null) {
+            release.setRequiredVersion(requiredVersion.toString());
+        }
+        return release.build();
     }
 
     private static UpdateInstallState install(UpdateStatus status) {
@@ -100,12 +145,12 @@ final class UpdateProtoMapper {
         return install.build();
     }
 
-    private static DeploymentKind deployment(Deployment deployment) {
+    private static DeploymentKind deployment(DeploymentProfile deployment) {
         return switch (deployment) {
-            case JAR -> DeploymentKind.DEPLOYMENT_KIND_JAR;
-            case EMBEDDED -> DeploymentKind.DEPLOYMENT_KIND_EMBEDDED;
-            case DOCKER -> DeploymentKind.DEPLOYMENT_KIND_DOCKER;
-            case UNMANAGED -> DeploymentKind.DEPLOYMENT_KIND_UNMANAGED;
+            case DeploymentProfile.SupervisedJar jar -> DeploymentKind.DEPLOYMENT_KIND_JAR;
+            case DeploymentProfile.Embedded embedded -> DeploymentKind.DEPLOYMENT_KIND_EMBEDDED;
+            case DeploymentProfile.Docker docker -> DeploymentKind.DEPLOYMENT_KIND_DOCKER;
+            case DeploymentProfile.Unmanaged unmanaged -> DeploymentKind.DEPLOYMENT_KIND_UNMANAGED;
         };
     }
 
@@ -124,16 +169,19 @@ final class UpdateProtoMapper {
         };
     }
 
-    private static InstallAvailability availability(Installability availability) {
-        return switch (availability) {
+    private static InstallAvailability availability(UpdateEligibility.Reason reason) {
+        return switch (reason) {
             case AVAILABLE -> InstallAvailability.INSTALL_AVAILABILITY_AVAILABLE;
-            case DOCKER -> InstallAvailability.INSTALL_AVAILABILITY_DOCKER;
+            case DOCKER_PULL -> InstallAvailability.INSTALL_AVAILABILITY_DOCKER;
             case UNMANAGED -> InstallAvailability.INSTALL_AVAILABILITY_UNMANAGED;
             case PLUGIN_JAR_REQUIRED -> InstallAvailability.INSTALL_AVAILABILITY_PLUGIN_JAR_REQUIRED;
             case UPGRADE_PATH_UNSUPPORTED -> InstallAvailability.INSTALL_AVAILABILITY_UPGRADE_PATH_UNSUPPORTED;
             case JAVA_TOO_OLD -> InstallAvailability.INSTALL_AVAILABILITY_JAVA_TOO_OLD;
             case LAUNCHER_TOO_OLD -> InstallAvailability.INSTALL_AVAILABILITY_LAUNCHER_TOO_OLD;
-            case DATA_DIRECTORY_UNSUPPORTED -> InstallAvailability.INSTALL_AVAILABILITY_DATA_DIRECTORY_UNSUPPORTED;
+            case HOST_TOO_OLD -> InstallAvailability.INSTALL_AVAILABILITY_HOST_TOO_OLD;
+            case ARTIFACT_MISSING -> InstallAvailability.INSTALL_AVAILABILITY_ARTIFACT_MISSING;
+            case SIGNING_KEY_UNKNOWN_TO_HOST -> InstallAvailability.INSTALL_AVAILABILITY_SIGNING_KEY_UNKNOWN_TO_HOST;
+            case REQUIREMENT_UNKNOWN -> InstallAvailability.INSTALL_AVAILABILITY_REQUIREMENT_UNKNOWN;
         };
     }
 

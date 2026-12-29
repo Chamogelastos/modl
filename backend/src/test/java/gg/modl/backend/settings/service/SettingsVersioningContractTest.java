@@ -16,12 +16,12 @@ import gg.modl.backend.database.ConcurrentUpdateException;
 import gg.modl.backend.database.StaleClientVersionException;
 import gg.modl.backend.database.TransactionalUnitOfWork;
 import gg.modl.backend.instance.InstanceTestKit;
-import gg.modl.backend.instance.ParallelCalls;
 import gg.modl.backend.instance.ParallelCalls.Outcome;
+import gg.modl.backend.instance.ParallelCalls;
 import gg.modl.backend.log.service.PanelActionAuditor;
-import gg.modl.backend.settings.data.AIModerationSettings;
 import gg.modl.backend.settings.data.DataRetentionSettings;
 import gg.modl.backend.settings.data.OffenderThresholdSettings;
+import gg.modl.backend.settings.data.SettingsFieldGroup;
 import gg.modl.backend.settings.data.SettingsType;
 import gg.modl.backend.settings.data.WebhookSettings;
 import gg.modl.backend.settings.data.WebhookSettingsChange;
@@ -69,6 +69,21 @@ class SettingsVersioningContractTest {
             assertThatThrownBy(() -> kit.documents().updateExpecting(TYPE, 0, UnaryOperator.identity()))
                 .isInstanceOfSatisfying(StaleClientVersionException.class,
                     stale -> assertThat(stale.currentVersion()).isEqualTo(1));
+        }
+    }
+
+    @SqlContractTest
+    void aClientVersionCanBeCheckedWithoutAChange(DialectTarget target) {
+        try (InstanceTestKit kit = InstanceTestKit.start(target, dataDirectory, new RetryInjection())) {
+            kit.documents().requireVersion(SettingsType.REPLAYS, 0);
+            kit.store(SettingsType.REPLAYS.id(), Map.of(COUNT, 1));
+            long stored = kit.version(SettingsType.REPLAYS.id());
+
+            kit.documents().requireVersion(SettingsType.REPLAYS, stored);
+
+            assertThatThrownBy(() -> kit.documents().requireVersion(SettingsType.REPLAYS, stored - 1))
+                .isInstanceOfSatisfying(StaleClientVersionException.class,
+                    stale -> assertThat(stale.currentVersion()).isEqualTo(stored));
         }
     }
 
@@ -225,12 +240,12 @@ class SettingsVersioningContractTest {
     void anAiModerationSaveWithAnOldVersionIsRefused(DialectTarget target) {
         try (InstanceTestKit kit = InstanceTestKit.start(target, dataDirectory, new RetryInjection())) {
             AIModerationSettingsService service = new AIModerationSettingsService(kit.documents(), mock(AiPunishmentEligibility.class),
-                mock(PanelActionAuditor.class));
-            AIModerationSettings enabled = AIModerationSettings.builder().enableAIReview(true).build();
-            service.updateAIModerationSettings(kit.server(), "owner@example.com", 0, enabled);
+                mock(PanelActionAuditor.class), ReadyVoiceReports.INSTANCE);
+            AiModerationSettingsChange enabled = AiModerationSettingsChange.builder().enableAIReview(true).build();
+            service.update(kit.server(), "owner@example.com", 0, SettingsFieldGroup.POLICY, enabled);
 
-            assertThatThrownBy(() -> service.updateAIModerationSettings(kit.server(), "owner@example.com", 0,
-                AIModerationSettings.builder().build()))
+            assertThatThrownBy(() -> service.update(kit.server(), "owner@example.com", 0, SettingsFieldGroup.POLICY,
+                AiModerationSettingsChange.builder().build()))
                 .isInstanceOf(StaleClientVersionException.class);
 
             assertThat(service.getAIModerationSettings(kit.server()).isEnableAIReview()).isTrue();
@@ -258,7 +273,7 @@ class SettingsVersioningContractTest {
             kit.store(type, unreadable);
             long version = kit.version(type);
             CachedSettingsDocument<Counter> document = new CachedSettingsDocument<>(SettingsType.PUBLIC_THEME,
-                SettingsCodec.of(Counter.class, Counter::new), kit.documents(), kit.unitOfWork());
+                SettingsCodec.withoutDefaults(Counter.class, Counter::new), kit.documents(), kit.unitOfWork());
 
             assertThat(document.current().getCount()).isZero();
             assertThatThrownBy(() -> document.update(counter -> counter))
@@ -278,9 +293,9 @@ class SettingsVersioningContractTest {
             kit.store(type, unreadable);
             long version = kit.version(type);
             OffenderThresholdSettingsService service = new OffenderThresholdSettingsService(kit.documents(), kit.unitOfWork(),
-                kit.clock());
+                kit.clock(), mock(PanelActionAuditor.class));
 
-            assertThatThrownBy(() -> service.replaceThresholdSettings(kit.server(), version, OffenderThresholdSettings.defaults()))
+            assertThatThrownBy(() -> service.replaceThresholdSettings(kit.server(), "owner@example.com", version, OffenderThresholdSettings.defaults()))
                 .isInstanceOf(UnreadableSettingsException.class);
 
             assertThat(kit.stored(type)).isEqualTo(unreadable);
@@ -296,10 +311,10 @@ class SettingsVersioningContractTest {
             kit.store(type, unreadable);
             long version = kit.version(type);
             AIModerationSettingsService service = new AIModerationSettingsService(kit.documents(), mock(AiPunishmentEligibility.class),
-                mock(PanelActionAuditor.class));
+                mock(PanelActionAuditor.class), ReadyVoiceReports.INSTANCE);
 
-            assertThatThrownBy(() -> service.updateAIModerationSettings(kit.server(), "owner@example.com", version,
-                AIModerationSettings.builder().build()))
+            assertThatThrownBy(() -> service.update(kit.server(), "owner@example.com", version, SettingsFieldGroup.POLICY,
+                AiModerationSettingsChange.builder().build()))
                 .isInstanceOf(UnreadableSettingsException.class);
 
             assertThat(kit.stored(type)).isEqualTo(unreadable);
@@ -319,7 +334,7 @@ class SettingsVersioningContractTest {
 
             assertThat(shown.data()).isEqualTo(DataRetentionSettings.defaults());
             assertThat(shown.version()).isEqualTo(version);
-            assertThatThrownBy(() -> service.patchDataRetentionSettings(kit.server(), "owner@example.com", version, 33, null))
+            assertThatThrownBy(() -> service.patchDataRetentionSettings(kit.server(), "owner@example.com", version, new DataRetentionChange(33, null, null, null)))
                 .isInstanceOfSatisfying(UnreadableSettingsException.class,
                     refused -> assertThat(refused.getMachineCode()).isEqualTo(UnreadableSettingsException.CODE));
             assertThat(kit.storedText(type)).isEqualTo(MALFORMED);
@@ -334,7 +349,7 @@ class SettingsVersioningContractTest {
             kit.storeText(type, MALFORMED);
             long version = kit.version(type);
             CachedSettingsDocument<Counter> document = new CachedSettingsDocument<>(SettingsType.PUBLIC_THEME,
-                SettingsCodec.of(Counter.class, Counter::new), kit.documents(), kit.unitOfWork());
+                SettingsCodec.withoutDefaults(Counter.class, Counter::new), kit.documents(), kit.unitOfWork());
 
             assertThat(document.current().getCount()).isZero();
             assertThatThrownBy(() -> document.update(counter -> counter)).isInstanceOf(UnreadableSettingsException.class);

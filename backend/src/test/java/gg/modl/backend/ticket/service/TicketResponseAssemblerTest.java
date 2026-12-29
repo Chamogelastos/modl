@@ -2,6 +2,7 @@ package gg.modl.backend.ticket.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import gg.modl.backend.staff.repository.StaffRepository;
 import gg.modl.backend.storage.StorageType;
@@ -15,7 +16,10 @@ import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.data.TicketNote;
 import gg.modl.backend.ticket.data.TicketReply;
+import gg.modl.backend.ticket.data.TicketStatus;
 import gg.modl.backend.ticket.dto.response.TicketResponse;
+import gg.modl.backend.ticket.repository.TicketMediaRepository;
+import gg.modl.backend.ticket.service.TicketMediaViews;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -23,6 +27,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -42,14 +47,15 @@ class TicketResponseAssemblerTest {
                 new LocalObjectStorage(root, new UploadSigner(() -> "signing-key"), Clock.systemUTC())),
             List.of(FORMER_BASE)));
         TicketResponseAssembler assembler = new TicketResponseAssembler(mock(StaffRepository.class),
-            mock(TicketPublicLinks.class), links);
+            mock(TicketPublicLinks.class), links,
+            new TicketMediaViews(mock(TicketMediaRepository.class), List.of()), tickets -> Set.of());
         Map<String, Object> attachment = new LinkedHashMap<>();
         attachment.put("url", FORMER_LINK);
         attachment.put("name", "shot.png");
         Ticket ticket = Ticket.builder()
             .id("SUPPORT-1")
             .type(TicketCategory.SUPPORT)
-            .created(NOW)
+            .status(TicketStatus.OPEN).created(NOW)
             .replies(new ArrayList<>(List.of(TicketReply.builder()
                 .name("Steve")
                 .content("![shot](" + FORMER_LINK + ")")
@@ -72,5 +78,38 @@ class TicketResponseAssemblerTest {
         assertThat(note.getText()).isEqualTo(StoredObjectRoute.of(KEY));
         assertThat(note.getAttachments()).containsExactly(Map.of("url", StoredObjectRoute.of(KEY), "name", "shot.png"));
         assertThat(response.formData()).containsEntry("evidence", StoredObjectRoute.of(KEY));
+    }
+
+    @Test
+    void onlyATicketAPlayerCanOpenCarriesAPublicLink() {
+        Ticket ticket = Ticket.builder().id("CHAT-1").type(TicketCategory.CHAT).status(TicketStatus.OPEN).created(NOW).build();
+        TicketPublicLinks publicLinks = mock(TicketPublicLinks.class);
+        when(publicLinks.of(ticket)).thenReturn("https://panel.example.com/ticket/CHAT-1");
+
+        assertThat(publicUrlOf(ticket, publicLinks, Set.of())).isEqualTo("https://panel.example.com/ticket/CHAT-1");
+        assertThat(publicUrlOf(ticket, publicLinks, Set.of("CHAT-1"))).isNull();
+    }
+
+    @Test
+    void automodTicketsAndTicketsAServerFiledWithoutAPlayerAreAutomated() {
+        TicketPublicLinks publicLinks = mock(TicketPublicLinks.class);
+        Ticket website = Ticket.builder().id("PLAYER-1").type(TicketCategory.PLAYER).status(TicketStatus.OPEN).created(NOW).build();
+        Ticket anticheat = Ticket.builder().id("PLAYER-2").type(TicketCategory.PLAYER).status(TicketStatus.OPEN).created(NOW)
+            .data(Map.of(Ticket.AUTOMATED_SOURCE, "Anti-cheat")).build();
+
+        assertThat(responseOf(website, publicLinks, Set.of()).automated()).isFalse();
+        assertThat(responseOf(website, publicLinks, Set.of("PLAYER-1")).automated()).isTrue();
+        assertThat(responseOf(anticheat, publicLinks, Set.of()).automated()).isTrue();
+        assertThat(responseOf(anticheat, publicLinks, Set.of()).automod()).isFalse();
+    }
+
+    private static String publicUrlOf(Ticket ticket, TicketPublicLinks publicLinks, Set<String> automodTickets) {
+        return responseOf(ticket, publicLinks, automodTickets).publicUrl();
+    }
+
+    private static TicketResponse responseOf(Ticket ticket, TicketPublicLinks publicLinks, Set<String> automodTickets) {
+        TicketResponseAssembler assembler = new TicketResponseAssembler(mock(StaffRepository.class), publicLinks,
+            mock(StoredMediaLinks.class), new TicketMediaViews(mock(TicketMediaRepository.class), List.of()), tickets -> automodTickets);
+        return assembler.toTicketResponse(TestServers.server("server", "admin@example.com"), ticket);
     }
 }

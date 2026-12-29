@@ -1,9 +1,13 @@
 package gg.modl.minecraft.features;
 
+import gg.modl.evidence.budget.EvidenceKind;
+import gg.modl.evidence.budget.EvidenceShare;
 import gg.modl.minecraft.core.locale.LocaleManager;
 import gg.modl.minecraft.core.network.MemberActionSender;
 import gg.modl.minecraft.core.feature.FeatureSettings;
+import gg.modl.minecraft.core.feature.ServerFeatureFacts;
 import gg.modl.minecraft.core.util.PluginLogger;
+import gg.modl.minecraft.core.voice.VoiceMuteRoster;
 import gg.modl.minecraft.features.config.ServerFeaturesConfig;
 import gg.modl.minecraft.features.config.StaffModeConfig;
 import gg.modl.minecraft.features.link.CoreLink;
@@ -25,15 +29,16 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 
@@ -49,15 +54,29 @@ class AbstractServerFeaturesTest {
     Path dataFolder;
 
     @Test
-    void quittingClearsTheViolationsAndTheReportCooldownOfThePlayer() throws IOException {
+    void replaysAndVoiceShareOneEvidenceBudgetClampedToAQuarterOfTheHeap() {
+        TestFeatures features = new TestFeatures(new TestContext(dataFolder), ServerFeaturesConfig.load(dataFolder, LOGGER));
+        long heap = Runtime.getRuntime().maxMemory();
+
+        EvidenceShare replay = features.evidenceBudget.share(EvidenceKind.REPLAY, heap);
+        EvidenceShare voice = features.evidenceBudget.share(EvidenceKind.VOICE, heap);
+
+        assertTrue(replay.limitBytes() + voice.limitBytes() <= heap / 4 + 1);
+        assertTrue(features.evidenceBudget.grantedBytes() <= features.evidenceBudget.clampBytes());
+        replay.request(0L);
+        voice.request(0L);
+    }
+
+    @Test
+    void quittingClearsTheViolationsAndKeepsTheReportCooldownOfThePlayer() throws IOException {
         Files.write(dataFolder.resolve("server-features.yml"), String.join(System.lineSeparator(),
                 "report-cooldown: 60",
                 "report-violation-threshold:",
                 "  default: 1"
         ).getBytes(StandardCharsets.UTF_8));
         RecordingTicketCreator tickets = new RecordingTicketCreator();
-        TestFeatures features = new TestFeatures(new TestContext(dataFolder), ServerFeaturesConfig.load(dataFolder));
-        features.enableStandalone(tickets, (action, onResult) -> { }, () -> "test", new LocaleManager());
+        TestFeatures features = new TestFeatures(new TestContext(dataFolder), ServerFeaturesConfig.load(dataFolder, LOGGER));
+        features.enableStandalone(tickets, (action, onResult) -> { }, () -> "test", new LocaleManager(), new VoiceMuteRoster(failure -> { }), Optional::empty, () -> null);
         UUID player = UUID.randomUUID();
 
         features.flag(player);
@@ -69,16 +88,16 @@ class AbstractServerFeaturesTest {
         assertTrue(features.violationTracker.getRecords(player).isEmpty());
 
         features.flag(player);
-        assertEquals(2, tickets.requests.size());
+        assertEquals(1, tickets.requests.size());
         features.disable();
     }
 
     @Test
     void panelSettingsReachTheRecorderAndTheAnticheatHooksAndReportTheStatus() throws IOException {
-        TestFeatures features = new TestFeatures(new TestContext(dataFolder), ServerFeaturesConfig.load(dataFolder));
-        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager());
+        TestFeatures features = new TestFeatures(new TestContext(dataFolder), ServerFeaturesConfig.load(dataFolder, LOGGER));
+        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager(), new VoiceMuteRoster(failure -> { }), Optional::empty, () -> null);
         List<Boolean> reportedHooks = new ArrayList<>();
-        features.reportStatusTo(() -> reportedHooks.add(features.featureStatus().isAnticheatIntegrationActive()));
+        features.reportStatusTo(() -> reportedHooks.add(serverFeatures(features).isAnticheatIntegrationActive()));
         FeatureSettings enabled = new FeatureSettings(true, true, true, true, 90, 48, 128, "Grim");
 
         assertEquals(0, features.grim.attaches);
@@ -88,20 +107,39 @@ class AbstractServerFeaturesTest {
         assertEquals(1, features.grim.attaches);
         assertEquals(Collections.singletonList(enabled), features.appliedReplaySettings.subList(1, 2));
         assertEquals(Collections.singletonList(true), reportedHooks);
-        assertEquals(Collections.singletonList("GrimAC"), features.featureStatus().getDetectedAnticheats());
+        assertEquals(Collections.singletonList("GrimAC"), serverFeatures(features).getDetectedAnticheats());
 
         features.applyFeatureSettings(FeatureSettings.NONE);
-        assertFalse(features.featureStatus().isAnticheatIntegrationActive());
+        assertFalse(serverFeatures(features).isAnticheatIntegrationActive());
         assertEquals(FeatureSettings.NONE, features.appliedReplaySettings.get(features.appliedReplaySettings.size() - 1));
+        features.disable();
+    }
+
+    @Test
+    void aFeatureThatFailsDoesNotKeepTheNewSettingsFromTheOthers() throws IOException {
+        ThrowableRecordingLogger logger = new ThrowableRecordingLogger();
+        TestFeatures features = new TestFeatures(new TestContext(dataFolder), ServerFeaturesConfig.load(dataFolder, LOGGER), logger);
+        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager(), new VoiceMuteRoster(failure -> { }), Optional::empty, () -> null);
+        List<ServerFeatureFacts> reported = new ArrayList<>();
+        features.reportStatusTo(() -> reported.add(serverFeatures(features)));
+        FeatureSettings enabled = new FeatureSettings(true, true, true, true, 90, 48, 128, "Grim");
+        features.grim.nextFailure = new NoClassDefFoundError("ac/grim/grimac/api/GrimAbstractAPI");
+
+        features.applyFeatureSettings(enabled);
+
+        assertEquals(enabled, features.appliedReplaySettings.get(features.appliedReplaySettings.size() - 1));
+        assertEquals(1, reported.size());
+        assertEquals(Collections.singletonList("[server-features] Could not apply the panel settings to the anticheat-hooks feature"),
+                logger.warningsWithThrowable);
         features.disable();
     }
 
     @Test
     void reloadReadsTheFilesOffTheMainThreadAndAppliesThemAndTheAnticheatHooksOnIt() throws IOException {
         writeReportCooldown(60);
-        QueuedScheduler scheduler = new QueuedScheduler();
-        TestFeatures features = new TestFeatures(new TestContext(dataFolder, scheduler), ServerFeaturesConfig.load(dataFolder));
-        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager());
+        FakeFeatureScheduler scheduler = FakeFeatureScheduler.queued();
+        TestFeatures features = new TestFeatures(new TestContext(dataFolder, scheduler), ServerFeaturesConfig.load(dataFolder, LOGGER));
+        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager(), new VoiceMuteRoster(failure -> { }), Optional::empty, () -> null);
         features.applyFeatureSettings(new FeatureSettings(true, true, true, true, 90, 48, 128, "Grim"));
         scheduler.runMainThreadTasks();
         assertEquals(1, features.grim.attaches);
@@ -110,8 +148,8 @@ class AbstractServerFeaturesTest {
         writeReportCooldown(30);
         features.reload(results::add);
 
-        assertEquals(1, scheduler.asyncTasks.size());
-        assertTrue(scheduler.mainThreadTasks.isEmpty());
+        assertEquals(1, scheduler.asyncTasks());
+        assertEquals(0, scheduler.mainThreadTasks());
         assertEquals(60, features.getFeaturesConfig().getReportCooldown());
 
         scheduler.runAsyncTasks();
@@ -132,9 +170,9 @@ class AbstractServerFeaturesTest {
 
     @Test
     void aReloadThatFinishesAfterTheFeaturesStoppedReportsNothing() throws IOException {
-        QueuedScheduler scheduler = new QueuedScheduler();
-        TestFeatures features = new TestFeatures(new TestContext(dataFolder, scheduler), ServerFeaturesConfig.load(dataFolder));
-        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager());
+        FakeFeatureScheduler scheduler = FakeFeatureScheduler.queued();
+        TestFeatures features = new TestFeatures(new TestContext(dataFolder, scheduler), ServerFeaturesConfig.load(dataFolder, LOGGER));
+        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager(), new VoiceMuteRoster(failure -> { }), Optional::empty, () -> null);
         List<FeaturesReloadResult> results = new ArrayList<>();
 
         features.reload(results::add);
@@ -146,11 +184,30 @@ class AbstractServerFeaturesTest {
     }
 
     @Test
+    void aPlatformThatFailsToStopStillLeavesNothingRunning() {
+        ThrowableRecordingLogger logger = new ThrowableRecordingLogger();
+        FakeFeatureScheduler scheduler = FakeFeatureScheduler.inline();
+        TestFeatures features = new TestFeatures(new TestContext(dataFolder, scheduler), ServerFeaturesConfig.load(dataFolder, LOGGER), logger);
+        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager(), new VoiceMuteRoster(failure -> { }), Optional::empty, () -> null);
+        features.applyFeatureSettings(new FeatureSettings(true, true, true, true, 90, 48, 128, "Grim"));
+        assertEquals(1, features.grim.attaches);
+        assertEquals(1, scheduler.timers());
+        features.disableFailure = new IllegalStateException("the server refused");
+
+        features.disable();
+
+        assertEquals(1, features.grim.detaches);
+        assertEquals(0, scheduler.timers());
+        assertEquals(Collections.singletonList("Could not stop the server features of this platform while shutting down modl"),
+                logger.warningsWithThrowable);
+    }
+
+    @Test
     void aReloadedFileWithBrokenYamlIsReportedByLocationWithoutAStackTrace() throws IOException {
         writeReportCooldown(60);
         ThrowableRecordingLogger logger = new ThrowableRecordingLogger();
-        TestFeatures features = new TestFeatures(new TestContext(dataFolder), ServerFeaturesConfig.load(dataFolder), logger);
-        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager());
+        TestFeatures features = new TestFeatures(new TestContext(dataFolder), ServerFeaturesConfig.load(dataFolder, LOGGER), logger);
+        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager(), new VoiceMuteRoster(failure -> { }), Optional::empty, () -> null);
         writeLines("server-features.yml", "report-cooldown: 30", "debug: [oops");
         List<FeaturesReloadResult> results = new ArrayList<>();
 
@@ -168,8 +225,8 @@ class AbstractServerFeaturesTest {
     @Test
     void aReloadedStaffModeFileWithAWrongShapeIsReportedWithoutAStackTrace() throws IOException {
         ThrowableRecordingLogger logger = new ThrowableRecordingLogger();
-        TestFeatures features = new TestFeatures(new TestContext(dataFolder), ServerFeaturesConfig.load(dataFolder), logger);
-        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager());
+        TestFeatures features = new TestFeatures(new TestContext(dataFolder), ServerFeaturesConfig.load(dataFolder, LOGGER), logger);
+        features.enableStandalone(new RecordingTicketCreator(), (action, onResult) -> { }, () -> "test", new LocaleManager(), new VoiceMuteRoster(failure -> { }), Optional::empty, () -> null);
         writeLines("staff_mode.yml", "target_hotbar:", "  - \"minecraft:book\"");
         List<FeaturesReloadResult> results = new ArrayList<>();
 
@@ -191,9 +248,14 @@ class AbstractServerFeaturesTest {
                 ("report-cooldown: " + seconds).getBytes(StandardCharsets.UTF_8));
     }
 
+    private static ServerFeatureFacts serverFeatures(AbstractServerFeatures features) {
+        return Objects.requireNonNull(features.featureStatus().getServerFeatures());
+    }
+
     private static final class TestFeatures extends AbstractServerFeatures {
         private final List<FeatureSettings> appliedReplaySettings = new ArrayList<>();
         private final CountingIntegration grim;
+        private RuntimeException disableFailure;
 
         private TestFeatures(FeaturesPluginContext context, ServerFeaturesConfig config) {
             this(context, config, new CountingIntegration());
@@ -244,6 +306,11 @@ class AbstractServerFeaturesTest {
         }
 
         @Override
+        protected long replayMemoryLimitBytes() {
+            return 0L;
+        }
+
+        @Override
         protected void registerPlatformEvents() {
         }
 
@@ -253,6 +320,7 @@ class AbstractServerFeaturesTest {
 
         @Override
         protected void onDisable() {
+            if (disableFailure != null) throw disableFailure;
         }
     }
 
@@ -281,9 +349,14 @@ class AbstractServerFeaturesTest {
 
     private static final class CountingIntegration implements AnticheatIntegration {
         private int attaches;
+        private int detaches;
+        private NoClassDefFoundError nextFailure;
 
         @Override
         public String name() {
+            NoClassDefFoundError failure = nextFailure;
+            nextFailure = null;
+            if (failure != null) throw failure;
             return "GrimAC";
         }
 
@@ -295,7 +368,7 @@ class AbstractServerFeaturesTest {
         @Override
         public AnticheatAttachment attach(AnticheatFlagSink sink) {
             attaches++;
-            return () -> { };
+            return () -> detaches++;
         }
     }
 
@@ -303,8 +376,9 @@ class AbstractServerFeaturesTest {
         private final List<TicketRequest> requests = new ArrayList<>();
 
         @Override
-        public void createTicket(TicketRequest request) {
+        public CompletableFuture<Void> createTicket(TicketRequest request) {
             requests.add(request);
+            return CompletableFuture.completedFuture(null);
         }
     }
 
@@ -313,7 +387,7 @@ class AbstractServerFeaturesTest {
         private final FeatureScheduler scheduler;
 
         private TestContext(Path dataFolder) {
-            this(dataFolder, new DirectScheduler());
+            this(dataFolder, FakeFeatureScheduler.inline());
         }
 
         private TestContext(Path dataFolder, FeatureScheduler scheduler) {
@@ -351,106 +425,6 @@ class AbstractServerFeaturesTest {
         }
     }
 
-    private static final class DirectScheduler implements FeatureScheduler {
-        @Override
-        public void runOnMainThread(Runnable task) {
-            task.run();
-        }
-
-        @Override
-        public void runForPlayer(UUID playerUuid, Runnable task) {
-            task.run();
-        }
-
-        @Override
-        public void runForPlayer(UUID playerUuid, Runnable task, Runnable gone) {
-            task.run();
-        }
-
-        @Override
-        public void runLater(Runnable task, long delayTicks) {
-            task.run();
-        }
-
-        @Override
-        public void runAsync(Runnable task) {
-            task.run();
-        }
-
-        @Override
-        public void runForPlayerLater(UUID playerUuid, Runnable task, long delayTicks) {
-            task.run();
-        }
-
-        @Override
-        public FeatureTask runTimerAsync(Runnable task, long delay, long period, TimeUnit unit) {
-            return () -> { };
-        }
-
-        @Override
-        public void cancelTask(FeatureTask task) {
-            task.cancel();
-        }
-    }
-
-    private static final class QueuedScheduler implements FeatureScheduler {
-        private final Deque<Runnable> mainThreadTasks = new ArrayDeque<>();
-        private final Deque<Runnable> asyncTasks = new ArrayDeque<>();
-
-        private void runMainThreadTasks() {
-            drain(mainThreadTasks);
-        }
-
-        private void runAsyncTasks() {
-            drain(asyncTasks);
-        }
-
-        private static void drain(Deque<Runnable> tasks) {
-            Runnable next;
-            while ((next = tasks.poll()) != null) next.run();
-        }
-
-        @Override
-        public void runOnMainThread(Runnable task) {
-            mainThreadTasks.add(task);
-        }
-
-        @Override
-        public void runForPlayer(UUID playerUuid, Runnable task) {
-            mainThreadTasks.add(task);
-        }
-
-        @Override
-        public void runForPlayer(UUID playerUuid, Runnable task, Runnable gone) {
-            mainThreadTasks.add(task);
-        }
-
-        @Override
-        public void runLater(Runnable task, long delayTicks) {
-            mainThreadTasks.add(task);
-        }
-
-        @Override
-        public void runAsync(Runnable task) {
-            asyncTasks.add(task);
-        }
-
-        @Override
-        public void runForPlayerLater(UUID playerUuid, Runnable task, long delayTicks) {
-            mainThreadTasks.add(task);
-        }
-
-        @Override
-        public FeatureTask runTimerAsync(Runnable task, long delay, long period, TimeUnit unit) {
-            return () -> { };
-        }
-
-        @Override
-        public void cancelTask(FeatureTask task) {
-            task.cancel();
-        }
-    }
-
     private static final class NoPlayers implements FeaturePlayerProvider {
         @Override
         public Collection<FeaturePlayer> getOnlinePlayers() {
@@ -480,7 +454,7 @@ class AbstractServerFeaturesTest {
         }
 
         @Override
-        public void freeze(UUID target, UUID staff) {
+        public void freeze(UUID target) {
         }
 
         @Override
@@ -529,6 +503,15 @@ class AbstractServerFeaturesTest {
 
         @Override
         public void clearTarget(UUID staff) {
+        }
+
+        @Override
+        public boolean isTargeted(UUID player) {
+            return false;
+        }
+
+        @Override
+        public void listenToTargets(Consumer<UUID> targetChanged) {
         }
     }
 }

@@ -56,6 +56,18 @@ final class ConnectionConfigReader {
                         .model(string(ConnectionYaml.AI_MODEL, ""))
                         .baseUrl(string(ConnectionYaml.AI_BASE_URL, ""))
                         .build())
+                .transcription(AiSettings.builder()
+                        .provider(string(ConnectionYaml.TRANSCRIPTION_PROVIDER, ""))
+                        .apiKey(secret(ConnectionYaml.TRANSCRIPTION_API_KEY))
+                        .model(string(ConnectionYaml.TRANSCRIPTION_MODEL, ""))
+                        .baseUrl(string(ConnectionYaml.TRANSCRIPTION_BASE_URL, ""))
+                        .build())
+                .screening(AiSettings.builder()
+                        .provider(string(ConnectionYaml.SCREENING_KIND, ""))
+                        .apiKey(secret(ConnectionYaml.SCREENING_API_KEY))
+                        .model(string(ConnectionYaml.SCREENING_MODEL, ""))
+                        .baseUrl(string(ConnectionYaml.SCREENING_BASE_URL, ""))
+                        .build())
                 .smtp(SmtpSettings.builder()
                         .host(string(ConnectionYaml.SMTP_HOST, ""))
                         .port(number(ConnectionYaml.SMTP_PORT, SmtpSettings.DEFAULT_PORT))
@@ -89,7 +101,7 @@ final class ConnectionConfigReader {
     private int number(String path, int fallback) {
         Object value = YamlValues.nested(root, path);
         if (value == null) return fallback;
-        return YamlValues.toInt(value instanceof String ? ((String) value).trim() : value, INVALID_NUMBER);
+        return YamlValues.coerceInt(value, INVALID_NUMBER);
     }
 
     private boolean flag(String path, boolean fallback) {

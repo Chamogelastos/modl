@@ -3,14 +3,20 @@ package gg.modl.minecraft.core.boot;
 import gg.modl.minecraft.core.embedded.EmbeddedServerException;
 import gg.modl.minecraft.core.embedded.StartupProgress;
 import gg.modl.minecraft.core.support.RecordingPluginLogger;
+import gg.modl.update.AttemptClock;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -22,11 +28,15 @@ class StartupWatchTest {
     private static final long SECONDS_PER_CLOCK_READ = 10;
     private static final long POLL_MILLIS = 1;
     private static final int MAX_CHECKS = 1000;
+    private static final long BUDGET_SECONDS = 600;
 
     private final AtomicLong now = new AtomicLong();
-    private final StartupProgress progress = new StartupProgress(() -> now.addAndGet(TimeUnit.SECONDS.toNanos(SECONDS_PER_CLOCK_READ)));
+    private final StartupProgress progress = new StartupProgress(() -> now.addAndGet(TimeUnit.SECONDS.toNanos(SECONDS_PER_CLOCK_READ)),
+            () -> { });
     private final RecordingPluginLogger logger = new RecordingPluginLogger();
-    private final StartupWatch watch = new StartupWatch(progress, logger, Paths.get("plugins/modl/server/logs/server.log"), POLL_MILLIS);
+    private final AtomicBoolean updateInProgress = new AtomicBoolean();
+    private final StartupWatch watch = new StartupWatch(progress, updateInProgress::get, logger,
+            Paths.get("plugins/modl/server/logs/server.log"), POLL_MILLIS);
 
     @Test
     void aStartThatMakesNoProgressFailsAfterTheStallTimeoutAndSaysWhereTheDetailsAre() {
@@ -64,12 +74,28 @@ class StartupWatchTest {
 
         assertEquals("started", watched.result().join());
         assertTrue(logger.infos().isEmpty(), logger.infos().toString());
-        assertTrue(TimeUnit.NANOSECONDS.toSeconds(now.get()) > StartupProgress.STALL_TIMEOUT_SECONDS * 2);
+        assertTrue(TimeUnit.NANOSECONDS.toSeconds(now.get()) > AttemptClock.EMBEDDED_IDLE_SECONDS * 2);
+    }
+
+    @Test
+    void aSlowPanelThatKeepsReportingProgressNeverStallsAndStillPrintsTheWaitingNotices() {
+        CompletableFuture<String> launch = new CompletableFuture<>();
+        StartupWatch.Watch<String> watched = watch.begin(launch);
+
+        for (int check = 0; check < 60; check++) {
+            progress.report(0);
+            watched.check();
+        }
+        launch.complete("started");
+
+        assertEquals("started", watched.result().join());
+        assertTrue(TimeUnit.NANOSECONDS.toSeconds(now.get()) > AttemptClock.EMBEDDED_IDLE_SECONDS * 2);
+        assertTrue(logger.infos().contains("Waiting for the built-in panel to start (180s)..."), logger.infos().toString());
     }
 
     @Test
     void timeThatPassedBeforeAnyoneWaitedDoesNotCountAsAStall() {
-        now.addAndGet(TimeUnit.SECONDS.toNanos(StartupProgress.STALL_TIMEOUT_SECONDS * 5));
+        now.addAndGet(TimeUnit.SECONDS.toNanos(AttemptClock.EMBEDDED_IDLE_SECONDS * 5));
         CompletableFuture<String> launch = new CompletableFuture<>();
         StartupWatch.Watch<String> watched = watch.begin(launch);
 
@@ -81,15 +107,40 @@ class StartupWatchTest {
     }
 
     @Test
-    void anUpdateWaitsLongerAndSaysHowToRecoverWhenItStalls() {
+    void aReportedBudgetWidensTheStallWindowAndAnUpdateSaysHowToRecover() {
         StartupWatch.Watch<String> updating = watch.begin(new CompletableFuture<>());
-        progress.reportPhase("MIGRATING");
+        updateInProgress.set(true);
+        progress.report(BUDGET_SECONDS);
 
         checkUntilSettled(updating);
 
         String failure = failureOf(updating.result()).getMessage();
-        assertTrue(failure.contains(StartupProgress.UPDATE_STALL_TIMEOUT_SECONDS + " seconds while it was updating"), failure);
+        assertTrue(failure.contains(BUDGET_SECONDS + " seconds while it was updating"), failure);
         assertTrue(failure.contains("Restart the Minecraft server"), failure);
+    }
+
+    @Test
+    void aBudgetBelowTheDefaultKeepsTheDefaultWindow() {
+        StartupWatch.Watch<String> watched = watch.begin(new CompletableFuture<>());
+        progress.report(1);
+
+        checkUntilSettled(watched);
+
+        assertTrue(failureOf(watched.result()).getMessage().contains("for 180 seconds"));
+    }
+
+    @Test
+    void waitingForThePreviousStartIsNeverAStall() {
+        CompletableFuture<String> launch = new CompletableFuture<>();
+        StartupWatch.Watch<String> watched = watch.begin(launch);
+        progress.waitingForPreviousStart(true);
+
+        for (int check = 0; check < 60; check++) watched.check();
+        assertFalse(watched.result().isDone());
+
+        progress.waitingForPreviousStart(false);
+        launch.complete("started");
+        assertEquals("started", watched.result().join());
     }
 
     @Test
@@ -118,6 +169,22 @@ class StartupWatchTest {
 
         assertInstanceOf(EmbeddedServerException.class, stalled.getCause());
         assertTrue(stalled.getCause().getMessage().contains("no startup progress"), stalled.getCause().getMessage());
+    }
+
+    @Test
+    void aStallIsRecordedBeforeAnyoneLearnsOfItAndALateStartNoLongerCounts() {
+        CompletableFuture<String> launch = new CompletableFuture<>();
+        AtomicReference<StartupWatch.Watch<String>> stalled = new AtomicReference<>();
+        List<Boolean> knownWhileRecording = new ArrayList<>();
+        stalled.set(watch.begin(launch, reason -> {
+            launch.complete("started");
+            knownWhileRecording.add(stalled.get().result().isDone());
+        }));
+
+        checkUntilSettled(stalled.get());
+
+        assertEquals(Collections.singletonList(false), knownWhileRecording);
+        assertTrue(failureOf(stalled.get().result()).getMessage().contains("no startup progress"));
     }
 
     @Test

@@ -2,12 +2,13 @@ import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { cancellable, cancellationError } from "../lib/cancellation";
 import { Environment } from "../lib/environment";
-import { upOptions } from "../lib/inspect";
 import { down, up } from "../lib/lifecycle";
 import type { Logger } from "../lib/log";
 import { productVersion } from "../lib/product";
 import { readState } from "../lib/state";
+import { upOptions } from "../lib/up-request";
 import { errorMessage, removePath } from "../lib/util";
+import { VIDEOS } from "./catalog";
 import { Composer } from "./composer";
 import type { TeaserVideo, TutorialVideo, VideoContext, VideoDefinition } from "./definition";
 import { resolveFfmpeg, type Ffmpeg } from "./ffmpeg";
@@ -18,14 +19,6 @@ import { contactSheetPrefix, FFMPEG_DIRECTORIES, videoFile, workDirFor } from ".
 import { productionFor, type Production } from "./production";
 import type { VideoReport } from "./report";
 import { titleScene } from "./scenes/title";
-import { importPlugins } from "./scripts/import-plugins";
-import { linkAccount } from "./scripts/link-account";
-import { paperInstall } from "./scripts/paper-install";
-import { publicPages } from "./scripts/public-pages";
-import { reportToReplay } from "./scripts/report-to-replay";
-import { staffTeam } from "./scripts/staff-team";
-import { teaserV3 } from "./scripts/teaser-v3";
-import { velocityNetwork } from "./scripts/velocity-network";
 import type { Segment } from "./studio/segment";
 import { FOOTAGE_STAGE, type StageLayout } from "./studio/stage";
 import { Studio } from "./studio/studio";
@@ -36,8 +29,6 @@ export type { VideoReport } from "./report";
 const TITLE_SECONDS = 2.4;
 const SHORTEST_EXPECTED_SECONDS = 40;
 const FAILURE_DIR = "failure";
-
-export const VIDEOS: readonly VideoDefinition[] = [paperInstall, velocityNetwork, linkAccount, reportToReplay, importPlugins, staffTeam, publicPages, teaserV3];
 
 const NARRATION_IN_USE: readonly string[] = VIDEOS.flatMap((video) => (video.presentation === "narrated" ? video.narration : []));
 
@@ -95,7 +86,7 @@ async function onTopology<T>(recording: Recording<VideoDefinition>, work: () => 
   const { video, logger, signal } = recording;
   try {
     return await cancellable(signal, async () => {
-      await up(upOptions({ topology: video.topology, fresh: true, deferSetup: true, realClient: video.realClient === true }), logger);
+      await up(upOptions({ topology: video.topology, fresh: true, deferSetup: true, realClient: video.realClient === true, voice: video.voice }), logger);
       return work();
     });
   } finally {

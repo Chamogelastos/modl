@@ -1,9 +1,13 @@
 package gg.modl.minecraft.core.network.link;
 
+import gg.modl.minecraft.core.selfupdate.SelfUpdateChannel;
+import gg.modl.minecraft.core.util.Uuids;
 import gg.modl.minecraft.api.http.response.StartupResponse;
+import gg.modl.minecraft.api.http.response.SyncResponse;
 import gg.modl.minecraft.core.connection.PanelLocations;
 import gg.modl.minecraft.core.member.MemberSession;
 import gg.modl.minecraft.core.feature.FeatureSettingsChannel;
+import gg.modl.minecraft.core.impl.http.proto.StatWipeProtoMapper;
 import gg.modl.minecraft.core.network.MemberAction;
 import gg.modl.minecraft.core.network.MemberActionKind;
 import gg.modl.minecraft.core.network.MemberActionOutcome;
@@ -11,6 +15,12 @@ import gg.modl.minecraft.core.network.MemberActionSender;
 import gg.modl.minecraft.core.network.MemberStatWipes;
 import gg.modl.minecraft.core.network.ModerationSnapshotListener;
 import gg.modl.minecraft.core.network.ReplayCaptureHandler;
+import gg.modl.minecraft.core.network.VoiceCaptureHandler;
+import gg.modl.minecraft.core.voice.capture.VoiceBufferState;
+import gg.modl.proto.modl.v1.VoiceBufferAnswer;
+import gg.modl.proto.modl.v1.VoiceBufferQuery;
+import gg.modl.proto.modl.v1.VoiceOfferAnswer;
+import gg.modl.proto.modl.v1.VoiceOfferQuery;
 import gg.modl.minecraft.core.realtime.ConnectionListener;
 import gg.modl.minecraft.core.realtime.RealtimeConnection;
 import gg.modl.minecraft.core.realtime.RealtimeTopics;
@@ -21,8 +31,11 @@ import gg.modl.minecraft.core.service.ReplayRecordingOutcome;
 import gg.modl.minecraft.core.service.ReplayRecordingResult;
 import gg.modl.minecraft.core.util.Futures;
 import gg.modl.minecraft.core.util.PluginLogger;
+import gg.modl.minecraft.core.util.Scheduling;
+import gg.modl.minecraft.core.voice.MemberVoiceSink;
 import gg.modl.proto.modl.v1.MemberActionResult;
 import gg.modl.proto.modl.v1.ModerationStateEvent;
+import gg.modl.proto.modl.v1.NetworkResendRequest;
 import gg.modl.proto.modl.v1.RealtimeEnvelope;
 import gg.modl.proto.modl.v1.RealtimeEnvelope.PayloadCase;
 import gg.modl.proto.modl.v1.ReplayCaptureOutcome;
@@ -34,17 +47,12 @@ import gg.modl.proto.modl.v1.Topic;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
@@ -52,35 +60,42 @@ import java.util.function.Supplier;
 
 public final class NetworkMemberLink implements MemberActionSender {
     static final long ACTION_TIMEOUT_MILLIS = 10_000;
-    static final int MAX_PENDING_ACTIONS = 256;
     private static final String THREAD_NAME = "modl-network";
-    private static final String HUB_SOURCE_PREFIX = "hub:";
 
-    private final ModerationSnapshotListener moderation;
+    private final HubModerationSources moderation;
     private final ReplayCaptureHandler captures;
+    private final @Nullable VoiceCaptureHandler voiceCaptures;
     private final MemberStatWipes statWipes;
     private final FeatureSettingsChannel featureSettings;
+    private final @Nullable MemberVoiceSink voice;
     private final IntSupplier onlinePlayerCount;
     private final Supplier<String> serverName;
     private final Runnable credentialsRejected;
+    private final Runnable startupOutdated;
     private final String configPath;
     private final PluginLogger logger;
     private final boolean debugMode;
     private final ScheduledExecutorService scheduler;
-    private final Map<String, PendingAction> pending = new ConcurrentHashMap<>();
+    private final PendingRequests<MemberActionOutcome> actions;
     private volatile @Nullable Connection current;
+    private boolean closed;
 
     @Builder
-    private NetworkMemberLink(ModerationSnapshotListener moderation, ReplayCaptureHandler captures, MemberStatWipes statWipes,
-                              FeatureSettingsChannel featureSettings, IntSupplier onlinePlayerCount, Supplier<String> serverName,
-                              Runnable credentialsRejected, String configPath, PluginLogger logger, boolean debugMode) {
-        this.moderation = moderation;
+    private NetworkMemberLink(ModerationSnapshotListener moderation, ReplayCaptureHandler captures,
+                              @Nullable VoiceCaptureHandler voiceCaptures, MemberStatWipes statWipes,
+                              FeatureSettingsChannel featureSettings, @Nullable MemberVoiceSink voice,
+                              IntSupplier onlinePlayerCount, Supplier<String> serverName,
+                              Runnable credentialsRejected, Runnable startupOutdated, String configPath,
+                              PluginLogger logger, boolean debugMode) {
         this.captures = captures;
+        this.voiceCaptures = voiceCaptures;
         this.statWipes = statWipes;
         this.featureSettings = featureSettings;
+        this.voice = voice;
         this.onlinePlayerCount = onlinePlayerCount;
         this.serverName = serverName;
         this.credentialsRejected = credentialsRejected;
+        this.startupOutdated = startupOutdated;
         this.configPath = configPath;
         this.logger = logger;
         this.debugMode = debugMode;
@@ -89,6 +104,8 @@ public final class NetworkMemberLink implements MemberActionSender {
             thread.setDaemon(true);
             return thread;
         });
+        this.moderation = new HubModerationSources(moderation, scheduler);
+        this.actions = new PendingRequests<>(scheduler);
     }
 
     static String rejectedKeyNotice(String configPath) {
@@ -106,10 +123,15 @@ public final class NetworkMemberLink implements MemberActionSender {
 
     public synchronized void connect(MemberSession session) {
         disconnect();
+        if (closed) return;
         StartupResponse startup = session.getStartup();
         Set<Topic> topics = RealtimeTopics.union(RealtimeTopics.memberNetworkTopicsGrantedBy(startup),
-                RealtimeTopics.featureTopicsGrantedBy(startup));
-        if (topics.isEmpty()) return;
+                RealtimeTopics.union(RealtimeTopics.featureTopicsGrantedBy(startup),
+                        RealtimeTopics.serverUpdateTopicsGrantedBy(startup)));
+        if (topics.isEmpty()) {
+            moderation.ended();
+            return;
+        }
         RealtimeConnection connection = new RealtimeConnection(session.getConnections(), protocolVersion(startup), topics,
                 serverName, startup.getServerInstanceId(), ServerRole.SERVER_ROLE_MEMBER, logger, debugMode);
         Connection created = new Connection(connection, session.getConnections().baseUrl(), startup.getServerKeyName());
@@ -117,7 +139,25 @@ public final class NetworkMemberLink implements MemberActionSender {
         connection.register(PayloadCase.MEMBER_ACTION_RESULT, envelope -> onResult(envelope.getMemberActionResult()));
         connection.register(PayloadCase.REPLAY_CAPTURE_REQUEST, envelope -> onReplayRequest(envelope.getReplayCaptureRequest(), connection::send));
         connection.register(PayloadCase.STAT_WIPE_PUSH, envelope -> onStatWipes(envelope.getStatWipePush()));
+        MemberVoiceSink voiceSink = voice;
+        if (voiceSink != null) {
+            connection.register(PayloadCase.VOICE_MUTE_ROSTER, envelope -> voiceSink.roster(envelope.getVoiceMuteRoster()));
+        }
+        VoiceCaptureHandler voiceHandler = voiceCaptures;
+        if (voiceHandler != null) {
+            connection.register(PayloadCase.VOICE_CAPTURE_REQUEST,
+                    envelope -> VoiceCaptureReplies.answer(voiceHandler, envelope.getVoiceCaptureRequest(), connection, logger));
+            connection.register(PayloadCase.VOICE_OFFER_QUERY,
+                    envelope -> onVoiceOffer(voiceHandler, envelope.getVoiceOfferQuery(), connection));
+            connection.register(PayloadCase.VOICE_BUFFER_QUERY,
+                    envelope -> onVoiceBufferQuery(voiceHandler, envelope.getVoiceBufferQuery(), connection));
+            connection.register(PayloadCase.VOICE_BUFFER_RANK,
+                    envelope -> voiceHandler.raiseBuffering(envelope.getVoiceBufferRank()));
+        }
+        connection.register(PayloadCase.SYNC_REQUESTED, envelope -> startupOutdated.run());
+        connection.register(PayloadCase.NETWORK_RESEND, envelope -> created.onResend(envelope.getNetworkResend()));
         featureSettings.attachTo(connection);
+        created.stopReportingUpdates = SelfUpdateChannel.attach(session.getConnections().updates(), connection);
         connection.addListener(created);
         current = created;
         created.start();
@@ -128,11 +168,12 @@ public final class NetworkMemberLink implements MemberActionSender {
         current = null;
         if (ended == null) return;
         ended.stop();
-        failPending(MemberActionOutcome.NO_CORE);
-        moderation.linkDown();
+        actions.failAll(MemberActionOutcome.NO_CORE);
+        moderation.disconnected();
     }
 
-    public void shutdown() {
+    public synchronized void shutdown() {
+        closed = true;
         disconnect();
         scheduler.shutdownNow();
     }
@@ -145,38 +186,31 @@ public final class NetworkMemberLink implements MemberActionSender {
     @Override
     public void send(MemberAction action, Consumer<MemberActionOutcome> onResult) {
         Connection connection = current;
-        if (connection == null || !connection.realtime.isConnected() || pending.size() >= MAX_PENDING_ACTIONS) {
+        if (connection == null || !connection.realtime.isConnected()) {
             onResult.accept(MemberActionOutcome.NO_CORE);
             return;
         }
-        PendingAction waiting = new PendingAction(action, onResult);
-        pending.put(action.getRequestId(), waiting);
-        waiting.timeout = schedule(() -> complete(action.getRequestId(), MemberActionOutcome.NO_CORE), ACTION_TIMEOUT_MILLIS);
-        if (!connection.realtime.send(RealtimeEnvelope.newBuilder()
-                .setMemberAction(MemberActionProtos.toProto(action))
-                .build())) {
-            complete(action.getRequestId(), MemberActionOutcome.NO_CORE);
-        }
+        RealtimeEnvelope request = RealtimeEnvelope.newBuilder().setMemberAction(MemberActionProtos.toProto(action)).build();
+        Futures.whenSucceeded(actions.submit(action.getRequestId(), ACTION_TIMEOUT_MILLIS, MemberActionOutcome.NO_CORE,
+                MemberActionOutcome.NO_CORE, () -> connection.realtime.send(request)), outcome -> {
+                    if (outcome == MemberActionOutcome.NOT_PERMITTED && action.getKind() == MemberActionKind.PROXY_COMMAND) {
+                        logger.warning(proxyCommandsDisabledNotice());
+                    }
+                    onResult.accept(outcome);
+                }, logger);
     }
 
     void onModeration(ModerationStateEvent event) {
-        String source = HUB_SOURCE_PREFIX + event.getSourceInstanceId();
-        if (event.getRetired()) moderation.retire(source);
-        else moderation.accept(source, ModerationStateProtos.fromProto(event));
+        moderation.accept(event);
     }
 
     void onResult(MemberActionResult result) {
-        MemberActionOutcome outcome = MemberActionProtos.outcomeOf(result.getStatus());
-        PendingAction waiting = pending.get(result.getRequestId());
-        if (outcome == MemberActionOutcome.NOT_PERMITTED && waiting != null
-                && waiting.action.getKind() == MemberActionKind.PROXY_COMMAND) {
-            logger.warning(proxyCommandsDisabledNotice());
-        }
-        complete(result.getRequestId(), outcome);
+        actions.answer(result.getRequestId(), MemberActionProtos.outcomeOf(result.getStatus()));
     }
 
     void onStatWipes(StatWipePushEvent push) {
-        for (SyncPendingStatWipe wipe : push.getStatWipesList()) {
+        for (SyncPendingStatWipe pushed : push.getStatWipesList()) {
+            SyncResponse.PendingStatWipe wipe = StatWipeProtoMapper.fromNetwork(pushed);
             UUID uuid = Uuids.parse(wipe.getMinecraftUuid());
             if (uuid == null) {
                 logger.warning("[stat-wipe] Ignored a stat wipe for an invalid player id from the modl network");
@@ -198,6 +232,40 @@ public final class NetworkMemberLink implements MemberActionSender {
             default:
                 return ReplayCaptureOutcome.REPLAY_CAPTURE_OUTCOME_ERROR;
         }
+    }
+
+    void onVoiceOffer(VoiceCaptureHandler handler, VoiceOfferQuery query, RealtimeConnection connection) {
+        boolean heard;
+        try {
+            heard = handler.offers(query);
+        } catch (RuntimeException failure) {
+            logger.debug("[voice] Could not answer a voice offer query: " + failure);
+            heard = false;
+        }
+        if (connection.accepts(Topic.TOPIC_NETWORK_VOICE)) connection.send(offerAnswer(query, heard));
+    }
+
+    static RealtimeEnvelope offerAnswer(VoiceOfferQuery query, boolean heard) {
+        return RealtimeEnvelope.newBuilder()
+                .setVoiceOfferAnswer(VoiceOfferAnswer.newBuilder().setRequestId(query.getRequestId()).setHeard(heard))
+                .build();
+    }
+
+    void onVoiceBufferQuery(VoiceCaptureHandler handler, VoiceBufferQuery query, RealtimeConnection connection) {
+        VoiceBufferState state;
+        try {
+            state = handler.bufferState(query);
+        } catch (RuntimeException failure) {
+            logger.debug("[voice] Could not answer a voice buffer query: " + failure);
+            state = VoiceBufferState.UNKNOWN;
+        }
+        if (connection.accepts(Topic.TOPIC_NETWORK_VOICE)) connection.send(bufferAnswer(query, state));
+    }
+
+    static RealtimeEnvelope bufferAnswer(VoiceBufferQuery query, VoiceBufferState state) {
+        return RealtimeEnvelope.newBuilder()
+                .setVoiceBufferAnswer(VoiceBufferAnswer.newBuilder().setRequestId(query.getRequestId()).setStatus(state.toProto()))
+                .build();
     }
 
     void onReplayRequest(ReplayCaptureRequest request, Consumer<RealtimeEnvelope> reply) {
@@ -246,27 +314,6 @@ public final class NetworkMemberLink implements MemberActionSender {
         }, logger);
     }
 
-    private void complete(String requestId, MemberActionOutcome outcome) {
-        PendingAction waiting = pending.remove(requestId);
-        if (waiting == null) return;
-        ScheduledFuture<?> timeout = waiting.timeout;
-        if (timeout != null) timeout.cancel(false);
-        waiting.onResult.accept(outcome);
-    }
-
-    private void failPending(MemberActionOutcome outcome) {
-        List<String> requestIds = new ArrayList<>(pending.keySet());
-        for (String requestId : requestIds) complete(requestId, outcome);
-    }
-
-    private @Nullable ScheduledFuture<?> schedule(Runnable task, long delayMillis) {
-        try {
-            return scheduler.schedule(task, delayMillis, TimeUnit.MILLISECONDS);
-        } catch (RejectedExecutionException stopped) {
-            return null;
-        }
-    }
-
     private static int protocolVersion(StartupResponse startup) {
         Integer advertised = startup.getRealtimeProtocolVersion();
         return advertised != null ? advertised : 1;
@@ -276,7 +323,8 @@ public final class NetworkMemberLink implements MemberActionSender {
         private final RealtimeConnection realtime;
         private final MemberLinkNotices notices;
         private final HostedPlayerCountReporter hosted;
-        private @Nullable ScheduledFuture<?> hostedFlush;
+        private Runnable stopHostedFlush = () -> { };
+        private Runnable stopReportingUpdates = () -> { };
         private volatile boolean stopped;
 
         private Connection(RealtimeConnection realtime, String url, @Nullable String keyName) {
@@ -287,36 +335,43 @@ public final class NetworkMemberLink implements MemberActionSender {
 
         private void start() {
             notices.start();
-            hostedFlush = scheduleRepeating(hosted::flush);
+            stopHostedFlush = repeatHostedFlush();
             realtime.start();
         }
 
         private void stop() {
             stopped = true;
-            notices.stop();
-            cancel(hostedFlush);
+            stopReporting();
+            stopReportingUpdates.run();
             realtime.stop();
+        }
+
+        private void stopReporting() {
+            notices.stop();
+            stopHostedFlush.run();
+        }
+
+        private void onResend(NetworkResendRequest request) {
+            if (request.getHostedPlayers()) submit(hosted::resend);
+            submit(featureSettings::resendStatus);
         }
 
         @Override
         public void onConnected(boolean first) {
             if (stopped) return;
             notices.connected();
-            moderation.linkUp();
+            moderation.connected();
             submit(hosted::connected);
+            if (!first) startupOutdated.run();
         }
 
         @Override
         public void onDisconnected() {
             if (stopped) return;
-            moderation.linkDown();
+            moderation.disconnected();
             submit(hosted::disconnected);
-            failPending(MemberActionOutcome.NO_CORE);
+            actions.failAll(MemberActionOutcome.NO_CORE);
             notices.disconnected();
-        }
-
-        @Override
-        public void onResyncAdvised() {
         }
 
         @Override
@@ -329,6 +384,8 @@ public final class NetworkMemberLink implements MemberActionSender {
         public void onTerminated(TerminationReason reason) {
             if (stopped) return;
             if (reason != TerminationReason.CREDENTIALS_REJECTED) {
+                stopReporting();
+                moderation.ended();
                 logger.warning(endedNotice(reason));
                 return;
             }
@@ -336,12 +393,12 @@ public final class NetworkMemberLink implements MemberActionSender {
             credentialsRejected.run();
         }
 
-        private @Nullable ScheduledFuture<?> scheduleRepeating(Runnable task) {
+        private Runnable repeatHostedFlush() {
             try {
-                return scheduler.scheduleWithFixedDelay(task, HostedPlayersReporter.FLUSH_INTERVAL_MILLIS,
-                        HostedPlayersReporter.FLUSH_INTERVAL_MILLIS, TimeUnit.MILLISECONDS);
+                return Scheduling.withFixedDelay(scheduler, hosted::flush, HostedPlayersReporter.FLUSH_INTERVAL_MILLIS,
+                        HostedPlayersReporter.FLUSH_INTERVAL_MILLIS, TimeUnit.MILLISECONDS, logger);
             } catch (RejectedExecutionException stopping) {
-                return null;
+                return () -> { };
             }
         }
 
@@ -351,21 +408,6 @@ public final class NetworkMemberLink implements MemberActionSender {
             } catch (RejectedExecutionException stopping) {
                 logger.debug("[network] Dropped a link task because the scheduler is stopping");
             }
-        }
-
-        private void cancel(@Nullable ScheduledFuture<?> task) {
-            if (task != null) task.cancel(false);
-        }
-    }
-
-    private static final class PendingAction {
-        private final MemberAction action;
-        private final Consumer<MemberActionOutcome> onResult;
-        private volatile @Nullable ScheduledFuture<?> timeout;
-
-        private PendingAction(MemberAction action, Consumer<MemberActionOutcome> onResult) {
-            this.action = action;
-            this.onResult = onResult;
         }
     }
 }

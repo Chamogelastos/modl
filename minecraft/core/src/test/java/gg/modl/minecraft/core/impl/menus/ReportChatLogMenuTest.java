@@ -14,9 +14,11 @@ import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.config.ReportGuiConfig;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.service.ChatMessageCache;
 import gg.modl.minecraft.core.support.FakeModlHttpClient;
 import gg.modl.minecraft.core.support.FakePlatform;
+import gg.modl.minecraft.core.support.LegacyLines;
 import gg.modl.minecraft.core.support.TestPluginServices;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +29,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -43,7 +46,7 @@ class ReportChatLogMenuTest {
             new AbstractPlayer(UUID.fromString("123e4567-e89b-12d3-a456-426614174500"), "Reporter", true);
     private static final AbstractPlayer TARGET =
             new AbstractPlayer(UUID.fromString("123e4567-e89b-12d3-a456-426614174501"), "Target", true);
-    private static final int DETAILS_BACK_SLOT = 22;
+    private static final int DETAILS_BACK_SLOT = 22, SKIP_DETAILS_SLOT = 15;
 
     private final RecordingMenus menus = new RecordingMenus();
     private LocaleManager locale;
@@ -51,7 +54,7 @@ class ReportChatLogMenuTest {
     @BeforeEach
     void installServices() {
         locale = new LocaleManager();
-        TestPluginServices.install(new Cache(new CachedProfileRegistry()), locale);
+        TestPluginServices.install(new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled())), locale);
         CirrusServiceRegistry.register(MenuBuildService.class, menus);
     }
 
@@ -64,10 +67,10 @@ class ReportChatLogMenuTest {
     void replayOnlyStepUsesReplayLabelsAndReplaySkullLore() {
         ReportChatLogMenu menu = menu(false, true);
 
-        assertEquals(locale.getMessage("messages.report_capture_replay"), name(menu.get(11)));
-        assertEquals(locale.getMessageList("messages.report_capture_replay_lore"), lore(menu.get(11)));
-        assertEquals(locale.getMessage("messages.report_skip_replay"), name(menu.get(15)));
-        assertEquals(locale.getMessageList("messages.report_skip_replay_lore"), lore(menu.get(15)));
+        assertEquals(locale.text("messages.report_capture_replay").legacyText(), name(menu.get(11)));
+        assertEquals(LegacyLines.of(locale.textLines("messages.report_capture_replay_lore")), lore(menu.get(11)));
+        assertEquals(locale.text("messages.report_skip_replay").legacyText(), name(menu.get(15)));
+        assertEquals(LegacyLines.of(locale.textLines("messages.report_skip_replay_lore")), lore(menu.get(15)));
         assertEquals(skullLore("messages.report_skull_replay"), lore(menu.get(13)));
         assertNotEquals(skullLore("messages.report_skull_chat_log"), lore(menu.get(13)));
     }
@@ -76,8 +79,8 @@ class ReportChatLogMenuTest {
     void chatOnlyStepKeepsChatLogSkullLore() {
         ReportChatLogMenu menu = menu(true, false);
 
-        assertEquals(locale.getMessage("messages.report_attach_chat"), name(menu.get(11)));
-        assertEquals(locale.getMessage("messages.report_skip_chat"), name(menu.get(15)));
+        assertEquals(locale.text("messages.report_attach_chat").legacyText(), name(menu.get(11)));
+        assertEquals(locale.text("messages.report_skip_chat").legacyText(), name(menu.get(15)));
         assertEquals(skullLore("messages.report_skull_chat_log"), lore(menu.get(13)));
     }
 
@@ -86,14 +89,24 @@ class ReportChatLogMenuTest {
         ReportChatLogMenu menu = menu(true, true);
 
         assertEquals(skullLore("messages.report_skull_evidence"), lore(menu.get(4)));
-        assertEquals(Collections.singletonList(locale.getMessage("messages.report_chat_click_to_attach")),
+        assertEquals(Collections.singletonList(locale.text("messages.report_chat_click_to_attach").legacyText()),
                 lore(menu.get(10)));
-        assertEquals(locale.getMessage("messages.report_capture_replay"), name(menu.get(16)));
-        assertEquals(Arrays.asList(locale.getMessage("messages.report_replay_not_attached"), "",
-                locale.getMessage("menus.common.click_to_toggle")), lore(menu.get(16)));
-        assertEquals(locale.getMessage("messages.report_continue"), name(menu.get(22)));
-        assertEquals(locale.getMessageList("messages.report_continue_lore"), lore(menu.get(22)));
-        assertEquals(locale.getMessage("menus.common.back"), name(menu.get(26)));
+        assertEquals(locale.text("messages.report_capture_replay").legacyText(), name(menu.get(16)));
+        assertEquals(Arrays.asList(locale.text("messages.report_replay_not_attached").legacyText(), "",
+                locale.text("menus.common.click_to_toggle").legacyText()), lore(menu.get(16)));
+        assertEquals(locale.text("messages.report_continue").legacyText(), name(menu.get(22)));
+        assertEquals(LegacyLines.of(locale.textLines("messages.report_continue_lore")), lore(menu.get(22)));
+        assertEquals(locale.text("menus.common.back").legacyText(), name(menu.get(26)));
+    }
+
+    @Test
+    void clickingAToggleOfTheCombinedStepRedrawsTheOpenMenu() {
+        ReportData reportData = reportData(true, true);
+
+        click(menu(reportData, new ChatMessageCache()), 16);
+
+        assertTrue(reportData.isAttachReplay());
+        assertEquals(1, menus.updates);
     }
 
     @Test
@@ -118,6 +131,29 @@ class ReportChatLogMenuTest {
 
         click(menu(reportData, new ChatMessageCache()), 15);
         assertFalse(reportData.isAttachReplay());
+    }
+
+    @Test
+    void skippingTheDetailsAfterEnteringThemDropsThem() {
+        ReportData reportData = reportData(false, false);
+        reportData.setDetails("flies over the wall");
+        ReportDetailsMenu details = new ReportDetailsMenu(REPORTER, TARGET, new FakeModlHttpClient(), locale,
+                new FakePlatform(), ReportGuiConfig.createDefault(), new ChatMessageCache(), reportData);
+        details.registerActionHandlers();
+
+        details.actionHandler(SKIP_DETAILS_SLOT).orElseThrow(AssertionError::new).handle(click());
+
+        assertNull(reportData.getDetails());
+        assertInstanceOf(ReportConfirmMenu.class, menus.opened.get(menus.opened.size() - 1));
+    }
+
+    @Test
+    void aChatReportOpensItsEvidenceStepWithoutWaitingForTheReplayOffer() {
+        ReportData reportData = reportData(true, false);
+        reportData.setReplayOffer(new CompletableFuture<>());
+
+        assertTrue(reportData.hasEvidenceStep());
+        assertEquals(skullLore("messages.report_skull_chat_log"), lore(menu(reportData, new ChatMessageCache()).get(13)));
     }
 
     @Test
@@ -153,7 +189,7 @@ class ReportChatLogMenuTest {
 
     private static ReportData reportData(boolean chatReport, boolean replayCapture) {
         ReportData reportData = new ReportData("Cheating", chatReport);
-        reportData.setReplayCapture(replayCapture);
+        reportData.setReplayOffer(CompletableFuture.completedFuture(replayCapture));
         return reportData;
     }
 
@@ -169,6 +205,7 @@ class ReportChatLogMenuTest {
 
     private static final class RecordingMenus implements MenuBuildService {
         private final List<Menu> opened = new ArrayList<>();
+        private int updates;
 
         @Override
         public DisplayedMenu buildAndOpenMenu(Menu menu, CirrusPlayerWrapper playerWrapper) {
@@ -183,6 +220,7 @@ class ReportChatLogMenuTest {
 
         @Override
         public void updateMenu(DisplayedMenu displayedMenu) {
+            updates++;
         }
 
         @Override
@@ -191,7 +229,7 @@ class ReportChatLogMenuTest {
     }
 
     private List<String> skullLore(String key) {
-        List<String> lines = locale.getMessageList(key, Collections.singletonMap("player", TARGET.getUsername()));
+        List<String> lines = LegacyLines.of(locale.textLines(key, Collections.singletonMap("player", TARGET.getUsername())));
         return lines.subList(1, lines.size());
     }
 

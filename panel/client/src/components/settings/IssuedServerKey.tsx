@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogHeader, DialogTitle, EditorDialogContent } from '@/components/ui/dialog';
 import { Notice } from '@/components/ui/notice';
 import type { IssuedServerKey, ServerKeyRole } from '@/hooks/data/server-keys';
 import { apiErrorCode } from '@/lib/http-error';
@@ -12,6 +12,7 @@ import {
   renderConnectionSnippet,
   type ConnectionMode,
 } from '@/lib/connection-snippet';
+import { saveBlob } from '@/lib/save-blob';
 
 const MODE_BY_ROLE: Record<ServerKeyRole, ConnectionMode> = { 'behind-proxy': 'behind-proxy', core: 'remote' };
 const CREATE_ERROR_KEYS: ReadonlyMap<string, string> = new Map([
@@ -19,19 +20,13 @@ const CREATE_ERROR_KEYS: ReadonlyMap<string, string> = new Map([
   ['SERVER_KEY_NAME_TAKEN', 'settings.servers.nameTaken'],
 ]);
 const CONNECTION_FILE_NAME = 'connection.yml';
-const DOWNLOAD_RELEASE_MS = 1_000;
 
 export function createKeyErrorKey(error: unknown): string {
   return CREATE_ERROR_KEYS.get(apiErrorCode(error) ?? '') ?? 'settings.servers.createFailed';
 }
 
 function downloadConnectionFile(content: string) {
-  const url = URL.createObjectURL(new Blob([`${content}\n`], { type: 'application/yaml' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = CONNECTION_FILE_NAME;
-  link.click();
-  window.setTimeout(() => { URL.revokeObjectURL(url); }, DOWNLOAD_RELEASE_MS);
+  saveBlob(new Blob([`${content}\n`], { type: 'application/yaml' }), CONNECTION_FILE_NAME);
 }
 
 export function IssuedKeyConfiguration({ issued }: { issued: IssuedServerKey }) {
@@ -75,12 +70,12 @@ interface IssuedServerKeyDialogProps {
 export function IssuedServerKeyDialog({ issued, open, onClose, onClosed }: IssuedServerKeyDialogProps) {
   return (
     <Dialog open={open && issued !== null} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent aria-describedby={undefined} onInteractOutside={(event) => { event.preventDefault(); }} onCloseAutoFocus={onClosed}>
+      <EditorDialogContent aria-describedby={undefined} onCloseAutoFocus={onClosed}>
         <DialogHeader>
           <DialogTitle>{issued?.name}</DialogTitle>
         </DialogHeader>
         {issued && <IssuedKeyConfiguration issued={issued} />}
-      </DialogContent>
+      </EditorDialogContent>
     </Dialog>
   );
 }

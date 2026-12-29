@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Notice } from '@/components/ui/notice';
 import { Progress } from '@/components/ui/progress';
@@ -25,8 +25,9 @@ function useMillisecondsWaited(waiting: boolean): number {
 
 export function UpdateProgress({ status, unreachable }: { status: UpdateStatus; unreachable: boolean }) {
   const { t } = useTranslation();
+  const downloadId = useId();
   const { stage, downloadPercent, problem, targetVersion } = status.install;
-  const restarting = stage === 'restarting' || (unreachable && targetVersion !== null);
+  const restarting = stage === 'restarting' || (unreachable && (targetVersion !== null || status.rollout?.phase === 'restarting'));
   const waited = useMillisecondsWaited(restarting);
   if (restarting) {
     return (
@@ -39,8 +40,8 @@ export function UpdateProgress({ status, unreachable }: { status: UpdateStatus; 
     case 'downloading':
       return (
         <div className="space-y-1">
-          <p className="text-sm">{t('updates.progress.downloading', { percent: downloadPercent })}</p>
-          <Progress value={downloadPercent} />
+          <p id={downloadId} className="text-sm">{t('updates.progress.downloading', { percent: downloadPercent })}</p>
+          <Progress aria-labelledby={downloadId} value={downloadPercent} />
         </div>
       );
     case 'preparing':

@@ -1,8 +1,17 @@
+import { fromBinary } from "@bufbuild/protobuf";
+import { ApiErrorSchema } from "@proto/modl/v1/errors_pb";
 import { z } from "zod";
 import { requestSignal } from "./cancellation";
+import { productVersion } from "./product";
 
 export const HTTP_METHOD = z.enum(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 export type HttpMethod = z.infer<typeof HTTP_METHOD>;
+
+export const PLUGIN_VERSION_HEADER = "X-Modl-Plugin-Version";
+
+export function pluginCredentialHeaders(apiKey: string, pluginVersion = productVersion()): Record<string, string> {
+  return { "X-API-Key": apiKey, [PLUGIN_VERSION_HEADER]: pluginVersion };
+}
 
 export const HTTP_AUTH = z.enum(["session", "api-key", "none"]);
 export type HttpAuth = z.infer<typeof HTTP_AUTH>;
@@ -32,14 +41,12 @@ export interface HttpResult {
 
 export interface ByteRequest {
   auth?: "session" | "none";
-  range?: string;
 }
 
 export interface ByteResult {
   status: number;
   contentType: string;
   cacheControl: string;
-  contentRange: string;
   body: Buffer;
 }
 
@@ -49,7 +56,6 @@ export const HttpStatus = {
   accepted: 202,
   noContent: 204,
   badRequest: 400,
-  partialContent: 206,
   unauthorized: 401,
   forbidden: 403,
   notFound: 404,
@@ -121,7 +127,7 @@ export class HttpSession {
     if (auth === "api-key") {
       const apiKey = this.apiKey();
       if (!apiKey) throw new Error("no API key known for this instance yet");
-      headers["X-API-Key"] = apiKey;
+      Object.assign(headers, pluginCredentialHeaders(apiKey));
     }
     const response = await fetch(url, {
       method,
@@ -153,7 +159,6 @@ export class HttpSession {
   async bytes(path: string, options: ByteRequest = {}): Promise<ByteResult> {
     const url = this.resolve(path);
     const headers: Record<string, string> = {};
-    if (options.range !== undefined) headers["Range"] = options.range;
     if (options.auth === "session") {
       if (url.origin !== new URL(this.baseUrl).origin) throw new Error(`refusing to send instance credentials to ${url.origin}`);
       if (this.cookies.size > 0) headers["Cookie"] = this.cookieHeader();
@@ -164,7 +169,6 @@ export class HttpSession {
       status: response.status,
       contentType: response.headers.get("content-type") ?? "",
       cacheControl: response.headers.get("cache-control") ?? "",
-      contentRange: response.headers.get("content-range") ?? "",
       body: Buffer.from(await response.arrayBuffer()),
     };
   }
@@ -240,8 +244,10 @@ export function jsonArray(value: unknown, field: string): unknown[] {
   return Array.isArray(raw) ? raw : [];
 }
 
-export function apiErrorCode(result: HttpResult): string | null {
-  return jsonString(result.json, "code");
+export function apiErrorCode(result: Pick<HttpResult, "status" | "contentType" | "json" | "bytes">): string | null {
+  if (result.status < HttpStatus.badRequest || !result.contentType.startsWith(PROTOBUF)) return jsonString(result.json, "code");
+  const { code } = fromBinary(ApiErrorSchema, result.bytes);
+  return code === "" ? null : code;
 }
 
 export function retryAfterSeconds(result: HttpResult): number | null {

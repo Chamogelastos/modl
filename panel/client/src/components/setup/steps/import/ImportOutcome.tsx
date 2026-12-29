@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Notice } from '@/components/ui/notice';
 import {
   issueCodeName,
@@ -11,33 +10,26 @@ import {
   useResumeImport,
   type ImportState,
 } from '@/hooks/data/hosted-import';
+import { StepLoadState } from '../StepLoadState';
 import { ImportCounts, ImportIssues } from './ImportIssues';
 import { ImportProgress } from './ImportTransfer';
-import { UNKNOWN_ERROR_KEY, importFailureKey } from './import-failure';
+import { importFailureKey } from './import-failure';
 import { reasonKey } from './import-labels';
+import { saveBlob } from '@/lib/save-blob';
 
-const FOLLOW_UP_KEYS: Readonly<Record<string, string>> = {
-  apiKey: 'pages.setup.import.followUp.apiKey',
-  passkeys: 'pages.setup.import.followUp.passkeys',
-  invitations: 'pages.setup.import.followUp.invitations',
-  address: 'pages.setup.import.followUp.address',
-  mail: 'pages.setup.import.followUp.mail',
-  webhooks: 'pages.setup.import.followUp.webhooks',
-  ai: 'pages.setup.import.followUp.ai',
-  minecraft: 'pages.setup.import.followUp.minecraft',
-  oldLinks: 'pages.setup.import.followUp.oldLinks',
-};
-
-const DOWNLOAD_URL_LIFETIME_MS = 60_000;
+const FOLLOW_UP_KEYS = [
+  'pages.setup.import.followUp.apiKey',
+  'pages.setup.import.followUp.passkeys',
+  'pages.setup.import.followUp.invitations',
+  'pages.setup.import.followUp.address',
+  'pages.setup.import.followUp.mail',
+  'pages.setup.import.followUp.webhooks',
+  'pages.setup.import.followUp.ai',
+  'pages.setup.import.followUp.minecraft',
+  'pages.setup.import.followUp.oldLinks',
+] as const;
 
 type PausedExit = 'abandon' | 'finish';
-
-function knownFollowUps(codes: readonly string[]): { code: string; key: string }[] {
-  return codes.flatMap((code) => {
-    const key = FOLLOW_UP_KEYS[code];
-    return key === undefined ? [] : [{ code, key }];
-  });
-}
 
 export function ImportPaused({ state }: { state: ImportState }) {
   const { t } = useTranslation();
@@ -49,7 +41,7 @@ export function ImportPaused({ state }: { state: ImportState }) {
   return (
     <div className="space-y-3">
       <ImportProgress state={state} />
-      <Notice variant="warning" announce>{t('pages.setup.import.paused.title', { reason: t(reasonKey(state.reasonCode)) })}</Notice>
+      <Notice variant="warning" announce>{t('pages.setup.import.paused.title', { reason: t(reasonKey(state.reason)) })}</Notice>
       <div className="flex flex-wrap gap-2">
         {state.canResume && (
           <Button type="button" disabled={resume.isPending} onClick={() => resume.mutate(state.importId)}>
@@ -84,22 +76,17 @@ export function ImportPaused({ state }: { state: ImportState }) {
   );
 }
 
-export function ImportReport() {
+export function ImportReport({ state }: { state: ImportState }) {
   const { t } = useTranslation();
-  const report = useHostedImportReport(true);
-  if (report.isError) return <Notice variant="error">{t(UNKNOWN_ERROR_KEY)}</Notice>;
-  if (!report.data) return <LoadingSpinner className="h-5 w-5" />;
+  const report = useHostedImportReport(state.importId, true);
+  if (report.data === undefined) {
+    return <StepLoadState isError={report.isLoadingError} onRetry={() => { void report.refetch(); }} />;
+  }
   const view = report.data;
-  const followUps = knownFollowUps(view.followUps);
 
   const download = () => {
     const record = { ...view, issues: view.issues.map((issue) => ({ ...issue, code: issueCodeName(issue.code) })) };
-    const blob = new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `modl-import-report-${view.exportId}.json`;
-    link.click();
-    window.setTimeout(() => { URL.revokeObjectURL(link.href); }, DOWNLOAD_URL_LIFETIME_MS);
+    saveBlob(new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' }), `modl-import-report-${view.exportId}.json`);
   };
 
   return (
@@ -109,14 +96,12 @@ export function ImportReport() {
       </Notice>
       <ImportCounts counts={view.counts} />
       <ImportIssues issues={view.issues} />
-      {followUps.length > 0 && (
-        <div className="space-y-1">
-          <h3 className="text-sm font-medium">{t('pages.setup.import.report.actions')}</h3>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
-            {followUps.map(({ code, key }) => <li key={code}>{t(key)}</li>)}
-          </ul>
-        </div>
-      )}
+      <div className="space-y-1">
+        <h3 className="text-sm font-medium">{t('pages.setup.import.report.actions')}</h3>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {FOLLOW_UP_KEYS.map((key) => <li key={key}>{t(key)}</li>)}
+        </ul>
+      </div>
       <p className="text-xs text-muted-foreground">{t('pages.setup.import.report.cannotPreserve')}</p>
       <Button type="button" variant="outline" onClick={download}>{t('pages.setup.import.report.download')}</Button>
     </div>

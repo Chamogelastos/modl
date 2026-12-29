@@ -6,7 +6,6 @@ import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
@@ -55,12 +54,10 @@ public final class FileInstanceLock implements InstanceLock {
             return;
         }
         released = true;
-        if (!release.connectionsClosed()) {
-            RetainedLocks.retain(channel);
-            log.warn("{} database connections are still open, so the database lock stays held until the process exits",
-                release.openConnections());
-            return;
-        }
+        release.releaseNowOrOnceConnectionsClose(this::releaseFile);
+    }
+
+    private void releaseFile() {
         release.releaseDrivers();
         try {
             lock.release();

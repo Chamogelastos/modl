@@ -8,7 +8,9 @@ import gg.modl.backend.database.jooq.tables.records.PunishmentsRecord;
 import gg.modl.backend.infrastructure.proto.ProtobufMediaTypes;
 import gg.modl.backend.support.sql.SqlTestDatabase;
 import gg.modl.backend.support.sql.TestDialects;
+import gg.modl.backend.update.ReleaseBuild;
 import gg.modl.proto.modl.v1.PlayerLoginRequest;
+import gg.modl.update.CompatibilityHeaders;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -41,6 +43,7 @@ class ServerCrashDurabilityTest {
             String address = addressOf(server);
             HttpResponse<byte[]> joined = http.send(HttpRequest.newBuilder(URI.create(address + "/v3/minecraft/players/join"))
                 .header("X-API-Key", API_KEY)
+                .header(CompatibilityHeaders.PLUGIN_VERSION, ReleaseBuild.current().versionText())
                 .header("Content-Type", ProtobufMediaTypes.APPLICATION_X_PROTOBUF_VALUE)
                 .header("Accept", ProtobufMediaTypes.APPLICATION_X_PROTOBUF_VALUE)
                 .POST(BodyPublishers.ofByteArray(PlayerLoginRequest.newBuilder()
@@ -62,7 +65,7 @@ class ServerCrashDurabilityTest {
             assertThat(read.body()).contains(punishmentId, REASON);
         }
 
-        try (SqlTestDatabase database = SqlTestDatabase.start(TestDialects.SQLITE, directory)) {
+        try (SqlTestDatabase database = SqlTestDatabase.startUnmigrated(TestDialects.SQLITE, directory)) {
             PunishmentsRecord stored = database.dsl().selectFrom(PUNISHMENTS).where(PUNISHMENTS.ID.eq(punishmentId)).fetchSingle();
             assertThat(stored.getReason()).isEqualTo(REASON);
             assertThat(stored.getTypeOrdinal()).isEqualTo(MANUAL_BAN);

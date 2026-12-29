@@ -33,7 +33,13 @@ enum InstallAvailability {
   INSTALL_AVAILABILITY_UPGRADE_PATH_UNSUPPORTED = 5;
   INSTALL_AVAILABILITY_JAVA_TOO_OLD = 6;
   INSTALL_AVAILABILITY_LAUNCHER_TOO_OLD = 7;
-  INSTALL_AVAILABILITY_DATA_DIRECTORY_UNSUPPORTED = 8;
+  reserved 8;
+  reserved "INSTALL_AVAILABILITY_DATA_DIRECTORY_UNSUPPORTED";
+  INSTALL_AVAILABILITY_HOST_TOO_OLD = 9;
+  INSTALL_AVAILABILITY_ARTIFACT_MISSING = 10;
+  INSTALL_AVAILABILITY_SIGNING_KEY_UNKNOWN_TO_HOST = 11;
+  INSTALL_AVAILABILITY_REQUIREMENT_UNKNOWN = 12;
+  INSTALL_AVAILABILITY_WITH_SERVERS = 13;
 }
 
 enum InstallPhase {
@@ -62,19 +68,21 @@ message AvailableRelease {
   bool critical = 3;
   google.protobuf.Timestamp published_at = 4 [json_name = "publishedAt"];
   string release_url = 5 [json_name = "releaseUrl"];
-  bool requires_plugin_update = 6 [json_name = "requiresPluginUpdate"];
   InstallAvailability install_availability = 7 [json_name = "installAvailability"];
-  reserved 8, 9;
-  reserved "image_tag", "image_tag_change";
+  reserved 6, 8, 9;
+  reserved "requires_plugin_update", "image_tag", "image_tag_change";
   string min_upgrade_from = 10 [json_name = "minUpgradeFrom"];
   int32 min_java = 11 [json_name = "minJava"];
   string image_reference = 12 [json_name = "imageReference"];
+  optional string required_version = 13 [json_name = "requiredVersion"];
 }
 
 message UpdateSettings {
   bool checks_enabled = 1 [json_name = "checksEnabled"];
   bool checks_managed_by_config = 2 [json_name = "checksManagedByConfig"];
   bool include_prereleases = 3 [json_name = "includePrereleases"];
+  bool automatic_patches = 4 [json_name = "automaticPatches"];
+  bool automatic_patches_supported = 5 [json_name = "automaticPatchesSupported"];
 }
 
 message UpdateInstallState {
@@ -91,11 +99,28 @@ message FailedUpdate {
   bool database_restored = 4 [json_name = "databaseRestored"];
 }
 
-message RefusedPluginServer {
-  string platform = 1;
-  string plugin_version = 2 [json_name = "pluginVersion"];
-  ServerCompatibility compatibility = 3;
-  google.protobuf.Timestamp refused_at = 4 [json_name = "refusedAt"];
+message ServerUpdate {
+  string name = 1;
+  string platform = 2;
+  string plugin_version = 3 [json_name = "pluginVersion"];
+  bool connected = 4;
+  optional ServerUpdateReport update = 5;
+  string id = 6;
+  string requirement_label = 7 [json_name = "requirementLabel"];
+}
+
+enum ServerRolloutPhase {
+  SERVER_ROLLOUT_PHASE_UNSPECIFIED = 0;
+  SERVER_ROLLOUT_PHASE_PREPARING = 1;
+  SERVER_ROLLOUT_PHASE_RESTARTING = 2;
+}
+
+message ServerRollout {
+  string version = 1;
+  ServerRolloutPhase phase = 2;
+  google.protobuf.Timestamp started_at = 3 [json_name = "startedAt"];
+  bool panel_ready = 4 [json_name = "panelReady"];
+  bool continued = 5;
 }
 
 message UpdateStatusResponse {
@@ -111,7 +136,10 @@ message UpdateStatusResponse {
   optional FailedUpdate last_failure = 10 [json_name = "lastFailure"];
   int32 incompatible_servers = 11 [json_name = "incompatibleServers"];
   bool pre_update_backup = 12 [json_name = "preUpdateBackup"];
-  repeated RefusedPluginServer refused_servers = 13 [json_name = "refusedServers"];
+  reserved 13;
+  reserved "refused_servers";
+  repeated ServerUpdate servers = 14;
+  optional ServerRollout rollout = 15;
 }
 
 message DismissUpdateRequest {
@@ -124,6 +152,7 @@ message DismissUpdateRequest {
 message UpdateSettingsRequest {
   bool checks_enabled = 1 [json_name = "checksEnabled"];
   bool include_prereleases = 2 [json_name = "includePrereleases"];
+  bool automatic_patches = 3 [json_name = "automaticPatches"];
 }
 
 message InstallUpdateRequest {
@@ -131,5 +160,6 @@ message InstallUpdateRequest {
     min_len: 1
     max_len: 64
   }];
-  bool acknowledge_plugin_update = 2 [json_name = "acknowledgePluginUpdate"];
+  reserved 2;
+  reserved "acknowledge_plugin_update";
 }

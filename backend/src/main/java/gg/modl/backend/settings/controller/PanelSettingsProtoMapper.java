@@ -3,9 +3,10 @@ package gg.modl.backend.settings.controller;
 import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.setOptionalBoolean;
 import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.setOptionalInt;
 import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.stringValue;
-import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.toStruct;
 import static gg.modl.backend.settings.controller.SettingsMetaMapper.toSettingsMeta;
 
+import gg.modl.backend.infrastructure.exception.ValidationException;
+import gg.modl.backend.settings.acknowledgement.AcknowledgementKind;
 import gg.modl.backend.settings.data.AIModerationSettings;
 import gg.modl.backend.settings.data.AppealForm;
 import gg.modl.backend.settings.data.AppealFormField;
@@ -21,12 +22,14 @@ import gg.modl.backend.settings.data.PunishmentPoints;
 import gg.modl.backend.settings.data.PunishmentType;
 import gg.modl.backend.settings.data.QuickResponseSettings;
 import gg.modl.backend.settings.data.ReplayRetentionSettings;
+import gg.modl.backend.settings.data.ReportTranscriptionMode;
 import gg.modl.backend.settings.data.TicketFormSettings;
 import gg.modl.backend.settings.data.TicketLabelSettings;
 import gg.modl.backend.settings.data.WebhookSettings;
 import gg.modl.backend.settings.data.WebhookSettingsChange;
-import gg.modl.backend.settings.dto.response.PublicSettingsResponse;
+import gg.modl.backend.settings.service.AiModerationSettingsChange;
 import gg.modl.backend.settings.service.VersionedSettings;
+import gg.modl.backend.settings.service.VoiceReportReadiness;
 import gg.modl.backend.webhook.WebhookDeliveryFailure;
 import gg.modl.proto.modl.v1.ApiKeyExistsResponse;
 import gg.modl.proto.modl.v1.ApiKeyGenerateResponse;
@@ -40,10 +43,12 @@ import gg.modl.proto.modl.v1.ReplayRetentionSettingsEnvelope;
 import gg.modl.proto.modl.v1.TicketFormSettingsEnvelope;
 import gg.modl.proto.modl.v1.TicketLabelSettingsEnvelope;
 import gg.modl.proto.modl.v1.WebhookTestResponse;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -88,7 +93,9 @@ final class PanelSettingsProtoMapper {
         return DataRetentionSettingsEnvelope.newBuilder()
             .setData(gg.modl.proto.modl.v1.DataRetentionSettings.newBuilder()
                 .setChatLogDays(data.getChatLogDays())
-                .setAuditLogDays(data.getAuditLogDays()))
+                .setAuditLogDays(data.getAuditLogDays())
+                .setVoiceClipDays(data.getVoiceClipDays())
+                .setVoiceLogDays(data.getVoiceLogDays()))
             .setMeta(toSettingsMeta(settings))
             .build();
     }
@@ -202,7 +209,7 @@ final class PanelSettingsProtoMapper {
         return builder.build();
     }
 
-    static gg.modl.proto.modl.v1.TicketForm toTicketForm(TicketFormSettings.TicketForm form) {
+    private static gg.modl.proto.modl.v1.TicketForm toTicketForm(TicketFormSettings.TicketForm form) {
         gg.modl.proto.modl.v1.TicketForm.Builder builder = gg.modl.proto.modl.v1.TicketForm.newBuilder()
             .setRequireEmail(form.isRequireEmail())
             .setRequireEmailAuth(form.isRequireEmailAuth())
@@ -224,8 +231,7 @@ final class PanelSettingsProtoMapper {
             .setDescription(stringValue(field.getDescription()))
             .setRequired(field.isRequired())
             .setOrder(field.getOrder())
-            .setSectionId(stringValue(field.getSectionId()))
-            .setGoToSection(stringValue(field.getGoToSection()));
+            .setSectionId(stringValue(field.getSectionId()));
         if (field.getOptions() != null) {
             builder.addAllOptions(field.getOptions());
         }
@@ -293,18 +299,51 @@ final class PanelSettingsProtoMapper {
         return builder.build();
     }
 
-    static gg.modl.proto.modl.v1.AIModerationSettings toAIModerationSettings(VersionedSettings<AIModerationSettings> state) {
+    static gg.modl.proto.modl.v1.AIModerationSettings toAIModerationSettings(VersionedSettings<AIModerationSettings> state,
+                                                                         VoiceReportReadiness voice) {
         AIModerationSettings settings = state.data();
         gg.modl.proto.modl.v1.AIModerationSettings.Builder builder =
             gg.modl.proto.modl.v1.AIModerationSettings.newBuilder()
                 .setVersion(state.version())
+                .setTranscriptionReady(voice.transcriptionReady())
+                .setVoiceAnalysisReady(voice.analysisReady())
+                .setVoiceActionsSupported(voice.voiceActionsSupported())
+                .addAllAcknowledgements(AcknowledgementProtoMapper.toProto(voice.acknowledgements()))
+                .addAllAcknowledgementRequirements(AcknowledgementProtoMapper.requirements(VOICE_REPORT_ACKNOWLEDGEMENTS))
                 .setEnableAiReview(settings.isEnableAIReview())
-                .setEnableAutomatedActions(settings.isEnableAutomatedActions());
+                .setEnableAutomatedActions(settings.isEnableAutomatedActions())
+                .setReportTranscription(toReportTranscription(settings.getReportTranscription()))
+                .setAnalyzeVoiceReports(settings.isAnalyzeVoiceReports())
+                .setAllowAutomatedActionsFromVoice(settings.isAllowAutomatedActionsFromVoice());
         if (settings.getAiPunishmentConfigs() != null) {
             settings.getAiPunishmentConfigs().forEach((key, config) ->
                 builder.putAiPunishmentConfigs(key, toAIPunishmentConfig(config)));
         }
         return builder.build();
+    }
+
+    private static final Set<AcknowledgementKind> VOICE_REPORT_ACKNOWLEDGEMENTS = EnumSet.of(AcknowledgementKind.REPORT_TRANSCRIPTION);
+
+    private static gg.modl.proto.modl.v1.ReportTranscriptionMode toReportTranscription(ReportTranscriptionMode mode) {
+        return switch (mode) {
+            case OFF -> gg.modl.proto.modl.v1.ReportTranscriptionMode.REPORT_TRANSCRIPTION_MODE_OFF;
+            case ON_OPEN -> gg.modl.proto.modl.v1.ReportTranscriptionMode.REPORT_TRANSCRIPTION_MODE_ON_OPEN;
+            case AUTO -> gg.modl.proto.modl.v1.ReportTranscriptionMode.REPORT_TRANSCRIPTION_MODE_AUTO;
+        };
+    }
+
+    @Nullable
+    private static ReportTranscriptionMode reportTranscriptionOf(gg.modl.proto.modl.v1.UpdateAIModerationSettingsRequest request) {
+        if (!request.hasReportTranscription()) {
+            return null;
+        }
+        return switch (request.getReportTranscription()) {
+            case REPORT_TRANSCRIPTION_MODE_OFF -> ReportTranscriptionMode.OFF;
+            case REPORT_TRANSCRIPTION_MODE_ON_OPEN -> ReportTranscriptionMode.ON_OPEN;
+            case REPORT_TRANSCRIPTION_MODE_AUTO -> ReportTranscriptionMode.AUTO;
+            case REPORT_TRANSCRIPTION_MODE_UNSPECIFIED, UNRECOGNIZED ->
+                throw new ValidationException("reportTranscription is not a transcription mode", "INVALID_ARGUMENT");
+        };
     }
 
     private static gg.modl.proto.modl.v1.AIPunishmentConfig toAIPunishmentConfig(
@@ -444,6 +483,8 @@ final class PanelSettingsProtoMapper {
         setOptionalBoolean(builder::setPermanentUntilSkinChange, type.getPermanentUntilSkinChange());
         setOptionalBoolean(builder::setPermanentUntilUsernameChange, type.getPermanentUntilUsernameChange());
         builder.setAcceptsAiSuggestions(type.acceptsAiSuggestions());
+        builder.setVoiceScope(VoiceScopeProtos.offeredBy(type));
+        type.voiceToggleDefault().ifPresent(builder::setVoiceToggleDefault);
         return builder.build();
     }
 
@@ -558,19 +599,16 @@ final class PanelSettingsProtoMapper {
         return WebhookTestResponse.newBuilder().setMessage(stringValue(message)).build();
     }
 
-    static gg.modl.proto.modl.v1.PublicSettingsResponse toPublicSettingsResponse(PublicSettingsResponse response) {
-        gg.modl.proto.modl.v1.PublicSettingsResponse.Builder builder =
-            gg.modl.proto.modl.v1.PublicSettingsResponse.newBuilder()
-                .setServerExists(response.serverExists())
-                .setServerDisplayName(stringValue(response.serverDisplayName()))
-                .setPanelIconUrl(stringValue(response.panelIconUrl()))
-                .setHomepageIconUrl(stringValue(response.homepageIconUrl()))
-                .setDefaultLanguage(stringValue(response.defaultLanguage()))
-                .setEmailDelivery(response.emailDelivery());
-        if (response.ticketForms() != null) {
-            builder.setTicketForms(toStruct(response.ticketForms()));
-        }
-        return builder.build();
+    static gg.modl.proto.modl.v1.PublicSettingsResponse.Builder toPublicSettingsResponse(GeneralSettings general,
+                                                                                         TicketFormSettings ticketForms,
+                                                                                         boolean emailDelivery) {
+        return gg.modl.proto.modl.v1.PublicSettingsResponse.newBuilder()
+            .setServerDisplayName(stringValue(general.getServerDisplayName()))
+            .setPanelIconUrl(stringValue(general.getPanelIconUrl()))
+            .setHomepageIconUrl(stringValue(general.getHomepageIconUrl()))
+            .setDefaultLanguage(stringValue(general.getDefaultLanguage()))
+            .setEmailDelivery(emailDelivery)
+            .setTicketFormSettings(toTicketFormSettings(ticketForms));
     }
 
     static GeneralSettings fromPatchGeneralSettingsRequest(
@@ -664,7 +702,6 @@ final class PanelSettingsProtoMapper {
             .options(field.getOptionsList().stream().toList())
             .order(field.getOrder())
             .sectionId(field.getSectionId())
-            .goToSection(field.getGoToSection())
             .optionSectionMapping(field.getOptionSectionMappingMap())
             .build();
     }
@@ -715,20 +752,36 @@ final class PanelSettingsProtoMapper {
             .build();
     }
 
-    static AIModerationSettings fromUpdateAIModerationSettingsRequest(
+    static AiModerationSettingsChange fromUpdateAIModerationSettingsRequest(
         gg.modl.proto.modl.v1.UpdateAIModerationSettingsRequest request) {
-        AIModerationSettings.AIModerationSettingsBuilder builder = AIModerationSettings.builder()
-            .enableAIReview(request.getEnableAiReview())
-            .enableAutomatedActions(request.getEnableAutomatedActions());
-        Map<String, AIModerationSettings.AIPunishmentConfig> configs =
-            request.getAiPunishmentConfigsMap().entrySet().stream()
-                .collect(Collectors.toMap(
-                    Map.Entry::getKey,
-                    entry -> fromAIPunishmentConfigRequest(entry.getValue()),
-                    (left, right) -> right,
-                    LinkedHashMap::new
-                ));
-        return builder.aiPunishmentConfigs(configs).build();
+        return AiModerationSettingsChange.builder()
+            .enableAIReview(request.hasEnableAiReview() ? request.getEnableAiReview() : null)
+            .enableAutomatedActions(request.hasEnableAutomatedActions() ? request.getEnableAutomatedActions() : null)
+            .aiPunishmentConfigs(aiPunishmentConfigsOf(request))
+            .allowAutomatedActionsFromVoice(
+                request.hasAllowAutomatedActionsFromVoice() ? request.getAllowAutomatedActionsFromVoice() : null)
+            .reportTranscription(reportTranscriptionOf(request))
+            .analyzeVoiceReports(request.hasAnalyzeVoiceReports() ? request.getAnalyzeVoiceReports() : null)
+            .build();
+    }
+
+    @Nullable
+    private static Map<String, AIModerationSettings.AIPunishmentConfig> aiPunishmentConfigsOf(
+        gg.modl.proto.modl.v1.UpdateAIModerationSettingsRequest request) {
+        return request.hasAiPunishmentConfigsUpdate()
+            ? fromAIPunishmentConfigRequests(request.getAiPunishmentConfigsUpdate().getConfigsMap())
+            : null;
+    }
+
+    private static Map<String, AIModerationSettings.AIPunishmentConfig> fromAIPunishmentConfigRequests(
+        Map<String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> requests) {
+        return requests.entrySet().stream()
+            .collect(Collectors.toMap(
+                Map.Entry::getKey,
+                entry -> fromAIPunishmentConfigRequest(entry.getValue()),
+                (left, right) -> right,
+                LinkedHashMap::new
+            ));
     }
 
     private static AIModerationSettings.AIPunishmentConfig fromAIPunishmentConfigRequest(
@@ -805,10 +858,18 @@ final class PanelSettingsProtoMapper {
 
     static PunishmentType fromPunishmentTypeRequest(gg.modl.proto.modl.v1.PunishmentTypeRequest request) {
         PunishmentType type = new PunishmentType();
-        type.setName(request.getName());
-        type.setCategory(request.getCategory());
-        type.setStaffDescription(request.getStaffDescription());
-        type.setPlayerDescription(request.getPlayerDescription());
+        if (request.hasName()) {
+            type.setName(request.getName());
+        }
+        if (request.hasCategory()) {
+            type.setCategory(request.getCategory());
+        }
+        if (request.hasStaffDescription()) {
+            type.setStaffDescription(request.getStaffDescription());
+        }
+        if (request.hasPlayerDescription()) {
+            type.setPlayerDescription(request.getPlayerDescription());
+        }
         if (request.hasDurations()) {
             type.setDurations(fromPunishmentDurations(request.getDurations()));
         }
@@ -844,6 +905,9 @@ final class PanelSettingsProtoMapper {
         }
         if (request.hasPermanentUntilUsernameChange()) {
             type.setPermanentUntilUsernameChange(request.getPermanentUntilUsernameChange());
+        }
+        if (request.hasVoiceScope()) {
+            type.setVoiceScope(VoiceScopeProtos.fromProto(request.getVoiceScope()));
         }
         return type;
     }

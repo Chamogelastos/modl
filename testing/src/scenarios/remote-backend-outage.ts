@@ -2,15 +2,12 @@ import { EXPECTED_MODL_LINES, isModlEntry } from "../lib/console-policy";
 import { ConsolePatterns, PlayerNotices } from "../lib/contract";
 import { entryText } from "../lib/log-entries";
 import type { LogMark } from "../lib/logs";
-import { defineScenario, type ScenarioContext } from "./framework";
-import { expectJoinRefused } from "./support";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
+import { expectJoinRefused } from "./join-support";
+import { withRecovery, type Recovery } from "./recovery";
 
 const BACKEND = "backend";
 const PAPER = "paper";
-
-interface Outage {
-  over: boolean;
-}
 
 async function unexpectedModlLines(t: ScenarioContext, since: LogMark): Promise<string[]> {
   const entries = await t.env.entries(PAPER, since);
@@ -20,7 +17,7 @@ async function unexpectedModlLines(t: ScenarioContext, since: LogMark): Promise<
     .filter((text) => !EXPECTED_MODL_LINES.some((rule) => rule.pattern.test(text)));
 }
 
-async function outageAndRecovery(t: ScenarioContext, outage: Outage): Promise<void> {
+async function outageAndRecovery(t: ScenarioContext, recovery: Recovery): Promise<void> {
   const log = t.env.log(PAPER);
   const since = await log.mark();
 
@@ -37,9 +34,7 @@ async function outageAndRecovery(t: ScenarioContext, outage: Outage): Promise<vo
   await t.step(
     "logins are refused while the modl server is down",
     async () => {
-      const reason = await expectJoinRefused(t, t.playerName("Out"), 20_000);
-      t.evidence("refusal", reason);
-      t.expectMatch("the refusal explains the connection problem", reason, PlayerNotices.connectionFailed);
+      await expectJoinRefused(t, t.playerName("Out"), PlayerNotices.connectionFailed);
     },
     { allowConsoleErrors: true },
   );
@@ -49,7 +44,7 @@ async function outageAndRecovery(t: ScenarioContext, outage: Outage): Promise<vo
     async () => {
       await t.env.startExisting(BACKEND);
       await t.env.waitForPanel();
-      outage.over = true;
+      recovery.recovered = true;
       const restored = await log.waitFor(ConsolePatterns.backendLinkRestored, { since, timeoutMs: 180_000 });
       t.evidence("restored notice", restored.text);
     },
@@ -68,22 +63,13 @@ export const remoteBackendOutage = defineScenario({
   name: "remote-backend-outage",
   description: "A running remote-mode server loses the modl server, says so once, refuses logins, and says when it is back",
   topologies: ["remote"],
+  coverage: COVERAGE.everywhere,
   async run(t: ScenarioContext) {
-    const outage: Outage = { over: false };
-    try {
-      await outageAndRecovery(t, outage);
-    } finally {
-      if (!outage.over) {
-        await t.step(
-          "the modl server is started again",
-          async () => {
-            await t.env.startExisting(BACKEND);
-            await t.env.waitForPanel();
-          },
-          { timeoutMs: 420_000, allowConsoleErrors: true },
-        );
-      }
-    }
+    const restore = async () => {
+      await t.env.startExisting(BACKEND);
+      await t.env.waitForPanel();
+    };
+    await withRecovery(t, { step: "the modl server is started again", restore, timeoutMs: 420_000 }, async (recovery) => outageAndRecovery(t, recovery));
 
     await t.step("players can join after recovery", async () => {
       const bot = await t.bot(t.playerName("Back"));

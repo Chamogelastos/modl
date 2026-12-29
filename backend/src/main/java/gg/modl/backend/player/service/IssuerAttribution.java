@@ -2,7 +2,7 @@ package gg.modl.backend.player.service;
 
 import gg.modl.backend.log.service.AuditActor;
 import gg.modl.backend.player.data.punishment.PunishmentIssuerKind;
-import java.util.Locale;
+import gg.modl.backend.staff.data.StaffNameKey;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -33,11 +33,7 @@ public record IssuerAttribution(PunishmentIssuerKind kind, String name) {
     }
 
     public String key() {
-        return kind + ":" + name.toLowerCase(Locale.ROOT);
-    }
-
-    public boolean isStaffNamed(String username) {
-        return kind == PunishmentIssuerKind.STAFF && name.equalsIgnoreCase(username);
+        return kind + ":" + StaffNameKey.of(name);
     }
 
     private static IssuerAttribution staff(String name) {

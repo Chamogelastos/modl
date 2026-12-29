@@ -1,10 +1,10 @@
 package gg.modl.backend.player.service;
 
+import gg.modl.backend.player.data.punishment.MuteStanding;
 import gg.modl.backend.support.TestServers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -13,10 +13,10 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import gg.modl.backend.instance.PublicUrls;
-import gg.modl.backend.player.PlayerService;
 import gg.modl.backend.player.data.NoteEntry;
 import gg.modl.backend.player.data.Player;
 import gg.modl.backend.player.data.PlayerNoteKind;
@@ -30,8 +30,10 @@ import gg.modl.backend.player.dto.response.CreateNoteResult;
 import gg.modl.backend.player.dto.response.PaginatedNotesResult;
 import gg.modl.backend.player.dto.response.PaginatedPunishmentsResult;
 import gg.modl.backend.player.dto.response.PardonResult;
+import gg.modl.backend.player.dto.response.PlayerNoteView;
+import gg.modl.backend.player.dto.response.PunishmentStanding;
 import gg.modl.backend.player.dto.response.PunishmentView;
-import gg.modl.backend.player.repository.PlayerNotification;
+import gg.modl.backend.player.data.PlayerNotification;
 import gg.modl.backend.player.repository.PlayerParts;
 import gg.modl.backend.player.repository.PlayerRepository;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
@@ -41,13 +43,16 @@ import gg.modl.backend.server.data.Server;
 import gg.modl.backend.storage.ObjectStorage;
 import gg.modl.backend.storage.service.StoredMediaLinks;
 import gg.modl.backend.settings.service.PunishmentTypeService;
+import gg.modl.backend.support.ImmediateUnitOfWork;
 import gg.modl.backend.support.MutableClock;
-import gg.modl.backend.ticket.repository.TicketRepository;
+import gg.modl.backend.ticket.service.MinecraftTicketService;
+import gg.modl.proto.fixtures.NoticeFields;
 import gg.modl.proto.modl.v1.PanelResource;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,7 +74,7 @@ class MinecraftPlayerServiceTest {
     private PlayerRepository playerRepository;
 
     @Mock
-    private TicketRepository ticketRepository;
+    private MinecraftTicketService minecraftTicketService;
 
     @Mock
     private PlayerStatusCalculator statusCalculator;
@@ -92,25 +97,28 @@ class MinecraftPlayerServiceTest {
     @Mock
     private RealtimeEventPublisher realtimeEventPublisher;
 
-    private final DirectUnitOfWork unitOfWork = new DirectUnitOfWork();
+    private final ImmediateUnitOfWork unitOfWork = new ImmediateUnitOfWork();
 
     private MinecraftPlayerService minecraftPlayerService;
 
     @BeforeEach
     void setUp() {
+        PlayerNotes playerNotes = new PlayerNotes(playerRepository, unitOfWork, realtimeEventPublisher);
         minecraftPlayerService = new MinecraftPlayerService(
             playerService,
             playerRepository,
-            ticketRepository,
+            minecraftTicketService,
             statusCalculator,
             punishmentTypeService,
             punishmentLifecycleService,
             issuerNameResolver,
             issuerAuthorizer,
             new MutableClock(NOW),
-            new MinecraftPunishmentViews(new PunishmentAccountState(statusCalculator),
-                new MinecraftEvidenceLinks(new StoredMediaLinks(mock(ObjectStorage.class)), publicUrls)),
-            new PlayerWarnings(playerRepository, unitOfWork, issuerNameResolver, realtimeEventPublisher, new SyncProtoFactory(), new MutableClock(NOW)),
+            new MinecraftPunishmentViews(statusCalculator,
+                new MinecraftEvidenceLinks(new StoredMediaLinks(mock(ObjectStorage.class)), publicUrls), TestMuteChannelRules.enforcing(statusCalculator)),
+            playerNotes,
+            new PlayerWarnings(playerRepository, playerNotes, unitOfWork, issuerNameResolver, realtimeEventPublisher, new SyncProtoFactory(),
+                new PlayerNotificationLinks(publicUrls), new MutableClock(NOW)),
             new PlayerPresence(unitOfWork, playerRepository, realtimeEventPublisher)
         );
     }
@@ -122,7 +130,7 @@ class MinecraftPlayerServiceTest {
         when(playerRepository.findByMinecraftUuid(player.getMinecraftUuid().toString())).thenReturn(Optional.of(player));
         when(issuerNameResolver.resolve(null, "Console", server)).thenReturn("Console");
         doAnswer(invocation -> {
-            assertTrue(unitOfWork.inWrite());
+            assertTrue(unitOfWork.insideWrite());
             assertTrue(mockingDetails(realtimeEventPublisher).getInvocations().isEmpty());
             return null;
         }).when(playerRepository).addNotification(eq("player-id"), any());
@@ -133,15 +141,17 @@ class MinecraftPlayerServiceTest {
         ArgumentCaptor<PlayerNotification> stored = ArgumentCaptor.forClass(PlayerNotification.class);
         verify(playerRepository).addNotification(eq("player-id"), stored.capture());
         PlayerNotification notice = stored.getValue();
-        assertEquals(PlayerWarnings.NOTIFICATION_TYPE, notice.payload().get("type"));
-        assertEquals(notice.id(), notice.payload().get("id"));
-        assertEquals(player.getMinecraftUuid().toString(), notice.payload().get("targetPlayerUuid"));
-        assertEquals(Map.of(PlayerWarnings.ISSUER, "Console", PlayerWarnings.REASON, "spam"), notice.payload().get("data"));
+        assertEquals(PlayerWarnings.NOTIFICATION_TYPE, notice.type());
+        assertEquals(Map.of(PlayerWarnings.ISSUER, "Console", PlayerWarnings.REASON, "spam"), notice.data());
+        assertEquals(Set.copyOf(NoticeFields.playerNotification(PlayerWarnings.NOTIFICATION_TYPE)), notice.data().keySet());
         assertEquals(NOW, notice.createdAt());
-        assertEquals(1, unitOfWork.committedWrites());
+        assertEquals(1, unitOfWork.writes());
+        verify(realtimeEventPublisher).invalidatePanel(
+            server, PanelResource.PANEL_RESOURCE_PLAYERS, player.getMinecraftUuid().toString());
         verify(realtimeEventPublisher).pushPlayerNotifications(eq(server), argThat(pushed -> pushed.size() == 1
             && pushed.getFirst().getId().equals(notice.id())
             && pushed.getFirst().getType().equals(PlayerWarnings.NOTIFICATION_TYPE)
+            && pushed.getFirst().getTargetPlayerUuid().equals(player.getMinecraftUuid().toString())
             && pushed.getFirst().getData().getFieldsMap().get(PlayerWarnings.REASON).getStringValue().equals("spam")));
     }
 
@@ -156,12 +166,11 @@ class MinecraftPlayerServiceTest {
             "Spoofed", MinecraftIssuer.of("staff-1", false));
 
         verify(playerRepository).addNotification(eq("player-id"),
-            argThat(notice -> notice.payload().get("data") instanceof Map<?, ?> data
-                && "Moderator".equals(data.get(PlayerWarnings.ISSUER))));
+            argThat(notice -> "Moderator".equals(notice.data().get(PlayerWarnings.ISSUER))));
     }
 
     @Test
-    void aNoteKeepsNoNotificationForThePlayer() {
+    void aNoteRefreshesThePlayerWindowAndNotifiesNobody() {
         Server server = TestServers.server("server", "admin@example.com");
         Player player = Player.builder().id("player-id").minecraftUuid(UUID.randomUUID()).build();
         when(playerRepository.findByMinecraftUuid(player.getMinecraftUuid().toString())).thenReturn(Optional.of(player));
@@ -170,7 +179,9 @@ class MinecraftPlayerServiceTest {
             server, player.getMinecraftUuid().toString(), PlayerNoteKind.NOTE, "spam", "Console", CONSOLE);
 
         verify(playerRepository, never()).addNotification(any(), any());
-        verifyNoInteractions(realtimeEventPublisher);
+        verify(realtimeEventPublisher).invalidatePanel(
+            server, PanelResource.PANEL_RESOURCE_PLAYERS, player.getMinecraftUuid().toString());
+        verifyNoMoreInteractions(realtimeEventPublisher);
     }
 
     @Test
@@ -241,13 +252,13 @@ class MinecraftPlayerServiceTest {
     }
 
     @Test
-    void getPlayerReportsLowercasesUuidBeforeQueryingTicketRepository() {
+    void playerReportsComeFromTheSameReportListingAsTheReportsRoute() {
         Server server = TestServers.server("server", "admin@example.com");
-        when(ticketRepository.findReportedPlayerTickets(any(), anyInt())).thenReturn(List.of());
+        when(minecraftTicketService.reportsAgainst(NORMALISED, 50)).thenReturn(List.of());
 
-        minecraftPlayerService.getPlayerReports(server, "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE");
+        minecraftPlayerService.getPlayerReports(server, NORMALISED);
 
-        verify(ticketRepository).findReportedPlayerTickets(NORMALISED, 50);
+        verify(minecraftTicketService).reportsAgainst(NORMALISED, 50);
     }
 
     @Test
@@ -270,7 +281,7 @@ class MinecraftPlayerServiceTest {
             "modification", PunishmentModificationType.ROLLBACK.name(), NOW, "Admin", null, "", null, null, null));
         Player player = Player.builder().id("player-id").minecraftUuid(UUID.fromString(NORMALISED))
             .punishments(List.of(rolledBack)).build();
-        when(playerService.findBestByUsername(server, "Steve", PlayerParts.PUNISHMENTS)).thenReturn(Optional.of(player));
+        when(playerService.findBestByUsername("Steve", PlayerParts.PUNISHMENTS)).thenReturn(Optional.of(player));
 
         PardonResult result = minecraftPlayerService.pardonPlayer(server, "Steve", null, "Mod", CONSOLE, null);
 
@@ -308,10 +319,9 @@ class MinecraftPlayerServiceTest {
 
         List<PunishmentView> views = ((PaginatedPunishmentsResult.Found) result).punishments();
         assertEquals(List.of("running", "expired"), views.stream().map(PunishmentView::id).toList());
-        assertEquals(true, views.get(0).data().get(PunishmentAccountState.ACTIVE_DATA_KEY));
-        assertEquals(runsUntil.toEpochMilli(), views.get(0).data().get(PunishmentAccountState.EXPIRES_DATA_KEY));
-        assertEquals(false, views.get(1).data().get(PunishmentAccountState.ACTIVE_DATA_KEY));
-        assertEquals(expiredAt.toEpochMilli(), views.get(1).data().get(PunishmentAccountState.EXPIRES_DATA_KEY));
+        assertEquals(new PunishmentStanding(true, runsUntil, false, MuteStanding.NONE), views.get(0).standing());
+        assertEquals(new PunishmentStanding(false, expiredAt, false, MuteStanding.NONE), views.get(1).standing());
+        assertEquals(runsUntil.toEpochMilli(), views.get(0).releasedData().get("expires"));
     }
 
     @Test
@@ -329,9 +339,8 @@ class MinecraftPlayerServiceTest {
             (PaginatedNotesResult.Found) minecraftPlayerService.getPlayerNotes(server, NORMALISED, 2, 2);
 
         assertEquals(3, found.totalCount());
-        assertEquals(List.of("oldest"), found.notes().stream().map(note -> note.get("id")).toList());
-        assertEquals("Admin", found.notes().getFirst().get("issuerName"));
-        assertEquals("staff-1", found.notes().getFirst().get("issuerId"));
+        assertEquals(List.of(new PlayerNoteView("oldest", "oldest", NOW.minusSeconds(120), "Admin", "staff-1",
+            PlayerNoteKind.WARNING)), found.notes());
     }
 
     private static NoteEntry staffNote(String id, Instant date) {

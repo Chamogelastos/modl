@@ -1,5 +1,6 @@
-import { AIR_NAME, type BlockState } from './BlockState.ts';
-import { atLeast, parseVersion } from './MinecraftVersion.ts';
+import { crc32 } from '../../lib/crc32.ts';
+import { AIR_NAME, type BlockState, isAirName } from './BlockState.ts';
+import { atLeast, isPreFlattening, parseVersion } from './MinecraftVersion.ts';
 import { StatePalette } from './StatePalette.ts';
 import { UNKNOWN_BLOCK, legacyBlockState } from './legacyBlockIds.ts';
 import {
@@ -14,7 +15,7 @@ import {
   type ReplaySection,
 } from './ReplayModel.ts';
 import { MAX_BLOCK_STATES, MAX_EVENTS, MAX_SECTIONS } from './ReplayLimits.ts';
-import { SectionBudget, type SectionStates, blockSectionKey, localIndex, requireBlock, statesHolding } from './WorldLayout.ts';
+import { SectionBudget, type SectionStates, blockSectionKey, localIndex, requireBlock, sectionOf, statesHolding } from './WorldLayout.ts';
 
 const MAX_SNAPSHOT_BLOCKS = 16_000_000;
 const PLAYER_ID_BASE = 2_000_000_000;
@@ -79,7 +80,7 @@ class Reader {
   }
 
   skipTo(end: number): void {
-    if (this.offset > end || end > this.bytes.byteLength) throw new ReplayFormatError('v4 record length does not match its contents');
+    if (this.offset > end || end > this.bytes.byteLength) throw new ReplayFormatError('legacyRecordLength');
     this.offset = end;
   }
 
@@ -88,7 +89,7 @@ class Reader {
   }
 
   private need(count: number): void {
-    if (count < 0 || this.offset + count > this.bytes.byteLength) throw new ReplayFormatError('truncated v4 replay');
+    if (count < 0 || this.offset + count > this.bytes.byteLength) throw new ReplayFormatError('legacyTruncated');
   }
 
   u8(): number {
@@ -161,8 +162,8 @@ function namespaced(name: string): string {
 }
 
 function itemStack(name: string, count: number, enchanted: boolean): ItemStackData | null {
-  if (name === '' || name.toLowerCase() === 'air') return null;
-  return { item: namespaced(name), count, enchanted, dyeColor: null, customName: null, damage: 0, maxDamage: 0 };
+  if (name === '' || isAirName(name.toLowerCase())) return null;
+  return { item: namespaced(name), count, enchanted, dyeColor: null, damage: 0, maxDamage: 0 };
 }
 
 function inventoryMenuSlot(index: number): number | null {
@@ -183,17 +184,17 @@ function readEnchantments(reader: Reader, present: boolean): boolean {
   return count > 0;
 }
 
-function sectionOf(section: SectionBuilder): ReplaySection {
+function builtSection(section: SectionBuilder): ReplaySection {
   return { x: section.x, y: section.y, z: section.z, states: section.states, skyLight: null, blockLight: null, biomes: null };
 }
 
 export function readReplayV4(bytes: Uint8Array): ParsedReplay {
   const reader = new Reader(bytes);
   for (const byte of REPLAY_MAGIC) {
-    if (reader.u8() !== byte) throw new ReplayFormatError('not a modl replay');
+    if (reader.u8() !== byte) throw new ReplayFormatError('notAReplay');
   }
   const version = reader.u16();
-  if (version < 1 || version > 4) throw new ReplayFormatError(`unsupported replay format ${String(version)}`);
+  if (version < 1 || version > 4) throw new ReplayFormatError('unsupportedFormat');
   const hasEnchantments = version >= 3;
   const hasTlv = version >= 4;
   const readAngle = (): number => (hasTlv ? reader.f32() : (reader.i16() * 360) / 32767);
@@ -204,7 +205,7 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
   reader.i32();
   const radiusBlocks = reader.i32();
   const parsedVersion = parseVersion(minecraftVersion);
-  const legacyIds = !atLeast(parsedVersion, '1.13');
+  const legacyIds = isPreFlattening(parsedVersion);
   const tall = atLeast(parsedVersion, '1.18');
   const minY = tall ? -64 : 0;
   const height = tall ? 384 : 256;
@@ -213,7 +214,7 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
     if (globalId === 0) return 0;
     const decoded: BlockState = legacyIds ? legacyBlockState(globalId) : { name: UNKNOWN_BLOCK, properties: {} };
     const index = palette.intern(decoded);
-    if (palette.states.length > MAX_BLOCK_STATES) throw new ReplayFormatError('block palette too large');
+    if (palette.states.length > MAX_BLOCK_STATES) throw new ReplayFormatError('paletteTooLarge');
     return index;
   };
   const sections = new Map<number, SectionBuilder>();
@@ -223,8 +224,8 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
     const key = blockSectionKey(x, y, z);
     let section = sections.get(key);
     if (section === undefined) {
-      if (sections.size >= MAX_SECTIONS) throw new ReplayFormatError('too many sections');
-      section = { x: x >> 4, y: y >> 4, z: z >> 4, states: null };
+      if (sections.size >= MAX_SECTIONS) throw new ReplayFormatError('tooManySections');
+      section = { x: sectionOf(x), y: sectionOf(y), z: sectionOf(z), states: null };
       sections.set(key, section);
     }
     const states = statesHolding(section.states, state);
@@ -233,7 +234,7 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
     section.states = states;
   };
   const blockCount = reader.i32();
-  if (blockCount < 0 || blockCount > MAX_SNAPSHOT_BLOCKS) throw new ReplayFormatError('invalid snapshot size');
+  if (blockCount < 0 || blockCount > MAX_SNAPSHOT_BLOCKS) throw new ReplayFormatError('legacySnapshotSize');
   for (let index = 0; index < blockCount; index++) {
     const x = reader.i32();
     const y = reader.i16();
@@ -246,7 +247,6 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
   const infos = new Map<string, PlayerInfoData>();
   let targetUuid: string | null = null;
   const playerId = (uuid: string): number => ids.player(uuid);
-  const sneaking = new Map<number, boolean>();
   while (reader.remaining > 0) {
     const type = reader.u8();
     const timeMs = Math.max(0, reader.i32());
@@ -282,7 +282,7 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
         const z = reader.f32();
         const yaw = readAngle();
         const pitch = readAngle();
-        events.push({ kind: 'teleport', timeMs, entityId, x, y, z, yaw, pitch, onGround: true });
+        events.push({ kind: 'teleport', timeMs, entityId, x, y, z, yaw, pitch, headYaw: yaw, onGround: true });
         break;
       }
       case 0x04:
@@ -297,7 +297,7 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
         const yaw = readAngle();
         const pitch = readAngle();
         reader.bytesOf(reader.u16());
-        const info: PlayerInfoData = { uuid, name, skinHash: null, slim: false, gameMode: null, skinPng: infos.get(uuid)?.skinPng ?? null };
+        const info: PlayerInfoData = { uuid, name, skin: infos.get(uuid)?.skin ?? null, slim: false, gameMode: null };
         infos.set(uuid, info);
         events.push({ kind: 'player_info', timeMs, player: info });
         events.push({
@@ -314,7 +314,7 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
         const z = reader.f32();
         const yaw = readAngle();
         const pitch = readAngle();
-        events.push({ kind: 'teleport', timeMs, entityId: playerId(uuid), x, y, z, yaw, pitch, onGround: true });
+        events.push({ kind: 'teleport', timeMs, entityId: playerId(uuid), x, y, z, yaw, pitch, headYaw: yaw, onGround: true });
         break;
       }
       case 0x07:
@@ -326,7 +326,6 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
         if (animation === 0) events.push({ kind: 'animation', timeMs, entityId, animation: 'swing_main' });
         else if (animation === 1) events.push({ kind: 'animation', timeMs, entityId, animation: 'swing_off' });
         else if (animation === 2 || animation === 3) {
-          sneaking.set(entityId, animation === 2);
           events.push({ kind: 'metadata', timeMs, entityId, metadata: { flags: { onFire: false, sneaking: animation === 2, sprinting: false, swimming: false, invisible: false, glowing: false, gliding: false } } });
         } else if (animation === 4) events.push({ kind: 'hurt', timeMs, entityId });
         break;
@@ -395,7 +394,7 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
         const uuid = reader.uuid();
         const png = reader.bytesOf(reader.i32());
         const previous = infos.get(uuid);
-        const info: PlayerInfoData = { uuid, name: previous?.name ?? '', skinHash: null, slim: false, gameMode: null, skinPng: png };
+        const info: PlayerInfoData = { uuid, name: previous?.name ?? '', skin: { kind: 'image', id: `${uuid}:${String(png.byteLength)}:${String(crc32(png))}`, png }, slim: false, gameMode: null };
         infos.set(uuid, info);
         events.push({ kind: 'player_info', timeMs, player: info });
         break;
@@ -416,7 +415,7 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
         break;
     }
     if (hasTlv) reader.skipTo(start + length);
-    if (events.length > MAX_EVENTS) throw new ReplayFormatError('too many events');
+    if (events.length > MAX_EVENTS) throw new ReplayFormatError('tooManyEvents');
   }
   events.sort((left, right) => left.timeMs - right.timeMs);
   const dimension = { world: 0, key: 'minecraft:overworld', minY, height, hasSkyLight: true };
@@ -437,11 +436,10 @@ export function readReplayV4(bytes: Uint8Array): ParsedReplay {
       hardcore: false,
       lightRecorded: false,
       radiusBlocks,
-      truncated: false,
     },
     palette: palette.states,
     biomeKeys: [],
-    worlds: new Map([[0, { dimension, sections: [...sections.values()].map(sectionOf) }]]),
+    worlds: new Map([[0, { dimension, sections: [...sections.values()].map(builtSection) }]]),
     keyframes: [],
     events,
   };

@@ -13,6 +13,7 @@ import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.RootCommandNode;
 import gg.modl.minecraft.core.boot.CoreState;
 import gg.modl.minecraft.core.boot.TestBackendSessions;
+import gg.modl.minecraft.core.command.CommandOrigin;
 import gg.modl.minecraft.api.http.response.PunishmentTypesResponse;
 import gg.modl.minecraft.core.service.ChatMessageCache;
 import gg.modl.minecraft.core.service.sync.SyncService;
@@ -31,6 +32,7 @@ import revxrsal.commands.command.ExecutableCommand;
 import revxrsal.commands.node.ParameterNode;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -59,6 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 class PluginLoaderCommandsTest {
@@ -69,7 +72,7 @@ class PluginLoaderCommandsTest {
     Path dataDirectory;
 
     private final AtomicReference<CoreState> state = new AtomicReference<>(CoreState.STARTING);
-    private final FakeCommandActor console = new FakeCommandActor(null, "CONSOLE");
+    private final FakeCommandActor console = FakeCommandActor.console();
 
     @Test
     void everyRegisteredCommandMergesIntoOneBrigadierTree() {
@@ -184,7 +187,7 @@ class PluginLoaderCommandsTest {
 
             platform.lamp().dispatch(player, "freeze Steve");
 
-            assertEquals(singletonList(loader.getLocaleManager().getMessage("general.no_permission")), player.messages());
+            assertEquals(singletonList(loader.getLocaleManager().text("general.no_permission").legacyText()), player.messages());
             assertEquals(Collections.emptyList(), lookups.names);
         });
     }
@@ -202,7 +205,7 @@ class PluginLoaderCommandsTest {
 
             platform.lamp().dispatch(reporter, "report Steve");
 
-            assertEquals(singletonList(loader.getLocaleManager().getMessage("messages.player_not_online")),
+            assertEquals(singletonList(loader.getLocaleManager().text("messages.player_not_online").legacyText()),
                     reporter.messages());
             assertEquals(Collections.emptyList(), lookups.names);
         });
@@ -262,7 +265,7 @@ class PluginLoaderCommandsTest {
             loader.connect(TestBackendSessions.unreachable(), services -> { });
 
             assertEquals("https://panel.example.test", loader.getPanelUrl().get());
-            assertDoesNotThrow(loader::getHttpClient);
+            assertDoesNotThrow(() -> loader.getHttpClientHolder().getClient());
         });
     }
 
@@ -277,12 +280,41 @@ class PluginLoaderCommandsTest {
             verify(syncService, atLeastOnce()).addPunishmentTypesListener(listeners.capture());
             List<PunishmentTypesResponse.PunishmentTypeData> refreshed = singletonList(
                     new PunishmentTypesResponse.PunishmentTypeData("Chat Abuse", "GAMEPLAY", "", "", null, null,
-                            null, null, null, null, null, null, 12, 12, true));
+                            null, null, null, null, null, null, 12, 12, true, null));
 
             for (SyncService.PunishmentTypesRefreshListener listener : listeners.getAllValues())
                 listener.onPunishmentTypesRefreshed(refreshed);
 
-            assertEquals(refreshed, loader.getCache().getPunishmentTypes());
+            assertEquals(refreshed, loader.getPunishmentTypeCacheManager().types());
+        });
+    }
+
+    @Test
+    void aConfigurationReloadAsksForThePunishmentTypesAgainOnceTheServerIsKnown() {
+        withLoader(loader -> {
+            loader.connect(TestBackendSessions.unreachable(), services -> { });
+            SyncService syncService = mock(SyncService.class);
+            loader.loadServerState(syncService);
+
+            PluginServices.configurationReload().reload(console::reply).join();
+
+            verify(syncService, times(2)).refreshPunishmentTypesNow();
+        });
+    }
+
+    @Test
+    void theTargetCommandAndTheMessagesFollowTheConfiguredNames() throws IOException {
+        TempConfigs.write(dataDirectory.resolve("config.yml"),
+                "commands:",
+                "  target: \"follow|target\"",
+                "  modl: \"panel\"");
+        TempConfigs.write(Files.createDirectories(dataDirectory.resolve("locale")).resolve("en_US.yml"),
+                "general:",
+                "  no_permission: \"Ask in /{command_modl} or /{command_pardon}\"");
+
+        withLoader(loader -> {
+            assertEquals("follow", loader.targetCommand());
+            assertEquals("Ask in /panel or /pardon", loader.getLocaleManager().text("general.no_permission").plainText());
         });
     }
 
@@ -320,6 +352,62 @@ class PluginLoaderCommandsTest {
             assertEquals("/vault [REDACTED]", capturedCommand(loader, "/vault 9876"));
             assertEquals("/panel link [REDACTED]", capturedCommand(loader, "/panel link ABCD-1234"));
         });
+    }
+
+    @Test
+    void commandBlocksAndExecuteAsFollowTheirSwitchesThroughTheConfigurationReload() {
+        Path config = dataDirectory.resolve("config.yml");
+        FakePlatform platform = new FakePlatform();
+        state.set(CoreState.RUNNING);
+
+        withLoader(platform, loader -> {
+            String helpFooter = loader.getLocaleManager().text("help.version_footer", mapOf("command", "modl")).legacyText();
+            FakeCommandActor blockedBlock = commandBlock();
+            FakeCommandActor blockedExecuteAs = executedAsByConsole();
+            platform.lamp().dispatch(blockedBlock, "modl");
+            platform.lamp().dispatch(blockedExecuteAs, "modl");
+
+            assertTrue(blockedBlock.messages().contains(loader.getLocaleManager().text("command_sources.command_blocks_off").legacyText()),
+                    blockedBlock.messages().toString());
+            assertTrue(blockedExecuteAs.messages().contains(loader.getLocaleManager().text("command_sources.execute_as_off").legacyText()),
+                    blockedExecuteAs.messages().toString());
+
+            assertDoesNotThrow(() -> TempConfigs.write(config,
+                    "command_sources:", "  command_blocks: true", "  execute_as: true"));
+            PluginServices.configurationReload().reload(console::reply).join();
+            FakeCommandActor allowedBlock = commandBlock();
+            FakeCommandActor allowedExecuteAs = executedAsByConsole();
+            platform.lamp().dispatch(allowedBlock, "modl");
+            platform.lamp().dispatch(allowedExecuteAs, "modl");
+
+            assertTrue(allowedBlock.messages().contains(helpFooter), allowedBlock.messages().toString());
+            assertTrue(allowedExecuteAs.messages().contains(helpFooter), allowedExecuteAs.messages().toString());
+        });
+    }
+
+    @Test
+    void aPlatformCommandBlockLimitationIsWarnedOnlyWhileCommandBlocksAreOn() {
+        Path config = dataDirectory.resolve("config.yml");
+        String limitation = "command block targets cannot be read";
+        FakePlatform platform = new FakePlatform().withCommandBlockLimitation(limitation);
+        state.set(CoreState.RUNNING);
+
+        withLoader(platform, loader -> {
+            assertFalse(platform.recordingLogger().warnings().contains(limitation), platform.recordingLogger().warnings().toString());
+
+            assertDoesNotThrow(() -> TempConfigs.write(config, "command_sources:", "  command_blocks: true"));
+            PluginServices.configurationReload().reload(console::reply).join();
+
+            assertTrue(platform.recordingLogger().warnings().contains(limitation), platform.recordingLogger().warnings().toString());
+        });
+    }
+
+    private static FakeCommandActor commandBlock() {
+        return new FakeCommandActor(CommandOrigin.commandBlock(), "@");
+    }
+
+    private static FakeCommandActor executedAsByConsole() {
+        return new FakeCommandActor(CommandOrigin.executedAs(CommandOrigin.serverConsole(), UUID.randomUUID()), "Player");
     }
 
     private static final class PendingLookups extends FakeModlHttpClient {

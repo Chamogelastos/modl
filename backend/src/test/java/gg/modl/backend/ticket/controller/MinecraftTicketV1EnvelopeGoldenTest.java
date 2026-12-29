@@ -7,9 +7,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import gg.modl.backend.ai.service.AITicketAnalysisService;
 import gg.modl.backend.infrastructure.rest.RequestAttribute;
 import gg.modl.backend.server.data.Server;
+import gg.modl.backend.serverkey.service.MemberRequestPolicy;
 import gg.modl.backend.support.ApplicationJson;
 import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.dto.request.DismissReportRequest;
@@ -23,8 +23,6 @@ import gg.modl.backend.ticket.dto.response.MinecraftV1Response;
 import gg.modl.backend.ticket.repository.ListedTicket;
 import gg.modl.backend.ticket.repository.ThreadDigest;
 import gg.modl.backend.ticket.service.MinecraftTicketService;
-import gg.modl.backend.replay.repository.ReplayRepository;
-import gg.modl.backend.serverkey.service.MemberRequestPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.List;
@@ -38,7 +36,6 @@ class MinecraftTicketV1EnvelopeGoldenTest {
 
 
     private MinecraftTicketService ticketService;
-    private AITicketAnalysisService aiService;
     private MinecraftTicketsController ticketsController;
     private MinecraftReportsController reportsController;
     private HttpServletRequest request;
@@ -46,8 +43,7 @@ class MinecraftTicketV1EnvelopeGoldenTest {
     @BeforeEach
     void setUp() {
         ticketService = mock(MinecraftTicketService.class);
-        aiService = mock(AITicketAnalysisService.class);
-        ticketsController = new MinecraftTicketsController(ticketService, aiService, new MemberRequestPolicy(mock(ReplayRepository.class)));
+        ticketsController = new MinecraftTicketsController(ticketService, new MemberRequestPolicy());
         reportsController = new MinecraftReportsController(ticketService);
         request = mock(HttpServletRequest.class);
         when(request.getAttribute(RequestAttribute.SERVER)).thenReturn(mock(Server.class));
@@ -59,7 +55,7 @@ class MinecraftTicketV1EnvelopeGoldenTest {
         when(ticket.getId()).thenReturn("ticket-1");
         MinecraftCreateTicketRequest createRequest = mock(MinecraftCreateTicketRequest.class);
         when(createRequest.type()).thenReturn("bug");
-        when(ticketService.createMinecraftTicket(any(), eq(createRequest))).thenReturn(ticket);
+        when(ticketService.createMinecraftTicket(any(), eq(createRequest), eq(List.of()), any())).thenReturn(ticket);
 
         ResponseEntity<MinecraftV1Response> response = ticketsController.createTicket(createRequest, request);
 
@@ -73,7 +69,7 @@ class MinecraftTicketV1EnvelopeGoldenTest {
         when(ticket.getId()).thenReturn("ticket-1");
         MinecraftCreateTicketRequest createRequest = mock(MinecraftCreateTicketRequest.class);
         when(createRequest.type()).thenReturn("bug");
-        when(ticketService.createMinecraftTicket(any(), eq(createRequest))).thenReturn(ticket);
+        when(ticketService.createMinecraftTicket(any(), eq(createRequest), eq(List.of()), any())).thenReturn(ticket);
         when(ticketService.publicUrl(ticket)).thenReturn("https://panel.example.com/ticket/ticket-1?key=k");
 
         ResponseEntity<MinecraftV1Response> response = ticketsController.createTicket(createRequest, request);
@@ -199,7 +195,7 @@ class MinecraftTicketV1EnvelopeGoldenTest {
 
     @Test
     void getAllReportsRendersEmptyReportsEnvelope() throws Exception {
-        when(ticketService.getMinecraftReports(any(), any(), anyInt())).thenReturn(List.of());
+        when(ticketService.getMinecraftReports(any(), any(), any(), anyInt())).thenReturn(List.of());
 
         ResponseEntity<MinecraftV1Response> response = reportsController.getAllReports("open", 50, request);
 
@@ -232,7 +228,7 @@ class MinecraftTicketV1EnvelopeGoldenTest {
 
     @Test
     void getPlayerReportsRendersEmptyReportsEnvelope() throws Exception {
-        when(ticketService.getMinecraftReportsForPlayer(any(), any(), any(), anyInt())).thenReturn(List.of());
+        when(ticketService.getMinecraftReportsForPlayer(any(), any(), any(), any(), anyInt())).thenReturn(List.of());
 
         ResponseEntity<MinecraftV1Response> response = reportsController.getPlayerReports("uuid", "all", 50, request);
 

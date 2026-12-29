@@ -2,12 +2,16 @@ package gg.modl.backend.database;
 
 import static gg.modl.backend.database.jooq.Tables.AUDIT_LOGS;
 import static gg.modl.backend.database.jooq.Tables.CHAT_LOGS;
+import static gg.modl.backend.database.jooq.Tables.COMMAND_LOGS;
+import static gg.modl.backend.database.jooq.Tables.LIVE_OUTCOMES;
+import static gg.modl.backend.database.jooq.Tables.VOICE_LOGS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import gg.modl.backend.database.jooq.tables.records.AuditLogsRecord;
 import gg.modl.backend.database.jooq.tables.records.ChatLogsRecord;
+import gg.modl.backend.database.jooq.tables.records.VoiceLogsRecord;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.SqlContractTest;
@@ -18,6 +22,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class SequencerContractTest {
@@ -56,6 +62,25 @@ class SequencerContractTest {
     }
 
     @SqlContractTest
+    void aRestartSeedsAboveAStoredIdOfEveryLog(DialectTarget target) {
+        SqlDatabaseProperties sameDatabase = TestDialects.freshDatabase(target);
+        long storedId = Sequencer.floorAt(KernelRows.NOW.plus(Duration.ofDays(30)));
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory, sameDatabase, WriteAttemptHook.NONE)) {
+            KernelRows.insert(database, new VoiceLogsRecord(storedId, "p1", "Steve", "lobby", "TEXT", KernelRows.NOW, KernelRows.NOW,
+                "from the future", null));
+        }
+
+        try (SqlTestDatabase restarted = SqlTestDatabase.start(target, dataDirectory, sameDatabase, WriteAttemptHook.NONE)) {
+            assertTrue(restarted.sequencer().next() > storedId);
+        }
+    }
+
+    @Test
+    void everyTableWithANumberedPrimaryKeyIsSequenced() {
+        assertEquals(Set.of(AUDIT_LOGS, CHAT_LOGS, COMMAND_LOGS, LIVE_OUTCOMES, VOICE_LOGS), Set.copyOf(Sequencer.sequencedTables()));
+    }
+
+    @SqlContractTest
     void aRetentionCutNeverSelectsARowCreatedAtOrAfterTheCutoff(DialectTarget target) {
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             Instant cutoff = KernelRows.NOW.plus(Duration.ofHours(2));
@@ -80,6 +105,6 @@ class SequencerContractTest {
     }
 
     private static ChatLogsRecord chatLineNow(SqlTestDatabase database, int line) {
-        return new ChatLogsRecord(database.sequencer().next(), "p1", "Steve", "line " + line, "lobby", database.clock().instant());
+        return new ChatLogsRecord(database.sequencer().next(), "p1", "Steve", "line " + line, "lobby", database.clock().instant(), false, null);
     }
 }

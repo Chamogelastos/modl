@@ -1,5 +1,6 @@
 package gg.modl.minecraft.replay.recording;
 
+import gg.modl.minecraft.replay.format.ReplayLimits;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
@@ -67,6 +68,19 @@ final class DecodedColumn {
         return retained;
     }
 
+    DecodedColumn copyOfBlocks() {
+        DecodedColumn copy = new DecodedColumn(chunkX, chunkZ, minSection, sectionCount);
+        for (DecodedSection section : sections.values()) {
+            int[] states = section.getStates();
+            if (states != null) copy.put(new DecodedSection(section.getSectionY(), states.clone()));
+        }
+        return copy;
+    }
+
+    Set<Integer> sectionYs() {
+        return sections.keySet();
+    }
+
     Collection<DecodedSection> sections() {
         return sections.values();
     }
@@ -78,6 +92,6 @@ final class DecodedColumn {
     void set(int x, int y, int z, int state) {
         int sectionY = y >> 4;
         if (!holdsSection(sectionY)) return;
-        sectionOrAir(sectionY).set(DecodedSection.index(x & 15, y & 15, z & 15), state);
+        sectionOrAir(sectionY).set(ReplayLimits.sectionBlock(x & 15, y & 15, z & 15), state);
     }
 }

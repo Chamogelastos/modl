@@ -23,6 +23,7 @@ import gg.modl.minecraft.core.impl.menus.base.MenuChrome;
 import gg.modl.minecraft.core.locale.LocaleManager;
 import gg.modl.minecraft.core.staff.action.AuthorizedStaff;
 import gg.modl.minecraft.core.staff.action.StaffRequirements;
+import gg.modl.minecraft.core.text.ChatText;
 import gg.modl.minecraft.core.util.ApiFailures;
 import gg.modl.minecraft.core.util.TimeUtil;
 
@@ -48,13 +49,13 @@ public final class PunishmentModificationActions {
     private final String viewerName;
     private final UUID targetUuid;
     private final Punishment punishment;
-    private final Consumer<String> sendMessage;
+    private final Consumer<ChatText> sendMessage;
     private final Consumer<Click> refreshMenu;
     private final Consumer<CirrusPlayerWrapper> displayMenu;
 
     public PunishmentModificationActions(Platform platform, ModlHttpClient httpClient,
                                           UUID viewerUuid, String viewerName, UUID targetUuid,
-                                          Punishment punishment, Consumer<String> sendMessage,
+                                          Punishment punishment, Consumer<ChatText> sendMessage,
                                           Consumer<Click> refreshMenu, Consumer<CirrusPlayerWrapper> displayMenu) {
         this.platform = platform;
         this.httpClient = httpClient;
@@ -77,18 +78,20 @@ public final class PunishmentModificationActions {
         registrar.accept("linkedTickets", click -> handleLinkedTickets(click, chrome, target, reopenMenu));
         registrar.accept("toggleStatWipe", this::handleToggleStatWipe);
         registrar.accept("toggleAltBlock", this::handleToggleAltBlock);
+        registrar.accept("toggleVoiceMute", this::handleToggleVoiceMute);
     }
 
-    private static String text(String key) {
-        return PluginServices.locale().getMessage(key);
+    private static ChatText text(String key) {
+        return PluginServices.locale().text(key);
     }
 
-    private static String error(String key, Throwable throwable) {
+    private static ChatText error(String key, Throwable throwable) {
         return ApiFailures.describe(PluginServices.locale(), key, throwable);
     }
 
     private static boolean isPermanentKeyword(String input) {
-        return input.equalsIgnoreCase(PERMANENT_KEYWORD) || input.equalsIgnoreCase("permanent");
+        String typed = input.trim();
+        return typed.equalsIgnoreCase(PERMANENT_KEYWORD) || typed.equalsIgnoreCase("permanent");
     }
 
     public void handleAddNote(Click click) {
@@ -122,17 +125,17 @@ public final class PunishmentModificationActions {
                 return;
             }
 
-            sendMessage.accept("");
+            sendMessage.accept(ChatText.empty());
             LocaleManager locale = PluginServices.locale();
-            sendMessage.accept(locale.getMessage(KEY + "evidence.chat_header", mapOf("id", String.valueOf(punishment.getId()))));
+            sendMessage.accept(locale.text(KEY + "evidence.chat_header", mapOf("id", String.valueOf(punishment.getId()))));
             for (int i = 0; i < evidenceList.size(); i++) {
                 Evidence ev = evidenceList.get(i);
-                sendMessage.accept(locale.getMessageWithRawValues(KEY + "evidence.chat_entry",
+                sendMessage.accept(locale.text(KEY + "evidence.chat_entry",
                         mapOf("index", String.valueOf(i + 1), "evidence", String.valueOf(ev.getDisplayText()))));
-                sendMessage.accept(locale.getMessage(KEY + "evidence.chat_added_by",
+                sendMessage.accept(locale.text(KEY + "evidence.chat_added_by",
                         mapOf("uploader", String.valueOf(ev.getUploadedBy()), "date", MenuItems.formatDate(ev.getUploadedAt()))));
             }
-            sendMessage.accept("");
+            sendMessage.accept(ChatText.empty());
             return;
         }
 
@@ -182,7 +185,7 @@ public final class PunishmentModificationActions {
 
     public void handleChangeDuration(Click click) {
         viewer.promptFromMenu(click, StaffRequirements.CHANGE_PUNISHMENT_DURATION,
-                PluginServices.locale().getMessage(KEY + "duration.prompt", mapOf("permanent_keyword", PERMANENT_KEYWORD)),
+                PluginServices.locale().text(KEY + "duration.prompt", mapOf("permanent_keyword", PERMANENT_KEYWORD)),
                 (issuer, input) -> {
                     boolean permanent = isPermanentKeyword(input);
                     long typedDuration = permanent ? TimeUtil.NO_DURATION : TimeUtil.getDuration(input.trim());
@@ -204,8 +207,6 @@ public final class PunishmentModificationActions {
 
                     httpClient.changePunishmentDuration(request).thenAccept(v -> {
                         sendMessage.accept(text(KEY + "duration.changed"));
-                        long changedAt = System.currentTimeMillis();
-                        updateTargetProfile(profile -> profile.changePunishmentDuration(punishment.getId(), durationMs, changedAt));
                         refreshMenu.accept(click);
                     }).exceptionally(e -> {
                         sendMessage.accept(error(KEY + "duration.failed", e));
@@ -254,6 +255,25 @@ public final class PunishmentModificationActions {
             refreshMenu.accept(click);
         }).exceptionally(e -> {
             sendMessage.accept(error(KEY + "alt_block.failed", e));
+            return null;
+        });
+    }
+
+    public void handleToggleVoiceMute(Click click) {
+        viewer.authorizeAs(StaffRequirements.CHANGE_PUNISHMENT_OPTIONS).ifPresent(issuer -> toggleVoiceMute(click, issuer));
+    }
+
+    private void toggleVoiceMute(Click click, AuthorizedStaff issuer) {
+        boolean currentStatus = Boolean.TRUE.equals(punishment.getVoiceChoice());
+
+        TogglePunishmentOptionRequest request = new TogglePunishmentOptionRequest(
+                punishment.getId(), viewerName, issuer.actionIssuer(), "VOICE", !currentStatus);
+
+        httpClient.togglePunishmentOption(request).thenAccept(v -> {
+            sendMessage.accept(text(KEY + (currentStatus ? "voice_mute.disabled" : "voice_mute.enabled")));
+            refreshMenu.accept(click);
+        }).exceptionally(e -> {
+            sendMessage.accept(error(KEY + "voice_mute.failed", e));
             return null;
         });
     }

@@ -1,9 +1,9 @@
 package gg.modl.minecraft.replay.recording;
 
 import com.github.retrooper.packetevents.event.PacketSendEvent;
+import gg.modl.evidence.budget.EvidenceShare;
 import org.jspecify.annotations.Nullable;
 
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.DataFormatException;
 
@@ -13,11 +13,11 @@ final class ChunkIngest {
 
     private final AtomicLong pendingBytes = new AtomicLong();
     private final DecodeFailures failures;
-    private final MemoryBudget budget;
+    private final EvidenceShare budget;
     private final DeflaterPool deflaters;
     private final boolean fullChunkFlag;
 
-    ChunkIngest(DecodeFailures failures, MemoryBudget budget, DeflaterPool deflaters, boolean fullChunkFlag) {
+    ChunkIngest(DecodeFailures failures, EvidenceShare budget, DeflaterPool deflaters, boolean fullChunkFlag) {
         this.failures = failures;
         this.budget = budget;
         this.deflaters = deflaters;
@@ -25,9 +25,9 @@ final class ChunkIngest {
     }
 
     void chunk(PacketSendEvent event, Recording recording, long time, int kind) {
-        int segment = placedSegment(recording);
+        int segment = recording.currentSegment();
         if (segment < 0) return;
-        byte[] raw = copy(event, recording);
+        byte[] raw = copy(event);
         if (raw == null) return;
         submit(recording, raw.length, () -> {
             RawPacket packet = RawPacket.compress(kind, raw, deflaters);
@@ -47,9 +47,9 @@ final class ChunkIngest {
     }
 
     void light(PacketSendEvent event, Recording recording, long time) {
-        int segment = placedSegment(recording);
+        int segment = recording.currentSegment();
         if (segment < 0) return;
-        byte[] raw = copy(event, recording);
+        byte[] raw = copy(event);
         if (raw == null) return;
         submit(recording, raw.length, () -> {
             VarIntCursor cursor = new VarIntCursor(raw);
@@ -65,23 +65,19 @@ final class ChunkIngest {
         submit(recording, 0, () -> recording.unloadChunk(chunkX, chunkZ, segment, time));
     }
 
+    void unloadAll(Recording recording, long time) {
+        int segment = recording.currentSegment();
+        if (segment < 0) return;
+        submit(recording, 0, () -> recording.unloadChunks(segment, time));
+    }
+
     long pendingBytes() {
         return pendingBytes.get();
     }
 
-    private static int placedSegment(Recording recording) {
-        int segment = recording.currentSegment();
-        if (segment < 0) recording.markTruncated();
-        return segment;
-    }
-
-    private byte @Nullable [] copy(PacketSendEvent event, Recording recording) {
+    private byte @Nullable [] copy(PacketSendEvent event) {
         byte[] raw = SentPacketBytes.of(event, MAX_PACKET_BYTES);
-        if (raw == null || pendingBytes.get() + raw.length > maxPendingBytes()) {
-            recording.markTruncated();
-            return null;
-        }
-        return raw;
+        return raw == null || pendingBytes.get() + raw.length > maxPendingBytes() ? null : raw;
     }
 
     private long maxPendingBytes() {
@@ -90,25 +86,21 @@ final class ChunkIngest {
 
     private void submit(Recording recording, int bytes, Task task) {
         pendingBytes.addAndGet(bytes);
-        budget.reserve(bytes);
-        try {
-            recording.serial().execute(() -> {
-                try {
-                    if (!recording.closed()) task.run();
-                } catch (DataFormatException | RuntimeException e) {
-                    failures.record("chunk", e);
-                } finally {
-                    settle(bytes);
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            settle(bytes);
-        }
+        budget.charge(bytes);
+        recording.serial().execute(() -> {
+            try {
+                if (!recording.closed()) task.run();
+            } catch (DataFormatException | RuntimeException e) {
+                failures.record("chunk", e);
+            } finally {
+                settle(bytes);
+            }
+        });
     }
 
     private void settle(int bytes) {
         pendingBytes.addAndGet(-bytes);
-        budget.release(bytes);
+        budget.free(bytes);
     }
 
     private boolean isPartial(int kind, byte[] raw) {

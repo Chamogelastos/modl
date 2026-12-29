@@ -2,7 +2,10 @@ package gg.modl.minecraft.core.staff.action;
 
 import gg.modl.minecraft.api.AbstractPlayer;
 import gg.modl.minecraft.core.Platform;
-import gg.modl.minecraft.core.util.CommandUtil;
+import gg.modl.minecraft.core.command.ChatTextActor;
+import gg.modl.minecraft.core.command.CommandOrigin;
+import gg.modl.minecraft.core.command.CommandOriginActor;
+import gg.modl.minecraft.core.text.ChatText;
 import revxrsal.commands.Lamp;
 import revxrsal.commands.command.CommandActor;
 
@@ -28,18 +31,18 @@ public final class StaffActors {
         }
 
         @Override
+        public CommandOrigin origin() {
+            return CommandOrigin.of(actor);
+        }
+
+        @Override
         public UUID uuid() {
             return actor.uniqueId();
         }
 
         @Override
-        public boolean isConsole() {
-            return CommandUtil.isConsole(actor);
-        }
-
-        @Override
-        public void reply(String message) {
-            actor.reply(message);
+        public void reply(ChatText text) {
+            ChatTextActor.reply(actor, text);
         }
 
         @Override
@@ -48,7 +51,7 @@ public final class StaffActors {
         }
     }
 
-    private static final class PlatformPlayerActor implements CommandActor {
+    private static final class PlatformPlayerActor implements CommandActor, CommandOriginActor, ChatTextActor {
         private final UUID uuid;
         private final Platform platform;
 
@@ -58,8 +61,13 @@ public final class StaffActors {
         }
 
         @Override
+        public CommandOrigin origin() {
+            return CommandOrigin.player(uuid);
+        }
+
+        @Override
         public String name() {
-            AbstractPlayer player = platform.getPlayer(uuid);
+            AbstractPlayer player = platform.getAbstractPlayer(uuid);
             return player != null ? player.getUsername() : uuid.toString();
         }
 
@@ -70,22 +78,27 @@ public final class StaffActors {
 
         @Override
         public void reply(String message) {
-            platform.sendMessage(uuid, message);
+            platform.sendMessage(uuid, ChatText.fromLegacy(message));
+        }
+
+        @Override
+        public void reply(ChatText text) {
+            platform.sendMessage(uuid, text);
         }
 
         @Override
         public void error(String message) {
-            platform.sendMessage(uuid, message);
+            platform.sendMessage(uuid, ChatText.fromLegacy(message));
         }
 
         @Override
         public void sendRawMessage(String message) {
-            platform.sendMessage(uuid, message);
+            platform.sendMessage(uuid, ChatText.fromLegacy(message));
         }
 
         @Override
         public void sendRawError(String message) {
-            platform.sendMessage(uuid, message);
+            platform.sendMessage(uuid, ChatText.fromLegacy(message));
         }
 
         @Override

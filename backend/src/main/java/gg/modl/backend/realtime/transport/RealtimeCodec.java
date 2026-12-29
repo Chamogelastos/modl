@@ -41,15 +41,7 @@ public class RealtimeCodec {
         return toMessage(baseEnvelope().setServerHello(hello).build());
     }
 
-    /**
-     * Unsolicited server -> client keepalive. Clients treat prolonged inbound silence as a dead
-     * connection (the Minecraft plugin force-reconnects after 75s without a frame), so idle
-     * connections need this even when no domain events are flowing.
-     *
-     * <p>Built without an {@code event_id} on purpose: both the plugin and the panel transport-ACK
-     * any frame carrying one, which would turn every keepalive into a request/response pair.</p>
-     */
-    public BinaryMessage heartbeat(long sequence) {
+    public BinaryMessage heartbeatWithoutEventId(long sequence) {
         return toMessage(RealtimeEnvelope.newBuilder()
             .setProtocolVersion(properties.getProtocolVersion())
             .setTimestamp(now())
@@ -83,6 +75,12 @@ public class RealtimeCodec {
             .setMessage("Realtime backend is draining for deployment; reconnect after the retry delay")
             .build();
         return toMessage(baseEnvelope().setReconnectAdvice(advice).build());
+    }
+
+    public BinaryMessage resyncAdvice() {
+        return toMessage(baseEnvelope()
+            .setReconnectAdvice(ReconnectAdvice.newBuilder().setAction(ReconnectAction.RECONNECT_ACTION_RESYNC))
+            .build());
     }
 
     private RealtimeEnvelope buildOutboundEnvelope(RealtimeEnvelope envelope) {

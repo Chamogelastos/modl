@@ -1,9 +1,13 @@
+import gg.modl.build.ModlJavaExtension
+import gg.modl.build.ModuleHost
+
 plugins {
     id("modl.libby-module")
 }
 
 modlJava {
-    release = 17
+    host = ModuleHost.VELOCITY
+    release = ModlJavaExtension.velocityJava(providers)
 }
 
 dependencies {

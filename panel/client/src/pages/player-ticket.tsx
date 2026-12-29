@@ -1,11 +1,11 @@
-import { useState, useMemo, type ReactElement } from 'react';
+import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'wouter';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { LoadFailure } from '@/components/ui/load-failure';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import {
   useAddTicketReply,
@@ -18,34 +18,35 @@ import {
 } from '@/hooks/data/tickets';
 import TicketAttachments from '@/components/TicketAttachments';
 import { ticketAttachmentInput, type UploadedTicketAttachment } from '@/lib/ticket-attachments';
+import { EmailCodeInput } from '@/components/auth/EmailCodeInput';
 import { TicketStatusBadge } from '@/components/ui/ticket-status-badge';
 import { TicketFormBody, TicketSubjectInput } from '@/components/tickets/TicketFormBody';
 import { closingActionOf, senderTypeOfReplyType, type TicketSenderType } from '@/components/tickets/ticket-reply-kind';
 import { ActionBadge } from '@/components/tickets/ActionBadge';
 import { MessageHeader } from '@/components/tickets/MessageHeader';
 import { safeExternalHref } from '@/lib/utils';
+import { isCompleteVerificationCode } from '@/lib/verification-code';
 import { toast } from '@/hooks/use-toast';
 import MarkdownRenderer from '@/components/ui/markdown-renderer';
 import MarkdownHelp from '@/components/ui/markdown-help';
 import { formatDate } from '@/utils/date-utils';
 import { Notice } from '@/components/ui/notice';
-import { useMediaUpload } from '@/hooks/use-media-upload';
 import { resolveTicketEmailPolicy } from '@/utils/ticket-email-policy';
 import { useEmailDelivery, usePublicSettings } from '@/hooks/use-public-settings';
 import { usePublicRecordAccessKey } from '@/hooks/use-public-record-access';
 import { PrivateRecordNotice } from '@/components/public/PrivateRecordNotice';
 import { ClaimTicketNotice } from '@/components/tickets/ClaimTicketNotice';
+import { useTicketFormUploads } from '@/components/tickets/use-ticket-form-uploads';
 import { readPublicRecordAccessKey, readPublicRecordToken } from '@/lib/public-record-access';
 import { normalizeTicketStatus, type NormalizedTicketStatus } from '@/lib/ticket-enums';
 import { describeError } from '@/lib/http-error';
 import { toastFailure } from '@/lib/failure-toast';
-import { isThreadFullError } from '@/lib/public-reply';
+import { refusalText } from '@/lib/refusal-messages';
 import { PublicReplyInput } from '@/components/public/PublicReplyInput';
 import type { PublicMessageSender } from '@/lib/public-style-hooks';
 import { optionalField } from '@/lib/defined-fields';
 import {
   fieldsWithEmail,
-  isApplicationTicketType,
   prepareTicketSubmission,
   ticketEmailField,
   ticketFormFor,
@@ -53,6 +54,8 @@ import {
 } from '@/lib/ticket-form';
 import { useTicketFormDraft, useTicketFormNotices } from '@/hooks/use-ticket-form-draft';
 import type { TicketFormSettings } from '@/types/forms';
+import { ticketCategoryOfName, ticketFormTitleKey } from '@/lib/ticket-categories';
+import { TicketSenderAvatar } from '@/components/tickets/TicketMessageAvatar';
 
 const SENDER_HOOKS: Readonly<Record<TicketSenderType, PublicMessageSender>> = {
   user: 'player',
@@ -92,13 +95,13 @@ interface TicketDetails {
 
 function toTicketDetails(ticket: PublicTicket): TicketDetails {
   return {
-    id: ticket.id || ticket._id,
+    id: ticket.id,
     subject: ticket.subject,
     status: normalizeTicketStatus(ticket.status),
     creatorName: ticket.creatorName || ticket.reportedBy,
-    date: ticket.created ?? ticket.date ?? new Date().toISOString(),
+    date: ticket.created ?? new Date().toISOString(),
     category: ticket.category,
-    type: (ticket.type || 'bug').toLowerCase(),
+    type: ticket.type.toLowerCase(),
     locked: ticket.locked,
     messages: ticket.replies.map((reply, index) => {
       const id = reply.id || `reply-${index}`;
@@ -125,59 +128,6 @@ function toMessageAttachments(attachments: readonly PublicTicketReplyAttachment[
   }));
 }
 
-const AvatarFallback = ({ initials, className, textClassName }: { initials: string; className: string; textClassName: string }) => (
-  <div className={`h-8 w-8 rounded-md flex items-center justify-center shrink-0 ${className}`}>
-    <span className={`text-xs font-bold ${textClassName}`}>{initials}</span>
-  </div>
-);
-
-const AvatarImage = ({ src, alt, initials, fallback }: { src: string; alt: string; initials: string; fallback: ReactElement }) => {
-  const [failed, setFailed] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  if (failed) return fallback;
-
-  return (
-    <div className="relative h-8 w-8 bg-muted rounded-md flex items-center justify-center overflow-hidden shrink-0">
-      <img
-        src={src}
-        alt={alt}
-        className={`w-full h-full object-cover transition-opacity duration-200 ${loading ? 'opacity-0' : 'opacity-100'}`}
-        onError={() => {
-          setFailed(true);
-          setLoading(false);
-        }}
-        onLoad={() => setLoading(false)}
-      />
-      {loading && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-xs font-bold text-primary">{initials}</span>
-        </div>
-      )}
-    </div>
-  );
-};
-
-const MessageAvatar = ({ message }: { message: TicketMessage }) => {
-  const { t } = useTranslation();
-  const alt = t('appeals.avatarAlt', { name: message.sender });
-  const senderInitials = message.sender.substring(0, 2);
-
-  if (message.senderType === 'user') {
-    return <AvatarFallback initials={senderInitials || 'U'} className="bg-primary/10" textClassName="text-primary" />;
-  }
-
-  if (message.senderType === 'staff' || message.staff) {
-    const initials = senderInitials || 'S';
-    const fallback = <AvatarFallback initials={initials} className="bg-success/15" textClassName="text-success" />;
-    return message.avatar !== ''
-      ? <AvatarImage key={message.avatar} src={message.avatar} alt={alt} initials={initials} fallback={fallback} />
-      : fallback;
-  }
-
-  return <AvatarFallback initials="SY" className="bg-muted" textClassName="text-muted-foreground" />;
-};
-
 const PlayerTicket = () => {
   const { id } = useParams();
   const ticketId = id ?? '';
@@ -188,14 +138,13 @@ const PlayerTicket = () => {
   const { formData, pendingFiles, setField, selectFile } = useTicketFormDraft();
   const { reportValidationProblem, reportHiddenFiles } = useTicketFormNotices();
   const [replyAttachments, setReplyAttachments] = useState<UploadedTicketAttachment[]>([]);
-  const [pendingMessages, setPendingMessages] = useState<TicketMessage[]>([]);
-  const { uploadMedia } = useMediaUpload();
+  const [isUploadingReplyFile, setIsUploadingReplyFile] = useState(false);
+  const formUploads = useTicketFormUploads();
   const emailDelivery = useEmailDelivery();
 
   const accessKeyAdopted = usePublicRecordAccessKey(id);
   const ticketQuery = useTicket(ticketId, accessKeyAdopted);
-  const { data: ticketData, isLoading: isLoadingTicket, isError } = ticketQuery;
-  const isLoading = isLoadingTicket || !accessKeyAdopted;
+  const { data: ticketData } = ticketQuery;
 
   const { data: publicSettings, isLoading: isLoadingSettings } = usePublicSettings();
   const addReplyMutation = useAddTicketReply();
@@ -206,6 +155,7 @@ const PlayerTicket = () => {
   const [verificationCode, setVerificationCode] = useState('');
   const [verificationEmailHint, setVerificationEmailHint] = useState('');
   const [codeSent, setCodeSent] = useState(false);
+  const [codeLength, setCodeLength] = useState<number | null>(null);
 
   const loadedTicket = ticketData && !('requiresVerification' in ticketData) ? ticketData : null;
   const loadedTicketDetails = useMemo(() => (loadedTicket ? toTicketDetails(loadedTicket) : null), [loadedTicket]);
@@ -217,7 +167,7 @@ const PlayerTicket = () => {
     [ticketForms, ticketType],
   );
 
-  if (isLoading) {
+  if (ticketQuery.isPending || !accessKeyAdopted) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen p-4">
         <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
@@ -226,7 +176,18 @@ const PlayerTicket = () => {
     );
   }
 
-  if (isError || !ticketData) {
+  if (ticketQuery.isLoadingError) {
+    return (
+      <div className="flex items-center justify-center min-h-screen p-4">
+        <LoadFailure
+          message={describeError(ticketQuery.error, t('common.unknownError'))}
+          onRetry={() => { void ticketQuery.refetch(); }}
+        />
+      </div>
+    );
+  }
+
+  if (!ticketData) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen p-4">
         <div className="bg-destructive/10 text-destructive-text rounded-lg p-6 max-w-md">
@@ -242,6 +203,7 @@ const PlayerTicket = () => {
       requestVerificationMutation.mutate(ticketId, {
         onSuccess: (result) => {
           setVerificationEmailHint(result.emailHint || ticketData.emailHint);
+          setCodeLength(result.codeLength);
           setCodeSent(true);
           toast({
             title: t('playerTicket.codeSent'),
@@ -251,16 +213,15 @@ const PlayerTicket = () => {
         onError: (error) => {
           toastFailure(error, {
             title: t('playerTicket.codeFailed'),
-            description: describeError(error, t('playerTicket.tryAgain')),
+            description: refusalText(error, t, t('playerTicket.tryAgain')),
           });
         },
       });
     };
 
     const handleVerifyCode = () => {
-      const code = verificationCode.trim();
-      if (!code) return;
-      verifyCodeMutation.mutate({ ticketId, code }, {
+      if (!isCompleteVerificationCode(verificationCode, codeLength)) return;
+      verifyCodeMutation.mutate({ ticketId, code: verificationCode }, {
         onSuccess: (result) => {
           if (result.token) {
             toast({
@@ -271,7 +232,7 @@ const PlayerTicket = () => {
         onError: (error) => {
           toastFailure(error, {
             title: t('playerTicket.verificationFailed'),
-            description: describeError(error, t('playerTicket.invalidCode')),
+            description: refusalText(error, t, t('playerTicket.invalidCode')),
           });
         },
       });
@@ -303,17 +264,16 @@ const PlayerTicket = () => {
               <>
                 <div className="space-y-2">
                   <Label htmlFor="verificationCode">{t('playerTicket.enterCode', { email: verificationEmailHint || ticketData.emailHint })}</Label>
-                  <Input
+                  <EmailCodeInput
                     id="verificationCode"
-                    type="text"
-                    placeholder="000000"
+                    placeholder={t('playerTicket.codePlaceholder')}
                     value={verificationCode}
-                    onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    maxLength={6}
-                    className="text-center text-lg tracking-widest"
+                    onChange={setVerificationCode}
+                    codeLength={codeLength}
+                    className="text-center text-lg"
                   />
                 </div>
-                <Button onClick={handleVerifyCode} disabled={verifyCodeMutation.isPending || verificationCode.length !== 6} className="w-full">
+                <Button onClick={handleVerifyCode} disabled={verifyCodeMutation.isPending || !isCompleteVerificationCode(verificationCode, codeLength)} className="w-full">
                   {verifyCodeMutation.isPending ? (
                     <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> {t('playerTicket.verifying')}</>
                   ) : (
@@ -332,55 +292,28 @@ const PlayerTicket = () => {
   }
 
   const ticketDetails = loadedTicketDetails ?? toTicketDetails(ticketData);
-  const messages = [...ticketDetails.messages, ...pendingMessages];
-  const isApplication = isApplicationTicketType(ticketDetails.type);
+  const ticketCategory = ticketCategoryOfName(ticketDetails.type);
+  const isApplication = ticketCategory === 'application';
 
-  const sendReply = async (content: string, attachments: UploadedTicketAttachment[]) => {
-    const timestamp = new Date().toISOString();
-    const pendingMessage: TicketMessage = {
-      id: `pending-${Date.now()}`,
-      sender: ticketDetails.creatorName || t('common.unknown'),
-      senderType: 'user',
-      content,
-      timestamp,
-      staff: false,
-      attachments: attachments.map((attachment) => ({ key: attachment.id, url: attachment.url, fileName: attachment.fileName })),
-      closedAs: undefined,
-      avatar: '',
-    };
-    const removePendingMessage = () => {
-      setPendingMessages((prev) => prev.filter((message) => message.id !== pendingMessage.id));
-    };
-
-    setPendingMessages((prev) => [...prev, pendingMessage]);
-    setNewReply('');
-    setReplyAttachments([]);
-
-    try {
-      await addReplyMutation.mutateAsync({
-        id: ticketDetails.id,
-        reply: {
-          content,
-          attachments: attachments.map(ticketAttachmentInput),
-        },
-      });
-      await ticketQuery.refetch({ cancelRefetch: false });
-      removePendingMessage();
-    } catch (error: unknown) {
-      toastFailure(error, {
-        title: t('playerTicket.replyFailed'),
-        ...(isThreadFullError(error) ? { description: t('publicReply.threadFull') } : {}),
-      });
-      removePendingMessage();
-      setNewReply(content);
-      setReplyAttachments(attachments);
-    }
-  };
+  const canSendReply = newReply.trim() !== '' && !isUploadingReplyFile && !addReplyMutation.isPending;
 
   const handleSendReply = () => {
-    const content = newReply.trim();
-    if (!content) return;
-    void sendReply(content, replyAttachments);
+    if (!canSendReply) return;
+    addReplyMutation.mutate({
+      id: ticketDetails.id,
+      reply: { content: newReply.trim(), attachments: replyAttachments.map(ticketAttachmentInput) },
+    }, {
+      onSuccess: () => {
+        setNewReply((current) => (current === newReply ? '' : current));
+        setReplyAttachments((current) => current.filter((attachment) => !replyAttachments.includes(attachment)));
+      },
+      onError: (error) => {
+        toastFailure(error, {
+          title: t('playerTicket.replyFailed'),
+          description: refusalText(error, t, t('playerTicket.tryAgain')),
+        });
+      },
+    });
   };
 
   const completeTicket = async (
@@ -390,8 +323,8 @@ const PlayerTicket = () => {
     email: string | null,
     emailAuthSelected: boolean,
   ) => {
-    const prepared = await prepareTicketSubmission(form, formData, visibleSections, pendingFiles, async (file, field) =>
-      uploadMedia(file, 'ticket', { ticketId: ticketDetails.id, ticketType: ticketDetails.type, fieldId: field.id }));
+    const upload = formUploads.uploaderFor({ ticketId: ticketDetails.id, ticketType: ticketDetails.type });
+    const prepared = await prepareTicketSubmission(form, formData, visibleSections, pendingFiles, upload);
     reportHiddenFiles(prepared.hiddenExcludedFiles);
 
     await submitFormMutation.mutateAsync({
@@ -406,6 +339,7 @@ const PlayerTicket = () => {
       }
     });
 
+    formUploads.forget(pendingFiles);
     await ticketQuery.refetch({ cancelRefetch: false });
     setFormSubject('');
   };
@@ -439,7 +373,7 @@ const PlayerTicket = () => {
     } catch (error) {
       toastFailure(error, {
         title: t('playerTicket.submissionFailed'),
-        description: describeError(error, t('playerTicket.submissionFailedDesc')),
+        description: refusalText(error, t, t('playerTicket.submissionFailedDesc')),
       });
     } finally {
       setIsSubmitting(false);
@@ -496,22 +430,6 @@ const PlayerTicket = () => {
     );
   };
 
-  const formTitleKey = (): string => {
-    if (isApplication) return 'playerTicket.staffApplication';
-    switch (ticketDetails.type) {
-      case 'bug':
-        return 'playerTicket.completeBugReport';
-      case 'player':
-        return 'playerTicket.completePlayerReport';
-      case 'chat':
-        return 'playerTicket.completeChatReport';
-      case 'support':
-        return 'playerTicket.completeSupportRequest';
-      default:
-        return 'playerTicket.completeTicket';
-    }
-  };
-
   return (
       <div className="min-h-screen p-6">
         <div className="max-w-5xl mx-auto">
@@ -524,7 +442,7 @@ const PlayerTicket = () => {
         {ticketDetails.status === 'unfinished' ? (
           <Card data-modl="form-card" className="mb-6 shadow-card">
             <CardHeader>
-              <CardTitle data-modl="form-title">{t(formTitleKey(), { type: ticketDetails.type })}</CardTitle>
+              <CardTitle data-modl="form-title">{t(ticketFormTitleKey(ticketCategory), { type: ticketDetails.type })}</CardTitle>
             </CardHeader>
             <CardContent>
               {renderTicketForm()}
@@ -559,10 +477,16 @@ const PlayerTicket = () => {
                 )}
               </div>
               <div data-modl="message-list" className="divide-y">
-                {messages.map((message) => (
+                {ticketDetails.messages.map((message) => (
                   <div data-modl="message" data-modl-sender={SENDER_HOOKS[message.senderType]} key={message.id} className="p-4">
                     <div className="flex items-start gap-3">
-                      <MessageAvatar message={message} />
+                      <TicketSenderAvatar
+                        sender={message.sender}
+                        senderType={message.senderType}
+                        staff={message.staff}
+                        userAvatarUrl=""
+                        staffAvatarUrl={message.avatar}
+                      />
                       <div className="flex-1 min-w-0">
                         <MessageHeader sender={message.sender || t('common.unknown')} date={formatDate(message.timestamp)}>
                           {message.senderType === 'staff' && (
@@ -578,7 +502,7 @@ const PlayerTicket = () => {
                           {message.closedAs !== undefined && <ActionBadge action={message.closedAs} />}
                         </MessageHeader>
                         <div className="text-sm">
-                          <MarkdownRenderer content={message.content} disableClickablePlayers={true} />
+                          <MarkdownRenderer content={message.content} />
                         </div>
                         {message.attachments.length > 0 && (
                           <div className="mt-2 space-y-1">
@@ -628,6 +552,7 @@ const PlayerTicket = () => {
                           attachments={replyAttachments}
                           onAdd={(attachment) => { setReplyAttachments((current) => [...current, attachment]); }}
                           onRemove={(attachment) => { setReplyAttachments((current) => current.filter((candidate) => candidate.id !== attachment.id)); }}
+                          onUploadingChange={setIsUploadingReplyFile}
                         />
                         <MarkdownHelp />
                       </div>
@@ -635,7 +560,7 @@ const PlayerTicket = () => {
                       <Button
                         data-modl="submit-button"
                         onClick={handleSendReply}
-                        disabled={!newReply.trim() || addReplyMutation.isPending}
+                        disabled={!canSendReply}
                         className="flex items-center"
                       >
                         {addReplyMutation.isPending ? (

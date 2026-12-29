@@ -1,10 +1,10 @@
 import { ConsoleCommands, ConsolePatterns, Endpoints, ImportMessages, NetworkLimits, ProxyCommandMessages, ServerKeyErrors } from "../lib/contract";
-import { apiErrorCode, HttpStatus, type HttpResult } from "../lib/http";
+import { apiErrorCode, HttpStatus, pluginCredentialHeaders, type HttpResult } from "../lib/http";
 import type { LogMark } from "../lib/logs";
 import { createServerKey, listServerKeys, ProxiedServerStates, replaceServerKey, revokeServerKey, ServerKeyScopes, setProxyCommands } from "../lib/server-keys";
 import { patchConnection } from "../lib/topologies/server-files";
-import { defineScenario, type ScenarioContext } from "./framework";
-import { awaitProxiedServer, hubMembers, memberNames, type HubMember } from "./support";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
+import { awaitProxiedServer, type HubMember, hubMembers, memberNames } from "./network-support";
 
 const SCOPE_CHECK_KEY = "scope-check";
 const NOTICE_TIMEOUT_MS = 90_000;
@@ -13,7 +13,7 @@ const RECONFIGURE_TIMEOUT_MS = 420_000;
 const PROTOBUF_CONTENT_TYPE = "application/x-protobuf";
 
 async function withMemberKey(t: ScenarioContext, secret: string, path: string, json: unknown): Promise<HttpResult> {
-  return t.instance.anonymousSession().request(path, { method: "POST", auth: "none", headers: { "X-API-Key": secret }, json });
+  return t.instance.anonymousSession().request(path, { method: "POST", auth: "none", headers: pluginCredentialHeaders(secret), json });
 }
 
 async function keyIdOf(t: ScenarioContext, name: string): Promise<string> {
@@ -58,6 +58,7 @@ export const memberKeyScope = defineScenario({
   name: "member-key-scope",
   description: "a behind-proxy server key reaches only the member endpoints, cannot start a core, runs /proxycmd only after the owner allows it, and revoking it disconnects the member at once",
   topologies: ["network", "network-bungee"],
+  coverage: COVERAGE.everywhere,
   async run(t: ScenarioContext) {
     const member = memberNames(t).at(-1);
     t.require(member, "the topology has no server behind the proxy");
@@ -69,7 +70,7 @@ export const memberKeyScope = defineScenario({
         const sync = await t.instance.anonymousSession().request(Endpoints.minecraftSyncV3, {
           method: "POST",
           auth: "none",
-          headers: { "X-API-Key": key.secret, "Content-Type": PROTOBUF_CONTENT_TYPE, Accept: `application/json, ${PROTOBUF_CONTENT_TYPE};q=0.1` },
+          headers: { ...pluginCredentialHeaders(key.secret), "Content-Type": PROTOBUF_CONTENT_TYPE, Accept: `application/json, ${PROTOBUF_CONTENT_TYPE};q=0.1` },
           octets: Buffer.alloc(0),
         });
         t.evidence("sync with a member key", { status: sync.status, contentType: sync.contentType, body: sync.json ?? sync.text });

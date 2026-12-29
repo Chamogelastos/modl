@@ -2,16 +2,19 @@ package gg.modl.backend.hostedimport.job;
 
 import gg.modl.backend.database.UnitOfWork;
 import gg.modl.backend.hostedimport.intake.ImportArchiveFiles;
+import gg.modl.backend.hostedimport.model.ImportFailure;
 import gg.modl.backend.hostedimport.model.ImportJob;
 import gg.modl.backend.hostedimport.model.ImportReason;
 import gg.modl.backend.hostedimport.model.ImportStatus;
 import gg.modl.backend.hostedimport.repository.HostedImportStateRepository;
 import gg.modl.backend.infrastructure.scheduling.ScheduledDatabaseJobs;
 import gg.modl.backend.update.commit.InstanceCommittedEvent;
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +29,8 @@ import org.springframework.stereotype.Component;
 public class ImportRecovery {
     static final Duration UNCONFIRMED_LIFETIME = Duration.ofDays(2);
     private static final Set<ImportStatus> UNCONFIRMED = EnumSet.of(ImportStatus.RECEIVING, ImportStatus.REVIEW, ImportStatus.FAILED);
+    private static final Set<ImportStatus> WITHOUT_ARCHIVE = EnumSet.of(ImportStatus.NONE, ImportStatus.COMPLETED, ImportStatus.ABANDONED,
+        ImportStatus.FAILED);
 
     private final ImportStates states;
     private final HostedImportStateRepository stateRepository;
@@ -40,25 +45,22 @@ public class ImportRecovery {
 
     @EventListener(InstanceCommittedEvent.class)
     public void recover() {
-        Optional<ImportJob> current = states.current();
-        deleteForeignArchives(current);
-        current.ifPresent(this::recover);
+        databaseJobs.run("Recovering the modl.gg import", () -> {
+            states.current().ifPresent(this::recover);
+            deleteLeftoverArchives();
+        });
     }
 
     private void recover(ImportJob job) {
         Instant now = clock.instant();
         switch (job.status()) {
             case RECEIVING -> {
-                if (!files.exists(job.id())) {
+                if (!files.exists(job.id()) || !trimToReceived(job)) {
                     states.transition(job.id(), ImportStatus.RECEIVING, current -> current.failed(ImportReason.ARCHIVE_MISSING, now));
-                } else if (files.size(job.id()) > job.receivedBytes()) {
-                    files.truncate(job.id(), job.receivedBytes());
                 }
             }
-            case DOWNLOADING -> {
-                files.delete(job.id());
+            case DOWNLOADING ->
                 states.transition(job.id(), ImportStatus.DOWNLOADING, current -> current.failed(ImportReason.LINK_REENTRY_REQUIRED, now));
-            }
             case VERIFYING, REVIEW -> {
                 states.transition(job.id(), job.status(), current -> current.withStatus(ImportStatus.VERIFYING).withUpdatedAt(now));
                 worker.submit(() -> verifier.verify(job.id()));
@@ -69,7 +71,7 @@ public class ImportRecovery {
                     states.transition(job.id(), ImportStatus.PAUSED, current -> current.paused(ImportReason.ARCHIVE_MISSING, now));
                 }
             }
-            case NONE, COMPLETED, ABANDONED, FAILED -> files.delete(job.id());
+            case NONE, COMPLETED, ABANDONED, FAILED -> { }
         }
     }
 
@@ -80,6 +82,7 @@ public class ImportRecovery {
             states.current()
                 .filter(job -> UNCONFIRMED.contains(job.status()) && job.updatedAt().isBefore(cutoff))
                 .ifPresent(this::expire);
+            deleteLeftoverArchives();
         });
     }
 
@@ -91,17 +94,29 @@ public class ImportRecovery {
                     stateRepository.deleteAll();
                     unitOfWork.afterCommit(() -> {
                         worker.cancel(job.id());
-                        files.delete(job.id());
                         session.forget();
                         log.info("Removed an unconfirmed import from modl.gg after {} hours", UNCONFIRMED_LIFETIME.toHours());
+                        files.delete(job.id());
                     });
                 });
         });
     }
 
-    private void deleteForeignArchives(Optional<ImportJob> current) {
-        files.archives().stream()
-            .filter(archive -> current.map(ImportJob::id).filter(archive.importId()::equals).isEmpty())
-            .forEach(archive -> files.delete(archive.importId()));
+    private boolean trimToReceived(ImportJob job) {
+        try {
+            if (files.size(job.id()) > job.receivedBytes()) {
+                files.truncate(job.id(), job.receivedBytes());
+            }
+            return true;
+        } catch (ImportFailure | UncheckedIOException e) {
+            log.warn("The received part of the modl.gg import {} could not be read", files.pathOf(job.id()), e);
+            return false;
+        }
+    }
+
+    private void deleteLeftoverArchives() {
+        List<String> stored = files.archives();
+        Optional<String> inUse = states.current().filter(job -> !WITHOUT_ARCHIVE.contains(job.status())).map(ImportJob::id);
+        stored.stream().filter(importId -> inUse.filter(importId::equals).isEmpty()).forEach(files::delete);
     }
 }

@@ -56,7 +56,7 @@ class ImportsTest {
                         new AbsentSource())))
                 .backend(backend)
                 .localeManager(new MapLocaleManager().withFallback(path -> path))
-                .console(console::add)
+                .console(message -> console.add(message.legacyText()))
                 .logger(new RecordingPluginLogger())
                 .dataFolder(dataFolder)
                 .serverName(() -> "proxy")
@@ -173,6 +173,20 @@ class ImportsTest {
     }
 
     @Test
+    void cancellingAPreviewLeavesTheImportOfAnotherServerAlone() throws Exception {
+        database.holdQueriesUntilCancelled();
+        imports.preview("litebans");
+        await(database::holdsAQuery);
+        backend.withJob(ImportJobs.PROCESSING);
+
+        imports.cancel();
+        await(() -> console.contains("import.ended.cancelled"));
+
+        assertTrue(backend.ends().isEmpty());
+        assertFalse(console.contains("import.cancel_keeps_imported"));
+    }
+
+    @Test
     void anUncheckedErrorWhileCountingIsReportedAsUnreadableData() throws Exception {
         database.failWith(new IllegalStateException("driver bug"));
 
@@ -208,7 +222,7 @@ class ImportsTest {
         enabled = false;
         Lamp<CommandActor> lamp = Lamp.<CommandActor>builder().build();
         lamp.register(new ModlImportCommand(imports));
-        FakeCommandActor actor = new FakeCommandActor(null, "CONSOLE");
+        FakeCommandActor actor = FakeCommandActor.console();
 
         lamp.dispatch(actor, "modl import");
         lamp.dispatch(actor, "modl import maxbans");

@@ -2,6 +2,7 @@ package gg.modl.minecraft.core;
 
 import gg.modl.minecraft.core.imports.sql.LoadedDriverLibraries;
 import gg.modl.minecraft.core.boot.CoreState;
+import gg.modl.minecraft.core.command.CommandOrigin;
 import gg.modl.minecraft.core.network.ActionOrigin;
 import gg.modl.minecraft.core.network.MemberAction;
 import gg.modl.minecraft.core.network.MemberActionOutcome;
@@ -26,6 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import static gg.modl.minecraft.core.util.Java8Collections.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -48,7 +50,7 @@ class LocalConsoleCommandsTest {
         TempConfigs.write(dataDirectory.resolve("config.yml"), "commands:", "  modl: \"modl|mp\"");
         loader = PluginLoader.create(platform, dataDirectory, new ChatMessageCache(), () -> CoreState.RUNNING, new LoadedDriverLibraries(),
                 false, false);
-        refusal = loader.getLocaleManager().getMessage("general.local_console_only");
+        refusal = loader.getLocaleManager().text("general.local_console_only").legacyText();
     }
 
     @AfterEach
@@ -59,14 +61,13 @@ class LocalConsoleCommandsTest {
     @Test
     void theLocalConsoleRunsTheImportCommandUnderEveryAlias() {
         for (String command : Arrays.asList("modl import", "mp import")) {
-            FakeCommandActor console = new FakeCommandActor(null, "CONSOLE");
-            platform.addConsoleSender(console);
+            FakeCommandActor console = FakeCommandActor.console();
 
             lamp().dispatch(console, command);
 
             assertFalse(repliesOf(console).contains(refusal), command);
         }
-        assertTrue(consoleLines().contains(loader.getLocaleManager().getMessage("import.usage")),
+        assertTrue(consoleLines().contains(loader.getLocaleManager().text("import.usage").legacyText()),
                 consoleLines().toString());
     }
 
@@ -76,13 +77,13 @@ class LocalConsoleCommandsTest {
     }
 
     @Test
-    void aPlayerPresentingTheConsoleUuidIsRefused() {
+    void aPlayerWhoseIdIsAllZeroIsStillAPlayer() {
         assertRefused(() -> new FakeCommandActor(new UUID(0, 0), "Player"));
     }
 
     @Test
-    void aRemoteConsoleOrCommandBlockIsRefused() {
-        assertRefused(() -> new FakeCommandActor(null, "Rcon"));
+    void aRemoteConsoleIsRefused() {
+        assertRefused(() -> new FakeCommandActor(CommandOrigin.remoteConsole(), "Rcon"));
     }
 
     @Test
@@ -103,7 +104,7 @@ class LocalConsoleCommandsTest {
     @Test
     void theNetworkConsoleRunsACommandItIsAllowedTo() {
         assertEquals(ModlConsoleCommandResult.RAN, loader.dispatchModlConsoleCommand("modl"));
-        assertTrue(platform.console().messages().contains(loader.getLocaleManager().getMessage("help.version_footer")),
+        assertTrue(platform.console().messages().contains(loader.getLocaleManager().text("help.version_footer", mapOf("command", "modl")).legacyText()),
                 repliesOf(platform.console()));
     }
 
@@ -133,9 +134,8 @@ class LocalConsoleCommandsTest {
 
     @Test
     void onlyTheLocalConsoleSeesTheImportInTheHelp() {
-        String usage = loader.getLocaleManager().getMessage("help.staff_commands.modl_import.usage");
-        FakeCommandActor console = new FakeCommandActor(new UUID(0, 0), "CONSOLE");
-        platform.addConsoleSender(console);
+        String usage = "/modl import [source]";
+        FakeCommandActor console = FakeCommandActor.console();
         FakeCommandActor player = new FakeCommandActor(UUID.randomUUID(), "Player");
 
         for (int page = 1; page <= 5; page++) {

@@ -15,11 +15,13 @@ import {
 } from "../lib/contract";
 import { apiErrorCode, HttpStatus, jsonArray, jsonField, jsonString, type HttpResult } from "../lib/http";
 import { setupStepStatus, type SetupCode, type SetupCodeFile, type SetupStatus, type SetupWizardState } from "../lib/instance";
+import { lineOf } from "../lib/lines";
 import { settings } from "../lib/settings";
 import { SETUP_REPLAY_CHOICE, SETUP_STEPS, setupStepEnum, type SetupStep } from "../lib/setup-choices";
 import { isMinecraftKind, type TopologyName, type UpOptions } from "../lib/state";
-import { defineScenario, type ScenarioContext } from "./framework";
-import { linkOwnerAccount } from "./support";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
+import { isLinkedMember } from "./network-support";
+import { linkOwnerAccount } from "./session-support";
 
 const SETUP_TOPOLOGIES: readonly TopologyName[] = ["standalone", "network", "remote"];
 const HOST_RESTART_MARGIN_MS = 120_000;
@@ -162,8 +164,8 @@ async function checkWizardOpened(t: ScenarioContext): Promise<SetupWizardState> 
 async function confirmSignInStep(t: ScenarioContext): Promise<void> {
   const ahead = await t.instance.api(Endpoints.setupStep("identity"), { method: "PUT", json: { status: SetupStepStatuses.done } });
   expectRefusal(t, `a later step before the sign-in step is ${SetupErrors.stepOutOfOrder}`, ahead, HttpStatus.conflict, SetupErrors.stepOutOfOrder);
-  const skipped = await t.instance.api(Endpoints.setupStep("account"), { method: "PUT", json: { status: SetupStepStatuses.skipped } });
-  expectRefusal(t, `skipping a step is ${SetupErrors.stepNotSkippable}`, skipped, HttpStatus.badRequest, SetupErrors.stepNotSkippable);
+  const skipped = await t.instance.api(Endpoints.setupStep("account"), { method: "PUT", json: { status: SetupStepStatuses.pending } });
+  expectRefusal(t, `leaving a step open is ${SetupErrors.stepNotSkippable}`, skipped, HttpStatus.badRequest, SetupErrors.stepNotSkippable);
   const status = await t.instance.setupStatus();
   t.check("the owner sign-in phase lasts until the sign-in step", status.phase === SetupPhases.ownerSignIn, status);
   await markStep(t, "account", SetupStepStatuses.done);
@@ -211,14 +213,10 @@ async function testMailAgainstClosedPort(t: ScenarioContext): Promise<void> {
 async function checkHostConnected(t: ScenarioContext): Promise<void> {
   const kind = t.env.server(t.coreServer).kind;
   t.require(isMinecraftKind(kind), `${t.coreServer} is not a Minecraft server`);
-  const servers = await awaitConnectedServer(t, connectedPlatform(kind));
+  const servers = await awaitConnectedServer(t, connectedPlatform(kind, lineOf(t.env.state.options).paper.connectedPlatform));
   t.evidence("connected servers", servers);
   const members = servers.filter(isLinkedMember);
   if (members.length > 0) t.evidence("servers behind the proxy", members);
-}
-
-function isLinkedMember(server: unknown): boolean {
-  return jsonString(server, "role") === "SERVER_ROLE_MEMBER" && jsonField(server, "hubConnected") === true;
 }
 
 async function inviteStaff(t: ScenarioContext): Promise<void> {
@@ -243,6 +241,7 @@ export const setupWizard = defineScenario({
   description:
     "a fresh instance: wrong codes lock the address out, a restart of the host issues a new code, the owner claims with the code and the email, confirms the sign-in step, walks every wizard step through the API, and the code cannot be used again",
   topologies: SETUP_TOPOLOGIES,
+  coverage: COVERAGE.everywhere,
   setupPhase: SetupPhases.unclaimed,
   unsupportedBy: requireNoPresetOwner,
   async run(t: ScenarioContext) {
@@ -378,6 +377,7 @@ export const setupNoConsole = defineScenario({
   name: "setup-no-console",
   description: "an owner without a working console claims a fresh instance with only the code from the setup code file at its documented location",
   topologies: SETUP_TOPOLOGIES,
+  coverage: COVERAGE.referenceLine,
   setupPhase: SetupPhases.unclaimed,
   unsupportedBy: requireNoPresetOwner,
   async run(t: ScenarioContext) {
@@ -407,6 +407,7 @@ export const setupConfigClaim = defineScenario({
   name: "setup-config-claim",
   description: "with the owner email preset in the configuration nobody can claim the instance, and the owner signs in once with the owner sign-in code from the code file",
   topologies: SETUP_TOPOLOGIES,
+  coverage: COVERAGE.referenceLine,
   setupPhase: SetupPhases.ownerSignIn,
   unsupportedBy: requirePresetOwner,
   async run(t: ScenarioContext) {

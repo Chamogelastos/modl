@@ -2,7 +2,8 @@ package gg.modl.minecraft.core.staff.action;
 
 import gg.modl.minecraft.api.AbstractPlayer;
 import gg.modl.minecraft.core.network.ModerationSessionService;
-import gg.modl.minecraft.core.util.CommandUtil;
+import gg.modl.minecraft.core.command.CommandOrigin;
+import gg.modl.minecraft.core.text.ChatText;
 import org.junit.jupiter.api.Test;
 import revxrsal.commands.command.CommandActor;
 
@@ -49,18 +50,18 @@ class FreezeActionsTest {
         List<String> replies = new ArrayList<>();
         StaffActor console = new StaffActor() {
             @Override
+            public CommandOrigin origin() {
+                return CommandOrigin.serverConsole();
+            }
+
+            @Override
             public UUID uuid() {
-                return CommandUtil.CONSOLE_UUID;
+                return CommandOrigin.serverConsole().actorId();
             }
 
             @Override
-            public boolean isConsole() {
-                return true;
-            }
-
-            @Override
-            public void reply(String message) {
-                replies.add(message);
+            public void reply(ChatText text) {
+                replies.add(text.legacyText());
             }
 
             @Override

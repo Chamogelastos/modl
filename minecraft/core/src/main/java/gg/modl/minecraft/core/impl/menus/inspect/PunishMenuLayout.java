@@ -2,8 +2,11 @@ package gg.modl.minecraft.core.impl.menus.inspect;
 
 import gg.modl.minecraft.api.PunishmentTypeClassifier;
 import gg.modl.minecraft.api.http.response.PunishmentTypesResponse.PunishmentTypeData;
+import gg.modl.minecraft.core.config.GuiSlots;
 import gg.modl.minecraft.core.config.PunishGuiConfig;
 import gg.modl.minecraft.core.config.PunishGuiConfig.PunishSlotConfig;
+import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.text.ChatText;
 import lombok.Value;
 
 import java.util.ArrayList;
@@ -28,14 +31,15 @@ final class PunishMenuLayout {
         int slotNumber;
         PunishmentTypeData type;
         String item;
-        List<String> description;
+        List<ChatText> description;
 
         String title() {
             return type.getName();
         }
     }
 
-    static List<Placement> arrange(PunishGuiConfig config, List<PunishmentTypeData> types, Map<Integer, String> typeItems) {
+    static List<Placement> arrange(PunishGuiConfig config, List<PunishmentTypeData> types, Map<Integer, String> typeItems,
+                                   LocaleManager locale) {
         Map<Integer, PunishmentTypeData> typesByOrdinal = new HashMap<>();
         for (PunishmentTypeData type : types) typesByOrdinal.put(type.getOrdinal(), type);
 
@@ -50,7 +54,7 @@ final class PunishMenuLayout {
                 continue;
             }
             PunishmentTypeData type = ordinal == null ? null : typesByOrdinal.get(ordinal);
-            if (type != null) placements.put(slot.getSlotNumber(), configured(slot, type, typeItems));
+            if (type != null) placements.put(slot.getSlotNumber(), configured(slot, type, typeItems, locale));
         }
 
         Iterator<PunishmentTypeData> unplaced = types.stream()
@@ -59,22 +63,27 @@ final class PunishMenuLayout {
                 .sorted(Comparator.comparingInt(PunishmentTypeData::getOrdinal))
                 .collect(Collectors.toList())
                 .iterator();
-        for (int slotNumber = 1; slotNumber <= PunishGuiConfig.MAX_PUNISHMENT_SLOTS && unplaced.hasNext(); slotNumber++) {
+        for (int slotNumber = 1; slotNumber <= GuiSlots.MAX && unplaced.hasNext(); slotNumber++) {
             if (placements.containsKey(slotNumber) || emptySlots.contains(slotNumber)) continue;
             PunishmentTypeData type = unplaced.next();
             placements.put(slotNumber, new Placement(slotNumber, type, defaultItem(type, typeItems),
-                    PunishTypeLore.defaultDescription(type)));
+                    PunishTypeLore.defaultDescription(type, locale)));
         }
 
         return new ArrayList<>(placements.values());
     }
 
-    private static Placement configured(PunishSlotConfig slot, PunishmentTypeData type, Map<Integer, String> typeItems) {
+    private static Placement configured(PunishSlotConfig slot, PunishmentTypeData type, Map<Integer, String> typeItems,
+                                        LocaleManager locale) {
         String item = slot.getItem();
         List<String> description = slot.getDescription();
         return new Placement(slot.getSlotNumber(), type,
                 item == null || item.isEmpty() ? defaultItem(type, typeItems) : item,
-                description == null ? PunishTypeLore.defaultDescription(type) : description);
+                description == null ? PunishTypeLore.defaultDescription(type, locale) : configuredLines(description));
+    }
+
+    private static List<ChatText> configuredLines(List<String> lines) {
+        return lines.stream().map(ChatText::fromLegacy).collect(Collectors.toList());
     }
 
     private static String defaultItem(PunishmentTypeData type, Map<Integer, String> typeItems) {

@@ -1,14 +1,13 @@
 package gg.modl.backend.player.controller;
 
-import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.infrastructure.proto.ProtobufMediaTypes;
 import gg.modl.backend.infrastructure.rest.RESTMappingV3;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
-import gg.modl.backend.infrastructure.validation.RequestValidationLimits;
 import gg.modl.backend.player.service.MinecraftSyncService;
 import gg.modl.backend.player.service.SyncProtoFactory;
 import gg.modl.backend.player.dto.response.SyncResult;
 import gg.modl.backend.server.connection.ConnectedServerRegistry;
+import gg.modl.backend.server.connection.ServerIdentity;
 import gg.modl.backend.server.data.Server;
 import gg.modl.proto.modl.v1.SyncRequest;
 import gg.modl.proto.modl.v1.SyncResponse;
@@ -40,30 +39,15 @@ public class MinecraftSyncV3Controller {
         HttpServletRequest httpRequest
     ) {
         Server server = RequestUtil.getRequestServer(httpRequest);
-        requireLogBatchesWithinLimit(request);
-        connectedServerRegistry.recordHeartbeat(MinecraftSyncProtoMapper.toHeartbeat(request,
+        connectedServerRegistry.recordHeartbeat(ServerIdentity.of(httpRequest), MinecraftSyncProtoMapper.toHeartbeat(request,
             httpRequest.getHeader(CompatibilityHeaders.PLUGIN_VERSION)));
         SyncResult response = minecraftSyncService.sync(
             server,
             request.getLastSyncTimestamp(),
             MinecraftSyncProtoMapper.toOnlinePlayers(request),
-            request.hasServerName() ? request.getServerName() : null,
-            MinecraftSyncProtoMapper.toChatLogs(request),
-            MinecraftSyncProtoMapper.toCommandLogs(request)
+            request.hasServerName() ? request.getServerName() : null
         );
 
         return ResponseEntity.ok(syncProtoFactory.toSyncResponse(response));
-    }
-
-    private void requireLogBatchesWithinLimit(SyncRequest request) {
-        requireBatchWithinLimit(request.getChatLogsCount(), "chatLogs");
-        requireBatchWithinLimit(request.getCommandLogsCount(), "commandLogs");
-    }
-
-    private void requireBatchWithinLimit(int size, String field) {
-        if (size > RequestValidationLimits.CHAT_LOG_BATCH_MAX_ENTRIES) {
-            throw new ValidationException(field + " must contain no more than "
-                + RequestValidationLimits.CHAT_LOG_BATCH_MAX_ENTRIES + " entries");
-        }
     }
 }

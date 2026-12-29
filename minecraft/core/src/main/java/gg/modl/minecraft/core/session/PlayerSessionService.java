@@ -1,33 +1,39 @@
 package gg.modl.minecraft.core.session;
 
-import gg.modl.minecraft.api.SimplePunishment;
+import gg.modl.minecraft.core.chat.live.ChatScreeningNotice;
 import gg.modl.minecraft.api.http.request.PlayerLoginRequest;
 import gg.modl.minecraft.core.HttpClientHolder;
 import gg.modl.minecraft.core.Platform;
-import gg.modl.minecraft.core.PluginServices;
 import gg.modl.minecraft.core.StaffAudience;
 import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfile;
+import gg.modl.minecraft.api.SimplePunishment;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.cache.ConnectedPlayer;
 import gg.modl.minecraft.core.cache.PlayerConnection;
+import gg.modl.minecraft.core.impl.menus.util.ChatInputManager;
 import gg.modl.minecraft.core.locale.LocaleManager;
 import gg.modl.minecraft.core.login.Admission;
 import gg.modl.minecraft.core.login.Admissions;
 import gg.modl.minecraft.core.login.LoginMessages;
 import gg.modl.minecraft.core.login.LoginSkins;
+import gg.modl.minecraft.core.mute.MuteLedger;
 import gg.modl.minecraft.core.network.LeftNetworkOutcome;
 import gg.modl.minecraft.core.network.ModerationSessionService;
 import gg.modl.minecraft.core.service.ReplayService;
 import gg.modl.minecraft.core.service.Staff2faService;
 import gg.modl.minecraft.core.service.sync.SyncService;
 import gg.modl.minecraft.core.staff.PermissionUtil;
+import gg.modl.minecraft.core.text.ChatText;
 import gg.modl.minecraft.core.util.Futures;
 import lombok.Builder;
+import gg.modl.minecraft.core.chat.live.LiveChatRules;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 import static gg.modl.minecraft.core.util.Java8Collections.mapOf;
 
@@ -48,6 +54,10 @@ public final class PlayerSessionService {
     private final LoginSkins loginSkins;
     private final LoginMessages messages;
     private final SessionRecorder recorder;
+    private final ChatInputManager chatInput;
+    private final Supplier<@Nullable ReplayService> replays;
+    private final ChatScreeningNotice screeningNotice;
+    private final LiveChatRules liveRules;
 
     public CompletableFuture<Void> handlePlayerJoin(UUID uuid, String playerName, PlayerConnection connection) {
         if (!platform.isOnline(uuid)) return SETTLED;
@@ -60,13 +70,15 @@ public final class PlayerSessionService {
         }
 
         CachedProfile profile = registry.createProfile(uuid, connection);
-        SimplePunishment mute = admission.getPunishments().mute();
-        if (mute != null) profile.setActiveMute(mute);
+        List<SimplePunishment> admitted = admission.getPunishments().mutes();
+        profile.mutes().admit(admitted);
+        MuteLedger.Snapshot admittedMutes = profile.mutes().snapshot();
+        liveRules.joined(uuid, admission.getFirstSeenAt());
         startStaffSession(uuid, playerName);
         cacheSkinTexture(uuid);
-        syncService.deliverPendingNotifications(uuid);
+        screeningNotice.joined(uuid);
         return recorder.recordJoin(new SessionRecorder.Joining(uuid, playerName, connection, profile,
-                admission.getRequest(), mute));
+                admission.getRequest(), admittedMutes));
     }
 
     public void adoptConnectedPlayers() {
@@ -75,11 +87,12 @@ public final class PlayerSessionService {
             if (registry.hasProfile(uuid)) continue;
             CachedProfile profile = registry.createProfile(uuid, player.getConnection());
             startStaffVerification(uuid);
+            screeningNotice.joined(uuid);
             PlayerLoginRequest request = new PlayerLoginRequest(uuid.toString(), player.getUsername(),
                     player.getIpAddress(), loginSkins.skinHashAtLogin(uuid, platform.getPlayerSkinTexture(uuid)),
                     platform.getServerName());
             Futures.ignoreResult(recorder.recordJoin(new SessionRecorder.Joining(uuid, player.getUsername(),
-                    player.getConnection(), profile, request, null)), platform.getLogger());
+                    player.getConnection(), profile, request, profile.mutes().snapshot())), platform.getLogger());
         }
     }
 
@@ -91,7 +104,7 @@ public final class PlayerSessionService {
 
         if (verifiedStaff.includes(uuid)) {
             String displayName = cache.getDisplayName(uuid, playerName);
-            platform.staffBroadcast(localeManager.getMessage("staff_notifications.leave",
+            platform.staffBroadcast(localeManager.text("staff_notifications.leave",
                     mapOf("staff", displayName, "in-game-name", playerName)));
         }
         if (PermissionUtil.isStaff(uuid, cache)) {
@@ -100,14 +113,16 @@ public final class PlayerSessionService {
 
         releaseModerationState(playerName, moderation.playerLeftNetwork(uuid));
 
-        ReplayService replayService = PluginServices.replay();
+        ReplayService replayService = replays.get();
         if (replayService != null) {
             replayService.onPlayerDisconnect(uuid);
         }
 
         registry.destroyProfile(uuid, connection);
         cache.setOffline(uuid);
-        PluginServices.chatInput().clearOnDisconnect(uuid);
+        chatInput.clearOnDisconnect(uuid);
+        liveRules.forget(uuid);
+        screeningNotice.left(uuid);
     }
 
     private void startStaffVerification(UUID uuid) {
@@ -122,7 +137,7 @@ public final class PlayerSessionService {
         if (verifiedStaff.includes(uuid)) {
             String panelName = cache.getStaffDisplayName(uuid);
             if (panelName == null) panelName = playerName;
-            platform.staffBroadcast(localeManager.getMessage("staff_notifications.join",
+            platform.staffBroadcast(localeManager.text("staff_notifications.join",
                     mapOf("staff", panelName, "in-game-name", playerName, "server", platform.getServerName())));
         }
     }
@@ -135,9 +150,9 @@ public final class PlayerSessionService {
 
     private void releaseModerationState(String playerName, LeftNetworkOutcome left) {
         if (left.isFrozen()) {
-            platform.staffBroadcast(localeManager.getMessage("freeze.logout_notification", mapOf("player", playerName)));
+            platform.staffBroadcast(localeManager.text("freeze.logout_notification", mapOf("player", playerName)));
         }
-        String targetLeft = localeManager.getMessage("target.target_left", mapOf("player", playerName));
+        ChatText targetLeft = localeManager.text("target.target_left", mapOf("player", playerName));
         for (UUID staff : left.getStaffWhoseTargetLeft()) platform.sendMessage(staff, targetLeft);
     }
 }

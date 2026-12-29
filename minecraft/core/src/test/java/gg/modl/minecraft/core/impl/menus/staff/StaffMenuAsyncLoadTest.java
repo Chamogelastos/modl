@@ -10,6 +10,7 @@ import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.impl.commands.staff.StaffListCommand;
 import gg.modl.minecraft.core.impl.menus.util.MenuAsync;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.support.FakeCirrusPlayerWrapper;
 import gg.modl.minecraft.core.support.FakeCommandActor;
 import gg.modl.minecraft.core.support.FakeModlHttpClient;
@@ -44,15 +45,15 @@ class StaffMenuAsyncLoadTest {
     @Test
     void staffListDataFutureWaitsForStaffAndRolesBeforeCompleting() {
         UUID viewerUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174300");
-        Cache cache = new Cache(new CachedProfileRegistry());
-        cache.cacheStaffPermissions(viewerUuid, "ModlStaff", "staff-1", "Admin",
-                Arrays.asList(Permissions.STAFF_MANAGE, Permissions.STAFF_MANAGE_MEMBERS, Permissions.STAFF_MANAGE_ROLES));
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
+        cache.cacheStaffPermissions(viewerUuid, "ModlStaff", "staff-1", "Admin", null,
+                Arrays.asList("admin.staff.manage", Permissions.STAFF_MANAGE_MEMBERS, Permissions.STAFF_MANAGE_ROLES));
         FakePlatform platform = platform(cache);
         CompletableFuture<RolesListResponse> rolesFuture = new CompletableFuture<>();
         CompletableFuture<StaffListResponse> staffFuture = new CompletableFuture<>();
 
         StaffListMenu menu = new StaffListMenu(platform, httpClient(rolesFuture, staffFuture),
-                viewerUuid, "ModlStaff", true, PanelUrl.of("https://panel.example.com"), null);
+                viewerUuid, "ModlStaff", PanelUrl.of("https://panel.example.com"), null);
 
         assertNotNull(menu.getDataFuture());
         assertFalse(menu.getDataFuture().isDone());
@@ -69,15 +70,15 @@ class StaffMenuAsyncLoadTest {
     @Test
     void staffListDataFutureFailsWhenRolesFetchIsNotSuccessful() {
         UUID viewerUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174303");
-        Cache cache = new Cache(new CachedProfileRegistry());
-        cache.cacheStaffPermissions(viewerUuid, "ModlStaff", "staff-1", "Admin",
-                Arrays.asList(Permissions.STAFF_MANAGE, Permissions.STAFF_MANAGE_MEMBERS, Permissions.STAFF_MANAGE_ROLES));
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
+        cache.cacheStaffPermissions(viewerUuid, "ModlStaff", "staff-1", "Admin", null,
+                Arrays.asList("admin.staff.manage", Permissions.STAFF_MANAGE_MEMBERS, Permissions.STAFF_MANAGE_ROLES));
         FakePlatform platform = platform(cache);
 
         StaffListMenu menu = new StaffListMenu(platform, httpClient(
                 CompletableFuture.completedFuture(new RolesListResponse(Collections.emptyList(), Collections.emptyList(), 403)),
                 CompletableFuture.completedFuture(new StaffListResponse(Collections.emptyList(), 200))),
-                viewerUuid, "ModlStaff", true, PanelUrl.of("https://panel.example.com"), null);
+                viewerUuid, "ModlStaff", PanelUrl.of("https://panel.example.com"), null);
 
         assertThrows(CompletionException.class, menu.getDataFuture()::join);
     }
@@ -85,9 +86,9 @@ class StaffMenuAsyncLoadTest {
     @Test
     void staffListDataFutureFailsWhenStaffFetchFails() {
         UUID viewerUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174304");
-        Cache cache = new Cache(new CachedProfileRegistry());
-        cache.cacheStaffPermissions(viewerUuid, "ModlStaff", "staff-1", "Admin",
-                Arrays.asList(Permissions.STAFF_MANAGE, Permissions.STAFF_MANAGE_MEMBERS, Permissions.STAFF_MANAGE_ROLES));
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
+        cache.cacheStaffPermissions(viewerUuid, "ModlStaff", "staff-1", "Admin", null,
+                Arrays.asList("admin.staff.manage", Permissions.STAFF_MANAGE_MEMBERS, Permissions.STAFF_MANAGE_ROLES));
         FakePlatform platform = platform(cache);
         CompletableFuture<StaffListResponse> staffFuture = new CompletableFuture<>();
         staffFuture.completeExceptionally(new IllegalStateException("backend unavailable"));
@@ -95,7 +96,7 @@ class StaffMenuAsyncLoadTest {
         StaffListMenu menu = new StaffListMenu(platform, httpClient(
                 CompletableFuture.completedFuture(new RolesListResponse(Collections.emptyList(), Collections.emptyList(), 200)),
                 staffFuture),
-                viewerUuid, "ModlStaff", true, PanelUrl.of("https://panel.example.com"), null);
+                viewerUuid, "ModlStaff", PanelUrl.of("https://panel.example.com"), null);
 
         assertThrows(CompletionException.class, menu.getDataFuture()::join);
     }
@@ -103,7 +104,7 @@ class StaffMenuAsyncLoadTest {
     @Test
     void displayWhenLoadedSchedulesTheDisplayOnTheMainThread() {
         UUID viewerUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174301");
-        Cache cache = new Cache(new CachedProfileRegistry());
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         FakePlatform platform = platform(cache);
         CompletableFuture<Void> dataFuture = new CompletableFuture<>();
         AtomicInteger displayCount = new AtomicInteger();
@@ -127,7 +128,7 @@ class StaffMenuAsyncLoadTest {
     @Test
     void displayWhenLoadedDoesNotDisplayWhenTheLoadFails() {
         UUID viewerUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174305");
-        Cache cache = new Cache(new CachedProfileRegistry());
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         FakePlatform platform = platform(cache);
         CompletableFuture<Void> dataFuture = new CompletableFuture<>();
         AtomicInteger displayCount = new AtomicInteger();
@@ -149,7 +150,7 @@ class StaffMenuAsyncLoadTest {
     @Test
     void staffListCommandSchedulesMenuDisplayOnPlatformMainThreadAfterDataLoads() {
         UUID viewerUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174302");
-        Cache cache = new Cache(new CachedProfileRegistry());
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         FakePlatform platform = platform(cache);
         CompletableFuture<StaffListResponse> staffFuture = new CompletableFuture<>();
         StaffListCommand command = new StaffListCommand(platform, cache, null, null,
@@ -170,7 +171,7 @@ class StaffMenuAsyncLoadTest {
     @Test
     void staffListCommandDoesNotScheduleMenuDisplayWhenStaffLoadIsNotSuccessful() {
         UUID viewerUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174306");
-        Cache cache = new Cache(new CachedProfileRegistry());
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         FakePlatform platform = platform(cache);
         StaffListCommand command = new StaffListCommand(platform, cache, null, null,
                 TestHttpClients.connected(httpClient(
@@ -204,7 +205,7 @@ class StaffMenuAsyncLoadTest {
         services = TestPluginServices.install(cache);
         return new FakePlatform() {
             @Override
-            public AbstractPlayer getAbstractPlayer(UUID uuid, boolean queryMojang) {
+            public AbstractPlayer getAbstractPlayer(UUID uuid) {
                 return new AbstractPlayer(uuid, "ModlStaff", true);
             }
         }.autoRunMainThread(false);

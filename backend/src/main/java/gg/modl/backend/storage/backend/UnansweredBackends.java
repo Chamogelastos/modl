@@ -1,8 +1,8 @@
 package gg.modl.backend.storage.backend;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
+import gg.modl.backend.infrastructure.util.Caches;
 import gg.modl.backend.storage.ObjectStorage;
 import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +18,7 @@ final class UnansweredBackends {
     }
 
     UnansweredBackends(Ticker ticker) {
-        this.paused = Caffeine.newBuilder().weakKeys().expireAfterWrite(PAUSE).ticker(ticker).build();
+        this.paused = Caches.newBuilder().weakKeys().expireAfterWrite(PAUSE).ticker(ticker).build();
     }
 
     boolean answers(ObjectStorage storage) {
@@ -27,7 +27,7 @@ final class UnansweredBackends {
 
     void pause(ObjectStorage storage, RuntimeException failure) {
         if (paused.asMap().putIfAbsent(storage, Boolean.TRUE) == null) {
-            log.warn("A file storage did not answer, so reads skip it for {} seconds: {}", PAUSE.toSeconds(), failure.toString());
+            log.warn("A file storage did not answer, so modl skips it for {} seconds: {}", PAUSE.toSeconds(), failure.toString());
         }
     }
 

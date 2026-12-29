@@ -1,6 +1,6 @@
 import mineflayer, { type Bot, type BotOptions, type ScoreBoard } from "mineflayer";
 import type { Logger } from "../log";
-import { plainText, sleep } from "../util";
+import { plainText, sleep, truncate, type Awaitable } from "../util";
 import { z } from "zod";
 import { ComponentRenderer } from "./render";
 
@@ -66,6 +66,26 @@ export interface WindowView {
   slots: WindowSlot[];
 }
 
+export interface PluginChannelLink {
+  readonly username: string;
+  readonly uuid: string;
+  readonly minecraftVersion: string;
+  readonly host: string;
+  readonly namespacedChannels: boolean;
+  listen(channel: string, onMessage: (data: Buffer) => void): void;
+  send(channel: string, data: Buffer): void;
+}
+
+const NAMESPACED_CHANNELS_FROM_MINOR = 13;
+
+function usesNamespacedChannels(version: string): boolean {
+  const [major, minor] = version.split(".").map(Number);
+  return major !== 1 || (minor ?? 0) >= NAMESPACED_CHANNELS_FROM_MINOR;
+}
+
+const ACTION_BAR_PACKET = z.object({ text: z.unknown() });
+const ACTION_BAR_POSITION = "game_info";
+
 export interface PlayerInfo {
   username: string;
   uuid: string;
@@ -101,26 +121,42 @@ interface SidebarSlot {
   sidebar?: ScoreBoard;
 }
 
+export interface Belongings {
+  slots: { slot: number; name: string; count: number }[];
+  level: number;
+  points: number;
+  gameMode: string | null;
+}
+
 export interface RunCommandOptions {
-  expect?: RegExp | undefined;
   settleMs?: number | undefined;
   timeoutMs?: number | undefined;
 }
 
+type InventoryItem = ReturnType<Bot["inventory"]["items"]>[number];
+
 const MAX_MESSAGES = 400;
+const WINDOW_SETTLE_MS = 250;
 const ONCE_PER_CONFIGURATION = new Set(["select_known_packs", "accept_code_of_conduct"]);
 const MENU_REJECTED_CLICK = "Server rejected transaction for clicking on slot ";
+
+export type JoinRefusal = "kicked" | "unreachable";
 
 export class JoinRefusedError extends Error {
   readonly username: string;
   readonly reason: string;
+  readonly kind: JoinRefusal;
 
-  constructor(username: string, reason: string) {
+  constructor(username: string, reason: string, kind: JoinRefusal) {
     super(`${username} could not join: ${reason}`);
     this.username = username;
     this.reason = reason;
+    this.kind = kind;
   }
 }
+
+const TAB_COMPLETE_TIMEOUT_MS = 5000;
+const TAB_COMPLETE_MATCHES = z.array(z.union([z.string(), z.object({ match: z.string() })]));
 
 export class TestBot {
   private bot: Bot | null = null;
@@ -135,6 +171,7 @@ export class TestBot {
   private kick: string | null = null;
   private kickStyled: string | null = null;
   private endReason: string | null = null;
+  private abandonJoin: (() => void) | null = null;
   private readonly closeWaiters = new Set<(reason: string) => void>();
   private readonly windowWaiters = new Set<() => void>();
   private readonly switchWaiters = new Set<() => void>();
@@ -184,15 +221,16 @@ export class TestBot {
 
   private async awaitSpawn(bot: Bot): Promise<void> {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => fail(`no spawn within ${this.target.joinTimeoutMs}ms`), this.target.joinTimeoutMs);
+      const timer = setTimeout(() => fail(`no spawn within ${this.target.joinTimeoutMs}ms`, "unreachable"), this.target.joinTimeoutMs);
       const detach = () => {
+        this.abandonJoin = null;
         clearTimeout(timer);
         bot.off("spawn", onSpawn);
         bot.off("kicked", onKicked);
         bot.off("end", onEnd);
         bot.off("error", onError);
       };
-      const fail = (reason: string) => {
+      const fail = (reason: string, kind: JoinRefusal) => {
         detach();
         this.online = false;
         try {
@@ -200,15 +238,16 @@ export class TestBot {
         } catch {
           this.logger.debug(`bot ${this.username} was already closed`);
         }
-        reject(new JoinRefusedError(this.username, reason));
+        reject(new JoinRefusedError(this.username, reason, kind));
       };
       const onSpawn = () => {
         detach();
         resolve();
       };
-      const onKicked = (reason: string) => fail(this.renderer.render(reason));
-      const onEnd = (reason: string) => fail(`disconnected before spawn (${reason})`);
-      const onError = (error: Error) => fail(error.message);
+      const onKicked = (reason: string) => fail(this.renderer.render(reason), "kicked");
+      const onEnd = (reason: string) => fail(`disconnected before spawn (${reason})`, "unreachable");
+      const onError = (error: Error) => fail(error.message, "unreachable");
+      this.abandonJoin = () => fail("quit before spawn", "unreachable");
       bot.once("spawn", onSpawn);
       bot.once("kicked", onKicked);
       bot.once("end", onEnd);
@@ -238,6 +277,7 @@ export class TestBot {
       if (bot.supportFeature("sendsClientTickEndPacket")) bot.on("physicsTick", () => this.sendTickEnd(bot));
     });
     bot.on("message", (message, position: string | undefined) => this.capture(plainText(message.toString()), position, message.json));
+    bot._client.on("action_bar", (packet: unknown) => this.captureActionBar(packet));
     bot.on("windowOpen", () => {
       for (const waiter of [...this.windowWaiters]) waiter();
     });
@@ -282,19 +322,53 @@ export class TestBot {
     if (this.messages.length > MAX_MESSAGES) this.messages.shift();
   }
 
+  private captureActionBar(packet: unknown): void {
+    const parsed = ACTION_BAR_PACKET.safeParse(packet);
+    if (!parsed.success) return;
+    this.capture(plainText(this.renderer.render(parsed.data.text)), ACTION_BAR_POSITION, parsed.data.text);
+  }
+
   private close(reason: string): void {
     this.online = false;
     for (const waiter of [...this.closeWaiters]) waiter(reason);
     this.closeWaiters.clear();
   }
 
+  private closedBecause(): string {
+    if (this.kick !== null) return ` (kicked: ${this.kick})`;
+    return this.endReason === null ? "" : ` (disconnected: ${this.endReason})`;
+  }
+
+  private notConnected(): Error {
+    return new Error(`bot ${this.username} is not connected${this.closedBecause()}`);
+  }
+
   private require(): Bot {
-    if (!this.bot || !this.online) throw new Error(`bot ${this.username} is not connected`);
+    if (!this.bot || !this.online) throw this.notConnected();
     return this.bot;
+  }
+
+  private async whileConnected<T>(work: Promise<T>): Promise<T> {
+    let onClose = (): void => undefined;
+    const closed = new Promise<never>((_resolve, reject) => {
+      onClose = () => reject(this.notConnected());
+    });
+    this.closeWaiters.add(onClose);
+    if (!this.online) onClose();
+    try {
+      return await Promise.race([work, closed]);
+    } finally {
+      this.closeWaiters.delete(onClose);
+    }
   }
 
   chat(message: string): void {
     this.require().chat(message);
+  }
+
+  async tabComplete(text: string): Promise<string[]> {
+    const matches: unknown = await this.require().tabComplete(text, true, false, TAB_COMPLETE_TIMEOUT_MS);
+    return TAB_COMPLETE_MATCHES.parse(matches).map((match) => (typeof match === "string" ? match : match.match));
   }
 
   async runCommand(command: string, options: RunCommandOptions = {}): Promise<CapturedMessage[]> {
@@ -302,20 +376,35 @@ export class TestBot {
     this.chat(command);
     const deadline = Date.now() + (options.timeoutMs ?? 6000);
     const settleMs = options.settleMs ?? 900;
-    const expect = options.expect;
     let lastCount = 0;
     let lastGrowth = Date.now();
     while (Date.now() < deadline) {
       await sleep(100);
       const received = this.messagesSince(since);
-      if (expect && received.some((message) => expect.test(message.text))) return received;
       if (received.length !== lastCount) {
         lastCount = received.length;
         lastGrowth = Date.now();
       }
-      if (!expect && Date.now() - lastGrowth >= settleMs) return received;
+      if (Date.now() - lastGrowth >= settleMs) return received;
     }
     return this.messagesSince(since);
+  }
+
+  async commandReply(command: string, pattern: RegExp, timeoutMs = 8_000): Promise<CapturedMessage[]> {
+    const since = this.sequence;
+    this.chat(command);
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      await sleep(100);
+      const received = this.messagesSince(since);
+      if (received.some((message) => pattern.test(message.text))) return received;
+    }
+    throw new Error(`no reply to ${command} matched ${String(pattern)} within ${String(timeoutMs)} ms; ${this.receivedSince(since)}`);
+  }
+
+  private receivedSince(since: number): string {
+    const received = this.messagesSince(since).map((message) => message.text).join(" | ");
+    return `received: ${received === "" ? "nothing" : truncate(received)}${this.closedBecause()}`;
   }
 
   async awaitMessage(pattern: RegExp, timeoutMs = 8000, since = 0): Promise<CapturedMessage> {
@@ -325,11 +414,49 @@ export class TestBot {
       if (hit) return hit;
       await sleep(100);
     }
-    throw new Error(`bot ${this.username} saw no message matching ${pattern.toString()} within ${timeoutMs}ms`);
+    throw new Error(`bot ${this.username} saw no message matching ${pattern.toString()} within ${timeoutMs}ms; ${this.receivedSince(since)}`);
   }
 
   messagesSince(seq: number): CapturedMessage[] {
     return this.messages.filter((message) => message.seq > seq);
+  }
+
+  actionBarsSince(seq: number): CapturedMessage[] {
+    return this.messagesSince(seq).filter((message) => message.position === ACTION_BAR_POSITION);
+  }
+
+  async awaitActionBar(pattern: RegExp, timeoutMs = 8000, since = 0): Promise<CapturedMessage> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const hit = this.actionBarsSince(since).find((message) => pattern.test(message.text));
+      if (hit) return hit;
+      await sleep(100);
+    }
+    throw new Error(`bot ${this.username} saw no action bar matching ${pattern.toString()} within ${String(timeoutMs)}ms`);
+  }
+
+  pluginChannels(): PluginChannelLink {
+    const bot = this.require();
+    const client = bot._client;
+    const uuid = bot.player.uuid;
+    const version = bot.version;
+    const host = this.target.host;
+    return {
+      username: this.username,
+      uuid,
+      minecraftVersion: version,
+      host,
+      namespacedChannels: usesNamespacedChannels(version),
+      listen(channel: string, onMessage: (data: Buffer) => void): void {
+        client.registerChannel(channel, undefined, true);
+        client.on(channel, (data: unknown) => {
+          if (Buffer.isBuffer(data)) onMessage(data);
+        });
+      },
+      send(channel: string, data: Buffer): void {
+        client.write("custom_payload", { channel, data });
+      },
+    };
   }
 
   recentMessages(limit = 20): CapturedMessage[] {
@@ -340,41 +467,34 @@ export class TestBot {
     return this.recentMessages(limit).map((message) => ({ position: message.position, text: this.renderer.renderStyled(message.json) }));
   }
 
-  searchMessages(pattern: RegExp, since = 0): RegExpExecArray | null {
-    for (const message of this.messagesSince(since).reverse()) {
-      const match = pattern.exec(message.json) ?? pattern.exec(message.text);
-      if (match) return match;
-    }
-    return null;
-  }
-
   async openWindow(trigger: string, timeoutMs = 8000): Promise<WindowView> {
-    const opened = this.nextWindow(timeoutMs);
-    this.chat(trigger);
-    await opened;
+    await this.windowOpenedBy(() => this.chat(trigger), timeoutMs);
     return this.requireWindow();
   }
 
   async clickAndAwaitWindow(slot: number, timeoutMs = 6000): Promise<WindowView> {
-    const opened = this.nextWindow(timeoutMs);
-    await this.clickSlot(slot);
-    await opened;
+    await this.windowOpenedBy(async () => this.clickSlot(slot), timeoutMs);
     return this.requireWindow();
   }
 
-  private async nextWindow(timeoutMs: number): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.windowWaiters.delete(onOpen);
-        reject(new Error(`bot ${this.username}: no inventory opened within ${timeoutMs}ms`));
-      }, timeoutMs);
-      const onOpen = () => {
+  private async windowOpenedBy(action: () => Awaitable<void>, timeoutMs: number): Promise<void> {
+    const waiting = new AbortController();
+    const opened = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`bot ${this.username}: no inventory opened within ${timeoutMs}ms`)), timeoutMs);
+      const onOpen = () => resolve();
+      this.windowWaiters.add(onOpen);
+      waiting.signal.addEventListener("abort", () => {
         clearTimeout(timer);
         this.windowWaiters.delete(onOpen);
-        setTimeout(resolve, 250);
-      };
-      this.windowWaiters.add(onOpen);
+      });
     });
+    const act = async (): Promise<void> => action();
+    try {
+      await this.whileConnected(Promise.all([opened, act()]));
+    } finally {
+      waiting.abort();
+    }
+    await sleep(WINDOW_SETTLE_MS);
   }
 
   private requireWindow(): WindowView {
@@ -424,6 +544,23 @@ export class TestBot {
     await click.catch(rethrowUnlessMenuTookOverTheClick);
   }
 
+  async slotWithin(pattern: RegExp, timeoutMs: number): Promise<WindowSlot | null> {
+    const deadline = Date.now() + timeoutMs;
+    let slot = this.findSlot(pattern);
+    while (slot === null && Date.now() < deadline) {
+      await sleep(100);
+      slot = this.findSlot(pattern);
+    }
+    return slot;
+  }
+
+  async clickUntilShown(slot: number, pattern: RegExp, timeoutMs = 6000): Promise<WindowSlot> {
+    await this.clickSlot(slot);
+    const shown = await this.slotWithin(pattern, timeoutMs);
+    if (shown === null) throw new Error(`bot ${this.username}: the open menu never showed ${String(pattern)} within ${String(timeoutMs)}ms of the click`);
+    return shown;
+  }
+
   hotbar(): WindowSlot[] {
     const inventory = this.require().inventory;
     const slots: WindowSlot[] = [];
@@ -442,6 +579,16 @@ export class TestBot {
     return slots;
   }
 
+  belongings(): Belongings {
+    const bot = this.require();
+    return {
+      slots: bot.inventory.slots.flatMap((item, slot) => (item ? [{ slot, name: item.name, count: item.count }] : [])),
+      level: bot.experience.level,
+      points: bot.experience.points,
+      gameMode: this.status().gameMode,
+    };
+  }
+
   findHotbarSlot(pattern: RegExp): WindowSlot | null {
     return this.hotbar().find((slot) => pattern.test(slot.customName ?? slot.displayName)) ?? null;
   }
@@ -455,18 +602,58 @@ export class TestBot {
     bot.deactivateItem();
   }
 
-  async wear(itemNames: readonly string[], timeoutMs = 10_000): Promise<void> {
+  async rightClickPlayer(username: string, hotbarSlot: number): Promise<void> {
     const bot = this.require();
-    for (const name of itemNames) {
-      const deadline = Date.now() + timeoutMs;
-      let item = bot.inventory.items().find((candidate) => candidate.name === name);
-      while (item === undefined) {
-        if (Date.now() >= deadline) throw new Error(`bot ${this.username} has no ${name} to wear after ${String(timeoutMs)}ms`);
-        await sleep(200);
-        item = bot.inventory.items().find((candidate) => candidate.name === name);
-      }
-      await bot.equip(item, wornSlot(name));
+    const entity = bot.players[username]?.entity;
+    if (entity === undefined) throw new Error(`bot ${this.username} cannot see ${username}`);
+    bot.setQuickBarSlot(hotbarSlot);
+    await sleep(200);
+    await bot.activateEntityAt(entity, entity.position.offset(0, entity.height / 2, 0));
+    if (!bot.supportFeature("attackUsesOwnPacket")) await bot.activateEntity(entity);
+  }
+
+  private async itemWithin(name: string, timeoutMs: number): Promise<InventoryItem> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const item = this.require().inventory.items().find((candidate) => candidate.name === name);
+      if (item !== undefined) return item;
+      if (Date.now() >= deadline) throw new Error(`bot ${this.username} has no ${name} after ${String(timeoutMs)}ms`);
+      await sleep(200);
     }
+  }
+
+  async wear(itemNames: readonly string[], timeoutMs = 10_000): Promise<void> {
+    for (const name of itemNames) await this.require().equip(await this.itemWithin(name, timeoutMs), wornSlot(name));
+  }
+
+  async moveItem(itemName: string, slot: number, timeoutMs = 10_000): Promise<void> {
+    const item = await this.itemWithin(itemName, timeoutMs);
+    if (item.slot !== slot) await this.require().moveSlotItem(item.slot, slot);
+  }
+
+  async teleportedBy(action: () => Promise<unknown>, timeoutMs = 8000): Promise<void> {
+    const bot = this.require();
+    const moved = new Promise<void>((resolve, reject) => {
+      const onMove = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        bot.off("forcedMove", onMove);
+        reject(new Error(`${this.username} was not moved within ${String(timeoutMs)}ms`));
+      }, timeoutMs);
+      bot.once("forcedMove", onMove);
+    });
+    await Promise.all([moved, action()]);
+  }
+
+  async activateBlock(blockX: number, blockY: number, blockZ: number): Promise<void> {
+    const bot = this.require();
+    await bot.waitForChunksToLoad();
+    const here = bot.entity.position.floored();
+    const block = bot.blockAt(here.offset(blockX - here.x, blockY - here.y, blockZ - here.z));
+    if (block === null) throw new Error(`${this.username} cannot see the block at ${String(blockX)} ${String(blockY)} ${String(blockZ)}`);
+    await bot.activateBlock(block);
   }
 
   canSee(username: string): boolean {
@@ -544,7 +731,7 @@ export class TestBot {
   }
 
   async lookAround(): Promise<void> {
-    await this.require().look(Math.random() * 2 * Math.PI, (Math.random() - 0.5) * 0.6, false);
+    await this.whileConnected(this.require().look(Math.random() * 2 * Math.PI, (Math.random() - 0.5) * 0.6, false));
   }
 
   async attackNearestPlayer(range: number): Promise<string | null> {
@@ -608,6 +795,10 @@ export class TestBot {
   quit(): void {
     const bot = this.bot;
     if (!bot) return;
+    if (this.abandonJoin !== null) {
+      this.abandonJoin();
+      return;
+    }
     this.online = false;
     try {
       bot.quit("test finished");

@@ -3,7 +3,10 @@ package gg.modl.update;
 public enum ArtifactKind {
     SERVER("server", "modl-server-", ".jar"),
     EMBEDDED("embedded", "modl-embedded-", ".zip"),
-    PLUGIN("plugin", "modl-", ".jar");
+    PLUGIN("plugin", "modl-", ".jar"),
+    FABRIC("fabric", "modl-fabric-", ".jar"),
+    NEOFORGE("neoforge", "modl-neoforge-", ".jar"),
+    FORGE("forge", "modl-forge-", ".jar");
 
     private final String manifestKey;
     private final String prefix;
@@ -21,5 +24,12 @@ public enum ArtifactKind {
 
     public String fileName(ReleaseVersion version) {
         return prefix + version + suffix;
+    }
+
+    public boolean namesSomeVersion(String fileName) {
+        if (!fileName.startsWith(prefix) || !fileName.endsWith(suffix) || fileName.length() <= prefix.length() + suffix.length()) {
+            return false;
+        }
+        return ReleaseVersion.tryParse(fileName.substring(prefix.length(), fileName.length() - suffix.length())) != null;
     }
 }

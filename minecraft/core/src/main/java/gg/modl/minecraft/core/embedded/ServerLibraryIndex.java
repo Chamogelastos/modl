@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 final class ServerLibraryIndex {
-    static final String FILE_NAME = "index.txt";
     static final String HEADER = "modl-server-libraries 2";
     private static final String PACKED = "packed";
     private static final String CENTRAL = "central";
@@ -29,29 +28,33 @@ final class ServerLibraryIndex {
     static ServerLibraryIndex parse(String text) throws IOException {
         List<String> lines = nonBlankLines(text);
         if (lines.isEmpty() || !lines.get(0).equals(HEADER)) {
-            throw new IOException(FILE_NAME + " is not a " + HEADER + " index.");
+            throw new IOException(EmbeddedPayloadLayout.LIBRARY_INDEX + " is not a " + HEADER + " index.");
         }
         List<ServerLibrary> packed = new ArrayList<>();
         List<CentralLibrary> central = new ArrayList<>();
         Set<String> fileNames = new HashSet<>();
         for (String line : lines.subList(1, lines.size())) {
             String[] fields = line.split(FIELD_SEPARATOR, -1);
+            String kind = fields[0];
+            if (!PACKED.equals(kind) && !CENTRAL.equals(kind)) {
+                throw new IOException(EmbeddedPayloadLayout.LIBRARY_INDEX + " lists a kind of library this modl plugin does not know (" + kind
+                        + "). Update the modl plugin to the version of this archive.");
+            }
             if (fields.length != FIELDS || !SHA256_HEX.matcher(fields[1]).matches()) throw malformed(line);
             long size = size(fields[2], line);
             ServerLibrary file;
-            if (PACKED.equals(fields[0]) && PACKED_FILE_NAME.matcher(fields[3]).matches()) {
+            if (PACKED.equals(kind)) {
+                if (!PACKED_FILE_NAME.matcher(fields[3]).matches()) throw malformed(line);
                 file = new ServerLibrary(fields[3], fields[1], size);
                 packed.add(file);
-            } else if (CENTRAL.equals(fields[0])) {
+            } else {
                 MavenArtifact artifact = MavenArtifact.parse(fields[3]);
                 file = new ServerLibrary(artifact.fileName(), fields[1], size);
                 central.add(new CentralLibrary(artifact, file));
-            } else {
-                throw malformed(line);
             }
             if (!fileNames.add(file.getFileName())) throw malformed(line);
         }
-        if (fileNames.isEmpty()) throw new IOException(FILE_NAME + " lists no libraries");
+        if (fileNames.isEmpty()) throw new IOException(EmbeddedPayloadLayout.LIBRARY_INDEX + " lists no libraries");
         return new ServerLibraryIndex(packed, central);
     }
 
@@ -89,6 +92,6 @@ final class ServerLibraryIndex {
     }
 
     private static IOException malformed(String line) {
-        return new IOException("Malformed line in " + FILE_NAME + ": " + line);
+        return new IOException("Malformed line in " + EmbeddedPayloadLayout.LIBRARY_INDEX + ": " + line);
     }
 }

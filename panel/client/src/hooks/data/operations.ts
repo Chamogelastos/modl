@@ -1,12 +1,14 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { create } from '@bufbuild/protobuf';
+import {
+  StatusLevel,
+  StatusReportResponseSchema,
+} from '@proto/modl/v1/operations_pb.ts';
 import {
   OperatorLimitKey,
   OperatorLimitsResponseSchema,
   PatchOperatorLimitsRequestSchema,
   SaveS3ConnectionRequestSchema,
-  StatusLevel,
-  StatusReportResponseSchema,
   StorageBackendKind,
   StorageSettingsResponseSchema,
   StorageTransferState,
@@ -18,10 +20,11 @@ import {
   type OperatorLimitsResponse,
   type StorageSettingsResponse,
   type StorageTransferView,
-} from '@proto/modl/v1/operations_pb.ts';
+} from '@proto/modl/v1/operations_panel_pb.ts';
 import { isConflictError } from '@/lib/http-error';
 import { protoFetch, protoSend } from '@/lib/proto-fetch';
-import { tsToIso } from '@/lib/proto-ui';
+import { tsToIso, toNum } from '@/lib/proto-ui';
+import { invalidateTargets, SETTINGS_TARGETS } from '@/lib/realtime-invalidation-targets';
 import type { QueryGate } from './query-gate';
 
 const STORAGE_PATH = '/v1/panel/settings/storage';
@@ -99,7 +102,7 @@ export interface StorageSettings {
   usage: StorageUsageGroup[];
 }
 
-export type StorageUsageGroupId = 'replays' | 'evidence' | 'tickets' | 'articles' | 'icons' | 'other';
+export type StorageUsageGroupId = 'replays' | 'voice' | 'evidence' | 'tickets' | 'articles' | 'icons' | 'other';
 
 export interface StorageUsageGroup {
   group: StorageUsageGroupId;
@@ -109,6 +112,7 @@ export interface StorageUsageGroup {
 
 const USAGE_GROUP_IDS: ReadonlyMap<StorageUsageGroupKind, StorageUsageGroupId> = new Map([
   [StorageUsageGroupKind.REPLAYS, 'replays'],
+  [StorageUsageGroupKind.VOICE, 'voice'],
   [StorageUsageGroupKind.EVIDENCE, 'evidence'],
   [StorageUsageGroupKind.TICKETS, 'tickets'],
   [StorageUsageGroupKind.ARTICLES, 'articles'],
@@ -157,24 +161,16 @@ function isBusy(settings: StorageSettings | undefined): boolean {
   return settings?.transfer?.state === 'running' || settings?.removingOldCopies === true;
 }
 
-function invalidateOperatorLimits(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({ queryKey: STORAGE_QUERY_KEY });
-  void queryClient.invalidateQueries({ queryKey: RETENTION_LIMITS_QUERY_KEY });
-}
-
-function useStorageMutation<Input>(
-  send: (input: Input) => Promise<StorageSettingsResponse>,
-  { changesOperatorLimits = false }: { changesOperatorLimits?: boolean } = {},
-) {
+function useStorageMutation<Input>(send: (input: Input) => Promise<StorageSettingsResponse>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: Input) => toStorageSettings(await send(input)),
     onSuccess: (settings) => {
       queryClient.setQueryData(STORAGE_QUERY_KEY, settings);
-      if (changesOperatorLimits) void queryClient.invalidateQueries({ queryKey: RETENTION_LIMITS_QUERY_KEY });
+      void invalidateTargets(queryClient, SETTINGS_TARGETS);
     },
     onError: (error) => {
-      if (isConflictError(error)) invalidateOperatorLimits(queryClient);
+      if (isConflictError(error)) void invalidateTargets(queryClient, SETTINGS_TARGETS);
     },
   });
 }
@@ -194,7 +190,7 @@ function toPatchRequest({ expectedVersion, values }: LimitChanges) {
 
 export function usePatchOperatorLimits() {
   return useStorageMutation(async (changes: LimitChanges) => protoSend('PATCH', `${STORAGE_PATH}/limits`,
-    PatchOperatorLimitsRequestSchema, toPatchRequest(changes), StorageSettingsResponseSchema), { changesOperatorLimits: true });
+    PatchOperatorLimitsRequestSchema, toPatchRequest(changes), StorageSettingsResponseSchema));
 }
 
 export function useRetentionLimits({ enabled = true }: QueryGate = {}) {
@@ -213,10 +209,10 @@ export function usePatchRetentionLimits() {
       PatchOperatorLimitsRequestSchema, toPatchRequest(changes), OperatorLimitsResponseSchema)),
     onSuccess: (limits) => {
       queryClient.setQueryData(RETENTION_LIMITS_QUERY_KEY, limits);
-      void queryClient.invalidateQueries({ queryKey: STORAGE_QUERY_KEY });
+      void invalidateTargets(queryClient, SETTINGS_TARGETS);
     },
     onError: (error) => {
-      if (isConflictError(error)) invalidateOperatorLimits(queryClient);
+      if (isConflictError(error)) void invalidateTargets(queryClient, SETTINGS_TARGETS);
     },
   });
 }
@@ -293,7 +289,7 @@ function toStorageSettings(response: StorageSettingsResponse): StorageSettings {
   const s3 = backend?.s3;
   return {
     limits: response.limits.flatMap(toLimit),
-    limitsVersion: Number(response.limitsVersion),
+    limitsVersion: toNum(response.limitsVersion),
     active: toBackendId(backend?.active ?? StorageBackendKind.LOCAL),
     managed: backend?.managed ?? false,
     s3: {
@@ -308,11 +304,11 @@ function toStorageSettings(response: StorageSettingsResponse): StorageSettings {
     transfer: response.transfer ? toTransfer(response.transfer) : null,
     oldCopies: (backend?.oldCopies ?? []).map(toBackendId),
     removingOldCopies: backend?.removingOldCopies ?? false,
-    usedBytes: Number(response.usedBytes),
-    capacityBytes: Number(response.capacityBytes),
+    usedBytes: toNum(response.usedBytes),
+    capacityBytes: toNum(response.capacityBytes),
     usage: response.usage.flatMap((entry) => {
       const group = USAGE_GROUP_IDS.get(entry.group);
-      return group === undefined ? [] : [{ group, files: Number(entry.files), bytes: Number(entry.bytes) }];
+      return group === undefined ? [] : [{ group, files: toNum(entry.files), bytes: toNum(entry.bytes) }];
     }),
   };
 }
@@ -322,7 +318,7 @@ function toBackendId(kind: StorageBackendKind): StorageBackendId {
 }
 
 function toVersionedLimits(response: OperatorLimitsResponse): VersionedLimits {
-  return { limits: response.limits.flatMap(toLimit), version: Number(response.limitsVersion) };
+  return { limits: response.limits.flatMap(toLimit), version: toNum(response.limitsVersion) };
 }
 
 function toTransfer(transfer: StorageTransferView): StorageTransfer {
@@ -330,10 +326,10 @@ function toTransfer(transfer: StorageTransferView): StorageTransfer {
     state: toTransferState(transfer.state),
     source: toBackendId(transfer.source),
     target: toBackendId(transfer.target),
-    copiedObjects: Number(transfer.copiedObjects),
-    copiedBytes: Number(transfer.copiedBytes),
-    skippedObjects: Number(transfer.skippedObjects),
-    failedObjects: Number(transfer.failedObjects),
+    copiedObjects: toNum(transfer.copiedObjects),
+    copiedBytes: toNum(transfer.copiedBytes),
+    skippedObjects: toNum(transfer.skippedObjects),
+    failedObjects: toNum(transfer.failedObjects),
     lastError: transfer.lastError,
     startedAt: tsToIso(transfer.startedAt),
     updatedAt: tsToIso(transfer.updatedAt),

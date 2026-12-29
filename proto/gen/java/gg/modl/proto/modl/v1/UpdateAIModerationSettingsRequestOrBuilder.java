@@ -33,42 +33,85 @@ public interface UpdateAIModerationSettingsRequestOrBuilder extends
   boolean getEnableAutomatedActions();
 
   /**
-   * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-   */
-  int getAiPunishmentConfigsCount();
-  /**
-   * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-   */
-  boolean containsAiPunishmentConfigs(
-      java.lang.String key);
-  /**
-   * Use {@link #getAiPunishmentConfigsMap()} instead.
-   */
-  @java.lang.Deprecated
-  java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest>
-  getAiPunishmentConfigs();
-  /**
-   * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-   */
-  java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest>
-  getAiPunishmentConfigsMap();
-  /**
-   * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-   */
-  /* nullable */
-gg.modl.proto.modl.v1.AIPunishmentConfigRequest getAiPunishmentConfigsOrDefault(
-      java.lang.String key,
-      /* nullable */
-gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue);
-  /**
-   * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-   */
-  gg.modl.proto.modl.v1.AIPunishmentConfigRequest getAiPunishmentConfigsOrThrow(
-      java.lang.String key);
-
-  /**
    * <code>int64 expected_version = 4 [json_name = "expectedVersion", (.buf.validate.field) = { ... }</code>
    * @return The expectedVersion.
    */
   long getExpectedVersion();
+
+  /**
+   * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+   * @return Whether the reportTranscription field is set.
+   */
+  boolean hasReportTranscription();
+  /**
+   * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+   * @return The enum numeric value on the wire for reportTranscription.
+   */
+  int getReportTranscriptionValue();
+  /**
+   * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+   * @return The reportTranscription.
+   */
+  gg.modl.proto.modl.v1.ReportTranscriptionMode getReportTranscription();
+
+  /**
+   * <code>optional bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];</code>
+   * @return Whether the analyzeVoiceReports field is set.
+   */
+  boolean hasAnalyzeVoiceReports();
+  /**
+   * <code>optional bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];</code>
+   * @return The analyzeVoiceReports.
+   */
+  boolean getAnalyzeVoiceReports();
+
+  /**
+   * <code>optional bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];</code>
+   * @return Whether the allowAutomatedActionsFromVoice field is set.
+   */
+  boolean hasAllowAutomatedActionsFromVoice();
+  /**
+   * <code>optional bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];</code>
+   * @return The allowAutomatedActionsFromVoice.
+   */
+  boolean getAllowAutomatedActionsFromVoice();
+
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+   */
+  java.util.List<gg.modl.proto.modl.v1.ProcessingAcknowledgementInput> 
+      getAcknowledgementsList();
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+   */
+  gg.modl.proto.modl.v1.ProcessingAcknowledgementInput getAcknowledgements(int index);
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+   */
+  int getAcknowledgementsCount();
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+   */
+  java.util.List<? extends gg.modl.proto.modl.v1.ProcessingAcknowledgementInputOrBuilder> 
+      getAcknowledgementsOrBuilderList();
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+   */
+  gg.modl.proto.modl.v1.ProcessingAcknowledgementInputOrBuilder getAcknowledgementsOrBuilder(
+      int index);
+
+  /**
+   * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+   * @return Whether the aiPunishmentConfigsUpdate field is set.
+   */
+  boolean hasAiPunishmentConfigsUpdate();
+  /**
+   * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+   * @return The aiPunishmentConfigsUpdate.
+   */
+  gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate getAiPunishmentConfigsUpdate();
+  /**
+   * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+   */
+  gg.modl.proto.modl.v1.AIPunishmentConfigsUpdateOrBuilder getAiPunishmentConfigsUpdateOrBuilder();
 }

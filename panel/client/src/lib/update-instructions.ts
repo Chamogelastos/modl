@@ -1,13 +1,16 @@
 export type InstructionDeployment = 'jar' | 'embedded' | 'docker' | 'unmanaged';
 export type InstructionAvailability =
   | 'available'
+  | 'withServers'
   | 'docker'
   | 'unmanaged'
-  | 'pluginJarRequired'
   | 'upgradePath'
   | 'java'
   | 'launcher'
-  | 'dataDirectory';
+  | 'hostTooOld'
+  | 'artifactMissing'
+  | 'signingKey'
+  | 'requirement';
 
 export interface InstructionRelease {
   version: string;
@@ -17,6 +20,7 @@ export interface InstructionRelease {
   minUpgradeFrom: string;
   minJava: number;
   releaseUrl: string;
+  requiredVersion: string | null;
 }
 
 export type InstructionKey =
@@ -24,12 +28,14 @@ export type InstructionKey =
   | 'dockerTag'
   | 'dockerSource'
   | 'jar'
-  | 'plugin'
   | 'unmanaged'
   | 'upgradePath'
   | 'java'
   | 'launcher'
-  | 'dataDirectory';
+  | 'hostTooOld'
+  | 'artifactMissing'
+  | 'signingKey'
+  | 'requirement';
 
 export interface UpdateInstruction {
   key: InstructionKey;
@@ -60,11 +66,14 @@ function blockedInstructions(release: InstructionRelease): UpdateInstruction[] {
       return [instruction('java', null, { java: String(release.minJava) })];
     case 'launcher':
       return [instruction('launcher', null, { url: release.releaseUrl })];
-    case 'dataDirectory':
-      return [instruction('dataDirectory', null, { url: release.releaseUrl })];
-    case 'pluginJarRequired':
-      return [instruction('plugin', null, { version: release.version, url: release.releaseUrl })];
+    case 'hostTooOld':
+      return [instruction('hostTooOld', null, { version: release.version, requiredVersion: release.requiredVersion ?? release.version })];
+    case 'artifactMissing':
+    case 'signingKey':
+    case 'requirement':
+      return [instruction(release.availability, null, { version: release.version, url: release.releaseUrl })];
     case 'available':
+    case 'withServers':
     case 'docker':
     case 'unmanaged':
       return [];
@@ -85,9 +94,9 @@ export function updateInstructions(deployment: InstructionDeployment, release: I
   if (blocked.length > 0) {
     return blocked;
   }
-  return deployment === 'embedded' ? [] : [instruction('jar', null, { version: release.version, url: release.releaseUrl })];
+  return deployment === 'embedded' || release.availability === 'withServers' ? [] : [instruction('jar', null, { version: release.version, url: release.releaseUrl })];
 }
 
 export function canUpdateNow(release: InstructionRelease): boolean {
-  return release.availability === 'available';
+  return release.availability === 'available' || release.availability === 'withServers';
 }

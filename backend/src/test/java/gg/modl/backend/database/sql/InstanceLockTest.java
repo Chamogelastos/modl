@@ -50,7 +50,7 @@ class InstanceLockTest {
             assertOtherProcessesAreLockedOut();
             first.kill();
         }
-        try (SqlTestDatabase database = SqlTestDatabase.start(TestDialects.SQLITE, dataDirectory)) {
+        try (SqlTestDatabase database = SqlTestDatabase.startUnmigrated(TestDialects.SQLITE, dataDirectory)) {
             assertEquals(InstanceFence.State.SERVING, database.fence().state());
         }
     }
@@ -83,21 +83,23 @@ class InstanceLockTest {
     }
 
     @Test
-    void aLockDestroyedWithAnOpenTrackedConnectionIsRetainedAndALaterAcquireFailsClosed() throws Exception {
+    void aLockDestroyedWithAnOpenTrackedConnectionIsHeldUntilThatConnectionClosesAndThenReleased() throws Exception {
         ConnectionTracker tracker = new ConnectionTracker();
         Connection open = tracker.track(dataSourceOfMockConnections(), ConnectionRole.POOL).getConnection();
         FileInstanceLock lock = FileInstanceLock.acquire(databaseDirectory(), releaseFor(tracker), SHORT_WAIT);
-        int retainedBefore = RetainedLocks.size();
 
         lock.destroy();
 
-        assertEquals(retainedBefore + 1, RetainedLocks.size());
         assertNotNull(System.getProperty(marker()));
         IllegalStateException failure = assertThrows(IllegalStateException.class,
             () -> FileInstanceLock.acquire(databaseDirectory(), releaseFor(new ConnectionTracker()), SHORT_WAIT));
         assertTrue(failure.getMessage().contains(RESTART_REMEDY), failure.getMessage());
         assertOtherProcessesAreLockedOut();
+
         open.close();
+
+        FileInstanceLock.acquire(databaseDirectory(), releaseFor(new ConnectionTracker()), Duration.ZERO).destroy();
+        assertNull(System.getProperty(marker()));
     }
 
     @ExternalDialectTest
@@ -173,7 +175,7 @@ class InstanceLockTest {
                                                         AdvisoryInstanceLock.Timing timing) {
         ConnectionTracker tracker = new ConnectionTracker();
         return AdvisoryInstanceLock.acquire(database.dialect(), ExternalDatabaseConnections.lockConnections(database, tracker),
-            fence, notice, releaseFor(tracker), timing);
+            fence, notice, releaseFor(tracker), timing, LockSessionCheck.NONE);
     }
 
     private static LockRelease releaseFor(ConnectionTracker tracker) {

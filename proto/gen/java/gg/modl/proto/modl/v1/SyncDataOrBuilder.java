@@ -35,30 +35,6 @@ public interface SyncDataOrBuilder extends
       int index);
 
   /**
-   * <code>repeated .modl.v1.SyncPendingPunishment recently_started_punishments = 2 [json_name = "recentlyStartedPunishments"];</code>
-   */
-  java.util.List<gg.modl.proto.modl.v1.SyncPendingPunishment> 
-      getRecentlyStartedPunishmentsList();
-  /**
-   * <code>repeated .modl.v1.SyncPendingPunishment recently_started_punishments = 2 [json_name = "recentlyStartedPunishments"];</code>
-   */
-  gg.modl.proto.modl.v1.SyncPendingPunishment getRecentlyStartedPunishments(int index);
-  /**
-   * <code>repeated .modl.v1.SyncPendingPunishment recently_started_punishments = 2 [json_name = "recentlyStartedPunishments"];</code>
-   */
-  int getRecentlyStartedPunishmentsCount();
-  /**
-   * <code>repeated .modl.v1.SyncPendingPunishment recently_started_punishments = 2 [json_name = "recentlyStartedPunishments"];</code>
-   */
-  java.util.List<? extends gg.modl.proto.modl.v1.SyncPendingPunishmentOrBuilder> 
-      getRecentlyStartedPunishmentsOrBuilderList();
-  /**
-   * <code>repeated .modl.v1.SyncPendingPunishment recently_started_punishments = 2 [json_name = "recentlyStartedPunishments"];</code>
-   */
-  gg.modl.proto.modl.v1.SyncPendingPunishmentOrBuilder getRecentlyStartedPunishmentsOrBuilder(
-      int index);
-
-  /**
    * <code>repeated .modl.v1.SyncModifiedPunishment recently_modified_punishments = 3 [json_name = "recentlyModifiedPunishments"];</code>
    */
   java.util.List<gg.modl.proto.modl.v1.SyncModifiedPunishment> 
@@ -240,4 +216,28 @@ public interface SyncDataOrBuilder extends
    */
   com.google.protobuf.ByteString
       getPanelUrlBytes();
+
+  /**
+   * <code>repeated .modl.v1.SyncInForce in_force = 13 [json_name = "inForce"];</code>
+   */
+  java.util.List<gg.modl.proto.modl.v1.SyncInForce> 
+      getInForceList();
+  /**
+   * <code>repeated .modl.v1.SyncInForce in_force = 13 [json_name = "inForce"];</code>
+   */
+  gg.modl.proto.modl.v1.SyncInForce getInForce(int index);
+  /**
+   * <code>repeated .modl.v1.SyncInForce in_force = 13 [json_name = "inForce"];</code>
+   */
+  int getInForceCount();
+  /**
+   * <code>repeated .modl.v1.SyncInForce in_force = 13 [json_name = "inForce"];</code>
+   */
+  java.util.List<? extends gg.modl.proto.modl.v1.SyncInForceOrBuilder> 
+      getInForceOrBuilderList();
+  /**
+   * <code>repeated .modl.v1.SyncInForce in_force = 13 [json_name = "inForce"];</code>
+   */
+  gg.modl.proto.modl.v1.SyncInForceOrBuilder getInForceOrBuilder(
+      int index);
 }

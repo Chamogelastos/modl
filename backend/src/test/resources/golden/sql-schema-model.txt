@@ -9,6 +9,7 @@ table modl_audit_logs
   index modl_idx_audit_logs_source (source, id)
 table modl_auth_codes
   column email VARCHAR(254) String not null
+  column purpose VARCHAR(32) String not null
   column code_hash VARCHAR(255) String null
   column failed_attempts INTEGER Integer not null default 0
   column issued_at BIGINT Instant null
@@ -16,8 +17,41 @@ table modl_auth_codes
   column recent_failures INTEGER Integer not null default 0
   column failure_window_started_at BIGINT Instant null
   column expires_at BIGINT Instant not null
-  primary key pk_modl_auth_codes (email)
+  primary key pk_modl_auth_codes (email, purpose)
   index modl_idx_auth_codes_expires (expires_at)
+table modl_automod_episodes
+  column id VARCHAR(64) String not null
+  column ticket_id VARCHAR(64) String not null
+  column player_id VARCHAR(36) String not null
+  column outcome_target VARCHAR(64) String not null
+  column source VARCHAR(8) String not null
+  column opened_at BIGINT Instant not null
+  column evidence_json CLOB String not null
+  column verdict_json CLOB String null
+  column decision VARCHAR(16) String not null
+  column decided_by VARCHAR(100) String null
+  column decided_at BIGINT Instant null
+  column punishment_id VARCHAR(64) String null
+  column fingerprint VARCHAR(64) String not null
+  column version INTEGER Integer not null default 0
+  primary key pk_modl_automod_episodes (id)
+  index modl_idx_automod_episodes_player (player_id, outcome_target, decision, id)
+  index modl_idx_automod_episodes_punishment (punishment_id)
+  index modl_idx_automod_episodes_ticket (ticket_id, opened_at, id)
+  foreign key modl_fk_automod_episodes_ticket (ticket_id) references modl_tickets (id) on delete CASCADE
+table modl_automod_tickets
+  column ticket_id VARCHAR(64) String not null
+  column player_id VARCHAR(36) String not null
+  column outcome_target VARCHAR(64) String not null
+  column opened_at BIGINT Instant not null
+  column last_episode_at BIGINT Instant not null
+  column episode_count INTEGER Integer not null default 0
+  column dropped_episodes INTEGER Integer not null default 0
+  primary key pk_modl_automod_tickets (ticket_id)
+  index modl_idx_automod_tickets_last_episode (last_episode_at, ticket_id)
+  index modl_idx_automod_tickets_opened (opened_at, ticket_id)
+  index modl_idx_automod_tickets_player (player_id, outcome_target, ticket_id)
+  foreign key modl_fk_automod_tickets_ticket (ticket_id) references modl_tickets (id) on delete CASCADE
 table modl_chat_logs
   column id BIGINT Long not null
   column player_id VARCHAR(36) String not null
@@ -25,6 +59,8 @@ table modl_chat_logs
   column message CLOB String not null
   column server_name VARCHAR(64) String not null default ''
   column sent_at BIGINT Instant not null
+  column blocked BOOLEAN Boolean not null default FALSE
+  column rule_hits_json CLOB String null
   primary key pk_modl_chat_logs (id)
   index modl_idx_chat_logs_player (player_id, sent_at)
 table modl_command_logs
@@ -50,6 +86,7 @@ table modl_evidence_upload_tokens
   column issuer_name VARCHAR(100) String null
   column created_at BIGINT Instant not null
   column expires_at BIGINT Instant not null
+  column issuer_id VARCHAR(64) String null
   primary key pk_modl_evidence_upload_tokens (token_hash)
   index modl_idx_evidence_upload_tokens_expires (expires_at)
 table modl_homepage_cards
@@ -57,11 +94,9 @@ table modl_homepage_cards
   column title VARCHAR(255) String not null
   column description CLOB String null
   column icon VARCHAR(128) String null
-  column icon_color VARCHAR(32) String null
   column action_type VARCHAR(64) String null
   column action_url CLOB String null
   column category_id VARCHAR(36) String null
-  column background_color VARCHAR(32) String null
   column ordinal INTEGER Integer not null default 0
   column is_enabled BOOLEAN Boolean not null default TRUE
   column created_at BIGINT Instant not null
@@ -133,6 +168,13 @@ table modl_instance_state
   column notified_version VARCHAR(64) String null
   column dismissed_version VARCHAR(64) String null
   column dismissed_by VARCHAR(254) String null
+  column rollout_version VARCHAR(64) String null
+  column rollout_release_json CLOB String null
+  column rollout_started_at BIGINT Instant null
+  column rollout_restarting BOOLEAN Boolean not null default FALSE
+  column rollout_continued BOOLEAN Boolean not null default FALSE
+  column server_update_attempt BIGINT Long not null default 0
+  column automatic_patches BOOLEAN Boolean not null default FALSE
   primary key pk_modl_instance_state (id)
   check (id = 1)
 table modl_invitations
@@ -143,6 +185,7 @@ table modl_invitations
   column expires_at BIGINT Instant not null
   column created_at BIGINT Instant not null
   column updated_at BIGINT Instant not null
+  column invited_by_id VARCHAR(36) String null
   primary key pk_modl_invitations (id)
   index modl_idx_invitations_email (email)
   index modl_idx_invitations_expires (expires_at)
@@ -185,6 +228,62 @@ table modl_knowledgebase_categories
   column updated_at BIGINT Instant not null
   primary key pk_modl_knowledgebase_categories (id)
   unique index modl_uq_knowledgebase_categories_slug (slug)
+table modl_live_outcomes
+  column id BIGINT Long not null
+  column outcome_target VARCHAR(64) String not null
+  column episode_id VARCHAR(64) String null
+  column agreed BOOLEAN Boolean not null
+  column fingerprint VARCHAR(64) String not null
+  column decided_at BIGINT Instant not null
+  primary key pk_modl_live_outcomes (id)
+  index modl_idx_live_outcomes_decided (decided_at, id)
+  index modl_idx_live_outcomes_episode (episode_id)
+  index modl_idx_live_outcomes_fingerprint (fingerprint, decided_at, outcome_target, agreed)
+  foreign key modl_fk_live_outcomes_episode (episode_id) references modl_automod_episodes (id) on delete SET_NULL
+table modl_live_watch
+  column player_id VARCHAR(36) String not null
+  column minecraft_uuid VARCHAR(36) String not null
+  column reason VARCHAR(200) String not null
+  column added_by VARCHAR(100) String not null
+  column added_at BIGINT Instant not null
+  column expires_at BIGINT Instant not null
+  primary key pk_modl_live_watch (player_id)
+  index modl_idx_live_watch_expires (expires_at, player_id)
+table modl_live_watch_adds
+  column id VARCHAR(36) String not null
+  column staff_key VARCHAR(100) String not null
+  column added_at BIGINT Instant not null
+  column expires_at BIGINT Instant not null
+  primary key pk_modl_live_watch_adds (id)
+  index modl_idx_live_watch_adds_expires (expires_at, id)
+  index modl_idx_live_watch_adds_staff (staff_key, added_at, id)
+table modl_media_access
+  column id VARCHAR(36) String not null
+  column staff_id VARCHAR(64) String not null
+  column staff_name VARCHAR(64) String not null
+  column media_kind VARCHAR(16) String not null
+  column media_id VARCHAR(64) String not null
+  column access_kind VARCHAR(16) String not null
+  column accessed_at BIGINT Instant not null
+  primary key pk_modl_media_access (id)
+  index modl_idx_media_access_media (media_kind, media_id, accessed_at, id)
+  index modl_idx_media_access_time (accessed_at, id)
+  check (access_kind in ('PLAY', 'DOWNLOAD', 'TRANSCRIPT'))
+table modl_media_shares
+  column id VARCHAR(36) String not null
+  column kind VARCHAR(16) String not null
+  column media_id VARCHAR(64) String not null
+  column token_hash VARCHAR(64) String not null
+  column created_by VARCHAR(64) String not null
+  column created_at BIGINT Instant not null
+  column expires_at BIGINT Instant null
+  column revoked_at BIGINT Instant null
+  column view_count BIGINT Long not null default 0
+  column last_viewed_at BIGINT Instant null
+  primary key pk_modl_media_shares (id)
+  index modl_idx_media_shares_media (kind, media_id, created_at, id)
+  unique index modl_uq_media_shares_token_hash (token_hash)
+  check (kind in ('REPLAY', 'VOICE'))
 table modl_minecraft_link_codes
   column id VARCHAR(36) String not null
   column code_hash VARCHAR(255) String not null
@@ -267,8 +366,10 @@ table modl_player_notes
 table modl_player_notifications
   column player_id VARCHAR(36) String not null
   column id VARCHAR(64) String not null
-  column payload_json CLOB String not null
   column created_at BIGINT Instant not null
+  column type VARCHAR(64) String not null
+  column message CLOB String not null
+  column data_json CLOB String null
   primary key pk_modl_player_notifications (player_id, id)
   index modl_idx_player_notifications_created (created_at, player_id, id)
   foreign key modl_fk_player_notifications_player (player_id) references modl_players (id) on delete CASCADE
@@ -297,6 +398,8 @@ table modl_players
   column extra_json CLOB String null
   column created_at BIGINT Instant not null
   column session_server_name VARCHAR(64) String null
+  column voice_exempt_at BIGINT Instant null
+  column voice_exempt_by VARCHAR(64) String null
   primary key pk_modl_players (id)
   index modl_idx_players_first_join (first_join_at)
   index modl_idx_players_session_server (is_online, session_server_name)
@@ -386,20 +489,6 @@ table modl_punishments
   index modl_idx_punishments_started (started_at, issued_at, id)
   index modl_idx_punishments_status (status, issued_at, id)
   foreign key modl_fk_punishments_player (player_id) references modl_players (id) on delete CASCADE
-table modl_replay_shares
-  column id VARCHAR(36) String not null
-  column replay_id VARCHAR(64) String not null
-  column token_hash VARCHAR(64) String not null
-  column created_by VARCHAR(64) String not null
-  column created_at BIGINT Instant not null
-  column expires_at BIGINT Instant null
-  column revoked_at BIGINT Instant null
-  column view_count BIGINT Long not null default 0
-  column last_viewed_at BIGINT Instant null
-  primary key pk_modl_replay_shares (id)
-  index modl_idx_replay_shares_replay (replay_id, created_at, id)
-  unique index modl_uq_replay_shares_token_hash (token_hash)
-  foreign key modl_fk_replay_shares_replay (replay_id) references modl_replays (id) on delete CASCADE
 table modl_replays
   column id VARCHAR(64) String not null
   column mc_version VARCHAR(32) String null
@@ -412,7 +501,9 @@ table modl_replays
   column created_at BIGINT Instant not null
   column format_version INTEGER Integer null
   column validation_lease_expires_at BIGINT Instant null
+  column share_storage_key VARCHAR(512) String null
   primary key pk_modl_replays (id)
+  index modl_idx_replays_share_storage_key (share_storage_key)
   index modl_idx_replays_status_created (status, created_at, id)
   index modl_idx_replays_storage_key (storage_key)
   index modl_idx_replays_target (target_uuid, created_at)
@@ -453,7 +544,6 @@ table modl_staff
   column assigned_minecraft_username VARCHAR(100) String null
   column language VARCHAR(16) String not null default 'en'
   column date_format VARCHAR(32) String not null default 'MMM D, YYYY'
-  column ticket_subscription_settings_json CLOB String null
   column two_factor_token_hash VARCHAR(255) String null
   column two_factor_token_ip VARCHAR(64) String null
   column two_factor_token_created_at BIGINT Instant null
@@ -463,12 +553,14 @@ table modl_staff
   column last_seen_at BIGINT Instant null
   column created_at BIGINT Instant not null
   column updated_at BIGINT Instant not null
+  column username_lower VARCHAR(64) String not null
+  column minecraft_link_confirmed BOOLEAN Boolean not null default FALSE
   primary key pk_modl_staff (id)
   index modl_idx_staff_role (role_id)
   unique index modl_uq_staff_assigned_minecraft_uuid (assigned_minecraft_uuid)
   unique index modl_uq_staff_email (email)
   unique index modl_uq_staff_two_factor_token_hash (two_factor_token_hash)
-  unique index modl_uq_staff_username (username)
+  unique index modl_uq_staff_username_lower (username_lower)
 table modl_staff_credentials
   column email VARCHAR(254) String not null
   column password_hash VARCHAR(255) String not null
@@ -557,6 +649,14 @@ table modl_ticket_assignees
   primary key pk_modl_ticket_assignees (ticket_id, assignee)
   index modl_idx_ticket_assignees_assignee (assignee, ticket_id)
   foreign key modl_fk_ticket_assignees_ticket (ticket_id) references modl_tickets (id) on delete CASCADE
+table modl_ticket_media
+  column ticket_id VARCHAR(64) String not null
+  column media_kind VARCHAR(16) String not null
+  column media_id VARCHAR(64) String not null
+  column attached_at BIGINT Instant not null
+  primary key pk_modl_ticket_media (ticket_id, media_kind, media_id)
+  index modl_idx_ticket_media_media (media_kind, media_id)
+  foreign key modl_fk_ticket_media_ticket (ticket_id) references modl_tickets (id) on delete CASCADE
 table modl_ticket_notes
   column ticket_id VARCHAR(64) String not null
   column seq INTEGER Integer not null
@@ -619,8 +719,6 @@ table modl_tickets
   column email_auth_enabled BOOLEAN Boolean not null default FALSE
   column appeal_workflow_status VARCHAR(32) String null
   column appeal_punishment_id VARCHAR(64) String null
-  column replay_url CLOB String null
-  column replay_id VARCHAR(64) String null
   column public_access_key VARCHAR(128) String not null
   column form_data_json CLOB String null
   column data_json CLOB String null
@@ -637,12 +735,117 @@ table modl_tickets
   index modl_idx_tickets_created (created_at)
   index modl_idx_tickets_creator_created (creator_uuid, created_at)
   index modl_idx_tickets_locked_created (is_locked, created_at)
-  index modl_idx_tickets_replay (replay_id)
   index modl_idx_tickets_reported_created (reported_player_uuid, created_at)
   index modl_idx_tickets_status_created (status, created_at)
   index modl_idx_tickets_type_created (type, created_at)
   index modl_idx_tickets_updated (updated_at)
   check (priority in ('low', 'normal', 'high'))
+table modl_transcription_jobs
+  column id VARCHAR(64) String not null
+  column clip_id VARCHAR(64) String not null
+  column track_index INTEGER Integer not null
+  column lane VARCHAR(8) String not null
+  column status VARCHAR(8) String not null
+  column attempts INTEGER Integer not null default 0
+  column lease_expires_at BIGINT Instant null
+  column provider VARCHAR(64) String null
+  column model VARCHAR(200) String null
+  column requested_by VARCHAR(8) String not null
+  column requested_by_id VARCHAR(64) String null
+  column full_track BOOLEAN Boolean not null default FALSE
+  column error_code VARCHAR(64) String null
+  column submitted_ms BIGINT Long not null default 0
+  column reserved_ms BIGINT Long not null default 0
+  column requested_at BIGINT Instant not null
+  column created_at BIGINT Instant not null
+  column updated_at BIGINT Instant not null
+  primary key pk_modl_transcription_jobs (id)
+  index modl_idx_transcription_jobs_claim (lane, status, lease_expires_at, id)
+  index modl_idx_transcription_jobs_requester (requested_by_id, requested_at, id)
+  index modl_idx_transcription_jobs_settled (status, updated_at, id)
+  unique index modl_uq_transcription_jobs_track (clip_id, track_index)
+  foreign key modl_fk_transcription_jobs_clip (clip_id) references modl_voice_clips (id) on delete CASCADE
+table modl_voice_clip_labels
+  column clip_id VARCHAR(64) String not null
+  column track_index INTEGER Integer not null
+  column verdict VARCHAR(8) String not null
+  column notes VARCHAR(2000) String not null default ''
+  column labelled_by VARCHAR(100) String not null
+  column labelled_at BIGINT Instant not null
+  primary key pk_modl_voice_clip_labels (clip_id, track_index)
+  foreign key modl_fk_voice_clip_labels_clip (clip_id) references modl_voice_clips (id) on delete CASCADE
+table modl_voice_clip_speakers
+  column clip_id VARCHAR(64) String not null
+  column track_index INTEGER Integer not null
+  column speaker_uuid VARCHAR(36) String not null
+  column role VARCHAR(16) String not null
+  column speech_ms INTEGER Integer not null default 0
+  primary key pk_modl_voice_clip_speakers (clip_id, track_index)
+  index modl_idx_voice_clip_speakers_speaker (speaker_uuid, clip_id)
+  foreign key modl_fk_voice_clip_speakers_clip (clip_id) references modl_voice_clips (id) on delete CASCADE
+table modl_voice_clips
+  column id VARCHAR(64) String not null
+  column target_uuid VARCHAR(36) String not null
+  column target_name VARCHAR(64) String null
+  column server_name VARCHAR(64) String not null
+  column mc_version VARCHAR(32) String null
+  column file_size BIGINT Long not null default 0
+  column duration_ms INTEGER Integer not null default 0
+  column track_count INTEGER Integer not null default 0
+  column storage_key VARCHAR(512) String null
+  column status VARCHAR(16) String not null
+  column format_version INTEGER Integer null
+  column sha256 VARCHAR(64) String null
+  column uploader_key_id VARCHAR(36) String null
+  column uploader_scope VARCHAR(16) String not null
+  column capture_request_id VARCHAR(64) String null
+  column reason VARCHAR(16) String not null
+  column requester_kind VARCHAR(16) String not null
+  column requester_id VARCHAR(64) String null
+  column voice_plugin VARCHAR(32) String not null
+  column voice_plugin_version VARCHAR(32) String null
+  column preserved_by VARCHAR(64) String null
+  column preserved_reason VARCHAR(500) String null
+  column preserved_at BIGINT Instant null
+  column minimized_at BIGINT Instant null
+  column validation_lease_expires_at BIGINT Instant null
+  column share_storage_key VARCHAR(512) String null
+  column created_at BIGINT Instant not null
+  column clip_started_at BIGINT Instant null
+  primary key pk_modl_voice_clips (id)
+  index modl_idx_voice_clips_requester (requester_id, id)
+  index modl_idx_voice_clips_share_storage_key (share_storage_key)
+  index modl_idx_voice_clips_status_created (status, created_at, id)
+  index modl_idx_voice_clips_storage_key (storage_key)
+  index modl_idx_voice_clips_target_created (target_uuid, created_at, id)
+  check (voice_plugin in ('SIMPLE_VOICE_CHAT', 'PLASMO_VOICE'))
+table modl_voice_logs
+  column id BIGINT Long not null
+  column player_id VARCHAR(36) String not null
+  column username VARCHAR(64) String null
+  column server_name VARCHAR(64) String not null default ''
+  column kind VARCHAR(16) String not null
+  column started_at BIGINT Instant not null
+  column ended_at BIGINT Instant not null
+  column text CLOB String null
+  column segment_clip_id VARCHAR(64) String null
+  primary key pk_modl_voice_logs (id)
+  index modl_idx_voice_logs_player (player_id, started_at, id)
+  index modl_idx_voice_logs_started (started_at, id)
+table modl_voice_transcripts
+  column clip_id VARCHAR(64) String not null
+  column track_index INTEGER Integer not null
+  column provider VARCHAR(64) String not null
+  column model VARCHAR(200) String not null
+  column language VARCHAR(16) String null
+  column segment_timestamps BOOLEAN Boolean not null
+  column speech_probability BOOLEAN Boolean not null
+  column model_transcriber BOOLEAN Boolean not null
+  column full_track BOOLEAN Boolean not null default FALSE
+  column segments_json CLOB String not null
+  column created_at BIGINT Instant not null
+  primary key pk_modl_voice_transcripts (clip_id, track_index)
+  foreign key modl_fk_voice_transcripts_clip (clip_id) references modl_voice_clips (id) on delete CASCADE
 table modl_webauthn_challenges
   column id VARCHAR(255) String not null
   column challenge_json CLOB String not null

@@ -1,25 +1,31 @@
 import { join } from "node:path/posix";
+import { AiEndpoints } from "../lib/ai-contract";
 import {
   Endpoints,
+  HostedImportBlockers,
   HostedImportEndpoints,
   HostedImportErrors,
   HostedImportIssueCodes,
   HostedImportMessages,
   HostedImportPhases,
+  HostedImportReasons,
   HostedImportRetentions,
   HostedImportStatuses,
+  PlayerNotices,
   SetupPhases,
   SetupStepStatuses,
 } from "../lib/contract";
 import { setupStepEnum } from "../lib/setup-choices";
 import { apiErrorCode, HttpStatus, jsonArray, jsonField, jsonString, type HttpResult } from "../lib/http";
 import { HostedImportClient } from "../lib/hosted-import-client";
-import { createHostedImportFixture, type HostedImportFixture, type HostedImportSeed } from "../lib/hosted-import-fixture";
+import { createHostedImportFixture, fillerPlayerCount, type HostedImportFixture, type HostedImportSeed } from "../lib/hosted-import-fixture";
 import { setupStepStatus } from "../lib/instance";
+import { lineOf } from "../lib/lines";
 import type { LogMark } from "../lib/logs";
-import { defineScenario, type ScenarioContext } from "./framework";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
 import { requireNoPresetOwner } from "./setup";
-import { expectJoinRefused, serverReloads } from "./support";
+import { serverReloads } from "./applicability";
+import { type ApiLogin, expectJoinRefused, freshPublicAddress, loginThroughApi } from "./join-support";
 
 const VERIFY_TIMEOUT_MS = 180_000;
 const REFUSALS_TIMEOUT_MS = 480_000;
@@ -27,7 +33,8 @@ const IMPORT_TIMEOUT_MS = 900_000;
 const RESTART_TIMEOUT_MS = 420_000;
 const RELOAD_TIMEOUT_MS = 300_000;
 const CHUNK_BYTES = 128 * 1024;
-const JOIN_LIMIT_MS = 2000;
+const LOGIN_LIMIT_MS = 2000;
+const TIMED_LOGINS = 5;
 const STORED_OBJECT_PATH = /\/v1\/storage\/objects\/[^"\\\s]+/g;
 const LOOPBACK_LINK = "https://127.0.0.1/export.zip?X-Amz-Signature=harness";
 const LOOK_ALIKE_LINK = "https://exports.s3.us-east-005.backblazeb2.com.modl.test/export.zip?X-Amz-Signature=harness";
@@ -95,7 +102,7 @@ async function expectArchiveRefused(
   await client.upload(importId, archive, 0, archive.length, CHUNK_BYTES);
   await client.completeUpload(importId);
   const state = await client.awaitVerified(VERIFY_TIMEOUT_MS);
-  t.check(`${name} is refused`, state.status === HostedImportStatuses.failed && reason.test(state.reasonCode), state);
+  t.check(`${name} is refused`, state.status === HostedImportStatuses.failed && reason.test(state.reason), state);
 }
 
 async function expectRefusals(t: ScenarioContext, client: HostedImportClient, fixture: HostedImportFixture): Promise<void> {
@@ -107,9 +114,9 @@ async function expectRefusals(t: ScenarioContext, client: HostedImportClient, fi
   t.check("refused links change nothing", (await domainSnapshot(t, fixture.seed)) === before);
 
   const archives: readonly [string, Buffer, RegExp][] = [
-    ["a truncated zip", fixture.truncated, /^ARCHIVE_(?:NOT_ZIP|DAMAGED|INCOMPLETE)$/],
-    ["a wrong hash", fixture.wrongHash, /^ARCHIVE_CHECKSUM$/],
-    ["a traversal key", fixture.foreignKey, /^ARCHIVE_FORMAT$/],
+    ["a truncated zip", fixture.truncated, HostedImportReasons.archiveUnreadable],
+    ["a wrong hash", fixture.wrongHash, HostedImportReasons.archiveChecksum],
+    ["a traversal key", fixture.foreignKey, HostedImportReasons.archiveFormat],
   ];
   for (const [name, archive, reason] of archives) {
     await expectArchiveRefused(t, client, name, archive, reason);
@@ -210,12 +217,14 @@ async function joinDuringImport(t: ScenarioContext, client: HostedImportClient):
   const state = await client.state();
   t.check("the import is still running", state.status === HostedImportStatuses.applying, state);
   const name = t.playerName("HNew");
-  const started = Date.now();
   await t.bot(name);
-  const joinMs = Date.now() - started;
-  t.evidence("join during the import", { joinMs, state });
-  t.check(`a login during the import takes under ${JOIN_LIMIT_MS}ms`, joinMs < JOIN_LIMIT_MS, { joinMs });
   t.quitBot(name);
+  const logins: ApiLogin[] = [];
+  for (let i = 0; i < TIMED_LOGINS; i++) logins.push(await loginThroughApi(t, t.playerName("HApi"), freshPublicAddress()));
+  const after = await client.state();
+  t.evidence("logins during the import", { logins, state: after });
+  t.check("every login during the import is accepted", logins.every((login) => login.created), logins);
+  t.check(`modl answers every login during the import within ${LOGIN_LIMIT_MS}ms`, logins.every((login) => login.answeredMs < LOGIN_LIMIT_MS), logins);
 }
 
 async function reloadDuringImport(t: ScenarioContext, client: HostedImportClient): Promise<void> {
@@ -251,8 +260,7 @@ async function checkFinished(t: ScenarioContext, client: HostedImportClient, see
 }
 
 async function checkEnforcement(t: ScenarioContext, seed: HostedImportSeed): Promise<void> {
-  const refusal = await expectJoinRefused(t, seed.banned.name);
-  t.expectMatch("the imported ban is enforced", refusal, /ban/i);
+  await expectJoinRefused(t, seed.banned.name, PlayerNotices.banned);
   const released = await t.bot(seed.rolledBack.name);
   t.check("the rolled-back player is admitted", released.connected);
   t.quitBot(seed.rolledBack.name);
@@ -269,7 +277,7 @@ async function checkImportedData(t: ScenarioContext, seed: HostedImportSeed, mai
   const webhooks = await panelJson(t, Endpoints.webhookSettings);
   t.check("the webhook arrived", jsonField(webhooks, "discordWebhookConfigured") === true, webhooks);
   t.check("the webhook is off", jsonField(webhooks, "enabled") !== true, webhooks);
-  const ai = await panelJson(t, Endpoints.aiModerationSettings);
+  const ai = await panelJson(t, AiEndpoints.moderation);
   t.check("AI review is off", jsonField(ai, "enableAIReview") !== true, ai);
   t.check("AI actions are off", jsonField(ai, "enableAutomatedActions") !== true, ai);
   const mail = await panelText(t, Endpoints.mailSettings);
@@ -310,7 +318,7 @@ async function checkRetentionAndCleanup(
   t.check("the report names the choice", jsonString(report, "retention") === HostedImportRetentions.keepHistory, report);
   t.check("the archive was removed", !(await importFileExists(t, running.archiveFile)));
   const state = await client.state();
-  t.check("a second import is not eligible", !state.eligible && state.blockers.includes(HostedImportErrors.alreadyImported), state);
+  t.check("a second import is not eligible", !state.eligible && state.blockedBy.includes(HostedImportBlockers.alreadyImported), state);
   const second = await client.request(HostedImportEndpoints.upload, {
     method: "POST",
     json: { sizeBytes: String(fixture.wrongHash.length), fileName: "second.zip" },
@@ -321,8 +329,9 @@ async function checkRetentionAndCleanup(
 export const hostedImport = defineScenario({
   name: "hosted-import",
   description:
-    "a fresh instance imports a synthetic modl.gg export: refusals, an interrupted upload, the review, a restart while players import, exact counts, enforcement, settings, files and cleanup",
+    "a fresh instance imports a synthetic modl.gg export: refusals, an interrupted upload, the review, a restart while players import, exact counts, enforcement, settings, files, and cleanup",
   topologies: ["standalone", "remote"],
+  coverage: COVERAGE.referenceLinePerBackend,
   setupPhase: SetupPhases.unclaimed,
   unsupportedBy: requireNoPresetOwner,
   async run(t: ScenarioContext) {
@@ -339,7 +348,8 @@ export const hostedImport = defineScenario({
 
     await t.connectPendingServers("the servers waiting for the API key connect");
 
-    const fixture = await t.step("the synthetic export is built", () => createHostedImportFixture((prefix) => t.playerName(prefix)));
+    const fixture = await t.step("the synthetic export is built", () =>
+      createHostedImportFixture((prefix) => t.playerName(prefix), fillerPlayerCount(lineOf(t.env.state.options))));
     const { seed } = fixture;
 
     await t.step("callers, links and broken archives are refused without writing", async () => expectRefusals(t, client, fixture), {

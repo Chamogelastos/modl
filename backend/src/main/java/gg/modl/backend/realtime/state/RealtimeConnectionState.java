@@ -10,15 +10,19 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.web.socket.CloseStatus;
 
 public class RealtimeConnectionState {
     private final String connectionId = UUID.randomUUID().toString();
     private final Clock clock;
     private final Instant connectedAt;
     private final Set<Topic> subscriptions = EnumSet.noneOf(Topic.class);
+    private final Set<Topic> requestedTopics = EnumSet.noneOf(Topic.class);
     private final RealtimeOutbox outbox;
     private final RealtimeFrameAssembler inboundFrames = new RealtimeFrameAssembler();
     private final AtomicLong outboundHeartbeatSequence = new AtomicLong();
+    private final AtomicReference<@Nullable CloseStatus> closeDecision = new AtomicReference<>();
     private volatile Instant lastHeartbeat;
     private volatile @Nullable RealtimePrincipal principal;
     private volatile boolean closing;
@@ -55,6 +59,15 @@ public class RealtimeConnectionState {
         closing = true;
     }
 
+    public boolean decideClose(CloseStatus status) {
+        return closeDecision.compareAndSet(null, status);
+    }
+
+    public CloseStatus decidedClose(CloseStatus fallback) {
+        CloseStatus decided = closeDecision.get();
+        return decided != null ? decided : fallback;
+    }
+
     public void markTerminal() {
         if (terminalSince == null) {
             terminalSince = clock.instant();
@@ -80,10 +93,16 @@ public class RealtimeConnectionState {
         return authenticated != null ? authenticated.clientKind() : null;
     }
 
-    @Nullable
-    public String getServerId() {
-        RealtimePrincipal authenticated = principal;
-        return authenticated != null ? authenticated.serverId() : null;
+    public void request(Set<Topic> topics) {
+        synchronized (subscriptions) {
+            requestedTopics.addAll(topics);
+        }
+    }
+
+    public Set<Topic> requestedTopics() {
+        synchronized (subscriptions) {
+            return Set.copyOf(requestedTopics);
+        }
     }
 
     public Set<Topic> getSubscriptions() {
@@ -118,7 +137,6 @@ public class RealtimeConnectionState {
         lastHeartbeat = clock.instant();
     }
 
-    /** Sequence for the next unsolicited server -> client heartbeat on this connection. */
     public long nextOutboundHeartbeatSequence() {
         return outboundHeartbeatSequence.incrementAndGet();
     }

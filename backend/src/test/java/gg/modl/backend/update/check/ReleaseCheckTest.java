@@ -16,19 +16,22 @@ import gg.modl.backend.database.DatabaseUnavailableException;
 import gg.modl.backend.database.UnitOfWork;
 import gg.modl.backend.database.sql.DatabaseWorkExecutor;
 import gg.modl.backend.infrastructure.exception.ConflictException;
+import gg.modl.backend.infrastructure.scheduling.BulkWorkPause;
 import gg.modl.backend.infrastructure.scheduling.InstanceReadiness;
 import gg.modl.backend.infrastructure.scheduling.ScheduledDatabaseJobs;
 import gg.modl.backend.support.MutableClock;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.SqlContractTest;
 import gg.modl.backend.support.sql.SqlTestDatabase;
-import gg.modl.backend.update.DeploymentDetector;
 import gg.modl.backend.update.ReleaseBuild;
 import gg.modl.backend.update.UpdateProperties;
 import gg.modl.backend.update.state.InstanceState;
 import gg.modl.backend.update.state.JooqInstanceStateRepository;
 import gg.modl.update.ReleaseKeys;
+import gg.modl.update.ReleaseTrust;
 import gg.modl.update.ReleaseVersion;
+import gg.modl.update.TestReleases;
+import gg.modl.update.UpdateFiles;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -53,22 +56,24 @@ import org.junit.jupiter.api.io.TempDir;
 
 class ReleaseCheckTest {
     private static final String STABLE = "/releases/latest/download/modl-release.json";
+    private static final String EXACT = "/releases/download/v3.0.1/modl-release.json";
     private static final ReleaseBuild BUILD = ReleaseBuild.of(ReleaseVersion.parse("3.0.0"), ReleaseVersion.parse("3.0.0"));
 
     @TempDir
     Path dataDirectory;
 
     private final Map<String, Served> served = new ConcurrentHashMap<>();
+    private final Map<String, Integer> refusals = new ConcurrentHashMap<>();
     private final List<Headers> requests = new CopyOnWriteArrayList<>();
     private final List<String> paths = new CopyOnWriteArrayList<>();
     private final AtomicReference<Runnable> duringRequest = new AtomicReference<>(() -> { });
     private final UpdateNotices notices = mock(UpdateNotices.class);
     private HttpServer github;
-    private SignedTestRelease signer;
+    private TestReleases signer;
 
     @BeforeEach
     void start() throws Exception {
-        signer = new SignedTestRelease();
+        signer = TestReleases.create();
         github = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         github.createContext("/", this::answer);
         github.start();
@@ -81,7 +86,7 @@ class ReleaseCheckTest {
 
     @SqlContractTest
     void theSecondCheckIsConditionalAndAnnouncesAVersionOnlyOnce(DialectTarget target) throws Exception {
-        served.put(STABLE, new Served(signer.envelope("3.0.1"), "\"stable-1\""));
+        served.put(STABLE, new Served(signer.envelope(TestReleases.manifest("3.0.1")), "\"stable-1\""));
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             seedState(database, false);
             ReleaseChecker checker = checker(database, signer.keys(), null);
@@ -94,13 +99,13 @@ class ReleaseCheckTest {
             InstanceState state = state(database);
             assertThat(state.lastCheckOutcome()).isEqualTo("SUCCEEDED");
             assertThat(state.stable().envelope()).contains("keyId");
-            verify(notices, times(1)).releaseAvailable(any(), any(), any());
+            verify(notices, times(1)).releaseAvailable(any());
         }
     }
 
     @SqlContractTest
     void aFailureKeepsTheLastGoodReleaseAndBacksOff(DialectTarget target) throws Exception {
-        served.put(STABLE, new Served(signer.envelope("3.0.1"), "\"stable-1\""));
+        served.put(STABLE, new Served(signer.envelope(TestReleases.manifest("3.0.1")), "\"stable-1\""));
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             seedState(database, false);
             ReleaseChecker checker = checker(database, signer.keys(), null);
@@ -120,7 +125,7 @@ class ReleaseCheckTest {
 
     @SqlContractTest
     void theNextCheckIsStoredBeforeTheRequestLeaves(DialectTarget target) throws Exception {
-        served.put(STABLE, new Served(signer.envelope("3.0.1"), "\"stable-1\""));
+        served.put(STABLE, new Served(signer.envelope(TestReleases.manifest("3.0.1")), "\"stable-1\""));
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             seedState(database, false);
             AtomicReference<Instant> whileRequesting = new AtomicReference<>();
@@ -134,10 +139,10 @@ class ReleaseCheckTest {
 
     @SqlContractTest
     void preReleasesUseAConditionalListAndDownloadTheEnvelopeOnce(DialectTarget target) throws Exception {
-        served.put(STABLE, new Served(signer.envelope("3.0.1"), "\"stable-1\""));
+        served.put(STABLE, new Served(signer.envelope(TestReleases.manifest("3.0.1")), "\"stable-1\""));
         served.put("/api/releases", new Served(("[{\"tag_name\":\"v3.2.0\",\"draft\":true},{\"tag_name\":\"v3.1.0-rc.1\",\"draft\":false},"
             + "{\"tag_name\":\"v3.0.1\",\"draft\":false}]").getBytes(StandardCharsets.UTF_8), "\"list-1\""));
-        served.put("/releases/download/v3.1.0-rc.1/modl-release.json", new Served(signer.envelope("3.1.0-rc.1"), "\"rc-1\""));
+        served.put("/releases/download/v3.1.0-rc.1/modl-release.json", new Served(signer.envelope(TestReleases.manifest("3.1.0-rc.1")), "\"rc-1\""));
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             seedState(database, true);
             ReleaseChecker checker = checker(database, signer.keys(), null);
@@ -148,14 +153,14 @@ class ReleaseCheckTest {
             InstanceState state = state(database);
             assertThat(state.prerelease().etag()).isEqualTo("\"list-1\"");
             assertThat(paths).filteredOn(path -> path.contains("/download/v3.1.0-rc.1/")).hasSize(1);
-            assertThat(new OfferedRelease(new ReleaseEnvelopes(signer.keys())).newerThan(BUILD.version(), state))
+            assertThat(new OfferedRelease(new ReleaseEnvelopes(trust(signer.keys()))).newerThan(BUILD.version(), state))
                 .hasValueSatisfying(release -> assertThat(release.version().toString()).isEqualTo("3.1.0-rc.1"));
         }
     }
 
     @SqlContractTest
     void requestsCarryNothingButTheVersion(DialectTarget target) throws Exception {
-        served.put(STABLE, new Served(signer.envelope("3.0.1"), "\"stable-1\""));
+        served.put(STABLE, new Served(signer.envelope(TestReleases.manifest("3.0.1")), "\"stable-1\""));
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             seedState(database, false);
             checker(database, signer.keys(), null).checkNow();
@@ -197,9 +202,45 @@ class ReleaseCheckTest {
         assertThatThrownBy(() -> client.redirectTarget(start, "http://github.com/x")).isInstanceOf(IOException.class);
     }
 
+    @Test
+    void aRedirectToAMalformedAddressIsAFailedRequestThatNamesOnlyItsOrigin() {
+        ReleaseHttpClient client = new ReleaseHttpClient(UpdateProperties.defaults(), BUILD, new MutableClock(SqlTestDatabase.START));
+        URI start = URI.create("https://github.com/modl-gg/modl/releases/latest/download/modl-release.json");
+
+        assertThatThrownBy(() -> client.redirectTarget(start, "https://github.com/a file?token=secret"))
+            .isInstanceOf(IOException.class)
+            .hasMessage("A redirect from https://github.com does not lead to a valid address")
+            .hasNoCause();
+    }
+
+    @Test
+    void anExactVersionIsFetchedFromItsOwnReleaseFile() throws Exception {
+        served.put(EXACT, new Served(signer.envelope(TestReleases.manifest("3.0.1")), "\"exact-1\""));
+
+        assertThat(lookup().exact(ReleaseVersion.parse("3.0.1")).version()).hasToString("3.0.1");
+    }
+
+    @Test
+    void anExactVersionSaysWhyItCannotBeFetched() throws Exception {
+        ReleaseVersion version = ReleaseVersion.parse("3.0.1");
+        assertThatThrownBy(() -> lookup().exact(version)).isInstanceOf(IOException.class).hasMessage("modl 3.0.1 was not found");
+
+        refusals.put(EXACT, 429);
+        assertThatThrownBy(() -> lookup().exact(version)).isInstanceOf(IOException.class)
+            .hasMessage("GitHub limits requests, try again later");
+
+        refusals.put(EXACT, 500);
+        assertThatThrownBy(() -> lookup().exact(version)).isInstanceOf(IOException.class).hasMessageContaining("HTTP 500");
+
+        refusals.clear();
+        served.put(EXACT, new Served(signer.envelope(TestReleases.manifest("3.0.2")), "\"exact-2\""));
+        assertThatThrownBy(() -> lookup().exact(version)).isInstanceOf(IOException.class)
+            .hasMessage("The release file of modl 3.0.1 describes modl 3.0.2");
+    }
+
     @SqlContractTest
     void aFailedFirstSchedulingIsRetriedByTheNextTick(DialectTarget target) throws Exception {
-        served.put(STABLE, new Served(signer.envelope("3.0.1"), "\"stable-1\""));
+        served.put(STABLE, new Served(signer.envelope(TestReleases.manifest("3.0.1")), "\"stable-1\""));
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             seedState(database, false);
             ReleaseChecker checker = checker(database, signer.keys(), null, new FirstWriteUnavailable(database.unitOfWork()), () -> true);
@@ -221,7 +262,7 @@ class ReleaseCheckTest {
 
     @SqlContractTest
     void nothingRunsBeforeThisStartHasCommitted(DialectTarget target) throws Exception {
-        served.put(STABLE, new Served(signer.envelope("3.0.1"), "\"stable-1\""));
+        served.put(STABLE, new Served(signer.envelope(TestReleases.manifest("3.0.1")), "\"stable-1\""));
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             seedState(database, false);
             database.unitOfWork().write(() -> new JooqInstanceStateRepository(database.dsl())
@@ -247,12 +288,21 @@ class ReleaseCheckTest {
         String base = "http://127.0.0.1:" + github.getAddress().getPort();
         UpdateProperties properties = new UpdateProperties(check, null, null, base + "/releases", base + "/api/releases");
         ReleaseHttpClient http = new ReleaseHttpClient(properties, BUILD, database.clock());
-        ReleaseEnvelopes envelopes = new ReleaseEnvelopes(keys);
-        DeploymentDetector deployment = new DeploymentDetector(DeploymentDetector.DOCKER);
-        ScheduledDatabaseJobs jobs = new ScheduledDatabaseJobs(database.bean(DatabaseWorkExecutor.class), readiness);
+        ReleaseEnvelopes envelopes = new ReleaseEnvelopes(trust(keys));
+        ScheduledDatabaseJobs jobs = new ScheduledDatabaseJobs(database.bean(DatabaseWorkExecutor.class), readiness, BulkWorkPause.NEVER);
         return new ReleaseChecker(new JooqInstanceStateRepository(database.dsl()), unitOfWork, jobs,
             new StableReleaseSource(http, envelopes, properties), new PrereleaseSource(http, envelopes, properties),
-            new CheckPolicy(properties, envelopes), notices, deployment, BUILD, database.clock());
+            new CheckPolicy(properties, envelopes), notices, BUILD, database.clock());
+    }
+
+    private ReleaseLookup lookup() {
+        String base = "http://127.0.0.1:" + github.getAddress().getPort();
+        return new ReleaseLookup(new UpdateProperties(null, null, null, base + "/releases", base + "/api/releases"), BUILD,
+            trust(signer.keys()), new MutableClock(SqlTestDatabase.START));
+    }
+
+    private ReleaseTrust trust(ReleaseKeys keys) {
+        return ReleaseTrust.of(keys, new UpdateFiles(dataDirectory.resolve("updates-root")));
     }
 
     private static void seedState(SqlTestDatabase database, boolean prereleases) {
@@ -275,7 +325,10 @@ class ReleaseCheckTest {
         requests.add(exchange.getRequestHeaders());
         duringRequest.get().run();
         Served file = served.get(exchange.getRequestURI().getPath());
-        if (file == null) {
+        Integer refusal = refusals.get(exchange.getRequestURI().getPath());
+        if (refusal != null) {
+            exchange.sendResponseHeaders(refusal, -1);
+        } else if (file == null) {
             exchange.sendResponseHeaders(404, -1);
         } else if (file.etag().equals(exchange.getRequestHeaders().getFirst("If-None-Match"))) {
             exchange.sendResponseHeaders(304, -1);

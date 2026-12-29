@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -407,7 +408,7 @@ class ModerationReconcilerTest {
         }
 
         @Override
-        public void freeze(UUID target, UUID staff) {
+        public void freeze(UUID target) {
             operations.add("freeze " + target);
             frozen.add(target);
         }
@@ -474,6 +475,15 @@ class ModerationReconcilerTest {
             operations.add("clear target " + staff);
             targets.remove(staff);
         }
+
+        @Override
+        public boolean isTargeted(UUID player) {
+            return targets.containsValue(player);
+        }
+
+        @Override
+        public void listenToTargets(Consumer<UUID> targetChanged) {
+        }
     }
 
     private static final class ThreadRecordingOps extends RecordingOps {
@@ -481,9 +491,9 @@ class ModerationReconcilerTest {
         private final CountDownLatch firstFreeze = new CountDownLatch(1);
 
         @Override
-        public void freeze(UUID target, UUID staff) {
+        public void freeze(UUID target) {
             threads.add(Thread.currentThread().getName());
-            super.freeze(target, staff);
+            super.freeze(target);
             firstFreeze.countDown();
         }
     }

@@ -12,9 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import gg.modl.backend.storage.ListedObject;
+import gg.modl.backend.storage.MediaCategory;
 import gg.modl.backend.storage.ObjectStorage;
 import gg.modl.backend.storage.ServedObject;
-import gg.modl.backend.storage.StorageFolders;
 import gg.modl.backend.storage.StorageNamespace;
 import gg.modl.backend.storage.StorageType;
 import gg.modl.backend.storage.StorageUnavailableException;
@@ -68,7 +68,7 @@ class SwitchableObjectStorageTest {
 
     @Test
     void aReplayHasNoPublicStorageUrlOnAnyBackend() {
-        String replay = StorageNamespace.KEY_PREFIX + StorageFolders.REPLAYS + "/r1.modlreplay";
+        String replay = StorageNamespace.KEY_PREFIX + MediaCategory.REPLAY.writeFolder() + "/r1.modlreplay";
 
         assertThatThrownBy(() -> storage.publicUrl(replay)).isInstanceOf(IllegalArgumentException.class);
         storage.use(new StorageRoute.Migrating(StorageType.LOCAL, source, StorageType.S3, target));
@@ -78,7 +78,7 @@ class SwitchableObjectStorageTest {
 
     @Test
     void aStoredReplayIsNeverServedAndOtherFilesAreServedFromTheirHolder() {
-        String replay = StorageNamespace.KEY_PREFIX + StorageFolders.REPLAYS + "/r1.modlreplay";
+        String replay = StorageNamespace.KEY_PREFIX + MediaCategory.REPLAY.writeFolder() + "/r1.modlreplay";
         put(source, replay, "replay");
 
         assertThat(storage.serve(replay)).isEqualTo(new ServedObject.Missing());
@@ -178,6 +178,38 @@ class SwitchableObjectStorageTest {
 
         verify(unreachable).deleteAll(List.of(OLD_KEY));
         assertThat(target.exists(OLD_KEY)).isFalse();
+    }
+
+    @Test
+    void anOldCopyThatDoesNotAnswerIsLeftAloneUntilThePauseEnds() {
+        AtomicLong nanos = new AtomicLong();
+        ObjectStorage oldCopy = mock(ObjectStorage.class);
+        when(oldCopy.deleteAll(any())).thenThrow(unreachable("Connect timed out"));
+        storage = new SwitchableObjectStorage(new StorageRoute.Stable(StorageType.LOCAL, target, List.of(), List.of(oldCopy)),
+            new UnansweredBackends(nanos::get));
+        put(target, OLD_KEY, "copied");
+
+        assertThat(storage.deleteAll(List.of(OLD_KEY))).isEmpty();
+        assertThat(storage.deleteAll(List.of(NEW_KEY))).isEmpty();
+        verify(oldCopy, times(1)).deleteAll(any());
+        assertThat(target.exists(OLD_KEY)).isFalse();
+
+        nanos.addAndGet(UnansweredBackends.PAUSE.plusSeconds(1).toNanos());
+        storage.deleteAll(List.of(NEW_KEY));
+        verify(oldCopy, times(2)).deleteAll(any());
+    }
+
+    @Test
+    void aLiveStorageThatDoesNotAnswerIsTriedEveryTimeAndReportsEveryKey() {
+        ObjectStorage bucket = mock(ObjectStorage.class);
+        when(bucket.deleteAll(any())).thenThrow(unreachable("Connect timed out"));
+        storage.use(new StorageRoute.Migrating(StorageType.LOCAL, source, StorageType.S3, bucket));
+
+        assertThat(storage.deleteAll(List.of(OLD_KEY, NEW_KEY))).containsExactly(OLD_KEY, NEW_KEY);
+        assertThat(storage.deleteAll(List.of(OLD_KEY))).containsExactly(OLD_KEY);
+
+        assertThat(source.exists(OLD_KEY)).isFalse();
+        verify(bucket, times(2)).deleteAll(any());
     }
 
     @Test

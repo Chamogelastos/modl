@@ -4,12 +4,14 @@ import { harnessLabels } from "../docker";
 import { PANEL_JAVA_VERSION, temurinJre } from "../java-runtime";
 import { ContainerLog, type LogMark } from "../logs";
 import { RELEASE_MIRROR_DIR } from "../paths";
-import { ENVELOPE_FILE, releaseFixture, type ReleaseName } from "../release-fixtures";
+import { ENVELOPE_FILE, releaseFiles, releaseFixture, type ReleaseName } from "../release-fixtures";
 import { hostUser } from "../settings";
 import { replaceSharedFiles } from "../shared-files";
 import { removePath } from "../util";
 
 export const RELEASE_MIRROR_SERVICE = "releases";
+export const RELEASE_MIRROR_MEMORY_MB = 256;
+const MIRROR_HEAP_MB = 96;
 
 const PORT = 8000;
 const MOUNT = "/releases";
@@ -25,15 +27,18 @@ export function releaseMirrorEnvironment(updateFixture: boolean): Record<string,
   return updateFixture ? { MODL_UPDATE_BASE_URL: RELEASE_MIRROR_URL } : {};
 }
 
-export function releaseMirrorService(project: string): Record<string, unknown> {
+export function releaseMirrorService(project: string, cpus: number | undefined): Record<string, unknown> {
   return {
     image: temurinJre(PANEL_JAVA_VERSION),
     container_name: mirrorContainer(project),
     labels: harnessLabels(),
     user: hostUser(),
-    command: ["java", "-m", "jdk.httpserver", "-b", "0.0.0.0", "-p", String(PORT), "-d", MOUNT, "-o", "info"],
+    command: ["java", `-Xmx${String(MIRROR_HEAP_MB)}M`, "-m", "jdk.httpserver", "-b", "0.0.0.0", "-p", String(PORT), "-d", MOUNT, "-o", "info"],
     volumes: [`${RELEASE_MIRROR_DIR}:${MOUNT}:ro`],
     read_only: true,
+    mem_limit: `${String(RELEASE_MIRROR_MEMORY_MB)}m`,
+    memswap_limit: `${String(RELEASE_MIRROR_MEMORY_MB)}m`,
+    ...(cpus === undefined ? {} : { cpus }),
     cap_drop: ["ALL"],
     security_opt: ["no-new-privileges:true"],
     restart: "no",
@@ -56,8 +61,7 @@ export class ReleaseMirror {
     const fixture = releaseFixture(name);
     const versioned = join(RELEASE_MIRROR_DIR, "download", `v${fixture.version}`);
     mkdirSync(versioned, { recursive: true });
-    const files = [fixture.server, fixture.embedded, fixture.plugin, fixture.envelope];
-    await replaceSharedFiles(versioned, files.map((file) => [file, basename(file)] as const));
+    await replaceSharedFiles(versioned, releaseFiles(fixture).map((file) => [file, basename(file)] as const));
   }
 
   async publish(name: ReleaseName): Promise<void> {

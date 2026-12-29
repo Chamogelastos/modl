@@ -126,6 +126,8 @@ message AiLimitsUpdate {
 }
 
 message SaveAiConnectionRequest {
+  reserved 6;
+  reserved "prices";
   optional string base_url = 1 [
     json_name = "baseUrl",
     (buf.validate.field).string.max_len = 2048
@@ -136,6 +138,34 @@ message SaveAiConnectionRequest {
   ];
   optional string model = 3 [(buf.validate.field).string.max_len = 200];
   bool activate = 4;
+  optional string live_model = 5 [
+    json_name = "liveModel",
+    (buf.validate.field).string.max_len = 200
+  ];
+  optional AiTokenPrices live_prices = 7 [json_name = "livePrices"];
+}
+
+enum AiResolvedScope {
+  AI_RESOLVED_SCOPE_UNSPECIFIED = 0;
+  AI_RESOLVED_SCOPE_LOCAL = 1;
+  AI_RESOLVED_SCOPE_PUBLIC = 2;
+}
+
+message AiTokenPrices {
+  optional double input_per_million_tokens = 1 [
+    json_name = "inputPerMillionTokens",
+    (buf.validate.field).double = {
+      gte: 0
+      lte: 1000000
+    }
+  ];
+  optional double output_per_million_tokens = 2 [
+    json_name = "outputPerMillionTokens",
+    (buf.validate.field).double = {
+      gte: 0
+      lte: 1000000
+    }
+  ];
 }
 
 message AiConnectionDraft {
@@ -179,12 +209,17 @@ message AiProviderInfo {
 }
 
 message AiConnectionInfo {
+  reserved 8;
+  reserved "prices";
   string provider = 1;
   string base_url = 2 [json_name = "baseUrl"];
   bool has_api_key = 3 [json_name = "hasApiKey"];
   optional string model = 4;
   AiOutputMode output_mode = 5 [json_name = "outputMode"];
   google.protobuf.Timestamp verified_at = 6 [json_name = "verifiedAt"];
+  optional string live_model = 7 [json_name = "liveModel"];
+  AiResolvedScope resolved_scope = 9 [json_name = "resolvedScope"];
+  optional AiTokenPrices live_prices = 10 [json_name = "livePrices"];
 }
 
 message AiManagedFields {
@@ -240,9 +275,11 @@ message AiModelsResponse {
 }
 
 message AiTestResponse {
+  reserved 5;
+  reserved "upstream_status";
+
   bool success = 1;
   AiFailure failure = 2;
   AiOutputMode output_mode = 3 [json_name = "outputMode"];
   int64 latency_ms = 4 [json_name = "latencyMs"];
-  optional int32 upstream_status = 5 [json_name = "upstreamStatus"];
 }

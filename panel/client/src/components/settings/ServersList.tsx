@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { KeyRound, Loader2, Trash2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { IconAction } from '@/components/ui/icon-action';
 import { Label } from '@/components/ui/label';
@@ -11,8 +11,14 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
 import { useConfirmation } from '@/hooks/use-confirmation';
 import { usePermissions } from '@/hooks/use-permissions';
-import { useToast } from '@/hooks/use-toast';
-import { useConnectedServers, type ConnectedServer, type ServerVersionCompatibility } from '@/hooks/data/servers';
+import { toast } from '@/hooks/use-toast';
+import {
+  useConnectedServers,
+  type ConnectedServer,
+  type ServerVersionCompatibility,
+  type VoicePlugin,
+  type VoicePluginName,
+} from '@/hooks/data/servers';
 import {
   useCreateServerKey,
   useRevokeServerKey,
@@ -39,6 +45,16 @@ const COMPATIBILITY_KEYS: Record<ServerVersionCompatibility, string | null> = {
   unknown: null,
 };
 
+const VOICE_PLUGIN_KEYS: Record<VoicePluginName, string> = {
+  'simple-voice-chat': 'settings.servers.voicePlugin.simpleVoiceChat',
+  'plasmo-voice': 'settings.servers.voicePlugin.plasmoVoice',
+};
+
+function voicePluginLabel(plugin: VoicePlugin, t: TFunction): string {
+  const name = t(VOICE_PLUGIN_KEYS[plugin.name]);
+  return plugin.version === '' ? name : t('settings.servers.voicePluginVersion', { name, version: plugin.version });
+}
+
 function compatibilityKey(connection: ConnectedServer): string | null {
   if (connection.role === 'refused' && connection.compatibility === 'unknown') return 'settings.servers.compatibilityUnknown';
   return COMPATIBILITY_KEYS[connection.compatibility];
@@ -52,20 +68,20 @@ function ConnectionDetails({ connection }: { connection: ConnectedServer }) {
     t('settings.servers.pluginVersionValue', { version: connection.pluginVersion || t('common.unknown') }),
     connection.serverVersion === '' ? null : connection.serverVersion,
     t('settings.servers.playersOnline', { number: connection.onlinePlayers }),
+    ...(connection.features?.voicePlugins ?? []).map((plugin) => voicePluginLabel(plugin, t)),
   ].filter((part) => part !== null);
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <span className="break-all">{parts.join(' · ')}</span>
-      {connection.role === 'refused' && <Badge variant="destructive">{t('settings.servers.refused')}</Badge>}
-      {issueKey !== null && <Badge variant="destructive">{t(issueKey)}</Badge>}
+      {connection.role === 'refused' && <span className="text-destructive-text">{t('settings.servers.refused')}</span>}
+      {issueKey !== null && <span className="text-destructive-text">{t(issueKey)}</span>}
     </div>
   );
 }
 
 function RevokeKeyButton({ serverKey }: { serverKey: ServerKey }) {
   const { t } = useTranslation();
-  const { toast } = useToast();
   const revokeKey = useRevokeServerKey();
   const confirmation = useConfirmation();
 
@@ -94,7 +110,6 @@ function RevokeKeyButton({ serverKey }: { serverKey: ServerKey }) {
 
 function ProxyCommandsSwitch({ serverKey }: { serverKey: ServerKey }) {
   const { t } = useTranslation();
-  const { toast } = useToast();
   const setAllowed = useSetProxyCommandsAllowed();
   const inputId = `server-key-proxy-commands-${serverKey.id}`;
 
@@ -173,7 +188,6 @@ function ServerRowItem({ row, keyCreation }: { row: ServerRow; keyCreation: KeyC
 
 export default function ServersList() {
   const { t } = useTranslation();
-  const { toast } = useToast();
   const { isSuperAdmin } = usePermissions();
   const keys = useServerKeys({ enabled: isSuperAdmin });
   const connections = useConnectedServers({ enabled: isSuperAdmin });

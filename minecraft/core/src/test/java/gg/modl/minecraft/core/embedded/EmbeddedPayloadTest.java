@@ -4,6 +4,7 @@ import com.alessiodp.libby.download.ArtifactDownloader;
 import com.alessiodp.libby.download.RetryPolicy;
 import com.alessiodp.libby.logging.Logger;
 import gg.modl.minecraft.core.support.RecordingPluginLogger;
+import gg.modl.update.UpdateFiles;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ class EmbeddedPayloadTest {
     private static final byte[] SPRING_JAR = "spring-classes".getBytes(StandardCharsets.UTF_8);
     private static final byte[] NATIVE_JAR = "native-transport-classes".getBytes(StandardCharsets.UTF_8);
     private static final long PARTIAL_FILE_TIMEOUT_MILLIS = 10_000;
+    private static final int STALLED_READ_TIMEOUT_MILLIS = 1_500;
 
     @TempDir
     Path temp;
@@ -110,7 +112,7 @@ class EmbeddedPayloadTest {
 
         assertTrue(failure.getMessage().contains("org.springframework:spring-core:7.1.0"), failure.getMessage());
         assertTrue(failure.getMessage().contains("SHA-256"), failure.getMessage());
-        assertTrue(failure.getMessage().contains("tries the download again on the next start"), failure.getMessage());
+        assertTrue(failure.getMessage().endsWith("changes downloads."), failure.getMessage());
         assertFalse(Files.exists(libraries.resolve("spring-core-7.1.0.jar")));
         assertEquals(0, partialFiles());
     }
@@ -140,7 +142,7 @@ class EmbeddedPayloadTest {
                 .central(missing, SPRING_JAR)
                 .write();
 
-        assertThrows(EmbeddedServerException.class, () -> install(payload, EmbeddedPayloadTest::neverCancelled));
+        assertThrows(EmbeddedServerException.class, () -> installFromAStalledRepository(payload, EmbeddedPayloadTest::neverCancelled));
         release.countDown();
 
         awaitNoPartialFiles();
@@ -153,7 +155,7 @@ class EmbeddedPayloadTest {
         CountDownLatch springRequested = repository.arrivalOf(springCore);
         CountDownLatch nativeRequested = repository.arrivalOf(nativeTransport);
 
-        assertThrows(CancellationException.class, () -> install(standardPayload(),
+        assertThrows(CancellationException.class, () -> installFromAStalledRepository(standardPayload(),
                 () -> springRequested.getCount() == 0 && nativeRequested.getCount() == 0));
         release.countDown();
 
@@ -190,7 +192,7 @@ class EmbeddedPayloadTest {
     void rejectsAMissingPayload() {
         IOException failure = assertThrows(IOException.class, () -> install(name -> null, EmbeddedPayloadTest::neverCancelled));
 
-        assertTrue(failure.getMessage().contains(EmbeddedPayload.VERSION_FILE), failure.getMessage());
+        assertTrue(failure.getMessage().contains(EmbeddedPayloadLayout.VERSION_FILE), failure.getMessage());
     }
 
     @Test
@@ -200,13 +202,14 @@ class EmbeddedPayloadTest {
         MavenCentralDownloader downloader = new MavenCentralDownloader(
                 new ArtifactDownloader(new Logger(new DebugLogAdapter(logger)), RetryPolicy.of(2, 0)),
                 repository.repositoryUrl(), 2);
-        EmbeddedPayload payload = new EmbeddedPayload(standardPayload(), libraries, downloader, logger);
+        EmbeddedPayload payload = new EmbeddedPayload(standardPayload(), directories(), downloader, logger);
 
-        InstalledPayload installed = payload.install(new DownloadProgress(logger, new StartupProgress()), EmbeddedPayloadTest::neverCancelled,
-                Collections.singleton("modl-server-2.9.0-plain.jar"));
+        InstalledPayload installed = payload.install(new DownloadProgress(logger, System::nanoTime, () -> { }),
+                EmbeddedPayloadTest::neverCancelled,
+                LibraryRetention.KEEP_OTHERS);
         assertTrue(Files.exists(previousServer));
 
-        payload.pruneLibrariesExcept(installed.libraryFileNames());
+        directories().removeStaleLibraries(installed.libraryFileNames());
         assertFalse(Files.exists(previousServer));
     }
 
@@ -219,11 +222,23 @@ class EmbeddedPayloadTest {
     }
 
     private InstalledPayload install(PayloadSource source, BooleanSupplier cancelled) throws IOException {
-        MavenCentralDownloader downloader = new MavenCentralDownloader(
-                new ArtifactDownloader(new Logger(new DebugLogAdapter(logger)), RetryPolicy.of(2, 0)),
-                repository.repositoryUrl(), 2);
-        return new EmbeddedPayload(source, libraries, downloader, logger)
-                .install(new DownloadProgress(logger, new StartupProgress()), cancelled);
+        return install(source, cancelled, new ArtifactDownloader(new Logger(new DebugLogAdapter(logger)), RetryPolicy.of(2, 0)));
+    }
+
+    private InstalledPayload installFromAStalledRepository(PayloadSource source, BooleanSupplier cancelled) throws IOException {
+        return install(source, cancelled, new ArtifactDownloader(new Logger(new DebugLogAdapter(logger)), RetryPolicy.of(2, 0),
+                STALLED_READ_TIMEOUT_MILLIS));
+    }
+
+    private InstalledPayload install(PayloadSource source, BooleanSupplier cancelled, ArtifactDownloader artifacts) throws IOException {
+        MavenCentralDownloader downloader = new MavenCentralDownloader(artifacts, repository.repositoryUrl(), 2);
+        return new EmbeddedPayload(source, directories(), downloader, logger)
+                .install(new DownloadProgress(logger, System::nanoTime, () -> { }), cancelled, LibraryRetention.REMOVE_STALE);
+    }
+
+    private OwnedDirectories directories() {
+        EmbeddedServerPaths paths = EmbeddedServerPaths.forPluginDataFolder(temp.resolve("plugins/modl"));
+        return OwnedDirectories.forPaths(paths, new UpdateFiles(paths.getDataDirectory()), Collections::emptySet, logger);
     }
 
     private void awaitNoPartialFiles() throws Exception {

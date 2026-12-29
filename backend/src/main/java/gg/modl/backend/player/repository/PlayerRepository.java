@@ -2,16 +2,19 @@ package gg.modl.backend.player.repository;
 
 import gg.modl.backend.player.data.NoteEntry;
 import gg.modl.backend.player.data.Player;
-import org.jspecify.annotations.Nullable;
+import gg.modl.backend.player.data.PlayerNotification;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 public interface PlayerRepository {
     Optional<Player> findByMinecraftUuid(String uuid, PlayerParts... parts);
+
+    Optional<String> findIdByMinecraftUuid(String minecraftUuid);
 
     List<Player> findByMinecraftUuids(Collection<String> uuids, PlayerParts... parts);
 
@@ -19,13 +22,13 @@ public interface PlayerRepository {
 
     Optional<Player> findByUsernameIgnoreCase(String username, PlayerParts... parts);
 
+    Optional<Instant> firstSeenAt(String playerId);
+
     AddressSharers findRecentByIps(Collection<String> ips, @Nullable String excludedPlayerId, int limit);
 
     List<Player> findOnline(@Nullable String afterPlayerId, int limit, PlayerParts... parts);
 
     Map<String, String> findOrCreateIdsByMinecraftUuid(Map<String, String> usernameByUuid, Instant now);
-
-    boolean insertIfAbsent(Player player);
 
     LoginRecord recordLogin(LoginUpdate update);
 
@@ -35,7 +38,7 @@ public interface PlayerRepository {
 
     void addNote(String playerId, NoteEntry note);
 
-    List<AddressShare> addressShares(String playerId);
+    List<AddressShare> addressShares(String playerId, int sharedAccountLimit);
 
     List<LinkCandidate> findLinkCandidates(String playerId, Collection<String> addresses, int limit);
 
@@ -57,7 +60,7 @@ public interface PlayerRepository {
 
     boolean withdrawRefusedLogin(String playerId, Instant loggedInAt);
 
-    Set<String> findOnlineUuids(@Nullable String sessionServerNameOrNull);
+    Set<String> findAllOnlineUuids();
 
     boolean hasSessionChanges(SessionReport report);
 

@@ -5,6 +5,8 @@ import gg.modl.minecraft.core.PluginServices;
 import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.mute.MuteLedgers;
+import gg.modl.minecraft.core.support.FakeCirrusPlayerWrapper;
 import gg.modl.minecraft.core.support.FakePlatform;
 import gg.modl.minecraft.core.support.TestPluginServices;
 import org.jspecify.annotations.Nullable;
@@ -31,7 +33,7 @@ class MenuAsyncTest {
 
     @BeforeEach
     void installServices() {
-        services = TestPluginServices.install(new Cache(new CachedProfileRegistry()), locale);
+        services = TestPluginServices.install(new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled())), locale);
     }
 
     @AfterEach
@@ -58,7 +60,7 @@ class MenuAsyncTest {
         assertTrue(results.isEmpty());
         assertEquals(1, platform.recordingLogger().warnings().size());
         assertTrue(platform.recordingLogger().warnings().get(0).contains("backend refused"));
-        assertEquals(Collections.singletonList(locale.getMessage("menus.common.action_failed")), messagesToViewer());
+        assertEquals(Collections.singletonList(locale.text("menus.common.action_failed").legacyText()), messagesToViewer());
     }
 
     @Test
@@ -68,7 +70,7 @@ class MenuAsyncTest {
         });
 
         assertEquals(1, platform.recordingLogger().warnings().size());
-        assertEquals(Collections.singletonList(locale.getMessage("menus.common.action_failed")), messagesToViewer());
+        assertEquals(Collections.singletonList(locale.text("menus.common.action_failed").legacyText()), messagesToViewer());
     }
 
     @Test
@@ -78,7 +80,7 @@ class MenuAsyncTest {
 
         MenuAsync.consume(platform, VIEWER, failed, results::add);
 
-        assertEquals(Collections.singletonList(locale.getMessage("api_errors.panel_unavailable")), messagesToViewer());
+        assertEquals(Collections.singletonList(locale.text("api_errors.panel_unavailable").legacyText()), messagesToViewer());
     }
 
     @Test
@@ -89,7 +91,28 @@ class MenuAsyncTest {
         MenuAsync.afterSave(platform, VIEWER, failed);
 
         assertEquals(1, platform.recordingLogger().warnings().size());
-        assertEquals(Collections.singletonList(locale.getMessage("menus.common.saved_but_incomplete")), messagesToViewer());
+        assertEquals(Collections.singletonList(locale.text("menus.common.saved_but_incomplete").legacyText()), messagesToViewer());
+    }
+
+    @Test
+    void aFailedRefreshAfterASaveShowsThePreviousMenu() {
+        CompletableFuture<Void> failed = new CompletableFuture<>();
+        failed.completeExceptionally(new IllegalStateException("refresh failed"));
+
+        MenuAsync.displayAfterSave(platform, failed, new FakeCirrusPlayerWrapper(VIEWER),
+                player -> results.add("refreshed"), player -> results.add("previous"));
+
+        assertEquals(Collections.singletonList("previous"), results);
+        assertEquals(Collections.singletonList(locale.text("menus.common.saved_but_incomplete").legacyText()), messagesToViewer());
+    }
+
+    @Test
+    void aRefreshAfterASaveShowsOnlyTheRefreshedMenu() {
+        MenuAsync.displayAfterSave(platform, CompletableFuture.completedFuture(null), new FakeCirrusPlayerWrapper(VIEWER),
+                player -> results.add("refreshed"), player -> results.add("previous"));
+
+        assertEquals(Collections.singletonList("refreshed"), results);
+        assertTrue(platform.sentMessages().isEmpty());
     }
 
     private List<String> messagesToViewer() {

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import gg.modl.backend.ai.model.AiConnection;
+import gg.modl.backend.ai.capability.CapabilityEnvironment;
 import gg.modl.backend.ai.model.AiConnectionState;
 import gg.modl.backend.ai.model.AiConnections;
 import gg.modl.backend.ai.model.AiFailureKind;
@@ -51,6 +52,15 @@ class AiModelRetirementCheckTest {
         assertThat(notice(catalog(true, model("other", false, null))).warning()).isEqualTo(AiModelNotice.Warning.NOT_LISTED);
         assertThat(notice(catalog(false, model("other", false, null)))).isNull();
         assertThat(notice(catalog(true))).isNull();
+    }
+
+    @Test
+    void aModelSetWithItsPrefixIsStillListed() {
+        AiConnection prefixed = new AiConnection(CONNECTION.provider(), CONNECTION.baseUrl(), CONNECTION.apiKey(), "models/m1", null);
+
+        assertThat(AiModelRetirementCheck.noticeFor(prefixed, catalog(true, model("m1", false, null)))).isNull();
+        assertThat(AiModelRetirementCheck.noticeFor(prefixed, catalog(true, model("m10", false, null))))
+            .extracting(AiModelNotice::warning).isEqualTo(AiModelNotice.Warning.NOT_LISTED);
     }
 
     @Test
@@ -113,7 +123,7 @@ class AiModelRetirementCheckTest {
 
         private void connect(AiConnection connection) {
             when(connections.state()).thenReturn(new AiConnectionState(AiConnectionState.Readiness.READY, connection.provider(),
-                Optional.of(connection), AiConnectionState.Managed.NONE, AiUsageLimits.DEFAULTS));
+                Optional.of(connection), CapabilityEnvironment.Managed.NONE, AiUsageLimits.DEFAULTS));
             when(settings.getAIModerationSettings(any())).thenReturn(AIModerationSettings.builder().enableAIReview(true).build());
             when(catalog.list(any(AiConnection.class), eq(true))).thenReturn(catalog(true, model("m1", true, null)));
         }

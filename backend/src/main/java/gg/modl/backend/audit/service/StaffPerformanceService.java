@@ -10,10 +10,12 @@ import gg.modl.backend.player.data.punishment.PunishmentPhase;
 import gg.modl.backend.player.repository.PunishmentRecord;
 import gg.modl.backend.player.repository.PunishmentRepository;
 import gg.modl.backend.player.service.StaffIssuedPunishments;
-import gg.modl.backend.role.service.PermissionService;
+import gg.modl.backend.role.service.EffectiveStaffRoles;
+import gg.modl.backend.role.service.EffectiveStaffRoles.ResolvedRoles;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.settings.service.PunishmentTypeService;
 import gg.modl.backend.staff.data.Staff;
+import gg.modl.backend.staff.data.StaffNameKey;
 import gg.modl.backend.staff.dto.response.StaffResponse;
 import gg.modl.backend.staff.repository.StaffRepository;
 import gg.modl.backend.staff.service.StaffService;
@@ -26,7 +28,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,56 +48,47 @@ public class StaffPerformanceService {
     private final StaffRepository staffRepository;
     private final PunishmentTypeService punishmentTypeService;
     private final StaffService staffService;
-    private final PermissionService permissionService;
+    private final EffectiveStaffRoles effectiveStaffRoles;
     private final Clock clock;
 
     public List<StaffPerformanceResponse> getStaffPerformance(Server server, String period) {
-        Instant now = clock.instant();
-        Instant start = ReportPeriod.parse(period).startingBefore(now);
+        Instant start = ReportPeriod.parse(period).startingBefore(clock.instant());
         List<Staff> allStaff = staffRepository.findAll();
-        Map<String, String> roleNames = permissionService.resolveRoleNames(server,
-            allStaff.stream().map(Staff::getRoleId).toList());
+        ResolvedRoles roles = effectiveStaffRoles.forStaff(server, allStaff);
         StaffTotals totals = new StaffTotals(
-            activityByName(staffActivityRepository.summarizeLogActivityBySource(start)),
+            loggedActionsByName(staffActivityRepository.summarizeLogActivityBySource(start)),
             staffActivityRepository.countTicketResponsesByStaff(start),
-            StaffIssuedPunishments.of(allStaff, punishmentRepository.countByIssuer(start)),
-            staffActivityRepository.averageResponseMinutesByStaff(start));
+            StaffIssuedPunishments.of(allStaff, punishmentRepository.countByIssuer(start)));
         return allStaff.stream()
             .filter(staff -> staff.getUsername() != null)
-            .map(staff -> toPerformance(staff, totals, roleNames, now))
+            .map(staff -> toPerformance(staff, totals, roles))
             .sorted(Comparator.comparingInt(StaffPerformanceResponse::totalActions).reversed())
             .toList();
     }
 
-    private static StaffPerformanceResponse toPerformance(
-        Staff staff, StaffTotals totals, Map<String, String> roleNames, Instant now) {
+    private static StaffPerformanceResponse toPerformance(Staff staff, StaffTotals totals, ResolvedRoles roles) {
         String name = normalized(staff.getUsername());
         long ticketActions = totals.responses().getOrDefault(name, 0L);
         long punishments = totals.punishments().issuedBy(staff);
-        LoggedActivity logged = totals.logged().get(name);
-        long actions = Math.max(logged != null ? logged.actions() : 0L, ticketActions + punishments);
-        Instant lastActive = logged != null ? logged.lastActiveAt() : Objects.requireNonNullElse(staff.getUpdatedAt(), now);
+        long actions = Math.max(totals.loggedActions().getOrDefault(name, 0), ticketActions + punishments);
         return new StaffPerformanceResponse(
             staff.requireId(),
             staff.getUsername(),
-            roleNameOf(staff, roleNames),
+            roleNameOf(staff, roles),
             Math.toIntExact(actions),
             Math.toIntExact(ticketActions),
-            Math.toIntExact(punishments),
-            totals.responseMinutes().getOrDefault(name, 0),
-            lastActive);
+            Math.toIntExact(punishments));
     }
 
-    private static String roleNameOf(Staff staff, Map<String, String> roleNames) {
-        String roleId = staff.getRoleId();
-        return roleId != null && !roleId.isBlank() ? roleNames.getOrDefault(roleId, roleId) : DEFAULT_ROLE;
+    private static String roleNameOf(Staff staff, ResolvedRoles roles) {
+        String name = roles.roleName(staff);
+        return name.isEmpty() ? DEFAULT_ROLE : name;
     }
 
-    private static Map<String, LoggedActivity> activityByName(List<StaffActionSummary> summaries) {
-        Map<String, LoggedActivity> activity = new HashMap<>();
-        summaries.forEach(summary -> activity.merge(normalized(summary.source()),
-            new LoggedActivity(summary.totalActions(), summary.lastActiveAt()), LoggedActivity::plus));
-        return activity;
+    private static Map<String, Integer> loggedActionsByName(List<StaffActionSummary> summaries) {
+        Map<String, Integer> actions = new HashMap<>();
+        summaries.forEach(summary -> actions.merge(normalized(summary.source()), summary.total(), Integer::sum));
+        return actions;
     }
 
     public StaffDetailsResponse getStaffDetails(Server server, String username, String period) {
@@ -106,7 +98,7 @@ public class StaffPerformanceService {
         String staffId = staff.map(StaffResponse::id).orElse(null);
         List<String> names = new ArrayList<>(List.of(username));
         staff.map(StaffResponse::assignedMinecraftUsername)
-            .filter(assigned -> !assigned.isEmpty() && !assigned.equalsIgnoreCase(username))
+            .filter(assigned -> !assigned.isEmpty() && !normalized(assigned).equals(normalized(username)))
             .ifPresent(names::add);
 
         List<StaffDetailsResponse.PunishmentDetail> punishments =
@@ -140,14 +132,13 @@ public class StaffPerformanceService {
 
     private StaffDetailsResponse.PunishmentDetail toPunishmentDetail(Server server, PunishmentRecord found, Instant now) {
         Punishment punishment = found.punishment();
-        Long duration = punishment.data().duration();
         return new StaffDetailsResponse.PunishmentDetail(
             punishment.getId(),
             found.playerMinecraftUuid(),
             Objects.requireNonNullElse(found.playerUsername(), UNKNOWN_PLAYER),
             punishmentTypeService.getPunishmentTypeName(server, punishment.getTypeOrdinal()),
             punishment.data().reason(),
-            duration != null ? duration.toString() : null,
+            punishment.data().duration(),
             punishment.getIssued(),
             PunishmentPhase.of(punishment, now),
             punishment.hasRollback(),
@@ -175,20 +166,12 @@ public class StaffPerformanceService {
     }
 
     private static String normalized(String name) {
-        return name.toLowerCase(Locale.ROOT);
-    }
-
-    private record LoggedActivity(long actions, Instant lastActiveAt) {
-        LoggedActivity plus(LoggedActivity other) {
-            return new LoggedActivity(actions + other.actions,
-                lastActiveAt.isAfter(other.lastActiveAt) ? lastActiveAt : other.lastActiveAt);
-        }
+        return StaffNameKey.of(name);
     }
 
     private record StaffTotals(
-        Map<String, LoggedActivity> logged,
+        Map<String, Integer> loggedActions,
         Map<String, Long> responses,
-        StaffIssuedPunishments punishments,
-        Map<String, Integer> responseMinutes) {
+        StaffIssuedPunishments punishments) {
     }
 }

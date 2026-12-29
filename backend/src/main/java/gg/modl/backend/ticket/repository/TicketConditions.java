@@ -1,22 +1,25 @@
 package gg.modl.backend.ticket.repository;
 
+import static gg.modl.backend.database.jooq.Tables.AUTOMOD_TICKETS;
 import static gg.modl.backend.database.jooq.Tables.TICKETS;
 import static gg.modl.backend.database.jooq.Tables.TICKET_ASSIGNEES;
+import static gg.modl.backend.database.jooq.Tables.TICKET_MEDIA;
 import static gg.modl.backend.database.jooq.Tables.TICKET_REPLIES;
 import static gg.modl.backend.database.jooq.Tables.TICKET_TAGS;
 
 import gg.modl.backend.database.ColumnLookups;
 import gg.modl.backend.database.FreeText;
 import gg.modl.backend.infrastructure.util.CanonicalAliasIndex;
+import gg.modl.backend.media.MediaKind;
 import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.data.TicketStatus;
 import gg.modl.backend.ticket.util.TicketAssigneeUtil;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.jooq.Condition;
 import org.jooq.impl.DSL;
+import org.jspecify.annotations.Nullable;
 
 final class TicketConditions {
     private static final String FILTER_ALL = "all";
@@ -29,20 +32,34 @@ final class TicketConditions {
         return isPresent(filter.search()) || isPresent(filter.author());
     }
 
-    static Condition search(TicketSearchFilter filter) {
-        return matching(filter, true);
+    static Condition matching(TicketSearchFilter filter) {
+        return DSL.and(
+            text(filter.search()),
+            types(filter.types()),
+            author(filter.author()),
+            labels(filter.labels()),
+            assignees(filter.assignees()),
+            media(filter.media()),
+            automod(filter.automodOnly()));
     }
 
-    static Condition counted(TicketSearchFilter filter) {
-        return matching(filter, false);
+    static Condition media(List<MediaKind> kinds) {
+        if (kinds.isEmpty()) {
+            return DSL.noCondition();
+        }
+        return DSL.exists(DSL.selectOne().from(TICKET_MEDIA)
+            .where(TICKET_MEDIA.TICKET_ID.eq(TICKETS.ID))
+            .and(TICKET_MEDIA.MEDIA_KIND.in(kinds.stream().distinct().map(MediaKind::id).toList())));
     }
 
-    static Condition notUnfinished() {
-        return TICKETS.STATUS.ne(TicketStatus.UNFINISHED.getId());
+    private static Condition automod(boolean automodOnly) {
+        return automodOnly
+            ? DSL.exists(DSL.selectOne().from(AUTOMOD_TICKETS).where(AUTOMOD_TICKETS.TICKET_ID.eq(TICKETS.ID)))
+            : DSL.noCondition();
     }
 
     static Condition minecraftStatus(@Nullable TicketStatus status) {
-        return status != null ? TICKETS.STATUS.eq(status.getId()) : notUnfinished();
+        return status != null ? TICKETS.STATUS.eq(status.getId()) : SubmittedTickets.submitted();
     }
 
     static Condition minecraftType(@Nullable String type) {
@@ -52,38 +69,22 @@ final class TicketConditions {
                 TicketCategory.SUPPORT.getId(), TicketCategory.BUG.getId(), TicketCategory.APPEAL.getId()));
     }
 
-    private static Condition matching(TicketSearchFilter filter, boolean includeReplies) {
-        return DSL.and(
-            lifecycle(filter.status()),
-            text(filter.search(), includeReplies),
-            types(filter.types()),
-            author(filter.author()),
-            labels(filter.labels()),
-            assignees(filter.assignees()));
+    static Condition reportType(@Nullable String type) {
+        Condition report = TICKETS.TYPE.in(TicketCategory.reportCategoryIds());
+        return present(type).map(requested -> report.and(type(requested))).orElse(report);
     }
 
-    private static Condition lifecycle(@Nullable String rawStatus) {
-        return requestedStatus(rawStatus)
-            .map(status -> status == TicketStatus.UNFINISHED
-                ? TICKETS.STATUS.eq(status.getId())
-                : notUnfinished().and(TICKETS.IS_LOCKED.eq(status.isTerminal())))
-            .orElseGet(TicketConditions::notUnfinished);
+    private static Condition text(@Nullable String term) {
+        return present(term).map(TicketConditions::matchingText).orElseGet(DSL::noCondition);
     }
 
-    private static Condition text(@Nullable String term, boolean includeReplies) {
-        return present(term).map(value -> matchingText(value, includeReplies)).orElseGet(DSL::noCondition);
-    }
-
-    private static Condition matchingText(String term, boolean includeReplies) {
-        Condition header = FreeText.contains(TICKETS.ID, term)
+    private static Condition matchingText(String term) {
+        return FreeText.contains(TICKETS.ID, term)
             .or(FreeText.contains(TICKETS.SUBJECT, term))
-            .or(FreeText.contains(TICKETS.CREATOR_NAME, term));
-        if (!includeReplies) {
-            return header;
-        }
-        return header.or(DSL.exists(DSL.selectOne().from(TICKET_REPLIES)
-            .where(TICKET_REPLIES.TICKET_ID.eq(TICKETS.ID))
-            .and(FreeText.contains(TICKET_REPLIES.AUTHOR_NAME, term).or(FreeText.contains(TICKET_REPLIES.CONTENT, term)))));
+            .or(FreeText.contains(TICKETS.CREATOR_NAME, term))
+            .or(DSL.exists(DSL.selectOne().from(TICKET_REPLIES)
+                .where(TICKET_REPLIES.TICKET_ID.eq(TICKETS.ID))
+                .and(FreeText.contains(TICKET_REPLIES.AUTHOR_NAME, term).or(FreeText.contains(TICKET_REPLIES.CONTENT, term)))));
     }
 
     private static Condition types(@Nullable List<String> types) {
@@ -146,12 +147,6 @@ final class TicketConditions {
             }
         }
         return alternatives.isEmpty() ? DSL.noCondition() : DSL.or(alternatives);
-    }
-
-    private static Optional<TicketStatus> requestedStatus(@Nullable String rawStatus) {
-        return present(rawStatus)
-            .filter(value -> !FILTER_ALL.equalsIgnoreCase(value))
-            .flatMap(TicketStatus::find);
     }
 
     private static boolean isPresent(@Nullable String value) {

@@ -21,8 +21,8 @@ import gg.modl.backend.ticket.data.TicketPriority;
 import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.data.TicketStatus;
 import gg.modl.backend.ticket.repository.TicketAttachmentLimits;
+import gg.modl.backend.ticket.service.TicketDataKeys;
 import gg.modl.backend.ticket.service.TicketMessages;
-import org.jspecify.annotations.Nullable;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,12 +38,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 public final class TicketMapper {
-    private static final String IMPORTED_ORIGINAL = "importedOriginal";
-    private static final String PUNISHMENT_ID = "punishmentId";
-    private static final String LINKED_PUNISHMENT_ID = "linkedPunishmentId";
-    private static final String PLAYER_UUID = "playerUuid";
     private static final String HOSTED_STAFF_NOTE_TYPE = "staff-note";
     private static final int REPLY_ID_LIMIT = 36;
     private static final int REPLAY_ID_LIMIT = 64;
@@ -51,13 +48,11 @@ public final class TicketMapper {
 
     private final ImportContext context;
     private final ImportFit fit;
-    private final Function<String, String> replayLinks;
     private final Function<Ticket, String> accessKeys;
 
-    public TicketMapper(ImportContext context, Function<String, String> replayLinks, Function<Ticket, String> accessKeys) {
+    public TicketMapper(ImportContext context, Function<Ticket, String> accessKeys) {
         this.context = context;
         this.fit = context.fit();
-        this.replayLinks = replayLinks;
         this.accessKeys = accessKeys;
     }
 
@@ -91,7 +86,7 @@ public final class TicketMapper {
             .orElseGet(LinkedHashMap::new);
         mapPunishmentReferences(data);
         if (!originals.isEmpty()) {
-            data.put(IMPORTED_ORIGINAL, originals);
+            data.put(TicketDataKeys.IMPORTED_ORIGINAL, originals);
         }
         String replayId = replayId(source);
         Ticket ticket = Ticket.builder()
@@ -115,8 +110,6 @@ public final class TicketMapper {
             .updatedAt(Objects.requireNonNullElse(source.instant("updatedAt"), created))
             .formData(source.document("formData").map(document -> context.urls().rewriteUntrustedMap(document.fields())).orElse(null))
             .data(data)
-            .replayId(replayId)
-            .replayUrl(replayId == null ? null : replayLinks.apply(replayId))
             .replies(replies(threadReplies(source.documents("replies")), id, created))
             .notes(notes(source.documents("notes"), staffNoteReplies(source.documents("replies")), created))
             .chatMessages(chatMessages(source.list("chatMessages")))
@@ -124,16 +117,16 @@ public final class TicketMapper {
             .build();
         ticket.setPublicAccessKey(accessKeys.apply(ticket));
         context.issues().imported(ImportSubject.TICKETS);
-        return Optional.of(new SourcedTicket(sourceId, id, ticket));
+        return Optional.of(new SourcedTicket(sourceId, id, ticket, replayId));
     }
 
     private void mapPunishmentReferences(Map<String, Object> data) {
-        String scope = data.get(PLAYER_UUID) instanceof String uuid ? uuid(uuid) : null;
-        if (data.get(PUNISHMENT_ID) instanceof String punishmentId) {
-            data.put(PUNISHMENT_ID, context.punishmentIds().reference(punishmentId, scope));
+        String scope = data.get(TicketDataKeys.PLAYER_UUID) instanceof String uuid ? uuid(uuid) : null;
+        if (data.get(TicketDataKeys.PUNISHMENT_ID) instanceof String punishmentId) {
+            data.put(TicketDataKeys.PUNISHMENT_ID, context.punishmentIds().reference(punishmentId, scope));
         }
-        if (data.get(LINKED_PUNISHMENT_ID) instanceof String linked) {
-            data.put(LINKED_PUNISHMENT_ID, context.punishmentIds().reference(linked, null));
+        if (data.get(TicketDataKeys.LINKED_PUNISHMENT_ID) instanceof String linked) {
+            data.put(TicketDataKeys.LINKED_PUNISHMENT_ID, context.punishmentIds().reference(linked, null));
         }
     }
 
@@ -255,21 +248,19 @@ public final class TicketMapper {
         AIAnalysisResult.SuggestedAction action = source.document("suggestedAction")
             .flatMap(TicketMapper::suggestedAction)
             .orElse(null);
-        AIAnalysisResult result = new AIAnalysisResult(
-            Objects.requireNonNullElse(fit.textIfPresent(source.string("analysis")), ""),
-            action,
-            Objects.requireNonNullElse(source.instant("createdAt"), context.exportTime()),
-            Objects.requireNonNullElse(fit.textIfPresent(source.string("rawResponse")), ""));
         Long confidence = source.longValue("confidence");
-        if (source.raw("confidence") instanceof Double value && Double.isFinite(value)) {
-            result.setConfidence(value);
-        } else if (confidence != null) {
-            result.setConfidence(confidence.doubleValue());
-        }
-        result.setWasAppliedAutomatically(source.bool("wasAppliedAutomatically"));
-        result.setAppliedBy(fit.cutIfPresent(source.text("appliedBy"), 254));
-        result.setDismissed(source.bool("dismissed"));
-        return result;
+        Double storedConfidence = source.raw("confidence") instanceof Double value && Double.isFinite(value)
+            ? value
+            : confidence == null ? null : confidence.doubleValue();
+        return AIAnalysisResult.builder()
+            .analysis(Objects.requireNonNullElse(fit.textIfPresent(source.string("analysis")), ""))
+            .suggestedAction(action)
+            .createdAt(Objects.requireNonNullElse(source.instant("createdAt"), context.exportTime()))
+            .confidence(storedConfidence)
+            .wasAppliedAutomatically(source.bool("wasAppliedAutomatically"))
+            .appliedBy(fit.cutIfPresent(source.text("appliedBy"), 254))
+            .dismissed(source.bool("dismissed"))
+            .build();
     }
 
     private static Optional<AIAnalysisResult.SuggestedAction> suggestedAction(ArchiveDocument suggested) {
@@ -321,6 +312,6 @@ public final class TicketMapper {
         return uuid == null ? null : uuid.toString();
     }
 
-    public record SourcedTicket(String sourceId, String mappedId, Ticket ticket) {
+    public record SourcedTicket(String sourceId, String mappedId, Ticket ticket, @Nullable String replayId) {
     }
 }

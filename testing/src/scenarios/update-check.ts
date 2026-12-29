@@ -4,7 +4,7 @@ import { apiErrorCode, HttpStatus, jsonField, jsonString } from "../lib/http";
 import { releaseVersion } from "../lib/release-fixtures";
 import { ReleaseMirror } from "../lib/topologies/release-mirror";
 import { writeText } from "../lib/util";
-import { defineScenario, type ScenarioContext } from "./framework";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
 import {
   awaitConsole,
   checkNow,
@@ -14,6 +14,7 @@ import {
   needsUpdateFixture,
   offer,
   RESTART_TIMEOUT_MS,
+  RUNS_BY_HAND,
   updateStatus,
   withUpdateLab,
 } from "./update-support";
@@ -25,6 +26,8 @@ export const updateCheck = defineScenario({
   name: "update-check",
   description: "the release check shows the offer, notifies once across restarts, honours dismissal, and sends nothing when switched off",
   topologies: ["remote"],
+  coverage: COVERAGE.everywhere,
+  outsideTiers: RUNS_BY_HAND,
   unsupportedBy: needsFixtureAndJarBackend,
   async run(t: ScenarioContext) {
     await withUpdateLab(t, SERVERS, async (lab) => {
@@ -57,7 +60,7 @@ export const updateCheck = defineScenario({
 
       await t.step("a newer version is shown again", async () => {
         const release = await offer(t, lab.mirror, "minor");
-        t.check("it needs the plugins updated", jsonField(release, "requiresPluginUpdate") === true, release);
+        t.check("it is installed together with the servers", jsonString(release, "installAvailability") === UpdateEnums.withServers, release);
         t.check("the new version is not dismissed", jsonField(await updateStatus(t), "dismissed") !== true);
       });
 
@@ -84,8 +87,10 @@ export const updateCheck = defineScenario({
 
 export const updateDocker = defineScenario({
   name: "update-docker",
-  description: "the compose deployment reports Docker, refuses Update now and names the image tag of the offered release",
+  description: "the compose deployment reports Docker, refuses Update now, and names the image tag of the offered release",
   topologies: ["remote"],
+  coverage: COVERAGE.everywhere,
+  outsideTiers: RUNS_BY_HAND,
   unsupportedBy: (options) =>
     needsUpdateFixture(options) ?? (options.remoteBackend === "compose" ? null : "needs the compose backend (--backend compose)"),
   async run(t: ScenarioContext) {

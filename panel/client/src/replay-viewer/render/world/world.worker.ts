@@ -3,7 +3,7 @@ import { ResourcePack } from '../../assets/ResourcePack.ts';
 import { type SpriteImage, buildAtlas } from './Atlas.ts';
 import { BlockLibrary, MISSING_SPRITE, UNKNOWN_SPRITE } from './BlockLibrary.ts';
 import { DEFAULT_DIMENSION } from '../../format/ReplayModel.ts';
-import { sectionKey, unpackSectionKey } from '../../format/WorldLayout.ts';
+import { SECTION_CENTER, sectionKey, sectionOrigin, unpackSectionKey } from '../../format/WorldLayout.ts';
 import { SECTION_BIT_BYTES, packCollision } from './CollisionBits.ts';
 import { FullCubes } from './FullCubes.ts';
 import type { Colormap, Colormaps } from './Tints.ts';
@@ -99,9 +99,9 @@ function sendCollision(world: WireWorld, cubes: FullCubes): void {
 
 function distance(key: number): number {
   const [x, y, z] = unpackSectionKey(key);
-  const dx = x * 16 + 8 - focus[0];
-  const dy = y * 16 + 8 - focus[1];
-  const dz = z * 16 + 8 - focus[2];
+  const dx = sectionOrigin(x) + SECTION_CENTER - focus[0];
+  const dy = sectionOrigin(y) + SECTION_CENTER - focus[1];
+  const dz = sectionOrigin(z) + SECTION_CENTER - focus[2];
   return dx * dx + dy * dy + dz * dz;
 }
 
@@ -133,10 +133,7 @@ function work(): void {
   const started = performance.now();
   while (performance.now() - started < SLICE_MS) {
     const key = nextKey();
-    if (key === null) {
-      send({ type: 'idle', generation });
-      return;
-    }
+    if (key === null) return;
     const [x, y, z] = unpackSectionKey(key);
     try {
       const mesh = service.mesh(key);

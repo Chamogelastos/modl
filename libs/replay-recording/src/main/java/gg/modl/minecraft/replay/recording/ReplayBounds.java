@@ -14,9 +14,11 @@ class ReplayBounds {
             .sections(ReplayLimits.MAX_SECTIONS)
             .events(ReplayLimits.MAX_EVENTS)
             .keyframes(ReplayLimits.MAX_KEYFRAMES)
+            .snapshotEntries(ReplayLimits.MAX_SNAPSHOT_ENTRIES)
             .blockStates(ReplayLimits.MAX_BLOCK_STATES)
             .strings(ReplayLimits.MAX_STRINGS)
             .blockEntities(ReplayLimits.MAX_BLOCK_ENTITIES)
+            .worldBytes(ReplayLimits.MAX_WORLD_BYTES)
             .partialSections(MAX_PARTIAL_SECTIONS)
             .build();
 
@@ -25,8 +27,10 @@ class ReplayBounds {
     int sections;
     long events;
     int keyframes;
+    int snapshotEntries;
     int blockStates;
     int strings;
     int blockEntities;
+    long worldBytes;
     int partialSections;
 }

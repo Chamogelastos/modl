@@ -42,6 +42,24 @@ class StorageReservationRepositoryContractTest {
     }
 
     @SqlContractTest
+    void findingAReservationLeavesItInPlaceAndAReplacementKeepsItsDeadlineAndOrigin(DialectTarget target) {
+        try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
+            StorageReservation reservation = new StorageReservation(KEY, 900, true, NOW.plusSeconds(900), NOW, UploadOrigin.ANONYMOUS);
+            storage.reservations().reserve(reservation);
+
+            assertThat(storage.reservations().find(KEY)).contains(reservation);
+            assertThat(storage.hasReservation(KEY)).isTrue();
+            assertThat(storage.reservations().find("modl_instance/tickets/new/missing.png")).isEmpty();
+
+            String replacementKey = "modl_instance/tickets/new/replacement.png";
+            storage.reservations().reserve(reservation.replacedBy(replacementKey, 400));
+            assertThat(storage.reservations().find(replacementKey))
+                .contains(new StorageReservation(replacementKey, 400, false, NOW.plusSeconds(900), NOW, UploadOrigin.ANONYMOUS));
+            assertThat(storage.reservations().sumReserved()).isEqualTo(new ReservedBytes(1_300, 400));
+        }
+    }
+
+    @SqlContractTest
     void onlyReservationsGrantedBeforeTheCutoffCount(DialectTarget target) {
         try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
             storage.reservations().reserve(new StorageReservation(KEY, 10, false, NOW.plusSeconds(900), NOW, UploadOrigin.ANONYMOUS));
@@ -147,8 +165,27 @@ class StorageReservationRepositoryContractTest {
             reserveUntil(storage, "k/oldest", NOW.minusSeconds(9));
             reserveUntil(storage, "k/due-now", NOW);
 
-            assertThat(storage.reservations().findSettleableKeys(NOW, 10)).containsExactly("k/oldest", "k/a", "k/b");
-            assertThat(storage.reservations().findSettleableKeys(NOW, 1)).containsExactly("k/oldest");
+            assertThat(storage.reservations().findSettleableKeys(NOW, Instant.EPOCH, 10)).containsExactly("k/oldest", "k/a", "k/b");
+            assertThat(storage.reservations().findSettleableKeys(NOW, Instant.EPOCH, 1)).containsExactly("k/oldest");
+        }
+    }
+
+    @SqlContractTest
+    void aLandedReservationIsNoUploadInFlight(DialectTarget target) {
+        try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
+            storage.reservations().reserve(new StorageReservation(KEY, 10, true, NOW.plusSeconds(900), NOW, UploadOrigin.AUTHENTICATED));
+
+            assertThat(storage.reservations().anyCreatedBefore(NOW.plusSeconds(60))).isFalse();
+        }
+    }
+
+    @SqlContractTest
+    void lapsedReservationsFromBeforeTheGivenTimeAreLeftOut(DialectTarget target) {
+        try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
+            storage.reservations().reserve(new StorageReservation("k/older", 1, false, NOW, NOW.minusMillis(1), UploadOrigin.AUTHENTICATED));
+            storage.reservations().reserve(new StorageReservation("k/newer", 1, false, NOW, NOW, UploadOrigin.AUTHENTICATED));
+
+            assertThat(storage.reservations().findSettleableKeys(NOW.plusSeconds(1), NOW, 10)).containsExactly("k/newer");
         }
     }
 

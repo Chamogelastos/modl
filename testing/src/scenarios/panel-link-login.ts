@@ -2,8 +2,11 @@ import { Endpoints, LOGIN_LINK_URL, PlayerCommands } from "../lib/contract";
 import { jsonField, jsonString } from "../lib/http";
 import { settings } from "../lib/settings";
 import { offlineUuid } from "../lib/util";
-import { defineScenario, type ScenarioContext } from "./framework";
-import { isLinkedTo } from "./support";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
+import { isLinkedTo, LINK_ANSWER } from "./session-support";
+
+const LINK_TIMEOUT_MS = 30_000;
+const LINK_CODE_REFUSED = /invalid|expired|not valid|unknown|already/i;
 
 function redactToken(text: string): string {
   return text.replace(/token=([A-Za-z0-9._~-]{4})[A-Za-z0-9._~-]*/g, "token=$1...");
@@ -13,6 +16,7 @@ export const panelLinkLogin = defineScenario({
   name: "panel-link-login",
   description: "claim, owner sign-in code or email-code login, link the Minecraft account with /modl link, and log in with the /modl panel link",
   topologies: ["standalone", "network", "remote"],
+  coverage: COVERAGE.everywhere,
   async run(t: ScenarioContext) {
     await t.step("the owner gets a new panel session through the setup code or a console login code", async () => {
       const { path, profile } = await t.instance.newOwnerSession();
@@ -34,7 +38,7 @@ export const panelLinkLogin = defineScenario({
     const bot = await t.step("the owner's player joins", async () => t.bot(settings().ownerPlayer));
 
     await t.step("/modl link <code> links the account to the owner", async () => {
-      const replies = await bot.runCommand(PlayerCommands.link(code), { timeoutMs: 8000 });
+      const replies = await bot.commandReply(PlayerCommands.link(code), LINK_ANSWER, LINK_TIMEOUT_MS);
       t.evidence("replies", replies.map((message) => message.text));
       const profile = await t.instance.profile();
       t.check("the profile carries the player's offline UUID", isLinkedTo(profile, bot.username), {
@@ -45,11 +49,11 @@ export const panelLinkLogin = defineScenario({
     });
 
     await t.step("a used link code is rejected", async () => {
-      const replies = await bot.runCommand(PlayerCommands.link(code), { timeoutMs: 8000 });
+      const replies = await bot.commandReply(PlayerCommands.link(code), LINK_CODE_REFUSED, LINK_TIMEOUT_MS);
       t.expectMatch(
         "reusing the code is refused",
         replies.map((message) => message.text),
-        /invalid|expired|not valid|unknown|already/i,
+        LINK_CODE_REFUSED,
       );
     });
 

@@ -4,11 +4,15 @@ import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.config.ConfigurationReload;
 import gg.modl.minecraft.core.config.GuiConfigSource;
 import gg.modl.minecraft.core.connection.PanelUrl;
+import gg.modl.minecraft.core.evidence.EvidenceCaptureCoordinator;
+import gg.modl.minecraft.core.voice.capture.VoiceCaptureLimiter;
+import gg.modl.minecraft.core.voice.capture.VoiceCaptureService;
 import gg.modl.minecraft.core.service.TicketService;
 import gg.modl.minecraft.core.impl.menus.util.ChatInputManager;
 import gg.modl.minecraft.core.locale.LocaleManager;
 import gg.modl.minecraft.core.punishment.PunishmentActionMessageService;
 import gg.modl.minecraft.core.punishment.PunishmentMessageService;
+import gg.modl.minecraft.core.punishment.PunishmentTypeCacheManager;
 import gg.modl.minecraft.core.service.ReplayService;
 import gg.modl.minecraft.core.service.Staff2faService;
 import gg.modl.minecraft.core.staff.PermissionUtil;
@@ -34,12 +38,16 @@ public final class PluginServices implements StaffAudience {
     private final ChatInputManager chatInputManager;
     private final PunishmentMessageService punishmentMessageService;
     private final PunishmentActionMessageService punishmentActionMessageService;
+    private final PunishmentTypeCacheManager punishmentTypeCacheManager;
     private final PanelUrl panelUrl;
     private final GuiConfigSource guiConfigs;
     private final ConfigurationReload configurationReload;
+    private final EvidenceCaptureCoordinator evidenceCaptures;
+    private final VoiceCaptureLimiter voiceCaptureLimiter;
 
     private volatile @Nullable ReplayService replayService;
     private volatile @Nullable TicketService ticketService;
+    private volatile @Nullable VoiceCaptureService voiceCaptureService;
 
     public static synchronized void install(PluginServices services) {
         instance = services;
@@ -79,6 +87,10 @@ public final class PluginServices implements StaffAudience {
         return get().punishmentActionMessageService;
     }
 
+    public static PunishmentTypeCacheManager punishmentTypes() {
+        return get().punishmentTypeCacheManager;
+    }
+
     public static GuiConfigSource guiConfigs() {
         return get().guiConfigs;
     }
@@ -92,6 +104,11 @@ public final class PluginServices implements StaffAudience {
         return services == null ? null : services.replayService;
     }
 
+    public static @Nullable VoiceCaptureService voice() {
+        PluginServices services = instance;
+        return services == null ? null : services.voiceCaptureService;
+    }
+
     public static @Nullable TicketService ticket() {
         PluginServices services = instance;
         return services == null ? null : services.ticketService;
@@ -99,6 +116,10 @@ public final class PluginServices implements StaffAudience {
 
     public void setReplayService(@Nullable ReplayService replayService) {
         this.replayService = replayService;
+    }
+
+    public void setVoiceCaptureService(@Nullable VoiceCaptureService voiceCaptureService) {
+        this.voiceCaptureService = voiceCaptureService;
     }
 
     public void setTicketService(@Nullable TicketService ticketService) {

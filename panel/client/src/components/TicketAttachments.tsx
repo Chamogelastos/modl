@@ -2,7 +2,7 @@ import { FileText, Image, Video, File } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Chip, ChipRemoveButton } from '@/components/ui/chip';
 import { truncateFileName } from '@/components/tickets/file-names';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/hooks/use-toast';
 import type { UploadedTicketAttachment } from '@/lib/ticket-attachments';
 import MediaUpload from './MediaUpload';
 
@@ -14,6 +14,7 @@ interface TicketAttachmentsProps {
   attachments: readonly UploadedTicketAttachment[];
   onAdd: (attachment: UploadedTicketAttachment) => void;
   onRemove: (attachment: UploadedTicketAttachment) => void;
+  onUploadingChange: (uploading: boolean) => void;
 }
 
 function FileIcon({ type }: { type: string }) {
@@ -23,9 +24,8 @@ function FileIcon({ type }: { type: string }) {
   return <File className="h-4 w-4" />;
 }
 
-export function TicketAttachments({ ticketId, ticketType = 'general', attachments, onAdd, onRemove }: TicketAttachmentsProps) {
+export function TicketAttachments({ ticketId, ticketType = 'general', attachments, onAdd, onRemove, onUploadingChange }: TicketAttachmentsProps) {
   const { t } = useTranslation();
-  const { toast } = useToast();
 
   const handleUploadComplete = (result: { url: string; key: string }, file?: File) => {
     onAdd({
@@ -53,6 +53,7 @@ export function TicketAttachments({ ticketId, ticketType = 'general', attachment
         uploadType="ticket"
         attachedCount={attachments.length}
         onUploadComplete={handleUploadComplete}
+        onUploadingChange={onUploadingChange}
         metadata={{ ticketId, ticketType }}
         variant="button-only"
         maxFiles={10}

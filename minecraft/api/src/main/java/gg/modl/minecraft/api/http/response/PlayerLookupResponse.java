@@ -14,9 +14,7 @@ public class PlayerLookupResponse extends StatusResponse {
 
     @Getter @NoArgsConstructor @AllArgsConstructor
     public static class PlayerData {
-        private String minecraftUuid, currentUsername, firstSeen, lastSeen, currentServer, ipAddress, country,
-                profileUrl, ticketsUrl;
-        private List<String> previousUsernames;
+        private String minecraftUuid, currentUsername, firstSeen, lastSeen;
         private PunishmentStats punishmentStats;
         private List<RecentTicket> recentTickets;
         private boolean isOnline;
@@ -24,8 +22,7 @@ public class PlayerLookupResponse extends StatusResponse {
 
     @Getter @NoArgsConstructor @AllArgsConstructor
     public static class PunishmentStats {
-        private String status;
-        private int totalPunishments, activePunishments, bans, mutes, kicks, warnings, points;
+        private int totalPunishments, activePunishments, bans, mutes, kicks, warnings;
     }
 
     @Getter @NoArgsConstructor @AllArgsConstructor

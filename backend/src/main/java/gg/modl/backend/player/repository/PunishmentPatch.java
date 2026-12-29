@@ -5,12 +5,13 @@ import java.time.Instant;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
-@Builder
+@Builder(toBuilder = true)
 public record PunishmentPatch(
     @Nullable String status,
     @Nullable Long duration,
     @Nullable Boolean altBlocking,
     @Nullable Boolean wipeAfterExpiry,
+    @Nullable Boolean voiceMute,
     @Nullable Instant statWipeCompletedAt,
     @Nullable String appealOutcome,
     @Nullable String appealTicketId
@@ -22,11 +23,5 @@ public record PunishmentPatch(
             throw new IllegalArgumentException(decision + " is not an appeal decision");
         }
         return PunishmentPatch.builder().appealOutcome(decision.getDisplayName()).appealTicketId(appealTicketId).build();
-    }
-
-    public PunishmentPatch withAppealDecision(AppealWorkflowStatus decision, String appealTicketId) {
-        PunishmentPatch decided = appealDecision(decision, appealTicketId);
-        return new PunishmentPatch(status, duration, altBlocking, wipeAfterExpiry, statWipeCompletedAt,
-            decided.appealOutcome(), decided.appealTicketId());
     }
 }

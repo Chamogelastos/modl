@@ -5,6 +5,7 @@ const CustomCssSettings = lazy(async () => import('./CustomCssSettings'));
 const DatabaseSettings = lazy(async () => import('./DatabaseSettings'));
 const DataRetentionSettings = lazy(async () => import('./DataRetentionSettings'));
 const HomepageSettingsPage = lazy(async () => import('./HomepageSettingsPage'));
+const LiveModerationSettings = lazy(async () => import('./LiveModerationSettings'));
 const KnowledgebaseSettings = lazy(async () => import('./KnowledgebaseSettings'));
 const MailSettingsCard = lazy(async () => import('./MailSettingsCard'));
 const MinecraftServersSettings = lazy(async () => import('./MinecraftServersSettings'));
@@ -21,11 +22,13 @@ const StaffRolesCard = lazy(async () => import('./StaffRolesCard'));
 const StatusSettings = lazy(async () => import('./StatusSettings'));
 const StorageSettings = lazy(async () => import('./StorageSettings'));
 const TicketAiModerationSettings = lazy(async () => import('./TicketAiModerationSettings'));
+const TranscriptionSettings = lazy(async () => import('./TranscriptionSettings'));
 const ReplaySettings = lazy(async () => import('./ReplaySettings'));
 const QuickRepliesSettings = lazy(async () => import('./TicketSettings').then((module) => ({ default: module.QuickRepliesSettings })));
 const TicketFormsSettings = lazy(async () => import('./TicketSettings').then((module) => ({ default: module.TicketFormsSettings })));
 const TicketLabelsSettings = lazy(async () => import('./TicketSettings').then((module) => ({ default: module.TicketLabelsSettings })));
 const UpdatesSettings = lazy(async () => import('./UpdatesSettings'));
+const VoiceChatSettings = lazy(async () => import('./VoiceChatSettings'));
 const WebhookSettings = lazy(async () => import('./WebhookSettings'));
 
 export const SETTINGS_PAGE_VIEWS: Record<SettingsPageId, ComponentType> = {
@@ -42,6 +45,9 @@ export const SETTINGS_PAGE_VIEWS: Record<SettingsPageId, ComponentType> = {
   escalation: EscalationSettings,
   'player-addresses': PlayerAddressSettings,
   replays: ReplaySettings,
+  transcription: TranscriptionSettings,
+  'voice-chat': VoiceChatSettings,
+  'live-moderation': LiveModerationSettings,
   forms: TicketFormsSettings,
   labels: TicketLabelsSettings,
   'quick-replies': QuickRepliesSettings,

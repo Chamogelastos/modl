@@ -1,33 +1,27 @@
-import { ConsolePatterns, UpdateEnums, UpdateErrors, UpdateMessages } from "../lib/contract";
-import { apiErrorCode, HttpStatus, jsonString } from "../lib/http";
+import { ConsolePatterns, UpdateEnums, UpdateMessages } from "../lib/contract";
+import { jsonString } from "../lib/http";
 import { releaseVersion } from "../lib/release-fixtures";
-import { defineScenario, type ScenarioContext } from "./framework";
-import { serverReloads } from "./support";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
+import { serverReloads } from "./applicability";
+import { panelHostFirst } from "./server-update-support";
 import {
   awaitConsole,
   awaitRolledBack,
   awaitRunning,
   expectDataIntact,
-  expectSessionKept,
   expectRolledBackWithRestore,
-  install,
+  expectSessionKept,
   installOffered,
   needsUpdateFixture,
   offer,
   RESTART_TIMEOUT_MS,
+  RUNS_BY_HAND,
   seedBan,
-  UPDATE_TIMEOUT_MS,
+  UPDATE_STEP,
   updateFile,
   updateStatus,
   withUpdateLab,
 } from "./update-support";
-
-const STEP_OPTIONS = { timeoutMs: UPDATE_TIMEOUT_MS + RESTART_TIMEOUT_MS, allowConsoleErrors: true } as const;
-
-function panelHostFirst(t: ScenarioContext): string[] {
-  const host = t.coreServer;
-  return [host, ...t.env.serverNames().filter((name) => name !== host)];
-}
 
 async function reloadOrRestart(t: ScenarioContext, host: string): Promise<void> {
   if (t.topology !== "standalone" || !serverReloads(t)) {
@@ -44,22 +38,18 @@ async function reloadOrRestart(t: ScenarioContext, host: string): Promise<void> 
 
 export const updateEmbedded = defineScenario({
   name: "update-embedded",
-  description: "Update now swaps a patch of the built-in panel in place; another line needs the plugin jar",
+  description: "Update now swaps a patch of the built-in panel in place; another line is offered together with the servers",
   topologies: ["standalone", "network"],
+  coverage: COVERAGE.everywhere,
+  outsideTiers: RUNS_BY_HAND,
   unsupportedBy: needsUpdateFixture,
   async run(t: ScenarioContext) {
     const host = t.coreServer;
     await withUpdateLab(t, panelHostFirst(t), async (lab) => {
-      await t.step("another line needs the plugin jar", async () => {
+      await t.step("another line is offered together with the servers", async () => {
         const release = await offer(t, lab.mirror, "minor");
-        t.check("the plugin jar is required", jsonString(release, "installAvailability") === UpdateEnums.pluginJarRequired, release);
+        t.check("the servers move with the panel", jsonString(release, "installAvailability") === UpdateEnums.withServers, release);
         t.check("the deployment is embedded", jsonString(await updateStatus(t), "deployment") === UpdateEnums.embedded);
-        const refused = await install(t, "minor");
-        t.check(
-          "Update now is refused",
-          refused.status === HttpStatus.conflict && apiErrorCode(refused) === UpdateErrors.notInstallable,
-          refused.json,
-        );
       });
 
       const banned = await t.step("a ban is written before the update", async () => seedBan(t));
@@ -77,7 +67,7 @@ export const updateEmbedded = defineScenario({
           t.check("the plugin did not start again", boots.length === 0, boots.map((line) => line.text));
           t.check("the commit is recorded", updateFile(t, "committed")?.includes(releaseVersion("patch")) === true);
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
 
       await t.step(
@@ -87,7 +77,7 @@ export const updateEmbedded = defineScenario({
           await expectDataIntact(t, banned);
           await seedBan(t);
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
 
       await t.step(
@@ -96,7 +86,7 @@ export const updateEmbedded = defineScenario({
           await reloadOrRestart(t, host);
           await awaitRunning(t, "patch");
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
     });
   },
@@ -106,6 +96,8 @@ export const updateEmbeddedRollback = defineScenario({
   name: "update-embedded-rollback",
   description: "a broken payload returns the built-in panel to the packed version with its data and without a stuck lock",
   topologies: ["standalone"],
+  coverage: COVERAGE.everywhere,
+  outsideTiers: RUNS_BY_HAND,
   unsupportedBy: needsUpdateFixture,
   async run(t: ScenarioContext) {
     const host = t.coreServer;
@@ -120,12 +112,13 @@ export const updateEmbeddedRollback = defineScenario({
           const settled = await awaitRolledBack(t);
           expectRolledBackWithRestore(t, settled);
           await awaitConsole(t, host, UpdateMessages.returning, since);
+          await awaitConsole(t, host, UpdateMessages.restarted, since);
           t.check("nothing is pending", updateFile(t, "pending") === null);
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
 
-      await t.step("the data is intact", async () => expectDataIntact(t, banned), STEP_OPTIONS);
+      await t.step("the data is intact", async () => expectDataIntact(t, banned), UPDATE_STEP);
 
       await t.step(
         "no lock is stuck",
@@ -135,7 +128,7 @@ export const updateEmbeddedRollback = defineScenario({
           await t.restart(host);
           await awaitRunning(t, "base");
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
     });
   },

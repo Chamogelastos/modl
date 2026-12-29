@@ -6,10 +6,13 @@ import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.connection.PanelUrl;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.staff.PermissionUtil;
 import gg.modl.minecraft.core.staff.StaffAudiences;
 import gg.modl.minecraft.core.staff.StaffNoticeType;
 import gg.modl.minecraft.core.support.FakePlatform;
+import gg.modl.minecraft.core.text.ChatText;
+import gg.modl.minecraft.core.text.NamedColor;
 import gg.modl.minecraft.core.util.Permissions;
 import org.junit.jupiter.api.Test;
 
@@ -23,10 +26,12 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StaffNotificationRecipientsTest {
     private final FakePlatform platform = new FakePlatform();
-    private final Cache cache = new Cache(new CachedProfileRegistry());
+    private final Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
     private final UUID viewer = online("Viewer", Permissions.PUNISHMENT_VIEW);
     private final UUID applier = online("Applier", Permissions.PUNISHMENT_APPLY_PREFIX + "2");
     private final UUID ticketHandler = online("Tickets", Permissions.TICKET_VIEW_ALL);
@@ -36,7 +41,7 @@ class StaffNotificationRecipientsTest {
     }
     private final NotificationService service = new NotificationService(platform, null, cache, null, new LocaleManager(),
             PanelUrl.of("https://panel.example.com"),
-            new StaffAudiences(uuid -> PermissionUtil.isStaff(uuid, cache), cache), false);
+            new StaffAudiences(uuid -> PermissionUtil.isStaff(uuid, cache), cache), "target", false);
 
     @Test
     void punishmentAndPardonLinesReachOnlyStaffWhoMayViewPlayers() {
@@ -62,8 +67,8 @@ class StaffNotificationRecipientsTest {
         service.processStaffNotification(new SyncResponse.StaffNotification("ticket_T-1", "TICKET_CREATED",
                 "Reporter: reported Griefer", data, 1L));
 
-        assertEquals(set(ticketHandler, defaultHelper), recipientsOf(platform.sentJsonMessages().stream()
-                .map(FakePlatform.JsonMessage::uuid).collect(Collectors.toList()), 1));
+        assertEquals(set(ticketHandler, defaultHelper), recipientsOf(platform.sentTexts().stream()
+                .map(FakePlatform.TextMessage::uuid).collect(Collectors.toList()), 1));
     }
 
     @Test
@@ -76,16 +81,27 @@ class StaffNotificationRecipientsTest {
     }
 
     @Test
+    void panelTextWithSectionCodesNeverChangesColors() {
+        service.processStaffNotification(new SyncResponse.StaffNotification("punishment_2", "PUNISHMENT_ISSUED",
+                "Mod: banned \u00a7cGriefer\u00a7k (&aGriefing)", null, 1L));
+
+        ChatText shown = platform.sentTexts().get(0).text();
+        assertEquals("[Mod: banned Griefer (&aGriefing)]", shown.plainText());
+        assertTrue(shown.runs().stream().allMatch(run -> run.style().color().rgb() == NamedColor.GRAY.rgb()));
+        assertFalse(shown.legacyText().contains("\u00a7c"));
+    }
+
+    @Test
     void aNoticeOfAnUnknownTypeReachesNoOne() {
         service.processStaffNotification(new SyncResponse.StaffNotification("other_1", "SOMETHING_ELSE", "note", null, 1L));
 
         assertEquals(0, platform.sentMessages().size());
-        assertEquals(0, platform.sentJsonMessages().size());
+        assertEquals(0, platform.sentTexts().size());
     }
 
     @Test
     void everyNoticeTypeTheBackendSendsHasAnAudience() {
-        assertEquals(set("TICKET_CREATED", "PUNISHMENT_ISSUED", "PUNISHMENT_PARDONED"),
+        assertEquals(set("TICKET_CREATED", "PUNISHMENT_ISSUED", "PUNISHMENT_PARDONED", "LIVE_PRIORITY_ALERT", "LIVE_RAID"),
                 Arrays.stream(StaffNoticeType.values()).map(Enum::name).collect(Collectors.toSet()));
     }
 
@@ -93,7 +109,7 @@ class StaffNotificationRecipientsTest {
         UUID uuid = UUID.randomUUID();
         platform.register(new AbstractPlayer(uuid, name, null, true));
         if (permissions.length > 0) {
-            cache.cacheStaffPermissions(uuid, name, "staff-" + name, "Role", Arrays.asList(permissions));
+            cache.cacheStaffPermissions(uuid, name, "staff-" + name, "Role", null, Arrays.asList(permissions));
         }
         return uuid;
     }

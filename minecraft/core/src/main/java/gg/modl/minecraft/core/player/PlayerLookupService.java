@@ -22,27 +22,27 @@ import static gg.modl.minecraft.core.util.Java8Collections.failedFuture;
 public final class PlayerLookupService {
     private final Platform platform;
     private final HttpClientHolder httpClientHolder;
-    private final Executor mojangLookups;
+    private final Executor localProfileLookups;
     private final boolean queryMojang;
 
-    public PlayerLookupService(Platform platform, HttpClientHolder httpClientHolder, Executor mojangLookups,
+    public PlayerLookupService(Platform platform, HttpClientHolder httpClientHolder, Executor localProfileLookups,
                                boolean queryMojang) {
         this.platform = platform;
         this.httpClientHolder = httpClientHolder;
-        this.mojangLookups = mojangLookups;
+        this.localProfileLookups = localProfileLookups;
         this.queryMojang = queryMojang;
     }
 
     public CompletableFuture<Optional<AbstractPlayer>> lookupPlayer(String target) {
         if (!PlayerNames.isValid(target)) return CompletableFuture.completedFuture(Optional.empty());
-        AbstractPlayer online = platform.getAbstractPlayer(target, false);
+        AbstractPlayer online = platform.getAbstractPlayer(target);
         if (online != null) return CompletableFuture.completedFuture(Optional.of(online));
 
         return requestAccount(target).handle(Answer::new).thenCompose(answer -> playerFrom(answer, target));
     }
 
     private CompletableFuture<Optional<AbstractPlayer>> playerFrom(Answer answer, String target) {
-        if (answer.unanswered() && queryMojang) return lookupMojang(target);
+        if (answer.unanswered()) return lookupLocalProfile(answer, target);
         Optional<AbstractPlayer> player = answer.account().map(account -> toPlayer(account, target));
         return CompletableFuture.completedFuture(player);
     }
@@ -60,13 +60,18 @@ public final class PlayerLookupService {
         }
     }
 
-    private CompletableFuture<Optional<AbstractPlayer>> lookupMojang(String target) {
+    private CompletableFuture<Optional<AbstractPlayer>> lookupLocalProfile(Answer answer, String target) {
         try {
-            return CompletableFuture.supplyAsync(() -> Optional.ofNullable(platform.getAbstractPlayer(target, true)),
-                    mojangLookups);
+            return CompletableFuture.supplyAsync(() -> localProfile(answer, target), localProfileLookups);
         } catch (RejectedExecutionException saturated) {
             return failedFuture(saturated);
         }
+    }
+
+    private Optional<AbstractPlayer> localProfile(Answer answer, String target) {
+        AbstractPlayer known = platform.localProfileBlocking(target);
+        if (known == null) throw answer.failed();
+        return Optional.of(known);
     }
 
     private static AbstractPlayer toPlayer(Account account, String target) {
@@ -91,7 +96,11 @@ public final class PlayerLookupService {
                 return response != null && response.isSuccess() ? Optional.ofNullable(response.getPlayer()) : Optional.empty();
             }
             if (failure instanceof ApiClientException && ((ApiClientException) failure).isNotFound()) return Optional.empty();
-            throw new CompletionException(failure);
+            throw failed();
+        }
+
+        CompletionException failed() {
+            return new CompletionException(failure);
         }
     }
 }

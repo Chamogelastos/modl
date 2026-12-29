@@ -1,6 +1,6 @@
 # modl
 
-Self-hosted moderation and support panel for Minecraft servers: punishments, reports, tickets, appeals, a knowledgebase, alt detection, and replays. Staff work in a web panel; the modl plugin enforces everything on Paper, Folia, Spigot, Velocity, and BungeeCord.
+Self-hosted moderation and support panel for Minecraft servers: punishments, reports, tickets, appeals, a knowledgebase, alt detection, and replays. Staff work in a web panel; the modl plugin enforces everything on Paper, Folia, Spigot, Velocity, and BungeeCord, and the modl mods on Fabric, NeoForge, and Forge servers.
 
 Documentation: the [wiki](https://github.com/modl-gg/modl/wiki).
 
@@ -18,8 +18,10 @@ From the [releases page](https://github.com/modl-gg/modl/releases):
 
 - `modl-<version>.jar`: the plugin. It can run the panel inside your server or proxy.
 - `modl-embedded-<version>.zip`: the panel for that plugin. The plugin downloads it on first start; without GitHub access, put it in `plugins/modl/server/` yourself.
+- `modl-fabric-<version>.jar`: the mod for Fabric servers, one jar for every supported Minecraft version ([Fabric](https://github.com/modl-gg/modl/wiki/Fabric)).
+- `modl-neoforge-<version>.jar` and `modl-forge-<version>.jar`: the mods for NeoForge (one jar for every supported Minecraft version) and Forge 1.20.1 servers ([NeoForge and Forge](https://github.com/modl-gg/modl/wiki/NeoForge-and-Forge)).
 - `modl-server-<version>.jar`: the panel as a standalone server.
-- `ghcr.io/modl-gg/modl:3.0`: the panel as a Docker image, following the 3.0 patch releases, and the newest release candidate until 3.0.0 is out (pin `MODL_IMAGE_TAG` while you run a release candidate).
+- `ghcr.io/modl-gg/modl:3.0`: the panel as a Docker image, following the 3.0 patch releases.
 
 ## Quick start
 
@@ -28,6 +30,7 @@ Needs Java 21 and 2 GB of heap where the panel runs, and [PacketEvents](https://
 - One server: put PacketEvents and `modl-<version>.jar` in `plugins/`, give the panel its own open port (8080 by default), start the server, and open the `/setup` address from the console ([Single Server](https://github.com/modl-gg/modl/wiki/Single-Server)).
 - A network: install the plugin on the proxy, which runs the panel, then give each backend server its own key ([Proxy Network](https://github.com/modl-gg/modl/wiki/Proxy-Network)).
 - Docker or a standalone jar: [Separate Panel](https://github.com/modl-gg/modl/wiki/Separate-Panel).
+- Fabric, NeoForge, or Forge: put the mod jar in `mods/` ([Fabric](https://github.com/modl-gg/modl/wiki/Fabric), [NeoForge and Forge](https://github.com/modl-gg/modl/wiki/NeoForge-and-Forge)).
 
 ## Security
 
@@ -39,14 +42,14 @@ Needs Java 21 and 2 GB of heap where the panel runs, and [PacketEvents](https://
 
 ## Building from source
 
-Needs JDK 21 (Gradle uses a JDK 21 toolchain and does not download one) and Node.js 24 or newer.
+Needs JDK 25 to run Gradle (`gradle/gradle-daemon-jvm.properties`; the Fabric build plugin needs it), JDK 21 (the toolchain, `modl.serverJava` in `gradle.properties`), and JDK 8 (`modl.minecraftJava`, the oldest Java the plugin runs on; `./gradlew build` checks the chat rule engine on it) installed beside it, and Node.js 24 or newer. Gradle finds installed JDKs and does not download one. `-Pmodl.skipMods=true` leaves the Fabric, NeoForge, and Forge mods out of a build; a release needs them.
 
 ```bash
 npm ci
 ./gradlew dist
 ```
 
-This writes `dist/modl-<version>.jar`, `dist/modl-embedded-<version>.zip`, and `dist/modl-server-<version>.jar` for the version in `gradle.properties`. The panel's source code link points to the commit it was built from (`MODL_SOURCE_COMMIT`, else the git HEAD; Docker builds have no git, so pass `--build-arg MODL_SOURCE_COMMIT=<sha>`, or set `MODL_SOURCE_COMMIT` for the compose build). A fork sets `MODL_SOURCE_REPOSITORY` to its repository URL the same way (default `https://github.com/modl-gg/modl`; GitHub Actions builds pass their own repository). A plugin jar you built accepts only the zip from the same build: put it in `plugins/modl/server/` before the first start. Docker image: `docker build -t modl-selfhost .`, or `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
+This writes `dist/modl-<version>.jar`, `dist/modl-embedded-<version>.zip`, `dist/modl-server-<version>.jar`, `dist/modl-fabric-<version>.jar`, `dist/modl-neoforge-<version>.jar`, and `dist/modl-forge-<version>.jar` for the version in `gradle.properties`. The panel's source code link points to the commit it was built from (`MODL_SOURCE_COMMIT`, else the git HEAD; Docker builds have no git, so pass `--build-arg MODL_SOURCE_COMMIT=<sha>`, or set `MODL_SOURCE_COMMIT` for the compose build). A fork sets `MODL_SOURCE_REPOSITORY` to its repository URL the same way (default `https://github.com/modl-gg/modl`; GitHub Actions builds pass their own repository). A plugin jar you built accepts only the zip from the same build: put it in `plugins/modl/server/` before the first start. Docker image: `docker build -t modl-selfhost .`, or `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
 
 ## License
 

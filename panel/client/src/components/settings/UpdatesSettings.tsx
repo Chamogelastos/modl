@@ -5,17 +5,17 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Notice } from '@/components/ui/notice';
 import { Switch } from '@/components/ui/switch';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/hooks/use-toast';
 import {
   isInstalling,
   useCheckForUpdates,
   useSaveUpdateSettings,
   useUpdateStatus,
-  type RefusedServer,
+  type UpdatePreferences,
   type UpdateStatus,
 } from '@/hooks/data/updates';
-import { platformLabel } from '@/lib/platform-labels';
 import { canUpdateNow } from '@/lib/update-instructions';
+import { ServerUpdates } from '@/components/updates/ServerUpdates';
 import { UpdateInstructions } from '@/components/updates/UpdateInstructions';
 import { UpdateNowDialog } from '@/components/updates/UpdateNowDialog';
 import { UpdateProgress } from '@/components/updates/UpdateProgress';
@@ -24,12 +24,6 @@ import { useInstalledVersionReload } from '@/components/updates/use-installed-ve
 import { SettingsLoading, SettingsSection, SettingsSections } from './layout/SettingsSections';
 import { useSettingsDraft } from './save/use-settings-draft';
 import { formatDateWithTime } from '@/utils/date-utils';
-
-const REFUSED_KEYS: Record<RefusedServer['compatibility'], string> = {
-  pluginOlder: 'settings.servers.compatibilityPluginOlder',
-  serverOlder: 'settings.servers.compatibilityServerOlder',
-  unknown: 'settings.servers.compatibilityUnknown',
-};
 
 function CheckSummary({ status }: { status: UpdateStatus }) {
   const { t } = useTranslation();
@@ -46,13 +40,8 @@ function CheckSummary({ status }: { status: UpdateStatus }) {
   );
 }
 
-interface UpdateCheckPreferences {
-  checksEnabled: boolean;
-  includePrereleases: boolean;
-}
-
-function preferencesOf(status: UpdateStatus): UpdateCheckPreferences {
-  return { checksEnabled: status.checksEnabled, includePrereleases: status.includePrereleases };
+function preferencesOf({ checksEnabled, includePrereleases, automaticPatches }: UpdateStatus): UpdatePreferences {
+  return { checksEnabled, includePrereleases, automaticPatches };
 }
 
 function CheckSwitches({ status }: { status: UpdateStatus }) {
@@ -90,26 +79,15 @@ function CheckSwitches({ status }: { status: UpdateStatus }) {
           onCheckedChange={(includePrereleases) => { draft.update((current) => ({ ...current, includePrereleases })); }}
         />
       </div>
-    </div>
-  );
-}
-
-function RefusedServers({ servers }: { servers: RefusedServer[] }) {
-  const { t } = useTranslation();
-  if (servers.length === 0) return null;
-  return (
-    <div className="space-y-2">
-      <Notice variant="warning">{t('updates.banner.incompatible', { servers: servers.length })}</Notice>
-      <ul className="rounded border text-sm">
-        {servers.map((server) => (
-          <li key={`${server.platform}-${server.pluginVersion}-${server.refusedAt ?? ''}`}
-            className="flex items-center justify-between gap-2 border-b px-3 py-1 last:border-b-0">
-            <span>{platformLabel(server.platform, t)}</span>
-            <span className="font-mono text-xs">{server.pluginVersion}</span>
-            <span className="text-xs text-muted-foreground">{t('settings.servers.refused')} · {t(REFUSED_KEYS[server.compatibility])}</span>
-          </li>
-        ))}
-      </ul>
+      <div className="flex items-start justify-between gap-4">
+        <Label htmlFor="update-automatic-patches">{t('settings.updates.automaticPatches')}</Label>
+        <Switch
+          id="update-automatic-patches"
+          checked={draft.value.automaticPatches}
+          disabled={!status.automaticPatchesSupported}
+          onCheckedChange={(automaticPatches) => { draft.update((current) => ({ ...current, automaticPatches })); }}
+        />
+      </div>
     </div>
   );
 }
@@ -127,7 +105,6 @@ function LastFailure({ status }: { status: UpdateStatus }) {
 
 export default function UpdatesSettings() {
   const { t } = useTranslation();
-  const { toast } = useToast();
   const status = useUpdateStatus();
   const check = useCheckForUpdates();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -166,7 +143,7 @@ export default function UpdatesSettings() {
         )}
         <LastFailure status={current} />
         <UpdateProgress status={current} unreachable={status.isError} />
-        {release !== null && (
+        {release !== null && current.rollout === null && (
           <div className="space-y-3">
             {canUpdateNow(release) && (
               <div>
@@ -181,10 +158,13 @@ export default function UpdatesSettings() {
               </div>
             )}
             <UpdateInstructions deployment={current.deployment} release={release} />
-            <UpdateNowDialog key={release.version} status={current} release={release} open={dialogOpen} onOpenChange={setDialogOpen} />
           </div>
         )}
+        {release !== null && (
+          <UpdateNowDialog key={release.version} status={current} release={release} open={dialogOpen} onOpenChange={setDialogOpen} />
+        )}
       </SettingsSection>
+      <ServerUpdates status={current} />
       <SettingsSection>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CheckSummary status={current} />
@@ -204,7 +184,6 @@ export default function UpdatesSettings() {
           </Button>
         </div>
         <CheckSwitches status={current} />
-        <RefusedServers servers={current.refusedServers} />
       </SettingsSection>
     </SettingsSections>
   );

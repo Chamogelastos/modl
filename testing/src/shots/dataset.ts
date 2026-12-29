@@ -8,22 +8,47 @@ import { REPO_ROOT, SOURCE_DIR } from "../lib/paths";
 import { productVersion } from "../lib/product";
 import { readJson, removePath, writeJson } from "../lib/util";
 import { DAY_MS, HISTORY_DAYS, planDataset, type MinecraftTarget, type PanelTarget, type SeedClock } from "../seed/dataset";
+import { AUTOMOD_DELAY_MS, seedAutomodTickets } from "./automod";
 import type { ShotsBackend } from "./backend";
 import { SHOTS_DATASETS } from "./paths";
 
 export const VIRTUAL_NOW = Date.parse("2026-06-15T14:00:00.000Z");
 const SEED_END = VIRTUAL_NOW - 10 * 60_000;
 const BOOT_LEAD_MS = 2 * 60_000;
-const DATASET_SOURCES = ["seed/dataset.ts", "shots/dataset.ts", "lib/instance.ts", "lib/setup-choices.ts"].map((file) => join(SOURCE_DIR, file));
+export const DATASET_SOURCES: readonly string[] = [
+  "seed/dataset.ts",
+  "shots/automod.ts",
+  "shots/dataset.ts",
+  "lib/ai-contract.ts",
+  "lib/ai-stub.ts",
+  "lib/instance.ts",
+  "lib/live-contract.ts",
+  "lib/minecraft-api.ts",
+  "lib/setup-choices.ts",
+  "lib/stored-zip.ts",
+  "lib/voice-clip-fixture.ts",
+  "lib/voice-evidence-settings.ts",
+];
+export const DATASET_NEUTRAL_SOURCES: Readonly<Record<string, string>> = {
+  "lib/contract.ts": "the dataset takes only request paths from it",
+  "lib/http.ts": "sends requests and reads answers",
+  "lib/util.ts": "waits and other helpers",
+};
 const PRODUCT_SOURCES = [
   "backend/src/main/java/gg/modl/backend/server/service/ServerProvisioningService.java",
   "backend/src/main/java/gg/modl/backend/settings/data/AIModerationSettings.java",
   "backend/src/main/java/gg/modl/backend/settings/data/DefaultPunishmentTypes.java",
+  "backend/src/main/java/gg/modl/backend/settings/data/DefaultQuickResponses.java",
+  "backend/src/main/java/gg/modl/backend/settings/data/DefaultTicketForms.java",
+  "backend/src/main/java/gg/modl/backend/settings/data/DefaultTicketLabels.java",
+  "backend/src/main/java/gg/modl/backend/settings/data/StaffPosition.java",
   "backend/src/main/java/gg/modl/backend/settings/service/PunishmentTypeCatalog.java",
   "backend/src/main/java/gg/modl/backend/settings/service/PunishmentTypeEditor.java",
   "backend/src/main/java/gg/modl/backend/role/service/RoleService.java",
   "backend/src/main/java/gg/modl/backend/role/service/PermissionService.java",
   "backend/src/main/java/gg/modl/backend/knowledgebase/data/StarterArticles.java",
+  "backend/src/test/resources/golden/acknowledgement-texts.txt",
+  "libs/voice-format/src/test/resources/gg/modl/voice/format/golden-v1.modlvoice",
 ].map((file) => join(REPO_ROOT, file));
 const MIGRATIONS = join(REPO_ROOT, "backend", "src", "main", "resources", "db", "migration", "sqlite");
 
@@ -54,7 +79,7 @@ function filesUnder(dir: string): string[] {
 
 export function datasetKey(): string {
   const hash = createHash("sha256").update(productVersion());
-  for (const source of [...DATASET_SOURCES, ...PRODUCT_SOURCES]) hash.update(readFileSync(source));
+  for (const source of [...DATASET_SOURCES.map((file) => join(SOURCE_DIR, file)), ...PRODUCT_SOURCES]) hash.update(readFileSync(source));
   for (const file of filesUnder(MIGRATIONS)) hash.update(relative(MIGRATIONS, file)).update(readFileSync(file));
   return hash.digest("hex").slice(0, 16);
 }
@@ -82,6 +107,21 @@ class StrictTargets implements MinecraftTarget, PanelTarget {
       this.backend.instance().apiWithCredentials(path, { method: "POST", protobuf: body, auth: "api-key" }));
     requireSuccess(result, label);
     return result.bytes;
+  }
+
+  async putUpload(url: string, headers: Readonly<Record<string, string>>, body: Buffer, label: string): Promise<boolean> {
+    const result = await this.backend.request(async () =>
+      this.backend.instance().http.request(url, { method: "PUT", octets: body, headers: { ...headers }, auth: "none" }));
+    requireSuccess(result, label);
+    return true;
+  }
+
+  async get(path: string, label: string): Promise<unknown> {
+    return this.send(label, async () => this.backend.instance().apiWithCredentials(path));
+  }
+
+  async put(path: string, body: unknown, label: string): Promise<unknown> {
+    return this.send(label, async () => this.backend.instance().apiWithCredentials(path, { method: "PUT", json: body }));
   }
 
   async patch(path: string, body: unknown, label: string): Promise<unknown> {
@@ -127,6 +167,7 @@ export async function playHistory(backend: ShotsBackend, period: HistoryPeriod):
   await backend.withRateLimitRetry(async () => instance.revealApiKey());
   const targets = new StrictTargets(backend);
   await planDataset({ minecraft: targets, panel: targets, end: period.end }).play(fakeClock(backend));
+  await seedAutomodTickets(backend, period.end + AUTOMOD_DELAY_MS);
   await backend.withRateLimitRetry(async () => instance.ensureOwnerSession());
   const credentials = instance.http.credentials();
   const apiKey = instance.apiKey;

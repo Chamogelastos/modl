@@ -84,17 +84,9 @@ public enum Topic
    */
   TOPIC_PANEL_APPEALS(21),
   /**
-   * <code>TOPIC_PANEL_DASHBOARD = 22;</code>
-   */
-  TOPIC_PANEL_DASHBOARD(22),
-  /**
    * <code>TOPIC_PANEL_NOTIFICATIONS = 23;</code>
    */
   TOPIC_PANEL_NOTIFICATIONS(23),
-  /**
-   * <code>TOPIC_MINECRAFT_STAT_WIPES = 24;</code>
-   */
-  TOPIC_MINECRAFT_STAT_WIPES(24),
   /**
    * <code>TOPIC_NETWORK_MODERATION = 25;</code>
    */
@@ -115,6 +107,18 @@ public enum Topic
    * <code>TOPIC_MINECRAFT_FEATURE_SETTINGS = 29;</code>
    */
   TOPIC_MINECRAFT_FEATURE_SETTINGS(29),
+  /**
+   * <code>TOPIC_NETWORK_VOICE = 30;</code>
+   */
+  TOPIC_NETWORK_VOICE(30),
+  /**
+   * <code>TOPIC_NETWORK_MODERATION_PAGES = 31;</code>
+   */
+  TOPIC_NETWORK_MODERATION_PAGES(31),
+  /**
+   * <code>TOPIC_MINECRAFT_SERVER_UPDATE = 32;</code>
+   */
+  TOPIC_MINECRAFT_SERVER_UPDATE(32),
   UNRECOGNIZED(-1),
   ;
 
@@ -200,17 +204,9 @@ public enum Topic
    */
   public static final int TOPIC_PANEL_APPEALS_VALUE = 21;
   /**
-   * <code>TOPIC_PANEL_DASHBOARD = 22;</code>
-   */
-  public static final int TOPIC_PANEL_DASHBOARD_VALUE = 22;
-  /**
    * <code>TOPIC_PANEL_NOTIFICATIONS = 23;</code>
    */
   public static final int TOPIC_PANEL_NOTIFICATIONS_VALUE = 23;
-  /**
-   * <code>TOPIC_MINECRAFT_STAT_WIPES = 24;</code>
-   */
-  public static final int TOPIC_MINECRAFT_STAT_WIPES_VALUE = 24;
   /**
    * <code>TOPIC_NETWORK_MODERATION = 25;</code>
    */
@@ -231,6 +227,18 @@ public enum Topic
    * <code>TOPIC_MINECRAFT_FEATURE_SETTINGS = 29;</code>
    */
   public static final int TOPIC_MINECRAFT_FEATURE_SETTINGS_VALUE = 29;
+  /**
+   * <code>TOPIC_NETWORK_VOICE = 30;</code>
+   */
+  public static final int TOPIC_NETWORK_VOICE_VALUE = 30;
+  /**
+   * <code>TOPIC_NETWORK_MODERATION_PAGES = 31;</code>
+   */
+  public static final int TOPIC_NETWORK_MODERATION_PAGES_VALUE = 31;
+  /**
+   * <code>TOPIC_MINECRAFT_SERVER_UPDATE = 32;</code>
+   */
+  public static final int TOPIC_MINECRAFT_SERVER_UPDATE_VALUE = 32;
 
 
   public final int getNumber() {
@@ -275,14 +283,15 @@ public enum Topic
       case 19: return TOPIC_PANEL_AUDIT;
       case 20: return TOPIC_PANEL_HOMEPAGE;
       case 21: return TOPIC_PANEL_APPEALS;
-      case 22: return TOPIC_PANEL_DASHBOARD;
       case 23: return TOPIC_PANEL_NOTIFICATIONS;
-      case 24: return TOPIC_MINECRAFT_STAT_WIPES;
       case 25: return TOPIC_NETWORK_MODERATION;
       case 26: return TOPIC_NETWORK_MEMBER_ACTIONS;
       case 27: return TOPIC_NETWORK_REPLAY_CAPTURE;
       case 28: return TOPIC_NETWORK_ROSTER;
       case 29: return TOPIC_MINECRAFT_FEATURE_SETTINGS;
+      case 30: return TOPIC_NETWORK_VOICE;
+      case 31: return TOPIC_NETWORK_MODERATION_PAGES;
+      case 32: return TOPIC_MINECRAFT_SERVER_UPDATE;
       default: return null;
     }
   }

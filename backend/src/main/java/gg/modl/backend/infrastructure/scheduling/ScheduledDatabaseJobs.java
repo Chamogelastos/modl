@@ -12,14 +12,27 @@ import org.springframework.stereotype.Component;
 public class ScheduledDatabaseJobs {
     private final DatabaseWorkExecutor work;
     private final InstanceReadiness readiness;
+    private final BulkWorkPause bulkWorkPause;
 
     public boolean run(String description, Runnable job) {
+        return runOnLane(description, () -> work.runJob(job));
+    }
+
+    public boolean runBulk(String description, Runnable job) {
+        if (bulkWorkPause.pausesBulkWork()) {
+            log.debug("{} skipped while an update or a database move is running", description);
+            return false;
+        }
+        return runOnLane(description, () -> work.runBulkJob(job));
+    }
+
+    private boolean runOnLane(String description, Runnable submission) {
         if (!readiness.committed()) {
             log.debug("{} skipped until this start has committed", description);
             return false;
         }
         try {
-            work.runJob(job);
+            submission.run();
             return true;
         } catch (DatabaseUnavailableException e) {
             log.debug("{} skipped while the database is unavailable", description);

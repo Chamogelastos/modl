@@ -4,14 +4,19 @@ import { useLocation } from 'wouter';
 import { ArrowLeft, Link2 } from 'lucide-react';
 import PageContainer from '@/components/layout/PageContainer';
 import { AppealPunishmentCard } from '@/components/tickets/AppealPunishmentCard';
+import { AutomodEpisodes } from '@/components/tickets/AutomodEpisodes';
 import { TicketAiAnalysis } from '@/components/tickets/TicketAiAnalysis';
 import { TicketChatLog } from '@/components/tickets/TicketChatLog';
 import { TicketMessageItem } from '@/components/tickets/TicketMessageItem';
 import { TicketNotesPanel } from '@/components/tickets/TicketNotesPanel';
 import { TicketReopenForm } from '@/components/tickets/TicketReopenForm';
 import { TicketReplayCard } from '@/components/tickets/TicketReplayCard';
+import { TicketVoiceSection } from '@/components/tickets/TicketVoiceSection';
 import { TicketReplyComposer } from '@/components/tickets/TicketReplyComposer';
 import { TicketSummaryCard } from '@/components/tickets/TicketSummaryCard';
+import { offersPunishment } from '@/components/tickets/quick-actions';
+import { openedFromTicketList } from '@/components/tickets/ticket-list-return';
+import { useQuickActions } from '@/components/tickets/use-quick-actions';
 import { useTicketReopen } from '@/components/tickets/use-ticket-reopen';
 import { useTicketReply } from '@/components/tickets/use-ticket-reply';
 import {
@@ -30,7 +35,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { keyByContent } from '@/components/ui/stable-keys';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { usePermissions } from '@/hooks/use-permissions';
-import { ticketNoteAccess } from '@/lib/permissions';
+import { PUNISHMENT_APPLY_PREFIX, ticketConversationAccess, ticketNoteAccess } from '@/lib/permissions';
+import { offersAppealTools } from '@/lib/ticket-categories';
 import { usePanelTicket, type PanelTicket } from '@/hooks/data/tickets';
 import { invalidateQueryKeys } from '@/hooks/data/invalidating-mutation';
 import { TICKET_UPDATES_QUERY_ROOTS } from '@/hooks/data/ticket-query-keys';
@@ -113,29 +119,27 @@ function TicketProblem({ title, description, actionLabel, onAction }: TicketProb
 }
 
 function TicketConversation({ ticket }: { ticket: PanelTicket }) {
-  const { canListStaff, canReadPunishmentTypes } = usePermissions();
-  const { data: staff } = useStaff({ enabled: canListStaff });
-  const { data: punishmentTypes = [] } = usePunishmentTypes({ enabled: canReadPunishmentTypes });
+  const { canListStaff, userPermissions } = usePermissions();
+  const { data: staffListing } = useStaff({ enabled: canListStaff });
   const messageListRef = useRef<HTMLDivElement>(null);
   const category = ticketCategoryOf(ticket);
   const messages = useMemo(() => ticketMessagesOf(ticket), [ticket]);
   const messageCount = messages.length;
   const reopen = useTicketReopen(ticket.id);
   const reply = useTicketReply(ticket);
+  const quickActions = useQuickActions(category);
+  const { canReply, canReopen } = ticketConversationAccess(userPermissions);
+  const mayPunish = userPermissions.some((permission) => permission.startsWith(PUNISHMENT_APPLY_PREFIX));
+  const showsComposer = canReply || (mayPunish && offersPunishment(quickActions, category));
 
-  const seenMessagesRef = useRef({ ticketId: ticket.id, count: messageCount });
+  const seenMessageCountRef = useRef(messageCount);
 
   useEffect(() => {
     const list = messageListRef.current;
-    const seen = seenMessagesRef.current;
-    seenMessagesRef.current = { ticketId: ticket.id, count: messageCount };
-    if (list === null) return;
-    if (seen.ticketId !== ticket.id) {
-      list.scrollTop = 0;
-    } else if (messageCount > seen.count) {
-      list.scrollTop = list.scrollHeight;
-    }
-  }, [messageCount, ticket.id]);
+    const grew = messageCount > seenMessageCountRef.current;
+    seenMessageCountRef.current = messageCount;
+    if (grew && list !== null) list.scrollTop = list.scrollHeight;
+  }, [messageCount]);
 
   return (
     <div className="space-y-4">
@@ -145,15 +149,14 @@ function TicketConversation({ ticket }: { ticket: PanelTicket }) {
             key={key}
             message={item}
             creatorUuid={ticket.creatorUuid}
-            staff={staff}
+            staff={staffListing?.staff}
           />
         ))}
       </div>
 
-      {ticket.locked ? (
-        <TicketReopenForm reopen={reopen} />
-      ) : (
-        <TicketReplyComposer ticket={ticket} category={category} punishmentTypes={punishmentTypes} reply={reply} />
+      {ticket.locked && <TicketReopenForm reopen={reopen} canReopen={canReopen} />}
+      {!ticket.locked && showsComposer && (
+        <TicketReplyComposer ticket={ticket} category={category} quickActions={quickActions} canReply={canReply} reply={reply} />
       )}
     </div>
   );
@@ -172,19 +175,26 @@ function TicketWorkspace({ ticket }: { ticket: PanelTicket }) {
     <>
       <TicketSummaryCard ticket={ticket} category={category} />
 
-      {category === 'appeal' && ticket.appealPunishmentId !== undefined && (
+      {offersAppealTools(category) && ticket.appealPunishmentId !== undefined && (
         <AppealPunishmentCard punishmentId={ticket.appealPunishmentId} />
       )}
 
-      {ticket.replayUrl && <TicketReplayCard replayUrl={ticket.replayUrl} />}
+      <TicketReplayCard media={ticket.media} />
 
-      {category === 'chat_report' && ticket.chatMessages.length > 0 && <TicketChatLog lines={ticket.chatMessages} />}
+      <TicketVoiceSection media={ticket.media} />
+
+      {category === 'chat' && ticket.chatMessages.length > 0 && <TicketChatLog lines={ticket.chatMessages} />}
+
+      {ticket.automod && (
+        <AutomodEpisodes ticketId={ticket.id} closed={ticketOpenStateOf(ticket) === 'Closed'} punishmentTypes={punishmentTypes} />
+      )}
 
       {ticket.aiAnalysis !== null && (
         <TicketAiAnalysis
           ticketId={ticket.id}
           reportedPlayerUuid={ticket.reportedPlayerUuid}
           analysis={ticket.aiAnalysis}
+          chatMessages={ticket.chatMessages}
           isClosed={ticketOpenStateOf(ticket) === 'Closed'}
           punishmentTypes={punishmentTypes}
         />
@@ -214,9 +224,13 @@ const TicketDetail = () => {
   const { t } = useTranslation();
   const [path, setLocation] = useLocation();
   const ticketId = ticketIdOfPath(path);
-  const { data: ticket, isLoading, isError, refetch } = usePanelTicket(ticketId);
+  const { data: ticket, isLoading, isLoadingError, refetch } = usePanelTicket(ticketId);
   const loadedTicketId = ticket?.id;
   const backToTickets = () => {
+    if (openedFromTicketList(window.history.state)) {
+      window.history.back();
+      return;
+    }
     setLocation('/panel/tickets');
   };
 
@@ -240,7 +254,7 @@ const TicketDetail = () => {
 
           {isLoading && <TicketLoadingSkeleton />}
 
-          {isError && ticket === undefined && (
+          {isLoadingError && (
             <TicketProblem
               title={t('ticket.loadFailed')}
               description={t('ticket.loadFailedDesc')}
@@ -251,7 +265,7 @@ const TicketDetail = () => {
             />
           )}
 
-          {!isLoading && !isError && ticket === null && (
+          {ticket === null && (
             <TicketProblem
               title={t('ticket.notFound')}
               description={t('ticket.notFoundDesc', { id: ticketId })}

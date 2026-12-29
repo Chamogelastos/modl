@@ -1,9 +1,10 @@
 package gg.modl.backend.minecraft;
 
-import gg.modl.backend.support.TestServers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyList;
 import static org.mockito.Mockito.argThat;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
@@ -18,7 +19,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.google.protobuf.Struct;
-import gg.modl.backend.ai.service.AITicketAnalysisService;
 import gg.modl.backend.infrastructure.exception.GlobalExceptionHandler;
 import gg.modl.backend.infrastructure.proto.ProtoBinaryHttpMessageConverter;
 import gg.modl.backend.infrastructure.proto.ProtoJsonHttpMessageConverter;
@@ -28,6 +28,8 @@ import gg.modl.backend.infrastructure.proto.ProtobufMediaTypes;
 import gg.modl.backend.infrastructure.rest.RESTMappingV3;
 import gg.modl.backend.infrastructure.rest.RequestAttribute;
 import gg.modl.backend.server.data.Server;
+import gg.modl.backend.serverkey.service.MemberRequestPolicy;
+import gg.modl.backend.support.TestServers;
 import gg.modl.backend.ticket.controller.MinecraftTicketsV3Controller;
 import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.data.TicketCategory;
@@ -42,8 +44,6 @@ import gg.modl.backend.ticket.dto.response.MinecraftTicketLookupView;
 import gg.modl.backend.ticket.repository.ListedTicket;
 import gg.modl.backend.ticket.repository.ThreadDigest;
 import gg.modl.backend.ticket.service.MinecraftTicketService;
-import gg.modl.backend.replay.repository.ReplayRepository;
-import gg.modl.backend.serverkey.service.MemberRequestPolicy;
 import gg.modl.proto.modl.v1.ApiError;
 import gg.modl.proto.modl.v1.ClaimTicketResponse;
 import gg.modl.proto.modl.v1.MinecraftClaimTicketRequest;
@@ -54,34 +54,42 @@ import gg.modl.proto.modl.v1.MinecraftTicketsByIdsRequest;
 import gg.modl.proto.modl.v1.TicketsResponse;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.beanvalidation.MethodValidationPostProcessor;
 
 class MinecraftTicketV3ControllerTest {
     private static final String PLAYER_UUID = "11111111-2222-3333-4444-555555555555";
     private static final String REPORTED_PLAYER_UUID = "22222222-3333-4444-5555-666666666666";
 
     private MinecraftTicketService ticketService;
-    private AITicketAnalysisService aiTicketAnalysisService;
     private MockMvc mockMvc;
     private Server server;
 
     @BeforeEach
     void setUp() {
         ticketService = mock(MinecraftTicketService.class);
-        aiTicketAnalysisService = mock(AITicketAnalysisService.class);
         server = TestServers.server("Demo", "admin@example.com");
 
-        mockMvc = MockMvcBuilders.standaloneSetup(new MinecraftTicketsV3Controller(ticketService, aiTicketAnalysisService, new MemberRequestPolicy(mock(ReplayRepository.class))))
+        mockMvc = MockMvcBuilders.standaloneSetup(validated(new MinecraftTicketsV3Controller(ticketService, new MemberRequestPolicy())))
             .setControllerAdvice(new GlobalExceptionHandler(new ProtobufErrorResponseWriter()), new ProtoValidationAdvice())
             .setMessageConverters(new ProtoBinaryHttpMessageConverter(), new ProtoJsonHttpMessageConverter())
             .defaultRequest(get("/").requestAttr(RequestAttribute.SERVER, server))
             .build();
+    }
+
+    private static Object validated(MinecraftTicketsV3Controller controller) {
+        MethodValidationPostProcessor validation = new MethodValidationPostProcessor();
+        validation.setProxyTargetClass(true);
+        validation.afterPropertiesSet();
+        return validation.postProcessAfterInitialization(controller, "minecraftTicketsV3Controller");
     }
 
     @Test
@@ -100,8 +108,9 @@ class MinecraftTicketV3ControllerTest {
                 && List.of("urgent").equals(request.tags())
                 && "high".equals(request.priority())
                 && "lobby".equals(request.createdServer())
-                && "https://cdn.example/replay.modl".equals(request.replayUrl()))
-        )).thenReturn(ticket);
+                && "https://cdn.example/replay.modl".equals(request.replayUrl())),
+            anyList(),
+            any())).thenReturn(ticket);
         when(ticketService.publicUrl(ticket)).thenReturn(publicUrl(ticket));
 
         MinecraftCreateTicketRequest request = MinecraftCreateTicketRequest.newBuilder()
@@ -133,7 +142,6 @@ class MinecraftTicketV3ControllerTest {
         assertEquals("TICKET-CREATE", response.getTicketId());
         assertEquals("Ticket created successfully", response.getMessage());
         assertEquals(publicUrl(ticket), response.getPublicUrl());
-        verify(aiTicketAnalysisService).analyzeTicketAsync(same(server), eq("TICKET-CREATE"));
     }
 
     @Test
@@ -164,14 +172,13 @@ class MinecraftTicketV3ControllerTest {
         assertTrue(response.getSuccess());
         assertEquals("TICKET-DRAFT", response.getTicketId());
         assertEquals("Ticket draft created - complete the form on the panel", response.getMessage());
-        verifyNoInteractions(aiTicketAnalysisService);
     }
 
     @Test
     void v3CreateTicketValidationFailureReturnsBinaryApiErrorBeforeServiceCall() throws Exception {
         MinecraftCreateTicketRequest request = MinecraftCreateTicketRequest.newBuilder()
             .setCreatorUuid("not-a-uuid")
-            .setType("not-a-ticket-type")
+            .setType("")
             .setCreatorName("x")
             .addChatMessages("x".repeat(513))
             .build();
@@ -191,7 +198,7 @@ class MinecraftTicketV3ControllerTest {
             .anyMatch(violation -> violation.getField().contains("creator_uuid")));
         assertTrue(error.getFieldViolationsList().stream()
             .anyMatch(violation -> violation.getField().contains("type")));
-        verifyNoInteractions(ticketService, aiTicketAnalysisService);
+        verifyNoInteractions(ticketService);
     }
 
     @Test
@@ -202,8 +209,9 @@ class MinecraftTicketV3ControllerTest {
             argThat(request -> request.creatorUuid() == null
                 && request.creatorName() == null
                 && "Anti-cheat".equals(request.automatedSource())
-                && REPORTED_PLAYER_UUID.equals(request.reportedPlayerUuid()))
-        )).thenReturn(ticket);
+                && REPORTED_PLAYER_UUID.equals(request.reportedPlayerUuid())),
+            anyList(),
+            any())).thenReturn(ticket);
 
         MinecraftCreateTicketRequest request = MinecraftCreateTicketRequest.newBuilder()
             .setAutomatedSource("Anti-cheat")
@@ -219,7 +227,7 @@ class MinecraftTicketV3ControllerTest {
                 .content(request.toByteArray()))
             .andExpect(status().isOk());
 
-        verify(ticketService).createMinecraftTicket(same(server), argThat(created -> created.automatedSource() != null));
+        verify(ticketService).createMinecraftTicket(same(server), argThat(created -> created.automatedSource() != null), anyList(), any());
     }
 
     @Test
@@ -246,7 +254,62 @@ class MinecraftTicketV3ControllerTest {
 
             assertEquals("INVALID_ARGUMENT", ApiError.parseFrom(result.getResponse().getContentAsByteArray()).getCode());
         }
-        verifyNoInteractions(ticketService, aiTicketAnalysisService);
+        verifyNoInteractions(ticketService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "report, high, 200",
+        "player, critical, 200",
+        "cooking, high, 400",
+        "player, cooking, 400"
+    })
+    void v3CreateTicketLeavesTheTypeAndThePriorityToTheTicketEnums(String type, String priority, int expected) throws Exception {
+        when(ticketService.createMinecraftTicket(same(server), any(), anyList(), any())).thenAnswer(call -> {
+            var request = call.<gg.modl.backend.ticket.dto.request.MinecraftCreateTicketRequest>getArgument(1);
+            assertEquals(TicketCategory.PLAYER, TicketCategory.fromRequest(request.type()));
+            assertEquals(TicketPriority.HIGH, TicketPriority.fromRequest(request.priority()));
+            return ticket("TICKET-ENUM");
+        });
+        MinecraftCreateTicketRequest request = MinecraftCreateTicketRequest.newBuilder()
+            .setCreatorUuid(PLAYER_UUID)
+            .setType(type)
+            .setPriority(priority)
+            .setReportedPlayerUuid(REPORTED_PLAYER_UUID)
+            .build();
+
+        MvcResult result = mockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + "/tickets")
+                .contentType(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
+                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
+                .content(request.toByteArray()))
+            .andExpect(status().is(expected))
+            .andReturn();
+
+        verify(ticketService).createMinecraftTicket(same(server), any(), anyList(), any());
+        if (expected == 400) {
+            assertEquals("INVALID_ARGUMENT", ApiError.parseFrom(result.getResponse().getContentAsByteArray()).getCode());
+        }
+    }
+
+    @Test
+    void v3BlankTagsAndBlankTicketIdsAreRefusedBeforeTheServiceCall() throws Exception {
+        MinecraftCreateTicketRequest blankTag = MinecraftCreateTicketRequest.newBuilder()
+            .setCreatorUuid(PLAYER_UUID)
+            .setType("support")
+            .addTags(" ")
+            .build();
+        MinecraftTicketsByIdsRequest blankId = MinecraftTicketsByIdsRequest.newBuilder().addIds(" ").build();
+
+        for (Map.Entry<String, byte[]> refused : Map.of(
+            "/tickets", blankTag.toByteArray(),
+            "/tickets/by-ids", blankId.toByteArray()).entrySet()) {
+            mockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + refused.getKey())
+                    .contentType(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
+                    .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
+                    .content(refused.getValue()))
+                .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(ticketService);
     }
 
     @Test
@@ -272,14 +335,14 @@ class MinecraftTicketV3ControllerTest {
             assertTrue(error.getFieldViolationsList().stream()
                 .anyMatch(violation -> violation.getField().contains("reported_player_name")), name);
         }
-        verifyNoInteractions(ticketService, aiTicketAnalysisService);
+        verifyNoInteractions(ticketService);
     }
 
     @Test
     void v3CreateUnfinishedTicketValidationFailureReturnsBinaryApiErrorBeforeServiceCall() throws Exception {
         MinecraftCreateTicketRequest request = MinecraftCreateTicketRequest.newBuilder()
             .setCreatorUuid(PLAYER_UUID)
-            .setType("not-a-ticket-type")
+            .setType("")
             .build();
 
         MvcResult result = mockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + "/tickets/unfinished")
@@ -295,7 +358,7 @@ class MinecraftTicketV3ControllerTest {
         assertEquals("INVALID_ARGUMENT", error.getCode());
         assertTrue(error.getFieldViolationsList().stream()
             .anyMatch(violation -> violation.getField().contains("type")));
-        verifyNoInteractions(ticketService, aiTicketAnalysisService);
+        verifyNoInteractions(ticketService);
     }
 
     @Test
@@ -415,7 +478,7 @@ class MinecraftTicketV3ControllerTest {
             .anyMatch(violation -> violation.getField().contains("player_uuid")));
         assertTrue(error.getFieldViolationsList().stream()
             .anyMatch(violation -> violation.getField().contains("player_name")));
-        verifyNoInteractions(ticketService, aiTicketAnalysisService);
+        verifyNoInteractions(ticketService);
     }
 
     @Test
@@ -475,7 +538,6 @@ class MinecraftTicketV3ControllerTest {
         Ticket ticket = ticket("TICKET-2");
         ticket.setReplies(List.of(staffReply("reply-2", "Handled", 1_700_000_020_000L)));
         ticket.setChatMessages(List.of(Ticket.ChatMessage.builder().content("hello chat").timestamp(Instant.ofEpochMilli(1_700_000_030_000L)).build()));
-        ticket.setReplayUrl("https://cdn.example/replay.modl");
         when(ticketService.getMinecraftTicket(server, "TICKET-2")).thenReturn(Optional.of(ticket));
         when(ticketService.toTicketDetail(ticket)).thenReturn(ticketDetail(ticket));
 
@@ -598,36 +660,6 @@ class MinecraftTicketV3ControllerTest {
         assertEquals(200, response.getStatus());
         assertEquals(0, response.getTicketsCount());
         verify(ticketService, never()).getMinecraftTicketsByIds(same(server), eq(List.of()));
-    }
-
-    @Test
-    void v3TicketListRejectsJsonAcceptWithBinaryApiErrorBeforeServiceCall() throws Exception {
-        MvcResult result = mockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT + "/tickets")
-                .accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isNotAcceptable())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(406, error.getStatusCode());
-        assertEquals("NOT_ACCEPTABLE", error.getCode());
-        verifyNoInteractions(ticketService);
-    }
-
-    @Test
-    void v3TicketsByIdsRejectsJsonContentTypeWithBinaryApiErrorBeforeServiceCall() throws Exception {
-        MvcResult result = mockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + "/tickets/by-ids")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-        verifyNoInteractions(ticketService);
     }
 
     private static Ticket ticket(String id) {

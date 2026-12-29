@@ -1,16 +1,39 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { DIST_DIR, LITEBANS_FIXTURE_JAR, LITEBANS_FIXTURE_SOURCES, ROOT_GRADLE_PROPERTIES } from "./paths";
+import type { ModLoaderId } from "./mod-targets";
+import { DIST_DIR, LITEBANS_FIXTURE_JAR, LITEBANS_FIXTURE_SOURCES, ROOT_GRADLE_PROPERTIES, VERSION_CATALOG } from "./paths";
 import { settings } from "./settings";
-import { newestModification } from "./util";
+import { escapeRegExp, newestModification } from "./util";
 
 const LITEBANS_FIXTURE_BUILD_HINT = "run npm run fixture:litebans in testing/";
 
-export function productVersion(): string {
+export function gradleProperty(name: string): string {
   if (!existsSync(ROOT_GRADLE_PROPERTIES)) throw new Error(`${ROOT_GRADLE_PROPERTIES} is missing; run the harness from a modl checkout`);
-  const match = /^modl\.version\s*=\s*(\S+)/m.exec(readFileSync(ROOT_GRADLE_PROPERTIES, "utf8"));
-  if (!match?.[1]) throw new Error(`modl.version is missing from ${ROOT_GRADLE_PROPERTIES}`);
+  const match = new RegExp(`^${escapeRegExp(name)}\\s*=\\s*(\\S+)`, "m").exec(readFileSync(ROOT_GRADLE_PROPERTIES, "utf8"));
+  if (!match?.[1]) throw new Error(`${name} is missing from ${ROOT_GRADLE_PROPERTIES}`);
   return match[1];
+}
+
+export function productVersion(): string {
+  return gradleProperty("modl.version");
+}
+
+export function serverJavaVersion(): number {
+  return Number(gradleProperty("modl.serverJava"));
+}
+
+export function catalogVersion(name: string): string {
+  const match = new RegExp(`^${escapeRegExp(name)}\\s*=\\s*"([^"]+)"`, "m").exec(readFileSync(VERSION_CATALOG, "utf8"));
+  if (!match?.[1]) throw new Error(`${name} is missing from ${VERSION_CATALOG}`);
+  return match[1];
+}
+
+export function modJarPath(loader: ModLoaderId): string {
+  return join(DIST_DIR, `modl-${loader}-${productVersion()}.jar`);
+}
+
+export function requireModJar(loader: ModLoaderId): string {
+  return requireFile(modJarPath(loader), `modl ${loader} mod jar`);
 }
 
 export function pluginJarPath(): string {

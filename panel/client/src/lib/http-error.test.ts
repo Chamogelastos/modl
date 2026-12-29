@@ -6,9 +6,13 @@ import {
   apiErrorBodyCode,
   apiErrorBodyMessage,
   apiErrorCode,
+  apiFieldViolations,
   describeError,
+  httpErrorOf,
   isFeedbackShown,
+  isForbiddenError,
   isRetryableHttpError,
+  isStaleOrForbiddenWrite,
   parseRetryAfterSeconds,
   serverErrorMessage,
 } from './http-error.ts';
@@ -29,7 +33,16 @@ await test('server errors are retried', () => {
 
 await test('authorization failures are not retried', () => {
   assert.equal(isRetryableHttpError(new ApiHttpError(403, 'Forbidden', 'Insufficient permissions')), false);
+  assert.equal(isForbiddenError(new ApiHttpError(403, 'Forbidden', '')), true);
+  assert.equal(isForbiddenError(new ApiHttpError(404, 'Not Found', '')), false);
   assert.equal(isRetryableHttpError(new ApiHttpError(401, 'Unauthorized', '')), false);
+});
+
+await test('a write loads the settings again only when it was stale or no longer allowed', () => {
+  assert.equal(isStaleOrForbiddenWrite(new ApiHttpError(409, 'Conflict', '')), true);
+  assert.equal(isStaleOrForbiddenWrite(new ApiHttpError(403, 'Forbidden', '')), true);
+  assert.equal(isStaleOrForbiddenWrite(new ApiHttpError(400, 'Bad Request', '')), false);
+  assert.equal(isStaleOrForbiddenWrite(new TypeError('Failed to fetch')), false);
 });
 
 await test('failures that carry no response status are treated as network failures and retried', () => {
@@ -50,6 +63,39 @@ await test('a retry-after header in seconds is read, anything else is ignored', 
 await test('an http error keeps the retry-after seconds it was given', () => {
   assert.equal(new ApiHttpError(429, 'Too Many Requests', '', 42).retryAfterSeconds, 42);
   assert.equal(new ApiHttpError(500, 'Internal Server Error', '').retryAfterSeconds, null);
+});
+
+await test('an http error of a response carries its status, its body, and the retry-after seconds', async () => {
+  const error = await httpErrorOf(new Response('{"code":"DATABASE_MOVING"}', {
+    status: 503,
+    statusText: 'Service Unavailable',
+    headers: { 'Retry-After': '30' },
+  }));
+  assert.equal(error.status, 503);
+  assert.equal(error.statusText, 'Service Unavailable');
+  assert.equal(error.bodyText, '{"code":"DATABASE_MOVING"}');
+  assert.equal(error.retryAfterSeconds, 30);
+  assert.equal(error.feedbackShown, false);
+});
+
+await test('a response without retry-after seconds gives an http error without them', async () => {
+  assert.equal((await httpErrorOf(new Response('', { status: 503 }))).retryAfterSeconds, null);
+  assert.equal((await httpErrorOf(new Response('', {
+    status: 503,
+    headers: { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' },
+  }))).retryAfterSeconds, null);
+});
+
+await test('a body that was already read is not read again', async () => {
+  const response = new Response('first', { status: 400 });
+  const bodyText = await response.text();
+  assert.equal((await httpErrorOf(response, bodyText)).bodyText, 'first');
+});
+
+await test('a body that cannot be read counts as empty', async () => {
+  const response = new Response('first', { status: 400 });
+  await response.text();
+  assert.equal((await httpErrorOf(response)).bodyText, '');
 });
 
 await test('the machine code is read from a json error body', () => {
@@ -98,4 +144,13 @@ await test('feedback already shown for a request is found on the error or on any
   assert.equal(isFeedbackShown(new ApiHttpError(500, 'Internal Server Error', '')), false);
   assert.equal(isFeedbackShown(new Error('Upload failed')), false);
   assert.equal(isFeedbackShown('offline'), false);
+});
+
+await test('field violations are read from an error body that carries them', () => {
+  const violation = { field: 'rules.regex_rules[1]', message: 'the pattern is invalid', code: 'INVALID_PATTERN' };
+  assert.deepEqual(apiFieldViolations(new ApiHttpError(400, 'Bad Request', JSON.stringify({ code: 'LIVE_RULE_INVALID', fieldViolations: [violation] }))),
+    [{ field: violation.field, message: violation.message }]);
+  assert.deepEqual(apiFieldViolations(new ApiHttpError(400, 'Bad Request', JSON.stringify({ message: 'Bad input' }))), []);
+  assert.deepEqual(apiFieldViolations(new ApiHttpError(400, 'Bad Request', JSON.stringify({ fieldViolations: 'none' }))), []);
+  assert.deepEqual(apiFieldViolations(new Error('offline')), []);
 });

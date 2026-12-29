@@ -1,55 +1,58 @@
+import type { TestBot } from "../lib/bots/bot";
 import { ConsoleCommands, PlayerNotices, warnSuccess } from "../lib/contract";
-import { defineScenario, type ScenarioContext } from "./framework";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
+import { awaitNotificationsAcknowledged } from "./pending-notifications";
+import { quitAndAwaitLeft } from "./join-support";
+import { shownWarnings, warningReason } from "./warning-support";
 
-const DISCONNECT_SETTLE_MS = 2000;
 const DELIVERY_TIMEOUT_MS = 20_000;
 const QUIET_WINDOW_MS = 8000;
+const OFFLINE_REASON = "harness offline warning";
+const ONLINE_REASON = "harness online warning";
 
 export const offlineWarning = defineScenario({
   name: "offline-warning",
   description: "a warning given while the player is away is shown once when they join, never again, and a warning given while they play is shown once",
   topologies: ["standalone", "network", "network-bungee"],
+  coverage: COVERAGE.everywhere,
   async run(t: ScenarioContext) {
-    const name = t.playerName("Warn");
+    const kept = t.playerName("WarnA");
+    const returning = t.playerName("WarnB");
 
-    await t.step("the player joins once and leaves", async () => {
-      await t.bot(name);
-      t.quitBot(name);
-      await t.sleep(DISCONNECT_SETTLE_MS);
+    await t.step("two players join and leave", async () => {
+      await Promise.all([kept, returning].map(async (name) => t.bot(name)));
+      await quitAndAwaitLeft(t, kept, returning);
     });
 
-    await t.step("the console warns the player while they are away", async () => {
-      await t.consoleExpect(ConsoleCommands.warn(name, "harness offline warning"), warnSuccess(name));
+    await t.step("the console warns the two players while they are away", async () => {
+      for (const name of [kept, returning]) await t.consoleExpect(ConsoleCommands.warn(name, OFFLINE_REASON), warnSuccess(name));
     });
 
-    await t.step("the warning is shown once when the player joins", async () => {
-      const bot = await t.bot(name);
-      await bot.awaitMessage(PlayerNotices.warned, DELIVERY_TIMEOUT_MS);
-      await t.sleep(QUIET_WINDOW_MS);
-      const shown = bot.messagesSince(0).filter((message) => PlayerNotices.warned.test(message.text));
-      t.evidence("warnings after joining", shown.map((message) => message.text));
-      t.check("the warning is shown exactly once", shown.length === 1, shown.length);
-      t.quitBot(name);
-      await t.sleep(DISCONNECT_SETTLE_MS);
+    await t.step("the warning is shown when each of them joins", async () => {
+      const bots = await Promise.all([kept, returning].map(async (name) => t.bot(name)));
+      await Promise.all(bots.map(async (bot) => bot.awaitMessage(PlayerNotices.warned, DELIVERY_TIMEOUT_MS)));
+      await awaitNotificationsAcknowledged(t, returning);
+      await quitAndAwaitLeft(t, returning);
+    }, { timeoutMs: 90_000 });
+
+    const { stayed, rejoined } = await t.step("a warning given while the player who joined again is online is shown", async () => {
+      const online = { stayed: await t.bot(kept), rejoined: await t.bot(returning) };
+      await t.consoleExpect(ConsoleCommands.warn(returning, ONLINE_REASON), warnSuccess(returning));
+      await online.rejoined.awaitMessage(warningReason(ONLINE_REASON), DELIVERY_TIMEOUT_MS);
+      return online;
     }, { timeoutMs: 60_000 });
 
-    const rejoined = await t.step("the warning is not shown again on the next join", async () => {
-      const bot = await t.bot(name);
+    await t.step("neither warning is shown again, neither while playing nor on the next join", async () => {
       await t.sleep(QUIET_WINDOW_MS);
-      const shown = bot.messagesSince(0).filter((message) => PlayerNotices.warned.test(message.text));
-      t.evidence("warnings on the next join", shown.map((message) => message.text));
-      t.check("no warning is shown on the next join", shown.length === 0, shown.length);
-      return bot;
-    }, { timeoutMs: 60_000 });
-
-    await t.step("a warning given while the player is online is shown once", async () => {
-      const since = rejoined.lastSeq;
-      await t.consoleExpect(ConsoleCommands.warn(name, "harness online warning"), warnSuccess(name));
-      await rejoined.awaitMessage(PlayerNotices.warned, DELIVERY_TIMEOUT_MS, since);
-      await t.sleep(QUIET_WINDOW_MS);
-      const shown = rejoined.messagesSince(since).filter((message) => PlayerNotices.warned.test(message.text));
-      t.evidence("warnings while online", shown.map((message) => message.text));
-      t.check("the online warning is shown exactly once", shown.length === 1, shown.length);
-    }, { timeoutMs: 60_000 });
+      checkOnlyWarning(t, "the player who stayed", stayed, OFFLINE_REASON);
+      checkOnlyWarning(t, "the player who joined again", rejoined, ONLINE_REASON);
+    });
   },
 });
+
+function checkOnlyWarning(t: ScenarioContext, who: string, bot: TestBot, reason: string): void {
+  const shown = shownWarnings(bot, 0, reason);
+  t.evidence(`warnings of ${who} since the join`, shown.texts);
+  t.check(`${who} sees one warning since the join, "${reason}"`, shown.notices === 1 && shown.withReason === 1, shown);
+  t.check(`${who} is still online`, bot.connected);
+}

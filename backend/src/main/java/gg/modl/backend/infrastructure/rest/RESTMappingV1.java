@@ -63,6 +63,9 @@ public final class RESTMappingV1 {
     public static final String PANEL_SETTINGS_DATABASE = PANEL_SETTINGS + "/database";
     public static final String PANEL_SETTINGS_STATUS = PANEL_SETTINGS + "/status";
     public static final String PANEL_SETTINGS_REPLAYS = PANEL_SETTINGS + "/replays";
+    public static final String PANEL_SETTINGS_VOICE_CHAT = PANEL_SETTINGS + "/voice-chat";
+    public static final String PANEL_SETTINGS_LIVE_MODERATION = PANEL_SETTINGS + "/live-moderation";
+    public static final String PANEL_LIVE_WATCH = PREFIX_PANEL + "/live-moderation/watch";
     public static final String PANEL_SETTINGS_RETENTION_LIMITS = PANEL_SETTINGS + "/data-retention/limits";
     public static final String MINECRAFT_STATUS = PREFIX_MINECRAFT + "/status";
     public static final String PANEL_STAFF_SECURITY = PREFIX_PANEL + "/staff-security";
@@ -98,9 +101,7 @@ public final class RESTMappingV1 {
     private static final String HOMEPAGE_CARDS = "/homepage-cards";
     public static final String PUBLIC_HOMEPAGE_CARDS = PREFIX_PUBLIC + HOMEPAGE_CARDS;
     public static final String PUBLIC_HOMEPAGE = PREFIX_PUBLIC + "/homepage";
-    private static final String APPEALS = "/appeals";
-    public static final String PANEL_APPEALS = PREFIX_PANEL + APPEALS;
-    public static final String PUBLIC_APPEALS = PREFIX_PUBLIC + APPEALS;
+    public static final String PUBLIC_APPEALS = PREFIX_PUBLIC + "/appeals";
     private static final String LOGS = "/logs";
     public static final String PANEL_LOGS = PREFIX_PANEL + LOGS;
     private static final String MIGRATION = "/migration";
@@ -134,6 +135,10 @@ public final class RESTMappingV1 {
     public static final String MINECRAFT_REPLAYS = PREFIX_MINECRAFT + REPLAYS;
     public static final String PANEL_REPLAYS = PREFIX_PANEL + REPLAYS;
     public static final String PUBLIC_SHARED_REPLAYS = PREFIX_PUBLIC + REPLAYS + "/shared";
+    private static final String VOICE_CLIPS = "/voice-clips";
+    public static final String PANEL_VOICE_CLIPS = PREFIX_PANEL + VOICE_CLIPS;
+    public static final String PUBLIC_SHARED_VOICE_CLIPS = PREFIX_PUBLIC + VOICE_CLIPS + "/shared";
+    public static final String PUBLIC_MODERATION_PROCESSING = PREFIX_PUBLIC + "/moderation-processing";
 
     private RESTMappingV1() {
     }

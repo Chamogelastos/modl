@@ -18,6 +18,9 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Ticket {
+    public static final String CREATED_SERVER = "createdServer";
+    public static final String AUTOMATED_SOURCE = "automatedSource";
+
     private String id;
 
     private TicketCategory type;
@@ -74,12 +77,6 @@ public class Ticket {
     @Nullable
     private AIAnalysisResult aiAnalysis;
 
-    @Nullable
-    private String replayUrl;
-
-    @Nullable
-    private String replayId;
-
     private boolean emailAuthEnabled;
     private boolean hidden;
 
@@ -88,17 +85,28 @@ public class Ticket {
 
     private int version;
 
-    public Optional<AppealSubject> appealSubject() {
-        return AppealSubject.from(data);
-    }
-
     public Optional<String> appealedPunishmentId() {
         return AppealSubject.punishmentIdOf(data);
     }
 
-    public void applyLifecycleStatus(TicketStatus status) {
-        this.status = status;
-        this.locked = status != null && status.isTerminal();
+    public Optional<String> createdServer() {
+        return textInData(CREATED_SERVER);
+    }
+
+    public boolean filedWithoutPlayer() {
+        boolean hasCreator = creatorUuid != null && !creatorUuid.isBlank();
+        return !hasCreator && (textInData(AUTOMATED_SOURCE).isPresent() || createdServer().isPresent());
+    }
+
+    private Optional<String> textInData(String key) {
+        if (data != null && data.get(key) instanceof String text && !text.isBlank()) {
+            return Optional.of(text);
+        }
+        return Optional.empty();
+    }
+
+    public boolean isClosed() {
+        return locked || status.isTerminal();
     }
 
     public List<TicketReply> ensureReplies() {
@@ -106,13 +114,6 @@ public class Ticket {
             this.replies = new ArrayList<>();
         }
         return this.replies;
-    }
-
-    public List<TicketNote> ensureNotes() {
-        if (this.notes == null) {
-            this.notes = new ArrayList<>();
-        }
-        return this.notes;
     }
 
     @Data

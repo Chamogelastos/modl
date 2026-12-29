@@ -1,3 +1,6 @@
+import gg.modl.build.ModlJavaExtension
+import gg.modl.build.ModuleHost
+import gg.modl.build.VendoredComponent
 import gg.modl.build.VerifyVersionLine
 
 plugins {
@@ -6,7 +9,9 @@ plugins {
 }
 
 modlJava {
-    release = 17
+    vendored.add(VendoredComponent.SIGNED_VELOCITY)
+    host = ModuleHost.VELOCITY
+    release = ModlJavaExtension.velocityJava(providers)
 }
 
 dependencies {
@@ -15,12 +20,13 @@ dependencies {
     annotationProcessor(libs.lombok)
 
     implementation(project(":minecraft:core"))
+    implementation(project(":minecraft:platforms:adventure-chat"))
+    implementation(project(":minecraft:platforms:voice-plasmo-proxy"))
 
     compileOnly(libs.lamp.common)
     compileOnly(libs.lamp.brigadier)
     compileOnly(libs.lamp.velocity)
     implementation(project(":libs:cirrus:cirrus-velocity"))
-    compileOnly(libs.snakeyaml)
 
     implementation(project(":libs:libby:libby-core"))
     implementation(project(":libs:libby:libby-velocity"))

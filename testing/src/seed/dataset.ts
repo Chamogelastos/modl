@@ -1,11 +1,22 @@
 import { createHash } from "node:crypto";
 import { Endpoints } from "../lib/contract";
 import { jsonField, jsonString } from "../lib/http";
-import { decodeJoin, encodeDisconnect, encodeLogin, type PlayerLogin } from "../lib/minecraft-api";
+import {
+  decodeJoin,
+  decodeVoiceClipUpload,
+  encodeDisconnect,
+  encodeLogin,
+  encodeVoiceClipUpload,
+  encodeVoiceEvidence,
+  type PlayerLogin,
+} from "../lib/minecraft-api";
+import { voiceClipFixture } from "../lib/voice-clip-fixture";
+import { voiceEvidenceChange } from "../lib/voice-evidence-settings";
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
 export const HISTORY_DAYS = 30;
+const VOICE_CLIP_LEAD_MS = 60_000;
 
 const SERVERS = ["lobby", "survival", "skyblock", "bedwars"] as const;
 
@@ -50,6 +61,7 @@ export interface SeedPlayer {
 export interface MinecraftTarget {
   post(path: string, body: unknown, label: string): Promise<unknown>;
   postProtobuf(path: string, body: Uint8Array, label: string): Promise<Uint8Array | null>;
+  putUpload(url: string, headers: Readonly<Record<string, string>>, body: Buffer, label: string): Promise<boolean>;
 }
 
 class PlayerSessions {
@@ -74,6 +86,8 @@ class PlayerSessions {
 }
 
 export interface PanelTarget {
+  get(path: string, label: string): Promise<unknown>;
+  put(path: string, body: unknown, label: string): Promise<unknown>;
   patch(path: string, body: unknown, label: string): Promise<unknown>;
   postPublic(path: string, body: unknown, label: string): Promise<unknown>;
 }
@@ -176,6 +190,7 @@ export function planDataset(targets: DatasetTargets): SeedTimeline {
   const [example, ...others] = players;
   if (!example) throw new Error("the example player is missing");
   const sessions = new PlayerSessions(targets.minecraft);
+  if (targets.panel) planPanelSettings(timeline, targets.panel);
   planLogins(timeline, sessions, others);
   planExamplePlayer(timeline, targets, sessions, example, others);
   planChat(timeline, targets.minecraft, players);
@@ -183,6 +198,12 @@ export function planDataset(targets: DatasetTargets): SeedTimeline {
   planNotes(timeline, targets.minecraft, others);
   planTickets(timeline, targets, others);
   return timeline;
+}
+
+function planPanelSettings(timeline: SeedTimeline, panel: PanelTarget): void {
+  timeline.at(timeline.daysAgo(HISTORY_DAYS, 8), async () => {
+    await enableVoiceEvidence(panel);
+  });
 }
 
 function planLogins(timeline: SeedTimeline, sessions: PlayerSessions, players: readonly SeedPlayer[]): void {
@@ -277,6 +298,11 @@ function planExamplePlayer(timeline: SeedTimeline, targets: DatasetTargets, sess
     }, "tickets"));
   });
   if (panel) {
+    const clipAt = timeline.daysAgo(2, 22);
+    timeline.at(clipAt, async () => {
+      if (reportId === null) return;
+      await attachVoiceEvidence(minecraft, reportId, example, reporter, clipAt);
+    });
     timeline.at(timeline.daysAgo(1, 10), async () => {
       if (reportId === null) return;
       await panel.patch(`/v1/panel/tickets/${encodeURIComponent(reportId)}`, {
@@ -284,6 +310,23 @@ function planExamplePlayer(timeline: SeedTimeline, targets: DatasetTargets, sess
       }, "staff replies");
     });
   }
+}
+
+async function enableVoiceEvidence(panel: PanelTarget): Promise<void> {
+  const current = await panel.get(Endpoints.voiceChatSettings, "voice chat settings");
+  await panel.put(Endpoints.voiceChatDataFlow, voiceEvidenceChange(current, true), "voice evidence");
+}
+
+async function attachVoiceEvidence(minecraft: MinecraftTarget, ticketId: string, target: SeedPlayer, reporter: SeedPlayer,
+  startedAtMs: number): Promise<void> {
+  const serverName = "survival";
+  const clip = voiceClipFixture(target, reporter, startedAtMs - VOICE_CLIP_LEAD_MS, serverName);
+  const uploadBody = await minecraft.postProtobuf(Endpoints.minecraftVoiceClipUpload, encodeVoiceClipUpload(clip, serverName), "voice clip uploads");
+  if (uploadBody === null) return;
+  const upload = decodeVoiceClipUpload(uploadBody);
+  if (!await minecraft.putUpload(upload.uploadUrl, upload.headers, clip.bytes, "voice clip files")) return;
+  if (await minecraft.postProtobuf(Endpoints.minecraftVoiceClipConfirm(upload.clipId), new Uint8Array(), "voice clip confirmations") === null) return;
+  await minecraft.postProtobuf(Endpoints.minecraftTicketEvidence(ticketId), encodeVoiceEvidence(upload.clipId), "ticket voice evidence");
 }
 
 function planChat(timeline: SeedTimeline, minecraft: MinecraftTarget, players: readonly SeedPlayer[]): void {

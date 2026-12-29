@@ -13,7 +13,7 @@ public final class ConnectionConfigValidator {
     public static void validate(ConnectionConfig config, PlatformType platform) {
         ConnectionMode mode = config.getMode();
         if (platform.isProxy() && !mode.runsCore()) {
-            throw invalid("mode: " + mode.yamlName() + " is only for Paper servers behind a proxy. Use mode: embedded or mode: remote on a proxy.");
+            throw invalid("mode: " + mode.yamlName() + " is only for game servers behind a proxy. Use mode: embedded or mode: remote on a proxy.");
         }
         if (mode == ConnectionMode.EMBEDDED) validateEmbedded(config.getEmbedded());
         if (mode == ConnectionMode.REMOTE) validateRemote(config.getRemote(), RemoteKey.INSTANCE_KEY);
@@ -45,7 +45,7 @@ public final class ConnectionConfigValidator {
         try {
             HttpUrl.parseBase(remote.getUrl());
         } catch (IllegalArgumentException e) {
-            throw invalid(ConnectionYaml.REMOTE_URL + " '" + remote.getUrl() + "' " + e.getMessage()
+            throw invalid(ConnectionYaml.REMOTE_URL + " " + e.getMessage()
                     + ". Set it to the address of your modl server, e.g. http://modl.example.com:8080.");
         }
         if (!remote.hasApiKey()) {
@@ -70,7 +70,7 @@ public final class ConnectionConfigValidator {
         try {
             HttpUrl.parseBase(downloadUrl);
         } catch (IllegalArgumentException e) {
-            throw invalid(ConnectionYaml.EMBEDDED_DOWNLOAD_URL + " '" + downloadUrl + "' " + e.getMessage()
+            throw invalid(ConnectionYaml.EMBEDDED_DOWNLOAD_URL + " " + e.getMessage()
                     + ". Set it to the address of a mirror of the modl releases, or leave it empty.");
         }
     }
@@ -80,7 +80,7 @@ public final class ConnectionConfigValidator {
         try {
             url = HttpUrl.parseBase(publicUrl);
         } catch (IllegalArgumentException e) {
-            throw invalid(ConnectionYaml.EMBEDDED_PUBLIC_URL + " '" + publicUrl + "' " + e.getMessage() + ".");
+            throw invalid(ConnectionYaml.EMBEDDED_PUBLIC_URL + " " + e.getMessage() + ".");
         }
         if (!url.isOrigin()) {
             throw invalid(ConnectionYaml.EMBEDDED_PUBLIC_URL + " must be an origin without a path, e.g. https://panel.example.com.");

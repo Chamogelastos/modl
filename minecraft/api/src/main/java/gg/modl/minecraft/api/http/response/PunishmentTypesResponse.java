@@ -21,5 +21,12 @@ public class PunishmentTypesResponse extends StatusResponse {
                 permanentUntilSkinChange, permanentUntilUsernameChange;
         private final int id, ordinal;
         private final boolean isCustomizable;
+        private final @Nullable Boolean voiceToggleDefault;
+
+        public boolean issuesWithoutSeverity() {
+            return Boolean.TRUE.equals(singleSeverityPunishment)
+                    || Boolean.TRUE.equals(permanentUntilSkinChange)
+                    || Boolean.TRUE.equals(permanentUntilUsernameChange);
+        }
     }
 }

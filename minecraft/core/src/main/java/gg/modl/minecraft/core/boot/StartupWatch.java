@@ -13,6 +13,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 final class StartupWatch {
@@ -20,16 +22,18 @@ final class StartupWatch {
     private static final long POLL_MILLIS = 1000;
 
     private final StartupProgress progress;
+    private final BooleanSupplier updating;
     private final PluginLogger logger;
     private final Path serverLog;
     private final long pollMillis;
 
-    StartupWatch(StartupProgress progress, PluginLogger logger, Path serverLog) {
-        this(progress, logger, serverLog, POLL_MILLIS);
+    StartupWatch(StartupProgress progress, BooleanSupplier updating, PluginLogger logger, Path serverLog) {
+        this(progress, updating, logger, serverLog, POLL_MILLIS);
     }
 
-    StartupWatch(StartupProgress progress, PluginLogger logger, Path serverLog, long pollMillis) {
+    StartupWatch(StartupProgress progress, BooleanSupplier updating, PluginLogger logger, Path serverLog, long pollMillis) {
         this.progress = progress;
+        this.updating = updating;
         this.logger = logger;
         this.serverLog = serverLog;
         this.pollMillis = pollMillis;
@@ -63,6 +67,7 @@ final class StartupWatch {
 
     final class Watch<T> {
         private final CompletableFuture<T> result = new CompletableFuture<>();
+        private final AtomicBoolean decided = new AtomicBoolean();
         private final long startNanos;
         private final Consumer<String> onStall;
         private long noticedSteps;
@@ -78,28 +83,32 @@ final class StartupWatch {
 
         void check() {
             if (result.isDone()) return;
-            long idleSeconds = TimeUnit.NANOSECONDS.toSeconds(progress.idleNanosSince(startNanos));
-            long limitSeconds = progress.stallTimeoutSeconds();
-            if (idleSeconds >= limitSeconds) {
-                String reason = stalled(limitSeconds);
-                result.completeExceptionally(new EmbeddedServerException(reason));
-                try {
-                    onStall.accept(reason);
-                } catch (RuntimeException failure) {
-                    logger.warning("Could not abandon the stalled start of the built-in panel", failure);
-                }
+            StartupProgress.Reading reading = progress.since(startNanos);
+            if (reading.stalled()) {
+                stall(stalled(reading));
                 return;
             }
-            long steps = idleSeconds / NOTICE_INTERVAL_SECONDS;
+            long steps = reading.panelStartSeconds() / NOTICE_INTERVAL_SECONDS;
             if (steps > noticedSteps) {
                 logger.info("Waiting for the built-in panel to start (" + steps * NOTICE_INTERVAL_SECONDS + "s)...");
             }
             noticedSteps = steps;
         }
 
-        private String stalled(long limitSeconds) {
+        private void stall(String reason) {
+            if (!decided.compareAndSet(false, true)) return;
+            try {
+                onStall.accept(reason);
+            } catch (RuntimeException failure) {
+                logger.warning("Could not record the stalled start of the built-in panel", failure);
+            }
+            result.completeExceptionally(new EmbeddedServerException(reason));
+        }
+
+        private String stalled(StartupProgress.Reading reading) {
+            long limitSeconds = reading.windowSeconds();
             String details = " Details are in " + serverLog + ".";
-            if (!progress.updating()) {
+            if (!updating.getAsBoolean()) {
                 return "The built-in panel made no startup progress for " + limitSeconds + " seconds." + details;
             }
             return "The built-in panel made no progress for " + limitSeconds + " seconds while it was updating. Restart the"
@@ -107,6 +116,7 @@ final class StartupWatch {
         }
 
         private void settle(T value, Throwable failure) {
+            if (!decided.compareAndSet(false, true)) return;
             if (failure == null) result.complete(value);
             else result.completeExceptionally(startupFailure(failure));
         }

@@ -5,11 +5,10 @@ import { Field } from '@/components/ui/field';
 import { IconAction } from '@/components/ui/icon-action';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { ServerIconKind } from '@/hooks/data/settings';
+import type { ServerIconKind } from '@/hooks/data/general-settings';
 import { SUPPORTED_LANGUAGES } from '@/lib/languages';
 import { useConfirmation } from '@/hooks/use-confirmation';
-
-export const SERVER_NAME_MAX_LENGTH = 80;
+import { SERVER_NAME_MAX_LENGTH } from '@/lib/limits';
 
 export type ServerIconUrls = Record<ServerIconKind, string>;
 

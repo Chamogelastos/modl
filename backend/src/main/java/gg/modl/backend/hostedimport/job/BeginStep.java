@@ -7,6 +7,7 @@ import gg.modl.backend.hostedimport.model.ImportPhase;
 import gg.modl.backend.hostedimport.model.ImportReason;
 import gg.modl.backend.hostedimport.model.RetentionPlan;
 import gg.modl.backend.hostedimport.repository.HostedImportStateRepository;
+import gg.modl.backend.settings.service.DataRetentionChange;
 import gg.modl.backend.settings.service.DataRetentionSettingsService;
 import gg.modl.backend.settings.service.ReplayRetentionSettingsService;
 import gg.modl.backend.staff.data.Staff;
@@ -48,9 +49,10 @@ public class BeginStep implements PhaseStep {
         Map<String, String> aliases = planFactory.liveTicketCollisions(run.index(), stateRepository.aliases());
         RetentionPlan retention = run.choices().retention();
         String owner = run.ownerEmail();
-        run.units().commitState(run.job().id(), BEGUN, run.issues(), () -> {
+        run.commitState(BEGUN, () -> {
             dataRetention.patchDataRetentionSettings(run.server(), owner,
-                dataRetention.getDataRetentionSettingsState(run.server()).version(), retention.chatLogDays(), retention.auditLogDays());
+                dataRetention.getDataRetentionSettingsState(run.server()).version(),
+                new DataRetentionChange(retention.chatLogDays(), retention.auditLogDays(), null, null));
             replayRetention.patchReplayRetentionSettings(run.server(), owner,
                 replayRetention.getReplayRetentionSettingsState(run.server()).version(), retention.replayRetentionEnabled(),
                 retention.replayDays());

@@ -35,6 +35,7 @@ import com.buf.validate.ValidateProto;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import gg.modl.backend.database.jooq.Tables;
+import gg.modl.proto.modl.v1.AcceptInvitationRequest;
 import gg.modl.proto.modl.v1.AddPunishmentEvidenceRequest;
 import gg.modl.proto.modl.v1.AddPunishmentNoteRequest;
 import gg.modl.proto.modl.v1.AddReplyRequest;
@@ -62,7 +63,6 @@ import gg.modl.proto.modl.v1.MinecraftUpdateStaffRoleRequest;
 import gg.modl.proto.modl.v1.ModifyPunishmentTicketsRequest;
 import gg.modl.proto.modl.v1.PanelAddEvidenceRequest;
 import gg.modl.proto.modl.v1.PanelAddModificationRequest;
-import gg.modl.proto.modl.v1.PanelAddPunishmentNoteRequest;
 import gg.modl.proto.modl.v1.PanelCreatePunishmentRequest;
 import gg.modl.proto.modl.v1.PanelSendEmailCodeRequest;
 import gg.modl.proto.modl.v1.PanelUpdateEmailRequest;
@@ -83,7 +83,6 @@ import gg.modl.proto.modl.v1.UpdateArticleRequest;
 import gg.modl.proto.modl.v1.UpdateCategoryRequest;
 import gg.modl.proto.modl.v1.UpdateRolePermissionsRequest;
 import gg.modl.proto.modl.v1.UpdateStaffRoleRequest;
-import gg.modl.proto.modl.v1.UpdateTicketRequest;
 import java.util.stream.Stream;
 import org.jooq.Field;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -164,7 +163,6 @@ class ProtoColumnLimitTest {
             limit(MinecraftCreateTicketRequest.getDescriptor(), "creator_name", TICKETS.CREATOR_NAME),
             limit(MinecraftCreateTicketRequest.getDescriptor(), "reported_player_name", TICKETS.REPORTED_PLAYER_NAME),
             limit(MinecraftCreateTicketRequest.getDescriptor(), "tags", TICKET_TAGS.TAG),
-            limit(UpdateTicketRequest.getDescriptor(), "tags", TICKET_TAGS.TAG),
             limit(TicketAssignees.getDescriptor(), "names", TICKET_ASSIGNEES.ASSIGNEE),
             limit(AddTagRequest.getDescriptor(), "tag", TICKET_TAGS.TAG),
             limit(BulkTicketUpdateRequest.getDescriptor(), "add_labels", TICKET_TAGS.TAG)
@@ -174,7 +172,6 @@ class ProtoColumnLimitTest {
     private static Stream<ColumnLimit> replyFields() {
         return Stream.of(
             limit(AddReplyRequest.getDescriptor(), "action", TICKET_REPLIES.ACTION),
-            limit(AddReplyRequest.getDescriptor(), "creator_identifier", TICKET_REPLIES.CREATOR_IDENTIFIER),
             limit(CreateTicketRequest.getDescriptor(), "creator_identifier", TICKET_REPLIES.CREATOR_IDENTIFIER),
             limit(SubmitTicketFormRequest.getDescriptor(), "creator_identifier", TICKET_REPLIES.CREATOR_IDENTIFIER)
         );
@@ -186,6 +183,7 @@ class ProtoColumnLimitTest {
             limit(MinecraftUpdateStaffRoleRequest.getDescriptor(), "role", STAFF.ROLE_ID),
             limit(AssignMinecraftPlayerRequest.getDescriptor(), "minecraft_username", STAFF.ASSIGNED_MINECRAFT_USERNAME),
             limit(PanelUpdateProfileRequest.getDescriptor(), "username", STAFF.USERNAME),
+            limit(AcceptInvitationRequest.getDescriptor(), "username", STAFF.USERNAME),
             limit(PanelUpdateProfileRequest.getDescriptor(), "language", STAFF.LANGUAGE),
             limit(InviteStaffRequest.getDescriptor(), "email", INVITATIONS.EMAIL),
             limit(InviteStaffRequest.getDescriptor(), "emails", INVITATIONS.EMAIL),
@@ -200,11 +198,8 @@ class ProtoColumnLimitTest {
     private static Stream<ColumnLimit> logFields() {
         return Stream.of(
             limit(ChatLogEntry.getDescriptor(), "username", CHAT_LOGS.USERNAME),
-            limit(ChatLogEntry.getDescriptor(), "server", CHAT_LOGS.SERVER_NAME),
             limit(CommandLogEntry.getDescriptor(), "username", COMMAND_LOGS.USERNAME),
-            limit(CommandLogEntry.getDescriptor(), "server", COMMAND_LOGS.SERVER_NAME),
             limit(RoleRequest.getDescriptor(), "name", STAFF_ROLES.NAME_LOWER),
-            limit(BulkTicketUpdateRequest.getDescriptor(), "assign_to", TICKET_ASSIGNEES.ASSIGNEE),
             limit(DismissReportRequest.getDescriptor(), "dismissed_by", TICKET_REPLIES.AUTHOR_NAME),
             limit(ResolveReportRequest.getDescriptor(), "resolved_by", TICKET_REPLIES.AUTHOR_NAME),
             limit(ResolveReportRequest.getDescriptor(), "punishment_id", PUNISHMENTS.ID),
@@ -245,6 +240,7 @@ class ProtoColumnLimitTest {
             limit(SetupOwnerAccount.getDescriptor(), "email", Tables.INSTANCE.ADMIN_EMAIL),
             limit(ClaimSetupRequest.getDescriptor(), "public_url", Tables.INSTANCE.PUBLIC_URL),
             limit(PatchGeneralSettingsRequest.getDescriptor(), "public_url", Tables.INSTANCE.PUBLIC_URL),
+            limit(PatchGeneralSettingsRequest.getDescriptor(), "server_display_name", Tables.INSTANCE.SERVER_NAME),
             limit(CreateCategoryRequest.getDescriptor(), "name", KNOWLEDGEBASE_CATEGORIES.NAME),
             limit(UpdateCategoryRequest.getDescriptor(), "name", KNOWLEDGEBASE_CATEGORIES.NAME),
             limit(CreateArticleRequest.getDescriptor(), "title", KNOWLEDGEBASE_ARTICLES.TITLE),

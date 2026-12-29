@@ -1,6 +1,7 @@
 package gg.modl.backend.role.service;
 
 import gg.modl.backend.infrastructure.authorization.PanelPrincipalPermissions;
+import gg.modl.backend.infrastructure.authorization.PlayerViewWithPermissionPolicy;
 import gg.modl.backend.infrastructure.exception.ForbiddenException;
 import gg.modl.backend.server.data.Server;
 import java.util.function.Predicate;
@@ -21,6 +22,15 @@ public class MinecraftIssuerAuthorizer {
         }
     }
 
+    public void requirePlayerViewWith(Server server, MinecraftIssuer issuer, String permissionId) {
+        if (issuer.isConsole()) {
+            return;
+        }
+        if (!new PlayerViewWithPermissionPolicy(permissionId).permits(principalOf(server, issuer))) {
+            throw new ForbiddenException(NOT_PERMITTED);
+        }
+    }
+
     public boolean permits(Server server, MinecraftIssuer issuer, String permissionId) {
         return permissionsOf(server, issuer).test(permissionId);
     }
@@ -29,15 +39,11 @@ public class MinecraftIssuerAuthorizer {
         if (issuer.isConsole()) {
             return permissionId -> true;
         }
-        RoleAuthorization.PerformerAuthority performer = identifiedPerformer(server, issuer);
-        return new PanelPrincipalPermissions(server, performer.roleId(), performer.superAdmin(), permissionService)::has;
+        return principalOf(server, issuer)::has;
     }
 
-    private RoleAuthorization.PerformerAuthority identifiedPerformer(Server server, MinecraftIssuer issuer) {
-        RoleAuthorization.PerformerAuthority performer = roleAuthorization.minecraftPerformer(server, issuer.staffId());
-        if (!performer.identified()) {
-            throw new ForbiddenException(NOT_PERMITTED);
-        }
-        return performer;
+    private PanelPrincipalPermissions principalOf(Server server, MinecraftIssuer issuer) {
+        return PanelPrincipalPermissions.identified(server, roleAuthorization.staffPerformer(server, issuer.staffId()), permissionService)
+            .orElseThrow(() -> new ForbiddenException(NOT_PERMITTED));
     }
 }

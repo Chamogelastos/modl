@@ -1,23 +1,45 @@
 import { McpServer, type CallToolResult, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { join } from "node:path";
 import { z } from "zod";
 import { runBotAction, type BotActionName } from "./lib/bots/actions";
 import { BotPool, entryTarget } from "./lib/bots/pool";
+import { spawnDetachedDown } from "./lib/detached-down";
 import { Environment } from "./lib/environment";
 import { HARNESS_VERSION } from "./lib/harness";
 import { down, status, up } from "./lib/lifecycle";
 import { HTTP_AUTH, type HttpAuth } from "./lib/http";
-import { consoleAudits, consoleErrors, markLogs, queryLogs, upOptions } from "./lib/inspect";
-import { JAVA_FEATURE_VERSION } from "./lib/java-runtime";
+import { consoleAudits, consoleErrors, markLogs, queryLogs } from "./lib/inspect";
+import { INTERRUPTION_SIGNALS } from "./lib/interruption";
 import { createLogger } from "./lib/log";
 import { SETUP_CODE_SOURCES } from "./lib/instance";
 import { doctorReport, instanceOverview } from "./lib/overview";
-import { LINE_NAMES, REMOTE_BACKEND_KINDS, requireState, TOPOLOGY_NAMES } from "./lib/state";
+import { REPORTS_DIR } from "./lib/paths";
+import { requireState, TOPOLOGY_NAMES } from "./lib/state";
+import { resolvedUpOptions, UP_REQUEST_FIELDS } from "./lib/up-request";
 import { errorMessage, offlineUuid } from "./lib/util";
 import { runSuite, scenarioCatalog, scenarioMatrix, suiteAutoUp } from "./scenarios/index";
 
 const logger = createLogger("mcp");
 const bots = new BotPool(() => entryTarget(requireState()), logger);
+
+let runsToTearDown = 0;
+
+async function tornDownOnExit<T>(downAfter: boolean, run: () => Promise<T>): Promise<T> {
+  if (!downAfter) return run();
+  runsToTearDown += 1;
+  try {
+    return await run();
+  } finally {
+    runsToTearDown -= 1;
+  }
+}
+
+function tearDownInBackground(): void {
+  const logFile = join(REPORTS_DIR, "logs", `mcp-down-${new Date().toISOString().replace(/[:.]/g, "-")}.log`);
+  spawnDetachedDown(logFile);
+  logger.warn(`a scenario run with down is still going: its topology is torn down in the background, see ${logFile}`);
+}
 
 type BotArgumentShape = Record<string, z.ZodType>;
 
@@ -60,47 +82,29 @@ function environment(): Environment {
 }
 
 const topology = z.enum(TOPOLOGY_NAMES);
-const line = z.enum(LINE_NAMES).describe("platform line: latest (default), 1.21, legacy (Minecraft 1.8.8 on Java 8), or folia (Folia instead of Paper); see mc_lines");
 const serverName = z.string().describe("server name from mc_status (paper, proxy, lobby, survival, backend)");
 const noArguments = z.object({});
 const milliseconds = z.number().int().positive();
 const count = z.number().int().positive();
 
 function registerLifecycleTools(tools: HarnessTools): void {
-  tools.tool("mc_doctor", "Check Docker, Node, the product jars in dist/, cached server jars and leftovers.", noArguments, async () => doctorReport());
+  tools.tool("mc_doctor", "Check Docker, Node, the product jars in dist/, cached server jars, and leftovers.", noArguments, async () => doctorReport());
 
-  tools.tool("mc_status", "Report the running topology, containers, ports, panel URL and claim state.", noArguments, async () => status(logger));
+  tools.tool("mc_status", "Report the running topology, containers, ports, panel URL, and claim state.", noArguments, async () => status(logger));
 
   tools.tool(
     "mc_up",
-    "Boot a topology in Docker (standalone, network, network-bungee or remote) and wait until modl and the panel are ready. First boots download server jars and runtime libraries.",
-    z.object({
-      topology,
-      line: line.optional(),
-      fresh: z.boolean().optional(),
-      adminEmail: z.string().optional().describe("preset the owner email instead of claiming with the setup code"),
-      backend: z.enum(REMOTE_BACKEND_KINDS).optional().describe("remote topology: server jar (default) or the repository compose stack"),
-      proxyPacketEvents: z.boolean().optional().describe("network topologies: install PacketEvents on the proxy (default true)"),
-      java: z
-        .string()
-        .regex(JAVA_FEATURE_VERSION)
-        .optional()
-        .describe("Java feature version for the servers, at least the line's (latest 25, 1.21 21, legacy 8, folia 25); servers that need more keep their minimum"),
-      deferSetup: z
-        .boolean()
-        .optional()
-        .describe("leave the claim or owner sign-in to a scenario or the panel; network and remote then connect their servers on mc_connect"),
-      updateFixture: z.boolean().optional().describe("build and sign test releases and add their mirror; the update scenarios need it"),
-    }),
+    "Boot a topology in Docker (standalone, network, network-bungee, or remote) and wait until modl and the panel are ready. First boots download server jars and runtime libraries.",
+    UP_REQUEST_FIELDS.extend({ topology }),
     async (args) => {
       bots.quitAll();
-      return up(upOptions(args), logger);
+      return up(await resolvedUpOptions(args, logger), logger);
     },
   );
 
   tools.tool(
     "mc_down",
-    "Stop every server and bot, remove containers, networks and volumes, and verify nothing is left.",
+    "Stop every server and bot, remove containers, networks, and volumes, and verify nothing is left.",
     z.object({ keepData: z.boolean().optional() }),
     async (args) => {
       bots.quitAll();
@@ -193,7 +197,7 @@ function registerBotTools(tools: HarnessTools): void {
 
   tools.tool("mc_bot_quit", "Disconnect a bot.", z.object({ username: z.string() }), (args) => ({ quit: bots.quit(args.username) }));
 
-  tools.tool("mc_bot_list", "List bots with connection state, position and kick reasons.", noArguments, () => bots.statuses());
+  tools.tool("mc_bot_list", "List bots with connection state, position, and kick reasons.", noArguments, () => bots.statuses());
 
   tools.botTool("mc_chat", "chat", "Have a bot send a chat message or slash command.", { message: z.string() });
   tools.botTool("mc_run_command", "command", "Have a bot run a command and capture the replies.", {
@@ -212,7 +216,7 @@ function registerBotTools(tools: HarnessTools): void {
     button: z.enum(["left", "right"]).optional(),
   });
   tools.botTool("mc_close_window", "close", "Close the bot's open inventory GUI.", {});
-  tools.botTool("mc_bot_status", "status", "A bot's health, position, server switches and kick reason.", {});
+  tools.botTool("mc_bot_status", "status", "A bot's health, position, server switches, and kick reason.", {});
   tools.botTool("mc_players", "players", "Players in the bot's tab list.", {});
   tools.botTool("mc_scoreboard", "sidebar", "The sidebar scoreboard the bot sees.", {});
   tools.botTool("mc_wander", "wander", "Walk and jump around for a while (gives replay recording something to capture).", { ms: milliseconds.optional() });
@@ -270,25 +274,26 @@ function registerInstanceTools(tools: HarnessTools): void {
 function registerScenarioTools(tools: HarnessTools): void {
   tools.tool("mc_scenarios", "List the scenarios with the topologies and platform lines they run on.", noArguments, () => scenarioCatalog());
 
-  tools.tool("mc_lines", "Platform lines: pinned Paper, Velocity and BungeeCord, Java, topologies and the scenarios that apply to each.", noArguments, () =>
+  tools.tool("mc_lines", "Platform lines: the pinned Paper, Folia, Fabric, NeoForge, Forge, Velocity, and BungeeCord builds, Java, topologies, and the scenarios that apply to each.", noArguments, () =>
     scenarioMatrix(),
   );
 
   tools.tool(
     "mc_scenario",
     "Run scenarios (or 'all') against the running topology; optionally boot one first and tear down after.",
-    z.object({
+    UP_REQUEST_FIELDS.extend({
       names: z.array(z.string()).min(1),
-      up: topology.optional(),
-      line: line.optional(),
-      deferSetup: z.boolean().optional().describe("with up: leave the claim or owner sign-in to the setup scenarios"),
-      updateFixture: z.boolean().optional().describe("with up: build and sign test releases for the update scenarios"),
+      up: topology.optional().describe("boot this topology first with the other up fields, unless the running one already matches them"),
       down: z.boolean().optional(),
+      retryFailed: z.boolean().optional().describe("run a failed scenario once more and report a pass as flaky"),
     }),
     async (args) => {
       bots.quitAll();
-      const autoUp = suiteAutoUp(args.up, { line: args.line, deferSetup: args.deferSetup, updateFixture: args.updateFixture });
-      return runSuite(args.names, { autoUp, downAfter: args.down ?? false }, logger);
+      const downAfter = args.down ?? false;
+      return tornDownOnExit(downAfter, async () => {
+        const autoUp = await suiteAutoUp(args.up, UP_REQUEST_FIELDS.parse(args), logger);
+        return runSuite(args.names, { autoUp, downAfter, retryFailed: args.retryFailed ?? false }, logger);
+      });
     },
   );
 }
@@ -313,10 +318,10 @@ function shutdown(): void {
   if (shuttingDown) return;
   shuttingDown = true;
   bots.quitAll();
+  if (runsToTearDown > 0) tearDownInBackground();
   connection.close().catch((error: unknown) => logger.warn(`closing stdio failed: ${errorMessage(error)}`));
   setTimeout(() => process.exit(0), 200);
 }
 
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+for (const signal of INTERRUPTION_SIGNALS) process.on(signal, shutdown);
 process.stdin.on("close", shutdown);

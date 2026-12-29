@@ -9,7 +9,7 @@ import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.data.TicketNote;
 import gg.modl.backend.ticket.data.TicketReply;
-import gg.modl.backend.ticket.data.TicketStatus;
+import gg.modl.backend.ticket.dto.response.TicketMediaView;
 import gg.modl.backend.ticket.dto.response.TicketResponse;
 import java.util.List;
 import java.util.Map;
@@ -26,36 +26,25 @@ public class TicketResponseAssembler {
     private final StaffRepository staffRepository;
     private final TicketPublicLinks ticketPublicLinks;
     private final StoredMediaLinks mediaLinks;
+    private final TicketMediaViews mediaViews;
+    private final AutomodTicketIndex automodTickets;
 
     public TicketResponse toTicketResponse(Server server, Ticket ticket) {
-        return toTicketResponse(ticket, staffAvatars(List.of(ticket)));
+        return toTicketResponse(ticket, staffAvatars(List.of(ticket)), mediaViews.of(ticket.getId()),
+            automodTickets.automodAmong(List.of(ticket)));
     }
 
-    public List<TicketResponse> toTicketResponses(Server server, List<Ticket> tickets) {
-        Map<String, String> staffAvatars = staffAvatars(tickets);
-        return tickets.stream().map(ticket -> toTicketResponse(ticket, staffAvatars)).toList();
-    }
-
-    private static TicketCategory typeOrSupport(Ticket ticket) {
-        TicketCategory type = ticket.getType();
-        return type != null ? type : TicketCategory.SUPPORT;
-    }
-
-    private static TicketStatus statusOrOpen(Ticket ticket) {
-        TicketStatus status = ticket.getStatus();
-        return status != null ? status : TicketStatus.OPEN;
-    }
-
-    private TicketResponse toTicketResponse(Ticket ticket, Map<String, String> staffAvatars) {
+    private TicketResponse toTicketResponse(Ticket ticket, Map<String, String> staffAvatars, List<TicketMediaView> media,
+                                            Set<String> automod) {
         List<TicketReply> processedReplies = processRepliesWithNames(ticket, staffAvatars);
         String creatorName = ticket.getCreatorName() != null ? ticket.getCreatorName() : "Unknown";
 
         return new TicketResponse(
             ticket.getId(),
-            typeOrSupport(ticket).getId(),
-            typeOrSupport(ticket).getDisplayName(),
+            ticket.getType().getId(),
+            ticket.getType().getDisplayName(),
             ticket.getSubject() != null ? ticket.getSubject() : "No Subject",
-            statusOrOpen(ticket).getId(),
+            ticket.getStatus().getId(),
             appealWorkflowStatusId(ticket),
             creatorName,
             ticket.getCreatorUuid(),
@@ -73,9 +62,12 @@ public class TicketResponseAssembler {
             ticket.getAiAnalysis(),
             ticket.isEmailAuthEnabled(),
             ticket.isHidden(),
-            ticketPublicLinks.replay(ticket),
+            ticketPublicLinks.replay(media),
             ticket.getAssignedTo(),
-            ticketPublicLinks.of(ticket)
+            automod.contains(ticket.getId()) ? null : ticketPublicLinks.of(ticket),
+            media,
+            automod.contains(ticket.getId()),
+            automod.contains(ticket.getId()) || ticket.filedWithoutPlayer()
         );
     }
 

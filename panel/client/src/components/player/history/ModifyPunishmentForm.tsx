@@ -4,8 +4,15 @@ import { useModifyPunishment } from '@/hooks/data/punishments';
 import { usePermissions } from '@/hooks/use-permissions';
 import { toast } from '@/hooks/use-toast';
 import { apiErrorCode, describeError } from '@/lib/http-error';
-import { canShorten, endsEarlierWith, SHORTENING_NEEDS_PARDON_CODE, type ModificationType } from '@/lib/punishment-actions';
-import { DURATION_UNITS, type DurationUnit } from '@/lib/punishment-preview';
+import {
+  canShorten,
+  endsEarlierWith,
+  PUNISHMENT_ENDED_CODE,
+  SHORTENING_NEEDS_PARDON_CODE,
+  type ModificationType,
+} from '@/lib/punishment-actions';
+import type { DurationUnit } from '@/lib/punishment-durations';
+import { DURATION_UNIT_OPTIONS, findDurationUnit } from '@/lib/punishment-preview';
 import { durationToMilliseconds, type PunishmentFormDuration } from '@/lib/punishment-request';
 import { positiveWholeNumberOf } from '@/lib/whole-number';
 import type { PunishmentHistoryEntry } from '../player-profile';
@@ -33,7 +40,14 @@ const MODIFICATION_LABEL_KEYS = {
   SET_ALT_BLOCKING_FALSE: 'player.disableAltBlocking',
   SET_WIPING_TRUE: 'player.enableWiping',
   SET_WIPING_FALSE: 'player.disableWiping',
+  SET_VOICE_MUTE_TRUE: 'voice.modify.enable',
+  SET_VOICE_MUTE_FALSE: 'voice.modify.disable',
 } as const satisfies Record<ModificationType, string>;
+
+const REFUSAL_KEYS: ReadonlyMap<string, string> = new Map([
+  [SHORTENING_NEEDS_PARDON_CODE, 'player.shorteningNeedsPardon'],
+  [PUNISHMENT_ENDED_CODE, 'player.punishmentEnded'],
+]);
 
 const PERMANENT_DURATION_VALUE = 0;
 
@@ -70,17 +84,16 @@ export function ModifyPunishmentForm({ playerId, entry, modifications, now, onCl
       uuid: playerId,
       punishmentId: entry.punishment.id,
       modificationType,
-      reason,
-      newDuration: newDuration ?? undefined,
+      reason: reason.trim(),
+      newDurationMs: newDurationMs ?? undefined,
     }, {
       onSuccess: () => {
         toast({ title: t('player.punishmentModified') });
         onClose();
       },
       onError: (error) => {
-        const description = apiErrorCode(error) === SHORTENING_NEEDS_PARDON_CODE
-          ? t('player.shorteningNeedsPardon')
-          : describeError(error, t('common.unknownError'));
+        const refusalKey = REFUSAL_KEYS.get(apiErrorCode(error) ?? '');
+        const description = refusalKey === undefined ? describeError(error, t('common.unknownError')) : t(refusalKey);
         toast({ title: t('player.modifyPunishmentFailed'), description, variant: 'destructive' });
       },
     });
@@ -141,13 +154,13 @@ export function ModifyPunishmentForm({ playerId, entry, modifications, now, onCl
               <Label htmlFor={`${fieldId}-unit`}>{t('player.unit')}</Label>
               <Select
                 value={durationUnit}
-                onValueChange={(value) => setDurationUnit(DURATION_UNITS.find((unit) => unit.value === value)?.value ?? DEFAULT_DURATION_UNIT)}
+                onValueChange={(value) => setDurationUnit(findDurationUnit(value)?.value ?? DEFAULT_DURATION_UNIT)}
               >
                 <SelectTrigger id={`${fieldId}-unit`}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {DURATION_UNITS.map((unit) => (
+                  {DURATION_UNIT_OPTIONS.map((unit) => (
                     <SelectItem key={unit.value} value={unit.value}>{t(unit.labelKey)}</SelectItem>
                   ))}
                 </SelectContent>

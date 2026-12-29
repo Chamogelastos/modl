@@ -1,25 +1,30 @@
 package gg.modl.minecraft.core.impl.menus.inspect;
 
+import gg.modl.minecraft.api.http.response.PlayerStandingResponse;
 import gg.modl.minecraft.core.PluginServices;
 import dev.simplix.cirrus.item.CirrusItem;
 import dev.simplix.cirrus.item.CirrusItemType;
+import dev.simplix.cirrus.menu.DisplayedMenu;
 import dev.simplix.cirrus.model.CallResult;
 import dev.simplix.cirrus.model.Click;
 import dev.simplix.cirrus.player.CirrusPlayerWrapper;
-import dev.simplix.cirrus.text.CirrusChatElement;
 import gg.modl.minecraft.api.http.ModlHttpClient;
-import gg.modl.minecraft.api.http.response.PunishmentPreviewResponse;
 import gg.modl.minecraft.api.http.response.PunishmentTypesResponse;
 import gg.modl.minecraft.core.Platform;
 import gg.modl.minecraft.core.config.PunishGuiConfig;
-import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.impl.menus.base.BaseInspectMenu;
+import gg.modl.minecraft.core.impl.menus.util.CirrusText;
 import gg.modl.minecraft.core.impl.menus.util.InspectContext;
 import gg.modl.minecraft.core.impl.menus.util.InspectTabItems.InspectTab;
 import gg.modl.minecraft.core.impl.menus.util.MenuAsync;
 import gg.modl.minecraft.core.impl.menus.util.MenuItems;
+import gg.modl.minecraft.core.impl.menus.util.OffenseLevelText;
 import gg.modl.minecraft.core.impl.menus.util.StaffViewer;
+import gg.modl.minecraft.core.locale.LocaleManager;
 import gg.modl.minecraft.core.staff.action.StaffRequirements;
+import gg.modl.minecraft.core.text.ChatText;
+import gg.modl.minecraft.core.text.NamedColor;
+import java.util.HashMap;
 import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
@@ -27,82 +32,59 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 import static gg.modl.minecraft.core.util.Java8Collections.mapOf;
 
 public class PunishMenu extends BaseInspectMenu {
     private static final String PUNISH_KEY = "menus.punish.";
+    private static final String UNKNOWN_POINTS = "?";
 
     private List<PunishmentTypesResponse.PunishmentTypeData> punishmentTypes = new ArrayList<>();
     private List<PunishMenuLayout.Placement> placements = new ArrayList<>();
-    private final Map<Integer, PunishmentPreviewResponse> previewByOrdinal = new ConcurrentHashMap<>();
+    private volatile @Nullable PlayerStandingResponse standing;
     private final PunishGuiConfig guiConfig;
     @Getter private final CompletableFuture<Void> dataFuture;
 
     private static final int[] GUI_SLOTS = {28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43};
-    private static final int PREVIEW_WINDOW_SIZE = 4;
 
     public PunishMenu(Platform platform, ModlHttpClient httpClient, UUID viewerUuid, String viewerName,
                       InspectContext target, @Nullable Consumer<CirrusPlayerWrapper> backAction) {
         super(platform, httpClient, viewerUuid, viewerName, target, backAction, InspectTab.PUNISH);
 
-        title(localeManager().getMessage("menus.titles.punish", mapOf("player", targetName)));
+        title(localeManager().text("menus.titles.punish", mapOf("player", targetName)));
 
         this.guiConfig = PluginServices.guiConfigs().getPunishGuiConfig();
 
         buildHeader();
-        this.dataFuture = loadPunishmentTypes()
-                .thenCompose(v -> loadPreviews())
+        this.dataFuture = PluginServices.punishmentTypes().load(httpClient)
+                .thenAccept(this::applyPunishmentTypes)
+                .thenCompose(v -> loadStanding())
                 .thenRun(this::buildPunishmentGrid);
-    }
-
-    private CompletableFuture<Void> loadPunishmentTypes() {
-        Cache cache = PluginServices.cache();
-
-        List<PunishmentTypesResponse.PunishmentTypeData> cached = cache.getPunishmentTypes();
-        if (cached != null) {
-            applyPunishmentTypes(cached);
-            return CompletableFuture.completedFuture(null);
-        }
-
-        return httpClient.getPunishmentTypes().thenAccept(response -> {
-            if (response.isSuccess() && response.getData() != null) {
-                applyPunishmentTypes(response.getData());
-                cache.replacePunishmentTypes(response.getData());
-            }
-        });
     }
 
     private void applyPunishmentTypes(List<PunishmentTypesResponse.PunishmentTypeData> data) {
         punishmentTypes = new ArrayList<>(data);
-        placements = PunishMenuLayout.arrange(guiConfig, punishmentTypes, PluginServices.cache().getPunishmentTypeItems());
+        placements = PunishMenuLayout.arrange(guiConfig, punishmentTypes, PluginServices.cache().getPunishmentTypeItems(), localeManager());
     }
 
-    private CompletableFuture<Void> loadPreviews() {
-        List<Integer> pendingOrdinals = new ArrayList<>();
-        for (PunishMenuLayout.Placement placement : placements) {
-            int ordinal = placement.getType().getOrdinal();
-            if (pendingOrdinals.contains(ordinal) || previewByOrdinal.containsKey(ordinal)) continue;
-            pendingOrdinals.add(ordinal);
-        }
-        return loadPreviewWindow(pendingOrdinals, 0);
+    @Override
+    public @Nullable DisplayedMenu display(CirrusPlayerWrapper player) {
+        return new StaffViewer(platform, viewerUuid).authorize(StaffRequirements.VIEW_PLAYERS) ? super.display(player) : null;
     }
 
-    private CompletableFuture<Void> loadPreviewWindow(List<Integer> ordinals, int windowStart) {
-        if (windowStart >= ordinals.size()) return CompletableFuture.completedFuture(null);
-
-        int windowEnd = Math.min(windowStart + PREVIEW_WINDOW_SIZE, ordinals.size());
-        List<CompletableFuture<Void>> window = new ArrayList<>();
-        for (int i = windowStart; i < windowEnd; i++) {
-            int ordinal = ordinals.get(i);
-            window.add(httpClient.getPunishmentPreview(targetUuid, ordinal).thenAccept(response -> {
-                if (response.isSuccess()) previewByOrdinal.put(ordinal, response);
-            }).exceptionally(e -> null));
+    private CompletableFuture<Void> loadStanding() {
+        StaffViewer viewer = new StaffViewer(platform, viewerUuid);
+        if (placements.stream().noneMatch(placement -> mayApply(viewer, placement.getType()))) {
+            return CompletableFuture.completedFuture(null);
         }
-        return CompletableFuture.allOf(window.toArray(new CompletableFuture<?>[0]))
-                .thenCompose(v -> loadPreviewWindow(ordinals, windowEnd));
+        return httpClient.getPlayerStanding(targetUuid)
+                .<@Nullable PlayerStandingResponse>handle((answer, failure) -> answer)
+                .thenAccept(answer -> standing = answer);
+    }
+
+    private static boolean mayApply(StaffViewer viewer, PunishmentTypesResponse.PunishmentTypeData type) {
+        return viewer.allows(StaffRequirements.applyPunishment(type.getOrdinal()));
     }
 
     private void buildPunishmentGrid() {
@@ -110,9 +92,7 @@ public class PunishMenu extends BaseInspectMenu {
 
         for (PunishMenuLayout.Placement placement : placements) {
             int guiSlot = GUI_SLOTS[placement.getSlotNumber() - 1];
-            boolean hasPermission = viewer.allows(StaffRequirements.applyPunishment(placement.getType().getOrdinal()));
-
-            if (hasPermission)
+            if (mayApply(viewer, placement.getType()))
                 set(createPunishmentTypeItem(placement).slot(guiSlot));
             else
                 set(createDisabledPunishmentTypeItem(placement).slot(guiSlot));
@@ -125,14 +105,14 @@ public class PunishMenu extends BaseInspectMenu {
 
     private CirrusItem createPunishmentTypeItem(PunishMenuLayout.Placement placement) {
         PunishmentTypesResponse.PunishmentTypeData type = placement.getType();
-        List<String> description = new ArrayList<>();
-        for (String line : placement.getDescription()) {
+        List<ChatText> description = new ArrayList<>();
+        for (ChatText line : placement.getDescription()) {
             description.add(processPlaceholder(line, type));
         }
 
         return CirrusItem.of(
                 CirrusItemType.of(placement.getItem()),
-                CirrusChatElement.ofLegacyText(MenuItems.COLOR_RED + placement.title()),
+                CirrusText.element(ChatText.literal(placement.title()).colored(NamedColor.RED)),
                 MenuItems.lore(description)
         ).actionHandler("punishType_" + type.getOrdinal());
     }
@@ -140,52 +120,26 @@ public class PunishMenu extends BaseInspectMenu {
     private CirrusItem createDisabledPunishmentTypeItem(PunishMenuLayout.Placement placement) {
         return CirrusItem.of(
                 CirrusItemType.of(placement.getItem()),
-                CirrusChatElement.ofLegacyText(MenuItems.COLOR_GRAY + placement.title()),
-                MenuItems.lore(localeManager().getMessageList(PUNISH_KEY + "no_permission_lore"))
+                CirrusText.element(ChatText.literal(placement.title()).colored(NamedColor.GRAY)),
+                MenuItems.lore(localeManager().textLines(PUNISH_KEY + "no_permission_lore"))
         );
     }
 
-    private String processPlaceholder(String line, PunishmentTypesResponse.PunishmentTypeData type) {
-        String result = line;
-
-        result = result.replace("&7", MenuItems.COLOR_GRAY);
-        result = result.replace("&f", MenuItems.COLOR_WHITE);
-        result = result.replace("&c", MenuItems.COLOR_RED);
-        result = result.replace("&a", MenuItems.COLOR_GREEN);
-        result = result.replace("&e", MenuItems.COLOR_YELLOW);
-        result = result.replace("&6", MenuItems.COLOR_GOLD);
-        result = result.replace("&b", MenuItems.COLOR_AQUA);
-
-        if (type.getStaffDescription() != null)
-            result = result.replace("{staff-description}", type.getStaffDescription());
-        else
-            result = result.replace("{staff-description}", "");
-
-        PunishmentPreviewResponse preview = previewByOrdinal.get(type.getOrdinal());
-        String socialStatus;
-        String gameplayStatus;
-        if (preview != null) {
-            socialStatus = preview.getSocialStatus() != null ? preview.getSocialStatus() : localeManager().getUnknownWord();
-            gameplayStatus = preview.getGameplayStatus() != null ? preview.getGameplayStatus() : localeManager().getUnknownWord();
-            result = result.replace("{social-points}", String.valueOf(preview.getSocialPoints()));
-            result = result.replace("{gameplay-points}", String.valueOf(preview.getGameplayPoints()));
-        } else {
-            socialStatus = localeManager().getMessage("general.loading");
-            gameplayStatus = socialStatus;
-            result = result.replace("{social-points}", "?");
-            result = result.replace("{gameplay-points}", "?");
-        }
-
-        if (result.contains(PunishTypeLore.SOCIAL_STATUS_LINE))
-            result = result.replace(PunishTypeLore.SOCIAL_STATUS_LINE, PunishTypeLore.socialStatusLine(socialStatus, localeManager()));
-        if (result.contains(PunishTypeLore.GAMEPLAY_STATUS_LINE))
-            result = result.replace(PunishTypeLore.GAMEPLAY_STATUS_LINE, PunishTypeLore.gameplayStatusLine(gameplayStatus, localeManager()));
-        if (result.contains(PunishTypeLore.CLICK_HINT))
-            result = result.replace(PunishTypeLore.CLICK_HINT, PunishTypeLore.clickHint(type, localeManager()));
-        result = result.replace("{social-status}", socialStatus);
-        result = result.replace("{gameplay-status}", gameplayStatus);
-
-        return result;
+    private ChatText processPlaceholder(ChatText line, PunishmentTypesResponse.PunishmentTypeData type) {
+        LocaleManager locale = localeManager();
+        PlayerStandingResponse known = standing;
+        ChatText socialStatus = OffenseLevelText.of(locale, known == null ? null : known.getSocialStatus());
+        ChatText gameplayStatus = OffenseLevelText.of(locale, known == null ? null : known.getGameplayStatus());
+        Map<String, Object> values = new HashMap<>();
+        values.put("social-points", known == null ? UNKNOWN_POINTS : String.valueOf(known.getSocialPoints()));
+        values.put("gameplay-points", known == null ? UNKNOWN_POINTS : String.valueOf(known.getGameplayPoints()));
+        values.put("staff-description", type.getStaffDescription() != null ? type.getStaffDescription() : "");
+        values.put("social-status", socialStatus);
+        values.put("gameplay-status", gameplayStatus);
+        values.put("social-status-line", PunishTypeLore.socialStatusLine(socialStatus, locale));
+        values.put("gameplay-status-line", PunishTypeLore.gameplayStatusLine(gameplayStatus, locale));
+        values.put("click-hint", PunishTypeLore.clickHint(type, locale));
+        return line.withValues(values);
     }
 
     @Override

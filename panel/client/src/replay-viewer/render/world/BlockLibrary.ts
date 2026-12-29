@@ -1,7 +1,10 @@
 import { DIRECTIONS } from './Direction.ts';
-import { type BakedModel, bakeModel } from './ModelBaker.ts';
-import { type ModelLookup, ModelResolver } from './ModelResolver.ts';
-import type { BlockState } from '../../format/BlockState.ts';
+import { bakeElementless, elementlessShape, isDrawnEmpty } from './elementlessBlocks.ts';
+import { type BakedModel, bakeModel, NO_VARIANT_TRANSFORM } from './ModelBaker.ts';
+import { type ModelLookup, ModelResolver, resolveTexture } from './ModelResolver.ts';
+import { type BlockState, isAirName } from '../../format/BlockState.ts';
+import { UNKNOWN_BLOCK } from '../../format/legacyBlockIds.ts';
+import { isBlockEntityState } from '../entities/blockEntityStates.ts';
 import {
   type BlockStateDefinition,
   type ModelVariant,
@@ -37,8 +40,6 @@ const RENAMES: readonly (readonly [string, string])[] = [
   ['zombified_piglin_spawn_egg', 'zombie_pigman_spawn_egg'],
 ];
 
-const AIR = new Set(['air', 'cave_air', 'void_air']);
-const UNKNOWN_BLOCK = 'modl_unknown';
 export const MISSING_SPRITE = 'modl:missing';
 export const UNKNOWN_SPRITE = 'modl:unknown';
 
@@ -66,6 +67,7 @@ export class BlockLibrary {
   private readonly resolver: ModelResolver;
   private readonly definitions = new Map<string, BlockStateDefinition | null>();
   private readonly baked = new Map<string, BakedModel>();
+  private readonly elementless = new Map<string, boolean>();
 
   constructor(source: BlockSource) {
     this.source = source;
@@ -76,14 +78,37 @@ export class BlockLibrary {
     const { fluid, level } = fluidOf(state);
     const definition = this.definition(state.name);
     if (definition === null) {
-      const placeholder = fluid === null && !AIR.has(state.name);
+      const placeholder = fluid === null && !isAirName(state.name);
       return { state, parts: placeholder ? [[{ model: this.placeholder(state.name), weight: 1 }]] : [], fluid, fluidLevel: level };
     }
     const parts = definition.parts(state.properties).map((variants) => variants.map((variant) => ({ model: this.bakeVariant(variant), weight: variant.weight })));
-    if (parts.length === 0 && fluid === null && !AIR.has(state.name) && !definition.multipart) {
+    if (parts.length === 0 && fluid === null && !isAirName(state.name) && !definition.multipart) {
       return { state, parts: [[{ model: this.placeholder(state.name), weight: 1 }]], fluid, fluidLevel: level };
     }
+    if (this.isElementless(state, definition)) return { state, parts: [[{ model: this.bakeShape(state, definition), weight: 1 }]], fluid, fluidLevel: level };
     return { state, parts, fluid, fluidLevel: level };
+  }
+
+  private isElementless(state: BlockState, definition: BlockStateDefinition): boolean {
+    const known = this.elementless.get(state.name);
+    if (known !== undefined) return known;
+    const elementless = !isDrawnEmpty(state.name) && !isBlockEntityState(state)
+      && definition.variants.length > 0 && definition.variants.every((variant) => this.bakeVariant(variant).quads.length === 0);
+    this.elementless.set(state.name, elementless);
+    return elementless;
+  }
+
+  private bakeShape(state: BlockState, definition: BlockStateDefinition): BakedModel {
+    const variant = definition.parts(state.properties)[0]?.[0] ?? definition.variants[0];
+    const model = variant === undefined ? null : this.resolver.resolve(variant.model);
+    const sprite = model === null ? MISSING_SPRITE : resolveTexture(model, '#particle') ?? MISSING_SPRITE;
+    const shape = elementlessShape(state.name, state.properties);
+    const key = `shape|${state.name}|${String(shape.turn)}|${sprite}`;
+    const cached = this.baked.get(key);
+    if (cached !== undefined) return cached;
+    const baked = bakeElementless(shape, sprite);
+    this.baked.set(key, baked);
+    return baked;
   }
 
   private placeholder(name: string): BakedModel {
@@ -98,7 +123,7 @@ export class BlockLibrary {
       ambientOcclusion: true,
       generatedItem: false,
       display: {},
-    }, { x: 0, y: 0, uvlock: false });
+    }, NO_VARIANT_TRANSFORM);
     this.baked.set(sprite, model);
     return model;
   }
@@ -109,7 +134,7 @@ export class BlockLibrary {
 
   bakeModelId(modelId: string): BakedModel | null {
     const model = this.resolver.resolve(modelId);
-    return model === null ? null : bakeModel(model, { x: 0, y: 0, uvlock: false });
+    return model === null ? null : bakeModel(model, NO_VARIANT_TRANSFORM);
   }
 
   resolveModel(modelId: string): ReturnType<ModelResolver['resolve']> {
@@ -129,7 +154,7 @@ export class BlockLibrary {
   }
 
   private bakeVariant(variant: ModelVariant): BakedModel {
-    const key = `${variant.model}|${String(variant.x)}|${String(variant.y)}|${String(variant.uvlock)}`;
+    const key = `${variant.model}|${String(variant.x)}|${String(variant.y)}|${String(variant.z)}|${String(variant.uvlock)}`;
     const cached = this.baked.get(key);
     if (cached !== undefined) return cached;
     const model = this.resolver.resolve(variant.model);

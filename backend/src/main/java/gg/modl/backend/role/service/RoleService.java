@@ -5,6 +5,7 @@ import gg.modl.backend.infrastructure.exception.ConflictException;
 import gg.modl.backend.infrastructure.exception.ForbiddenException;
 import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
+import gg.modl.backend.infrastructure.util.EditStamp;
 import gg.modl.backend.log.service.PanelActionAuditor;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.role.data.Permission;
@@ -22,13 +23,11 @@ import gg.modl.proto.modl.v1.PanelResource;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -39,8 +38,11 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class RoleService {
+    public static final String ADMIN_ROLE_ID = "admin";
+    public static final String MODERATOR_ROLE_ID = "moderator";
     public static final String HELPER_ROLE_ID = "helper";
     public static final String HELPER_ROLE_NAME = "Helper";
+    public static final List<String> REPLACEABLE_DEFAULT_ROLE_IDS = List.of(ADMIN_ROLE_ID, MODERATOR_ROLE_ID, HELPER_ROLE_ID);
     private static final int FIRST_CUSTOM_ROLE_ORDER = 4;
     private static final int LOWEST_RANKABLE_ORDER = 1;
     private static final int HIGHEST_ROLE_ORDER = 1_000_000;
@@ -56,11 +58,7 @@ public class RoleService {
     private final UnitOfWork unitOfWork;
     private final Clock clock;
 
-    private final AtomicBoolean orderingRepaired = new AtomicBoolean();
-
     public List<RoleResponse> getAllRoles(Server server) {
-        repairCustomRoleOrderingOnce(server);
-
         return unitOfWork.read(() -> {
             List<StaffRole> roles = staffRoleRepository.findAllOrdered();
             Map<String, Integer> roleCounts = staffRepository.countByRoleId();
@@ -68,34 +66,6 @@ public class RoleService {
                 .map(role -> toRoleResponse(role, roleCounts.getOrDefault(role.getId(), 0)))
                 .toList();
         });
-    }
-
-    private void repairCustomRoleOrderingOnce(Server server) {
-        if (orderingRepaired.get()) {
-            return;
-        }
-        if (!staffRoleRepository.findCustomRolesWithOrderZero().isEmpty()) {
-            unitOfWork.write(() -> moveUnorderedCustomRolesLast(server));
-        }
-        orderingRepaired.set(true);
-    }
-
-    private void moveUnorderedCustomRolesLast(Server server) {
-        List<StaffRole> unordered = staffRoleRepository.findCustomRolesWithOrderZero();
-        if (unordered.isEmpty()) {
-            return;
-        }
-        List<StaffRole> oldestFirst = unordered.stream()
-            .sorted(Comparator.comparing(StaffRole::getCreatedAt).thenComparing(StaffRole::getId))
-            .toList();
-
-        Map<String, Integer> orderById = new LinkedHashMap<>();
-        int order = Math.max(nextRoleOrder(), FIRST_CUSTOM_ROLE_ORDER);
-        for (StaffRole role : oldestFirst) {
-            orderById.put(role.getId(), order++);
-        }
-        staffRoleRepository.repairOrderFromZero(orderById);
-        invalidatePermissionState(server, null);
     }
 
     private RoleResponse toRoleResponse(StaffRole role, int userCount) {
@@ -152,7 +122,7 @@ public class RoleService {
                 performerRole, targetRole);
 
             targetRole.setPermissions(new ArrayList<>(granted));
-            targetRole.setUpdatedAt(clock.instant());
+            targetRole.setUpdatedAt(EditStamp.after(targetRole.getUpdatedAt(), clock.instant()));
             staffRoleRepository.save(targetRole);
             invalidatePermissionState(server, id);
             RoleChangeDescriptions.permissionsChanged(targetRole.getName(), previousPermissions, granted)
@@ -260,6 +230,7 @@ public class RoleService {
 
         return unitOfWork.write(() -> lockRoleForEdit(server, performer, id).map(role -> {
             StaffRole performerRole = requireAuthorityOver(server, performer, role);
+            requireUnchanged(role, request.expectedUpdatedAt());
 
             String roleName = requireRoleName(request.name());
             if (staffRoleRepository.existsByNameIgnoreCaseExcludingId(roleName, id)) {
@@ -273,12 +244,18 @@ public class RoleService {
             role.setName(roleName);
             role.setDescription(request.description());
             role.setPermissions(new ArrayList<>(granted));
-            role.setUpdatedAt(clock.instant());
+            role.setUpdatedAt(EditStamp.after(role.getUpdatedAt(), clock.instant()));
             staffRoleRepository.save(role);
             invalidatePermissionState(server, id);
             audit(server, performer, RoleChangeDescriptions.updated(previousName, previousPermissions, roleName, granted));
             return toRoleResponse(role, staffRepository.countByRoleId(role.getId()));
         }));
+    }
+
+    private static void requireUnchanged(StaffRole role, @Nullable Long expectedUpdatedAt) {
+        if (!EditStamp.matches(role.getUpdatedAt(), expectedUpdatedAt)) {
+            throw new ConflictException("This role was changed meanwhile", RoleErrors.CHANGED);
+        }
     }
 
     public boolean deleteRole(Server server, String id, RoleAuthorization.PerformerAuthority performer) {
@@ -368,26 +345,18 @@ public class RoleService {
         }
     }
 
-    public void createDefaultRoles(Server server) {
-        seedDefaultRoles(permissionService.getPunishmentPermissions(server), permissionService.getGrantablePermissionIds(server));
+    public void ensureSuperAdminRole(Server server) {
+        insertAbsentRoles(List.of(superAdminRole(permissionService.getGrantablePermissionIds(server), clock.instant())));
     }
 
     public void createDefaultRoles(Server server, List<PunishmentType> punishmentTypes) {
-        seedDefaultRoles(PermissionService.punishmentPermissions(punishmentTypes),
-            PermissionService.grantablePermissionIds(punishmentTypes));
-    }
-
-    private void seedDefaultRoles(List<Permission> punishmentPermissions, List<String> grantablePermissionIds) {
-        List<String> allPunishmentPerms = punishmentPermissions
-            .stream()
+        List<String> allPunishmentPerms = PermissionService.punishmentPermissions(punishmentTypes).stream()
             .map(Permission::id)
             .toList();
         String blacklistPermission = PermissionService.punishmentApplyPermissionId(DefaultPunishmentTypes.BLACKLIST_ORDINAL);
         List<String> moderatorPunishmentPerms = allPunishmentPerms.stream()
             .filter(permission -> !permission.equals(blacklistPermission))
             .toList();
-
-        List<String> superAdminPerms = new ArrayList<>(grantablePermissionIds);
 
         List<String> adminPerms = new ArrayList<>(List.of(
             PermissionService.ADMIN_SETTINGS_VIEW, PermissionService.ADMIN_STAFF_MANAGE, PermissionService.ADMIN_AUDIT_VIEW,
@@ -420,17 +389,24 @@ public class RoleService {
         ));
         helperPerms.addAll(PermissionService.PLAYER_PERMISSIONS);
 
+        Instant now = clock.instant();
+        insertAbsentRoles(List.of(
+            superAdminRole(PermissionService.grantablePermissionIds(punishmentTypes), now),
+            defaultRole(ADMIN_ROLE_ID, "Admin", adminPerms, 1, now),
+            defaultRole(MODERATOR_ROLE_ID, "Moderator", moderatorPerms, 2, now),
+            defaultRole(HELPER_ROLE_ID, HELPER_ROLE_NAME, helperPerms, 3, now)
+        ));
+    }
+
+    private void insertAbsentRoles(List<StaffRole> roles) {
         unitOfWork.write(() -> {
-            Instant now = clock.instant();
-            List<StaffRole> defaultRoles = List.of(
-                defaultRole(RoleAuthorization.SUPER_ADMIN_ROLE_ID, RoleAuthorization.SUPER_ADMIN_ROLE_NAME, superAdminPerms, 0, now),
-                defaultRole("admin", "Admin", adminPerms, 1, now),
-                defaultRole("moderator", "Moderator", moderatorPerms, 2, now),
-                defaultRole(HELPER_ROLE_ID, HELPER_ROLE_NAME, helperPerms, 3, now)
-            );
-            defaultRoles.forEach(staffRoleRepository::insertIfAbsent);
+            roles.forEach(staffRoleRepository::insertIfAbsent);
             unitOfWork.afterCommit(permissionService::evictPermissionCache);
         });
+    }
+
+    private static StaffRole superAdminRole(List<String> grantablePermissionIds, Instant now) {
+        return defaultRole(RoleAuthorization.SUPER_ADMIN_ROLE_ID, RoleAuthorization.SUPER_ADMIN_ROLE_NAME, grantablePermissionIds, 0, now);
     }
 
     private static StaffRole defaultRole(String id, String name, List<String> permissions, int order, Instant now) {

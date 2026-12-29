@@ -27,13 +27,14 @@ class LoginStatWipesTest {
     private final List<StatWipeAcknowledgeRequest> acknowledged = new ArrayList<>();
     private final RecordingPluginLogger logger = new RecordingPluginLogger();
     private final ScriptedExecutor executor = new ScriptedExecutor();
+    private long now = 1_000L;
     private final LoginStatWipes statWipes = new LoginStatWipes(TestHttpClients.connected(new FakeModlHttpClient() {
         @Override
         public CompletableFuture<Void> acknowledgeStatWipe(StatWipeAcknowledgeRequest request) {
             acknowledged.add(request);
             return CompletableFuture.completedFuture(null);
         }
-    }), logger);
+    }), logger, () -> now);
 
     @Test
     void withoutAnExecutorNothingStartsAndThePlayerIsNotKeptOut() {
@@ -82,6 +83,25 @@ class LoginStatWipesTest {
     }
 
     @Test
+    void aWipeThatReachedNoServerRunsAgainOnceTheSameServersAreBack() {
+        statWipes.use(executor);
+        executor.conditions = conditions("lobby", "survival");
+        executor.outcome = StatWipeOutcome.UNREACHABLE;
+        assertTrue(statWipes.start(Collections.singletonList(WIPE)));
+
+        executor.conditions = StatWipeConditions.NO_SERVERS;
+        assertFalse(statWipes.start(Collections.singletonList(WIPE)));
+
+        executor.conditions = conditions("lobby", "survival");
+        executor.outcome = StatWipeOutcome.DELEGATED;
+        assertTrue(statWipes.start(Collections.singletonList(WIPE)));
+
+        assertEquals(Arrays.asList("punish01", "punish01"), executor.started);
+        assertEquals(Collections.singletonList("[stat-wipe] Failed for Steve; it stays pending without keeping the player out"),
+                logger.warnings());
+    }
+
+    @Test
     void aWipeThatSucceededAfterAFailureIsRetriedAgainIfItIsStillPending() {
         statWipes.use(executor);
         executor.outcome = StatWipeOutcome.FAILED;
@@ -109,15 +129,37 @@ class LoginStatWipesTest {
     }
 
     @Test
-    void aDelegatedWipeIsLeftToTheServersBehindTheProxy() {
+    void aDelegatedWipeKeepsThePlayerOutForThirtySecondsAndIsHandedOverAtEveryLogin() {
         statWipes.use(executor);
         executor.outcome = StatWipeOutcome.DELEGATED;
 
         assertTrue(statWipes.start(Collections.singletonList(WIPE)));
+        now += DelegatedStatWipes.REFUSAL_WINDOW_MILLIS - 1;
         assertTrue(statWipes.start(Collections.singletonList(WIPE)));
-
-        assertTrue(acknowledged.isEmpty());
         assertTrue(logger.warnings().isEmpty());
+
+        now += 1;
+        assertFalse(statWipes.start(Collections.singletonList(WIPE)));
+        assertFalse(statWipes.start(Collections.singletonList(WIPE)));
+
+        assertEquals(Collections.nCopies(4, "punish01"), executor.started);
+        assertEquals(Collections.singletonList("[stat-wipe] Failed for Steve; it stays pending without keeping the player out"),
+                logger.warnings());
+        assertTrue(acknowledged.isEmpty());
+    }
+
+    @Test
+    void aWipeThatRanAfterItWasHandedOverStartsItsWindowAgain() {
+        statWipes.use(executor);
+        executor.outcome = StatWipeOutcome.DELEGATED;
+        statWipes.start(Collections.singletonList(WIPE));
+        now += DelegatedStatWipes.REFUSAL_WINDOW_MILLIS;
+        executor.outcome = StatWipeOutcome.EXECUTED;
+        statWipes.start(Collections.singletonList(WIPE));
+
+        executor.outcome = StatWipeOutcome.DELEGATED;
+
+        assertTrue(statWipes.start(Collections.singletonList(WIPE)));
     }
 
     @Test
@@ -160,7 +202,7 @@ class LoginStatWipesTest {
         @Override
         public void executeStatWipe(String username, String uuid, String punishmentId, StatWipeCallback callback) {
             started.add(punishmentId);
-            callback.onComplete(outcome, outcome == StatWipeOutcome.FAILED ? null : "survival");
+            callback.onComplete(outcome, outcome == StatWipeOutcome.FAILED || outcome == StatWipeOutcome.UNREACHABLE ? null : "survival");
         }
 
         @Override

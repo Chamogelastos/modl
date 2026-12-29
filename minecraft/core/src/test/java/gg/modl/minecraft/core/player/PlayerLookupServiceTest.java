@@ -11,6 +11,7 @@ import gg.modl.minecraft.core.support.FakeModlHttpClient;
 import gg.modl.minecraft.core.support.FakePlatform;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -20,6 +21,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -72,7 +74,7 @@ class PlayerLookupServiceTest {
     @Test
     void aKnownAccountBecomesAnOfflinePlayer() {
         UUID uuid = UUID.randomUUID();
-        Account account = new Account(null, uuid, Collections.emptyList(), null, null, null, null, null);
+        Account account = new Account(null, uuid, Collections.emptyList(), null, null, null, null);
         PlayerLookupService lookup = new PlayerLookupService(new FakePlatform(),
                 TestHttpClients.connected(answering(new PlayerNameResponse(null, account, 200))), INLINE, false);
 
@@ -125,36 +127,70 @@ class PlayerLookupServiceTest {
     }
 
     @Test
-    void aNameTheBackendDoesNotKnowIsNotAskedAtMojangAgain() {
-        MojangRecordingPlatform platform = new MojangRecordingPlatform();
+    void aNameTheBackendDoesNotKnowIsNotLookedUpOnTheServer() {
+        FakePlatform platform = new FakePlatform().registerLocalProfile(new AbstractPlayer(UUID.randomUUID(), "Steve", false));
         PlayerLookupService lookup = new PlayerLookupService(platform,
                 TestHttpClients.connected(failing(new ApiClientException(404, "Player not found", "NOT_FOUND"))), INLINE, true);
 
         assertEquals(Optional.empty(), lookup.lookupPlayer("Steve").join());
-
-        assertEquals(Collections.emptyList(), platform.mojangLookups);
     }
 
     @Test
-    void anUnreachableBackendFallsBackToMojangOnlyWhenTheOwnerAllowsIt() {
+    void anUnansweredLookupAsksTheServerOffTheCallerWhateverTheMojangChoice() {
+        AbstractPlayer known = new AbstractPlayer(UUID.randomUUID(), "Steve", false);
         FakeModlHttpClient unreachable = failing(new PanelUnavailableException("/v3", 503, "unavailable"));
-        MojangRecordingPlatform allowed = new MojangRecordingPlatform();
-        MojangRecordingPlatform refused = new MojangRecordingPlatform();
         List<Runnable> queued = new ArrayList<>();
 
-        CompletableFuture<Optional<AbstractPlayer>> fallback =
-                new PlayerLookupService(allowed, TestHttpClients.connected(unreachable), queued::add, true).lookupPlayer("Steve");
-        CompletableFuture<Optional<AbstractPlayer>> refusal =
-                new PlayerLookupService(refused, TestHttpClients.connected(unreachable), queued::add, false).lookupPlayer("Steve");
+        CompletableFuture<Optional<AbstractPlayer>> allowed = new PlayerLookupService(new FakePlatform().registerLocalProfile(known),
+                TestHttpClients.connected(unreachable), queued::add, true).lookupPlayer("Steve");
+        CompletableFuture<Optional<AbstractPlayer>> refused = new PlayerLookupService(new FakePlatform().registerLocalProfile(known),
+                TestHttpClients.connected(unreachable), queued::add, false).lookupPlayer("Steve");
 
-        assertEquals(Collections.emptyList(), allowed.mojangLookups);
-        assertEquals(1, queued.size());
-        queued.get(0).run();
+        assertFalse(allowed.isDone());
+        assertFalse(refused.isDone());
+        assertEquals(2, queued.size());
+        queued.forEach(Runnable::run);
 
-        assertEquals(Optional.empty(), fallback.join());
-        assertEquals(Collections.singletonList("Steve"), allowed.mojangLookups);
-        assertThrows(CompletionException.class, refusal::join);
-        assertEquals(Collections.emptyList(), refused.mojangLookups);
+        assertSame(known, allowed.join().orElse(null));
+        assertSame(known, refused.join().orElse(null));
+    }
+
+    @Test
+    void anOfflineModeServerAnswersWithTheUuidThePlayerHasThere() {
+        UUID offlineUuid = UUID.nameUUIDFromBytes("OfflinePlayer:Steve".getBytes(StandardCharsets.UTF_8));
+        FakePlatform offlineMode = new FakePlatform().registerLocalProfile(new AbstractPlayer(offlineUuid, "Steve", false));
+        PlayerLookupService lookup = new PlayerLookupService(offlineMode,
+                TestHttpClients.connected(failing(new PanelUnavailableException("/v3", 503, "unavailable"))), INLINE, true);
+
+        AbstractPlayer player = lookup.lookupPlayer("Steve").join().orElse(null);
+
+        assertEquals(offlineUuid, player == null ? null : player.getUuid());
+        assertEquals("Steve", player == null ? null : player.getUsername());
+        assertFalse(player == null || player.isOnline());
+    }
+
+    @Test
+    void anUnansweredLookupWithoutAKnownProfileFailsWithTheBackendFailure() {
+        PanelUnavailableException unavailable = new PanelUnavailableException("/v3", 503, "unavailable");
+        PlayerLookupService lookup = new PlayerLookupService(new FakePlatform(),
+                TestHttpClients.connected(failing(unavailable)), INLINE, true);
+
+        CompletionException failure = assertThrows(CompletionException.class, () -> lookup.lookupPlayer("Steve").join());
+
+        assertSame(unavailable, failure.getCause());
+    }
+
+    @Test
+    void aSaturatedExecutorFailsTheUnansweredLookup() {
+        PlayerLookupService lookup = new PlayerLookupService(new FakePlatform(),
+                TestHttpClients.connected(failing(new PanelUnavailableException("/v3", 503, "unavailable"))),
+                command -> {
+                    throw new RejectedExecutionException("full");
+                }, true);
+
+        CompletionException failure = assertThrows(CompletionException.class, () -> lookup.lookupPlayer("Steve").join());
+
+        assertTrue(failure.getCause() instanceof RejectedExecutionException);
     }
 
     private static FakeModlHttpClient answering(PlayerNameResponse response) {
@@ -179,16 +215,6 @@ class PlayerLookupServiceTest {
                 return future;
             }
         };
-    }
-
-    private static final class MojangRecordingPlatform extends FakePlatform {
-        private final List<String> mojangLookups = new ArrayList<>();
-
-        @Override
-        public AbstractPlayer getAbstractPlayer(String username, boolean queryMojang) {
-            if (queryMojang) mojangLookups.add(username);
-            return null;
-        }
     }
 
     private static FakeModlHttpClient recording(List<String> lookedUp) {

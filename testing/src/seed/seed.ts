@@ -1,11 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
+import { cancellable, requestSignal, uncancelled } from "../lib/cancellation";
+import { pluginCredentialHeaders } from "../lib/http";
+import { interruptOnSignal, SignalInterruption } from "../lib/interruption";
 import { createLogger } from "../lib/log";
 import { HARNESS_ROOT, REPO_ROOT } from "../lib/paths";
 import { portInUse } from "../lib/ports";
 import { errorMessage, removePath } from "../lib/util";
 import { SHOTS_OWNER_EMAIL, ShotsBackend } from "../shots/backend";
+import { AUTOMOD_DELAY_MS } from "../shots/automod";
 import { historyStartBefore, playHistory } from "../shots/dataset";
 import { HISTORY_DAYS, planDataset, realClock, seedPlayers, type MinecraftTarget } from "./dataset";
 
@@ -17,6 +21,7 @@ const SEED_HOME = join(HARNESS_ROOT, ".seed");
 const SEED_STAGING = join(SEED_HOME, "staging");
 const DEV_BACKUPS = join(SEED_HOME, "dev-backups");
 const KEPT_BACKUPS = 3;
+const LIVE_REQUEST_TIMEOUT_MS = 60_000;
 const SKIPPED_DATA = ["tmp"];
 const log = createLogger("seed");
 
@@ -83,13 +88,13 @@ async function installHistory(flags: SeedFlags): Promise<void> {
 async function seedHistory(flags: SeedFlags): Promise<void> {
   await requireDevBackendStopped();
   requireReplaceable(flags);
-  const end = Date.now();
+  const end = Date.now() - AUTOMOD_DELAY_MS;
   log.info(`playing ${String(HISTORY_DAYS)} days of history for ${String(seedPlayers().length)} players on a panel with a faked clock (a few minutes; needs Docker and ./gradlew dist)`);
   const backend = await ShotsBackend.open(log);
   try {
     await playHistory(backend, { start: historyStartBefore(end), end });
   } catch (error) {
-    await backend.stop();
+    await uncancelled(async () => backend.stop());
     throw error;
   }
   try {
@@ -124,8 +129,9 @@ class LenientTarget implements MinecraftTarget {
   async post(path: string, body: unknown, label: string): Promise<unknown> {
     const response = await fetch(`${this.baseUrl}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-API-Key": this.key },
+      headers: { "Content-Type": "application/json", ...pluginCredentialHeaders(this.key) },
       body: JSON.stringify(body),
+      signal: requestSignal(LIVE_REQUEST_TIMEOUT_MS),
     });
     const text = await response.text();
     if (!response.ok) {
@@ -142,8 +148,9 @@ class LenientTarget implements MinecraftTarget {
   async postProtobuf(path: string, body: Uint8Array, label: string): Promise<Uint8Array | null> {
     const response = await fetch(`${this.baseUrl}${path}`, {
       method: "POST",
-      headers: { "Content-Type": PROTOBUF, Accept: PROTOBUF, "X-API-Key": this.key },
+      headers: { "Content-Type": PROTOBUF, Accept: PROTOBUF, ...pluginCredentialHeaders(this.key) },
       body: new Uint8Array(body),
+      signal: requestSignal(LIVE_REQUEST_TIMEOUT_MS),
     });
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!response.ok) {
@@ -153,6 +160,18 @@ class LenientTarget implements MinecraftTarget {
     }
     this.counts.set(label, (this.counts.get(label) ?? 0) + 1);
     return bytes;
+  }
+
+  async putUpload(url: string, headers: Readonly<Record<string, string>>, body: Buffer, label: string): Promise<boolean> {
+    const response = await fetch(new URL(url, this.baseUrl), { method: "PUT", headers: { ...headers }, body: new Uint8Array(body), signal: requestSignal(LIVE_REQUEST_TIMEOUT_MS) });
+    await response.arrayBuffer();
+    if (!response.ok) {
+      this.failures += 1;
+      log.warn(`${label} failed (${String(response.status)})`);
+      return false;
+    }
+    this.counts.set(label, (this.counts.get(label) ?? 0) + 1);
+    return true;
   }
 
   summary(): void {
@@ -175,13 +194,17 @@ async function seedLive(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  const interruption = new AbortController();
+  const releaseSignals = interruptOnSignal(interruption, log);
   try {
     const flags = parseFlags(process.argv.slice(2));
-    if (flags.live) await seedLive();
-    else await seedHistory(flags);
+    await cancellable(interruption.signal, async () => (flags.live ? seedLive() : seedHistory(flags)));
   } catch (error) {
     log.error(errorMessage(error));
-    process.exitCode = 1;
+    const reason: unknown = interruption.signal.reason;
+    process.exitCode = reason instanceof SignalInterruption ? reason.exitCode : 1;
+  } finally {
+    releaseSignals();
   }
 }
 

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { z } from "zod";
+import { MOD_LOADERS, MOD_TARGETS, modLineName, type ModLineName, type ModLoaderId } from "./mod-targets";
 import { keptCredentialsFile, STATE_FILE } from "./paths";
 import { readJson, removePath, writeJson } from "./util";
 
@@ -10,12 +11,32 @@ export function isTopologyName(value: string): value is TopologyName {
   return (TOPOLOGY_NAMES as readonly string[]).includes(value);
 }
 
-export const LINE_NAMES = ["latest", "1.21", "legacy", "folia"] as const;
-export type LineName = (typeof LINE_NAMES)[number];
+export const PAPER_LINE_NAMES = ["latest", "1.21", "legacy", "folia"] as const;
+export type PaperLineName = (typeof PAPER_LINE_NAMES)[number];
+export const DEFAULT_LINE: PaperLineName = "latest";
+
+export function modLineNames<L extends ModLoaderId>(loader: L): readonly `${L}-${string}`[] {
+  return MOD_TARGETS[loader].map((target) => modLineName(loader, target));
+}
+
+export type FabricLineName = `fabric-${string}`;
+export const FABRIC_LINE_NAMES: readonly FabricLineName[] = modLineNames("fabric");
+export const MOD_LINE_NAMES: readonly ModLineName[] = MOD_LOADERS.flatMap((loader) => modLineNames(loader));
+
+export type LineName = PaperLineName | ModLineName;
+export const LINE_NAMES: readonly [LineName, ...LineName[]] = [...PAPER_LINE_NAMES, ...MOD_LINE_NAMES];
+
+export function isPaperLineName(value: string): value is PaperLineName {
+  return (PAPER_LINE_NAMES as readonly string[]).includes(value);
+}
 
 export function isLineName(value: string): value is LineName {
   return (LINE_NAMES as readonly string[]).includes(value);
 }
+
+export const VOICE_HOSTS = ["none", "svc", "plasmo"] as const;
+export type VoiceHost = (typeof VOICE_HOSTS)[number];
+export type VoicePlugin = Exclude<VoiceHost, "none">;
 
 export const MINECRAFT_KINDS = ["paper", "velocity", "bungeecord"] as const;
 export type MinecraftKind = (typeof MINECRAFT_KINDS)[number];
@@ -43,28 +64,31 @@ export interface ServerState {
   gamePort: number | null;
   rconPort: number | null;
   httpPort: number | null;
+  voicePort: number | null;
   hasConsole: boolean;
+  cpus: number | null;
 }
 
 export const REMOTE_BACKEND_KINDS = ["jar", "compose"] as const;
 export type RemoteBackendKind = (typeof REMOTE_BACKEND_KINDS)[number];
+export const DEFAULT_REMOTE_BACKEND: RemoteBackendKind = "jar";
 
-export function isRemoteBackendKind(value: string): value is RemoteBackendKind {
-  return (REMOTE_BACKEND_KINDS as readonly string[]).includes(value);
-}
+const upOptionsSchema = z.object({
+  topology: z.enum(TOPOLOGY_NAMES),
+  fresh: z.boolean(),
+  presetAdminEmail: z.string().nullable(),
+  remoteBackend: z.enum(REMOTE_BACKEND_KINDS),
+  proxyPacketEvents: z.boolean(),
+  line: z.enum(LINE_NAMES),
+  java: z.number().nullable(),
+  fabricLoader: z.string().nullable().default(null),
+  deferSetup: z.boolean(),
+  updateFixture: z.boolean().default(false),
+  realClient: z.boolean().default(false),
+  voice: z.enum(VOICE_HOSTS).default("none"),
+});
 
-export interface UpOptions {
-  topology: TopologyName;
-  fresh: boolean;
-  presetAdminEmail: string | null;
-  remoteBackend: RemoteBackendKind;
-  proxyPacketEvents: boolean;
-  line: LineName;
-  java: number | null;
-  deferSetup: boolean;
-  updateFixture: boolean;
-  realClient: boolean;
-}
+export type UpOptions = z.infer<typeof upOptionsSchema>;
 
 export interface InstanceCredentials {
   cookies: Record<string, string>;
@@ -102,11 +126,14 @@ export interface EnvironmentState {
   rconPassword: string;
   forwardingSecret: string;
   pluginJar: string;
+  modJar: string | null;
   serverJar: string | null;
   servers: Record<string, ServerState>;
   instance: InstanceState;
   memberDetection: MemberDetection[];
   connectPending: boolean;
+  helperCpus: Record<string, number>;
+  restartOwed: Record<string, string>;
 }
 
 const serverStateSchema: z.ZodType<ServerState> = z.object({
@@ -120,20 +147,9 @@ const serverStateSchema: z.ZodType<ServerState> = z.object({
   gamePort: z.number().nullable(),
   rconPort: z.number().nullable(),
   httpPort: z.number().nullable(),
+  voicePort: z.number().nullable().default(null),
   hasConsole: z.boolean(),
-});
-
-const upOptionsSchema: z.ZodType<UpOptions> = z.object({
-  topology: z.enum(TOPOLOGY_NAMES),
-  fresh: z.boolean(),
-  presetAdminEmail: z.string().nullable(),
-  remoteBackend: z.enum(REMOTE_BACKEND_KINDS),
-  proxyPacketEvents: z.boolean(),
-  line: z.enum(LINE_NAMES),
-  java: z.number().nullable(),
-  deferSetup: z.boolean(),
-  updateFixture: z.boolean().default(false),
-  realClient: z.boolean().default(false),
+  cpus: z.number().nullable(),
 });
 
 const instanceCredentialsSchema = z.object({
@@ -170,11 +186,14 @@ const environmentStateSchema: z.ZodType<EnvironmentState> = z.object({
   rconPassword: z.string(),
   forwardingSecret: z.string(),
   pluginJar: z.string(),
+  modJar: z.string().nullable().default(null),
   serverJar: z.string().nullable(),
   servers: z.record(z.string(), serverStateSchema),
   instance: instanceStateSchema,
   memberDetection: z.array(memberDetectionSchema),
   connectPending: z.boolean().default(false),
+  helperCpus: z.record(z.string(), z.number()).default({}),
+  restartOwed: z.record(z.string(), z.string()).default({}),
 });
 
 export function readState(): EnvironmentState | null {
@@ -213,6 +232,10 @@ export function requireServer(state: EnvironmentState, name: string): ServerStat
     throw new Error(`Unknown server '${name}' in topology ${state.topology} (servers: ${Object.keys(state.servers).join(", ")})`);
   }
   return server;
+}
+
+export function gameServerJar(state: Pick<EnvironmentState, "pluginJar" | "modJar">): string {
+  return state.modJar ?? state.pluginJar;
 }
 
 export function entryGamePort(state: EnvironmentState): number {

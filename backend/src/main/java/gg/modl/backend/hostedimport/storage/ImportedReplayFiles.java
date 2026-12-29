@@ -1,0 +1,55 @@
+package gg.modl.backend.hostedimport.storage;
+
+import gg.modl.backend.hostedimport.model.ImportFailure;
+import gg.modl.backend.hostedimport.model.ImportReason;
+import gg.modl.backend.hostedimport.storage.ImportedKeyPlan.PlannedObject;
+import gg.modl.backend.media.upload.MediaValidationGate;
+import gg.modl.backend.replay.service.ReplayFileCheck;
+import gg.modl.backend.replay.service.ReplayFileValidator;
+import gg.modl.backend.storage.MediaCategory;
+import gg.modl.backend.storage.service.StorageKeyUtils;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ImportedReplayFiles {
+    private final ImportedFileWriter fileWriter;
+    private final ReplayFileValidator validator;
+    private final MediaValidationGate validationGate;
+
+    public ReplayFileVerdict check(PlannedObject replayFile) {
+        Optional<ReplayFileCheck> scanned = scan(replayFile);
+        if (scanned.isEmpty()) {
+            return new ReplayFileVerdict.Missing();
+        }
+        ReplayFileCheck check = scanned.get();
+        if (check.problem() == null) {
+            return new ReplayFileVerdict.Kept(check.formatVersion());
+        }
+        log.info("An imported replay was not kept because it fails the replay check: {}", check.problem());
+        String key = replayFile.localKey();
+        return new ReplayFileVerdict.Refused(StorageKeyUtils.belongsTo(key, MediaCategory.REPLAY) ? key : null);
+    }
+
+    private Optional<ReplayFileCheck> scan(PlannedObject replayFile) {
+        MediaValidationGate.Permit permit = enterGate();
+        try {
+            return fileWriter.readStored(replayFile, validator::checkAnyVersion);
+        } finally {
+            permit.close();
+        }
+    }
+
+    private MediaValidationGate.Permit enterGate() {
+        try {
+            return validationGate.enter();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ImportFailure(ImportReason.CANCELLED, e);
+        }
+    }
+}

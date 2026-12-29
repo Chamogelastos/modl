@@ -1,14 +1,11 @@
 package gg.modl.minecraft.replay.recording;
 
+import gg.modl.minecraft.replay.format.ReplayLimits;
 import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 
 @Getter
 final class DecodedSection {
-    static final int BLOCKS = 4096;
-    static final int LIGHT_BYTES = 2048;
-    static final int BIOMES = 64;
-
     private final int sectionY;
     private int @Nullable [] states;
     private byte @Nullable [] skyLight;
@@ -20,10 +17,6 @@ final class DecodedSection {
         this.states = states;
     }
 
-    static int index(int x, int y, int z) {
-        return (y << 8) | (z << 4) | x;
-    }
-
     int stateAt(int index) {
         int[] current = states;
         return current == null ? 0 : current[index];
@@ -33,19 +26,19 @@ final class DecodedSection {
         int[] current = states;
         if (current == null) {
             if (state == 0) return;
-            current = new int[BLOCKS];
+            current = new int[ReplayLimits.SECTION_STATES];
             states = current;
         }
         current[index] = state;
     }
 
     void light(byte @Nullable [] sky, byte @Nullable [] block) {
-        if (sky != null && sky.length == LIGHT_BYTES) skyLight = sky;
-        if (block != null && block.length == LIGHT_BYTES) blockLight = block;
+        if (sky != null && sky.length == ReplayLimits.SECTION_LIGHT_BYTES) skyLight = sky;
+        if (block != null && block.length == ReplayLimits.SECTION_LIGHT_BYTES) blockLight = block;
     }
 
     void biomes(int[] ids) {
-        if (ids.length == BIOMES) biomes = ids;
+        if (ids.length == ReplayLimits.BIOME_CELLS) biomes = ids;
     }
 
     boolean isAir() {

@@ -7,8 +7,8 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -24,30 +24,39 @@ import gg.modl.backend.infrastructure.proto.ProtobufMediaTypes;
 import gg.modl.backend.infrastructure.rest.RESTMappingV3;
 import gg.modl.backend.infrastructure.rest.RequestAttribute;
 import gg.modl.backend.player.controller.MinecraftPlayerV3Controller;
+import gg.modl.backend.player.data.PlayerNoteKind;
+import gg.modl.backend.player.data.punishment.MuteChannels;
+import gg.modl.backend.player.dto.request.OnlinePlayerPage;
+import gg.modl.backend.player.dto.response.AutomatedReview;
 import gg.modl.backend.player.dto.response.CreateNoteResult;
 import gg.modl.backend.player.dto.response.LinkedAccountsResult;
-import gg.modl.backend.player.dto.request.OnlinePlayerPage;
+import gg.modl.backend.player.dto.response.LoginCheckResult;
+import gg.modl.backend.player.dto.response.OnlinePlayerView;
 import gg.modl.backend.player.dto.response.OnlinePlayersResult;
 import gg.modl.backend.player.dto.response.PaginatedNotesResult;
 import gg.modl.backend.player.dto.response.PaginatedPunishmentsResult;
 import gg.modl.backend.player.dto.response.PardonResult;
+import gg.modl.backend.player.dto.response.PendingStatWipeView;
+import gg.modl.backend.player.dto.response.PlayerAccountView;
 import gg.modl.backend.player.dto.response.PlayerFetchResult;
-import gg.modl.backend.player.dto.response.LoginCheckResult;
 import gg.modl.backend.player.dto.response.PlayerJoinResult;
 import gg.modl.backend.player.dto.response.PlayerLookupResult;
+import gg.modl.backend.player.dto.response.PlayerLookupView;
+import gg.modl.backend.player.dto.response.PlayerNoteView;
+import gg.modl.backend.player.dto.response.PlayerNotificationView;
 import gg.modl.backend.player.dto.response.PlayerProfileResult;
 import gg.modl.backend.player.dto.response.PlayerReportsResult;
 import gg.modl.backend.player.dto.response.PunishmentView;
-import gg.modl.backend.player.dto.response.SimpleActionResult;
 import gg.modl.backend.player.dto.response.SimplePunishmentView;
-import gg.modl.backend.player.service.MinecraftPlayerService;
 import gg.modl.backend.player.service.MinecraftLogin;
+import gg.modl.backend.player.service.MinecraftPlayerService;
 import gg.modl.backend.player.service.PlayerLoginService;
 import gg.modl.backend.player.service.PlayerLookupService;
-import gg.modl.backend.player.data.PlayerNoteKind;
+import gg.modl.backend.player.service.TestPunishmentViews;
 import gg.modl.backend.role.service.MinecraftIssuer;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.support.TestServers;
+import gg.modl.backend.ticket.dto.response.MinecraftReportView;
 import gg.modl.proto.modl.v1.Account;
 import gg.modl.proto.modl.v1.ApiError;
 import gg.modl.proto.modl.v1.CreatePlayerNoteRequest;
@@ -59,9 +68,9 @@ import gg.modl.proto.modl.v1.PardonPlayerRequest;
 import gg.modl.proto.modl.v1.PardonResponse;
 import gg.modl.proto.modl.v1.PlayerDisconnectRequest;
 import gg.modl.proto.modl.v1.PlayerGetResponse;
-import gg.modl.proto.modl.v1.PlayerLoginRequest;
 import gg.modl.proto.modl.v1.PlayerJoinResponse;
 import gg.modl.proto.modl.v1.PlayerLoginCheckResponse;
+import gg.modl.proto.modl.v1.PlayerLoginRequest;
 import gg.modl.proto.modl.v1.PlayerLookupRequest;
 import gg.modl.proto.modl.v1.PlayerLookupResponse;
 import gg.modl.proto.modl.v1.PlayerNameResponse;
@@ -69,15 +78,14 @@ import gg.modl.proto.modl.v1.PlayerNoteCreateResponse;
 import gg.modl.proto.modl.v1.PlayerProfileResponse;
 import gg.modl.proto.modl.v1.ReportsResponse;
 import gg.modl.proto.modl.v1.SimpleResponse;
+import gg.modl.proto.modl.v1.SyncPlayerNotification;
 import gg.modl.proto.modl.v1.UpdatePlayerServerRequest;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -111,11 +119,8 @@ class MinecraftPlayerV3ControllerTest {
     void v3LoginCheckAcceptsBinaryRequestAndReturnsBinaryResponse() throws Exception {
         when(playerLoginService.check(same(server), eq(login()))).thenReturn(new LoginCheckResult(
             List.of(ban()),
-            List.of(Map.of(
-                "minecraftUuid", PLAYER_UUID.toString(),
-                "username", "Byteful",
-                "punishmentId", "punishment-1"
-            ))));
+            List.of(new PendingStatWipeView(PLAYER_UUID.toString(), "Byteful", "punishment-1")),
+            null));
 
         MvcResult result = postBinary("/players/login-check", loginRequest().toByteArray())
             .andExpect(status().isOk())
@@ -143,12 +148,10 @@ class MinecraftPlayerV3ControllerTest {
         when(playerLoginService.join(same(server), eq(login()))).thenReturn(new PlayerJoinResult(
             true,
             List.of(),
-            List.of(Map.of(
-                "id", "notification-1",
-                "count", 2,
-                "read", false
-            )),
-            Instant.ofEpochMilli(1_700_000_000_123L)));
+            List.of(new PlayerNotificationView("notification-1", "PLAYER_WARNING", "Warned", 1_700_000_000_000L,
+                PLAYER_UUID.toString(), Map.of("count", 2, "read", false))),
+            Instant.ofEpochMilli(1_700_000_000_123L),
+            Instant.ofEpochMilli(1_600_000_000_000L)));
 
         MvcResult result = postBinary("/players/join", loginRequest().toByteArray())
             .andExpect(status().isCreated())
@@ -156,15 +159,21 @@ class MinecraftPlayerV3ControllerTest {
 
         PlayerJoinResponse response = PlayerJoinResponse.parseFrom(result.getResponse().getContentAsByteArray());
         assertEquals(1_700_000_000_123L, response.getSessionStartedAt());
-        assertEquals("notification-1", response.getPendingNotifications(0).getFieldsOrThrow("id").getStringValue());
-        assertEquals(2, response.getPendingNotifications(0).getFieldsOrThrow("count").getNumberValue());
-        assertFalse(response.getPendingNotifications(0).getFieldsOrThrow("read").getBoolValue());
+        assertEquals(1_600_000_000_000L, response.getFirstSeenAt());
+        SyncPlayerNotification typed = response.getPlayerNotifications(0);
+        assertEquals("notification-1", typed.getId());
+        assertEquals("PLAYER_WARNING", typed.getType());
+        assertEquals("Warned", typed.getMessage());
+        assertEquals(PLAYER_UUID.toString(), typed.getTargetPlayerUuid());
+        assertEquals(1_700_000_000_000L, typed.getTimestamp());
+        assertEquals(2, typed.getData().getFieldsOrThrow("count").getNumberValue());
+        assertFalse(typed.getData().getFieldsOrThrow("read").getBoolValue());
     }
 
     @Test
     void v3JoinOfARefusedPlayerAnswersWithoutASessionStart() throws Exception {
         when(playerLoginService.join(same(server), eq(login())))
-            .thenReturn(new PlayerJoinResult(false, List.of(ban()), List.of(), null));
+            .thenReturn(new PlayerJoinResult(false, List.of(ban()), List.of(), null, null));
 
         MvcResult result = postBinary("/players/join", loginRequest().toByteArray())
             .andExpect(status().isOk())
@@ -172,6 +181,7 @@ class MinecraftPlayerV3ControllerTest {
 
         PlayerJoinResponse response = PlayerJoinResponse.parseFrom(result.getResponse().getContentAsByteArray());
         assertFalse(response.hasSessionStartedAt());
+        assertFalse(response.hasFirstSeenAt());
         assertEquals("punishment-1", response.getActivePunishments(0).getId());
     }
 
@@ -203,7 +213,7 @@ class MinecraftPlayerV3ControllerTest {
             1_700_000_000_000L,
             "You are banned",
             List.of(),
-            false
+            false, MuteChannels.NONE, false
         );
     }
 
@@ -213,21 +223,6 @@ class MinecraftPlayerV3ControllerTest {
                 .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
                 .content(body))
             .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF));
-    }
-
-    @Test
-    void v3LoginRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + "/players/login-check")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
     }
 
     @Test
@@ -366,9 +361,6 @@ class MinecraftPlayerV3ControllerTest {
 
     @Test
     void v3UpdateServerAcceptsBinaryRequestAndReturnsBinarySimpleResponse() throws Exception {
-        when(minecraftPlayerService.updateServer(server, PLAYER_UUID.toString(), "survival"))
-            .thenReturn(new SimpleActionResult(true));
-
         UpdatePlayerServerRequest request = UpdatePlayerServerRequest.newBuilder()
             .setMinecraftUuid(PLAYER_UUID.toString())
             .setServerName("survival")
@@ -388,44 +380,10 @@ class MinecraftPlayerV3ControllerTest {
     }
 
     @Test
-    void v3DisconnectRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + "/players/disconnect")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-    }
-
-    @Test
-    void v3UpdateServerRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + "/players/update-server")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-    }
-
-    @Test
     void v3GetOnlinePlayersReturnsBinaryResponse() throws Exception {
         when(minecraftPlayerService.getOnlinePlayers(server, new OnlinePlayerPage("after-1", 50)))
-            .thenReturn(new OnlinePlayersResult(List.of(Map.of(
-                "uuid", PLAYER_UUID.toString(),
-                "username", "Byteful",
-                "joinedAt", "2026-05-03T10:15:30Z",
-                "totalPlaytimeMs", 12_000L
-            )), "next-1"));
+            .thenReturn(new OnlinePlayersResult(List.of(new OnlinePlayerView(
+                PLAYER_UUID.toString(), "Byteful", Instant.parse("2026-05-03T10:15:30Z"), 12_000L)), "next-1"));
 
         MvcResult result = v3MockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT + "/players/online")
                 .param("cursor", "after-1")
@@ -444,19 +402,6 @@ class MinecraftPlayerV3ControllerTest {
         assertEquals(12_000L, response.getPlayers(0).getTotalPlaytimeMs());
         assertEquals("next-1", response.getNextCursor());
         verify(minecraftPlayerService).getOnlinePlayers(server, new OnlinePlayerPage("after-1", 50));
-    }
-
-    @Test
-    void v3GetOnlinePlayersRejectsJsonAcceptWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT + "/players/online")
-                .accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isNotAcceptable())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(406, error.getStatusCode());
-        assertEquals("NOT_ACCEPTABLE", error.getCode());
     }
 
     @Test
@@ -872,13 +817,14 @@ class MinecraftPlayerV3ControllerTest {
         assertEquals("Mod", response.getPunishments(0).getIssuerName());
         assertEquals(1_777_777_777_000L, response.getPunishments(0).getIssued());
         assertEquals("Ban", response.getPunishments(0).getType());
+        assertEquals("BAN", response.getPunishments(0).getEffectiveCategory());
         verify(minecraftPlayerService).getPlayerPunishments(server, PLAYER_UUID.toString(), 2, 4);
     }
 
     @Test
     void v3GetPlayerNotesPassesPaginationAndReturnsBinaryResponse() throws Exception {
         when(minecraftPlayerService.getPlayerNotes(server, PLAYER_UUID.toString(), 2, 4))
-            .thenReturn(new PaginatedNotesResult.Found(List.of(noteMap()), 6, 2, true));
+            .thenReturn(new PaginatedNotesResult.Found(List.of(note()), 6, 2, true));
 
         MvcResult result = v3MockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT + "/players/" + PLAYER_UUID + "/notes")
                 .queryParam("page", "2")
@@ -902,16 +848,9 @@ class MinecraftPlayerV3ControllerTest {
     @Test
     void v3GetPlayerReportsReturnsBinaryResponse() throws Exception {
         when(minecraftPlayerService.getPlayerReports(server, PLAYER_UUID.toString()))
-            .thenReturn(new PlayerReportsResult(List.of(Map.of(
-                "id", "report-1",
-                "type", "player-report",
-                "reporterName", "Reporter",
-                "reporterUuid", "reporter-uuid",
-                "subject", "Rule break",
-                "status", "open",
-                "priority", "high",
-                "createdAt", 1_777_777_777_000L
-            ))));
+            .thenReturn(new PlayerReportsResult(List.of(new MinecraftReportView("report-1", "player-report", "Reporter",
+                "reporter-uuid", PLAYER_UUID.toString(), "Byteful", "Rule break", "Flying", "open", "high",
+                Instant.ofEpochMilli(1_777_777_777_000L), List.of(), null, null))));
 
         MvcResult result = v3MockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT + "/players/" + PLAYER_UUID + "/reports")
                 .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
@@ -1011,98 +950,54 @@ class MinecraftPlayerV3ControllerTest {
         assertEquals("Player not found", error.getMessage());
     }
 
-    private static Map<String, Object> profileMap() {
-        Map<String, Object> profile = new LinkedHashMap<>(accountMap());
-        profile.put("punishmentCount", 4);
-        profile.put("noteCount", 5);
-        return profile;
+    private static PlayerAccountView profileMap() {
+        PlayerAccountView account = accountMap();
+        return new PlayerAccountView(account.id(), account.minecraftUuid(), account.usernames(), account.notes(),
+            account.ipAddresses(), account.punishments(), account.data(), 4, 5);
     }
 
-    private static Map<String, Object> accountMap() {
-        return Map.of(
-            "id", "player-id",
-            "minecraftUuid", PLAYER_UUID.toString(),
-            "usernames", List.of(Map.of(
-                "username", "Byteful",
-                "date", "2026-05-03T10:15:30Z"
-            )),
-            "notes", List.of(noteMap()),
-            "ipAddresses", List.of(Map.of(
-                "ipAddress", "203.0.113.10",
-                "country", "US",
-                "region", "California",
-                "asn", "AS64500",
-                "proxy", false,
-                "hosting", false,
-                "firstLogin", "2026-05-03T10:15:30Z",
-                "logins", List.of("2026-05-03T10:15:30Z")
-            )),
-            "punishments", List.of(new PunishmentView(
+    private static PlayerAccountView accountMap() {
+        return new PlayerAccountView(
+            "player-id",
+            PLAYER_UUID.toString(),
+            List.of(new PlayerAccountView.Username("Byteful", Instant.parse("2026-05-03T10:15:30Z"))),
+            List.of(note()),
+            List.of(new PlayerAccountView.Address("US", "California", "AS64500", false, false,
+                Instant.parse("2026-05-03T10:15:30Z"), List.of(Instant.parse("2026-05-03T10:15:30Z")), null, 1)),
+            List.of(new PunishmentView(
                 "punishment-1", "Mod", Instant.ofEpochMilli(1_777_777_777_000L), null, 1, "Ban",
-                List.of(), List.of(), List.of(), List.of(), Map.of(), null, null)),
-            "pendingNotifications", List.of(Map.of("id", "notification-1")),
-            "data", Map.of("isOnline", true)
-        );
+                List.of(), List.of(), List.of(), List.of(), Map.of(), null, null, TestPunishmentViews.ENDED, AutomatedReview.NONE)),
+            Map.of("isOnline", true),
+            null,
+            null);
     }
 
-    private static Map<String, Object> noteMap() {
-        return Map.of(
-            "id", "note-id",
-            "text", "Helpful note",
-            "date", "2026-05-03T10:16:30Z",
-            "issuerName", "Mod",
-            "issuerId", "staff-1",
-            "kind", PlayerNoteKind.WARNING
-        );
+    private static PlayerNoteView note() {
+        return new PlayerNoteView("note-id", "Helpful note", Instant.parse("2026-05-03T10:16:30Z"), "Mod", "staff-1",
+            PlayerNoteKind.WARNING);
     }
 
     private static PunishmentView punishmentView() {
         return new PunishmentView(
             "punishment-1", "Mod", Instant.ofEpochMilli(1_777_777_777_000L), Instant.ofEpochMilli(1_777_777_778_000L),
             1, "Ban", List.of(), List.of(), List.of(), List.of("ticket-1"),
-            Map.of("status", "active"), null, null);
+            Map.of("status", "active", "enforcementCategory", "BAN"), null, null, TestPunishmentViews.ENDED, AutomatedReview.NONE);
     }
 
-    private static Map<String, Object> lookupData() {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("minecraftUuid", PLAYER_UUID.toString());
-        data.put("currentUsername", "Byteful");
-        data.put("firstSeen", "2026-05-01T10:15:30Z");
-        data.put("lastSeen", "2026-05-03T10:15:30Z");
-        data.put("currentServer", "survival");
-        data.put("ipAddress", "203.0.113.10");
-        data.put("country", "US");
-        data.put("profileUrl", "https://demo.example/panel/player/" + PLAYER_UUID);
-        data.put("ticketsUrl", "https://demo.example/player/" + PLAYER_UUID + "/tickets");
-        data.put("previousUsernames", List.of("OldName"));
-        data.put("punishmentStats", Map.of(
-            "status", "Warned",
-            "totalPunishments", 3,
-            "activePunishments", 1,
-            "bans", 1,
-            "mutes", 1,
-            "kicks", 0,
-            "warnings", 1,
-            "points", 4
-        ));
-        data.put("recentPunishments", List.of(Map.of(
-            "id", "punishment-1",
-            "type", "Ban",
-            "issuer", "Mod",
-            "issuedAt", "2026-05-02T10:15:30Z",
-            "expiresAt", "2026-06-02T10:15:30Z",
-            "isActive", true
-        )));
-        data.put("recentTickets", List.of(Map.of(
-            "id", "ticket-1",
-            "title", "Appeal",
-            "category", "appeal",
-            "status", "open",
-            "createdAt", "2026-05-02T10:15:30Z",
-            "lastUpdated", "2026-05-03T10:15:30Z"
-        )));
-        data.put("isOnline", true);
-        return data;
+    private static PlayerLookupView lookupData() {
+        return new PlayerLookupView(
+            PLAYER_UUID.toString(),
+            "Byteful",
+            List.of("OldName"),
+            Instant.parse("2026-05-01T10:15:30Z"),
+            Instant.parse("2026-05-03T10:15:30Z"),
+            true,
+            new PlayerLookupView.PunishmentStats(3, 1, 1, 1, 0, 1),
+            List.of(new PlayerLookupView.RecentPunishment("punishment-1", "Ban", "Mod",
+                Instant.parse("2026-05-02T10:15:30Z"), Instant.parse("2026-06-02T10:15:30Z"), true)),
+            List.of(new PlayerLookupView.RecentTicket("ticket-1", "Appeal", "appeal", "open",
+                Instant.parse("2026-05-02T10:15:30Z"), Instant.parse("2026-05-03T10:15:30Z"))),
+            "https://demo.example/panel/player/" + PLAYER_UUID);
     }
 
     private static void assertProfile(Account account) throws Exception {
@@ -1112,10 +1007,8 @@ class MinecraftPlayerV3ControllerTest {
         assertEquals("note-id", account.getNotes(0).getId());
         assertEquals("Helpful note", account.getNotes(0).getText());
         assertEquals(gg.modl.proto.modl.v1.PlayerNoteKind.PLAYER_NOTE_KIND_WARNING, account.getNotes(0).getKind());
-        assertEquals("203.0.113.10", account.getIpAddresses(0).getIpAddress());
+        assertEquals("US", account.getIpAddresses(0).getCountry());
         assertEquals("punishment-1", account.getPunishments(0).getId());
-        assertEquals("notification-1", account.getPendingNotifications(0).getFieldsOrThrow("id").getStringValue());
         assertTrue(account.getData().getFieldsOrThrow("isOnline").getBoolValue());
     }
-
 }

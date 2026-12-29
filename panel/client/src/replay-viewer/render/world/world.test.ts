@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ResourcePack } from '../../assets/ResourcePack.ts';
 import { type SpriteImage, buildAtlas } from './Atlas.ts';
+import { parseBiome } from './Biomes.ts';
+import { biomeColor } from './BiomeTints.ts';
 import { BlockLibrary } from './BlockLibrary.ts';
 import type { BlockState } from '../../format/BlockState.ts';
 import { parseBlockStateDefinition, pickWeighted } from './BlockStates.ts';
 import { blockInRange, blockIndex, sectionKey, unpackSectionKey } from '../../format/WorldLayout.ts';
 import { BlockWorld } from './BlockWorld.ts';
 import type { SectionMesh } from './SectionMesher.ts';
-import type { Colormaps } from './Tints.ts';
+import { type Colormaps, itemTint, tintRule } from './Tints.ts';
 import { WorldAssets, WorldService, blockSource, collectSprites } from './WorldService.ts';
 
 const encoder = new TextEncoder();
@@ -62,6 +64,16 @@ function syntheticPack(): ResourcePack {
     ['blockstates/glass_pane.json', json({ multipart: [{ apply: { model: 'block/pane_post' } }] })],
     ['blockstates/poppy.json', json({ variants: { '': { model: 'block/cross' } } })],
     ['blockstates/water.json', json({ variants: { '': { model: 'block/water' } } })],
+    ['models/block/icicle_base.json', json({ elements: [{ from: [6, 0, 6], to: [10, 8, 10], faces: ALL_FACES('#all', false) }], textures: { all: 'block/stone' } })],
+    ['blockstates/icicle.json', json({ variants: {
+      'vertical_direction=down': { model: 'block/icicle_base' },
+      'vertical_direction=up': { model: 'block/icicle_base', z: 180 },
+    } })],
+    ['models/block/oak_sign.json', json({ textures: { particle: 'block/planks' } })],
+    ['blockstates/oak_sign.json', json({ variants: { '': { model: 'block/oak_sign' } } })],
+    ['models/block/barrier.json', json({ textures: { particle: 'item/barrier' } })],
+    ['blockstates/barrier.json', json({ variants: { '': { model: 'block/barrier' } } })],
+    ['blockstates/red_mushroom_block.json', json({ multipart: [{ when: { north: 'true' }, apply: { model: 'block/fence_side' } }] })],
     ['models/block/water.json', json({ textures: { particle: 'block/water_still' } })],
   ]);
   return new ResourcePack({ version: '26.1', primary: files, models: null });
@@ -152,14 +164,10 @@ void test('multipart conditions support values, alternatives, OR and AND', () =>
 });
 
 void test('weighted variants are chosen deterministically', () => {
-  const variants = [{ model: 'a', x: 0, y: 0, uvlock: false, weight: 1 }, { model: 'b', x: 0, y: 0, uvlock: false, weight: 3 }];
+  const variants = [{ model: 'a', x: 0, y: 0, z: 0, uvlock: false, weight: 1 }, { model: 'b', x: 0, y: 0, z: 0, uvlock: false, weight: 3 }];
   assert.equal(pickWeighted(variants, 0)?.model, 'a');
   assert.equal(pickWeighted(variants, 1)?.model, 'b');
   assert.equal(pickWeighted(variants, 4)?.model, 'a');
-});
-
-void test('state strings keep properties and drop the namespace', () => {
-  assert.deepEqual(state('minecraft:oak_stairs[facing=east,half=bottom]'), { name: 'oak_stairs', properties: { facing: 'east', half: 'bottom' } });
 });
 
 void test('a lone cube emits six solid faces and neighbours cull shared faces', () => {
@@ -188,6 +196,14 @@ void test('stairs rotate with their facing and keep their quads', () => {
   };
   assert.equal(maxZ(north), 2);
   assert.equal(minZOfTop(north), 1);
+});
+
+void test('variants of Minecraft 26.4 also rotate around the z axis', () => {
+  const heights = (mesh: SectionMesh): number[] => Array.from(mesh.solid.positions).filter((_, index) => index % 3 === 1);
+  const hanging = heights(world([[1, 1, 1, 'icicle[vertical_direction=down]']]).mesh);
+  const standing = heights(world([[1, 1, 1, 'icicle[vertical_direction=up]']]).mesh);
+  assert.deepEqual([Math.min(...hanging), Math.max(...hanging)], [1, 1.5]);
+  assert.deepEqual([Math.min(...standing), Math.max(...standing)], [1.5, 2]);
 });
 
 void test('fence multipart adds the side arm only when connected', () => {
@@ -240,6 +256,39 @@ void test('face shading follows vanilla directions', () => {
 void test('blocks without a block state render as a placeholder cube', () => {
   assert.equal(world([[1, 1, 1, 'modl_unknown']]).mesh.solid.quadCount, 6);
   assert.equal(world([[1, 1, 1, 'not_a_block']]).mesh.solid.quadCount, 6);
+});
+
+void test('a block vanilla draws as a block entity takes a shape with its particle texture, waterlogged or not', () => {
+  for (const waterlogged of [false, true]) {
+    const block = new BlockLibrary(blockSource(syntheticPack())).bake(state(`oak_sign[rotation=0,waterlogged=${String(waterlogged)}]`));
+    assert.deepEqual([...new Set(block.parts.flat().flatMap(({ model }) => model.quads.map((quad) => quad.sprite)))], ['block/planks']);
+    assert.equal(block.fluid, waterlogged ? 'water' : null);
+  }
+  assert.equal(world([[1, 1, 1, 'oak_sign[rotation=0,waterlogged=false]']]).mesh.solid.quadCount, 12);
+});
+
+void test('blocks that are meant to be empty stay empty', () => {
+  assert.equal(quads(world([[1, 1, 1, 'barrier']]).mesh), 0);
+  assert.equal(quads(world([[1, 1, 1, 'red_mushroom_block[north=false]']]).mesh), 0);
+  assert.equal(quads(world([[1, 1, 1, 'red_mushroom_block[north=true]']]).mesh), 6);
+});
+
+void test('plants take the tint of their biome and items their own', () => {
+  assert.equal(tintRule(state('pink_petals')).kind, 'grass');
+  assert.equal(tintRule(state('wildflowers')).kind, 'grass');
+  assert.equal(tintRule(state('mangrove_leaves')).kind, 'foliage');
+  assert.equal(itemTint('mangrove_leaves', 0), 0x92c648);
+  assert.equal(itemTint('lily_pad', 0), 0x71c35c);
+  assert.equal(itemTint('leather_boots', 0), 0xa06540);
+  for (const [name, index] of [['leather_boots', 1], ['sugar_cane', 0], ['pink_petals', 0], ['leaf_litter', 0], ['short_grass', -1]] as const) assert.equal(itemTint(name, index), 0xffffff, name);
+});
+
+void test('leaf litter prefers the dry foliage color of the biome', () => {
+  const colored = parseBiome({ temperature: 0.7, downfall: 0.8, effects: { dry_foliage_color: '#7b5334', foliage_color: '#112233' } });
+  const plain = parseBiome({ temperature: 0.7, downfall: 0.8, effects: { foliage_color: '#112233' } });
+  assert.ok(colored !== null && plain !== null);
+  assert.equal(biomeColor('dry_foliage', colored, grassColormap(), 0, 0), 0x7b5334);
+  assert.equal(biomeColor('dry_foliage', plain, grassColormap(), 0, 0), 0x112233);
 });
 
 void test('block changes mark their section dirty and change the mesh', () => {

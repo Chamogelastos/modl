@@ -1,0 +1,32 @@
+syntax = "proto3";
+package modl.v1;
+
+message RecentPunishmentResponse {
+  string id = 1;
+  string player_name = 2 [json_name = "playerName"];
+  string player_uuid = 3 [json_name = "playerUuid"];
+  string type = 4;
+  string reason = 5;
+  string issuer_name = 6 [json_name = "issuerName"];
+  int64 issued = 7;
+  bool active = 8;
+}
+
+message RecentTicketResponse {
+  string id = 1;
+  string title = 2;
+  string initial_message = 3 [json_name = "initialMessage"];
+  string status = 4;
+  string priority = 5;
+  int64 created_at = 6 [json_name = "createdAt"];
+  string player_name = 7 [json_name = "playerName"];
+  string type = 8;
+}
+
+message DashboardRecentTicketsResponse {
+  repeated RecentTicketResponse tickets = 1;
+}
+
+message DashboardRecentPunishmentsResponse {
+  repeated RecentPunishmentResponse punishments = 1;
+}

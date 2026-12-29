@@ -15,6 +15,7 @@ import gg.modl.backend.ai.model.AiOutcome;
 import gg.modl.backend.ai.model.AiRequestShape;
 import gg.modl.backend.ai.model.AiRequestShape.OutputMode;
 import gg.modl.backend.ai.model.AiRequestShape.TokenField;
+import gg.modl.backend.ai.model.AiTokenUsage;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -48,6 +49,31 @@ class AnthropicMessagesClientTest {
     }
 
     @Test
+    void theReportedUsageTravelsWithTheAnswer() throws Exception {
+        try (LocalAiServer server = LocalAiServer.start()) {
+            server.json(MESSAGES, 200, "{\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"{}\"}],"
+                + "\"usage\":{\"input_tokens\":90,\"output_tokens\":21}}");
+
+            AiOutcome outcome = client.complete(connection("anthropic", server, KEY, "claude-x"), REQUEST,
+                new AiRequestShape(OutputMode.SCHEMA, TokenField.MAX_TOKENS, true), deadline());
+
+            assertThat(((AiOutcome.Completed) outcome).usage()).isEqualTo(new AiTokenUsage(90, 21));
+        }
+    }
+
+    @Test
+    void anAnswerWithoutUsageCarriesNone() throws Exception {
+        try (LocalAiServer server = LocalAiServer.start()) {
+            server.json(MESSAGES, 200, answer("end_turn"));
+
+            AiOutcome outcome = client.complete(connection("anthropic", server, KEY, "claude-x"), REQUEST,
+                new AiRequestShape(OutputMode.SCHEMA, TokenField.MAX_TOKENS, true), deadline());
+
+            assertThat(((AiOutcome.Completed) outcome).usage()).isNull();
+        }
+    }
+
+    @Test
     void promptOnlyWithoutAHintOmitsTheOutputConfig() throws Exception {
         try (LocalAiServer server = LocalAiServer.start()) {
             server.json(MESSAGES, 200, answer("end_turn"));
@@ -60,9 +86,9 @@ class AnthropicMessagesClientTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"max_tokens, TRUNCATED", "model_context_window_exceeded, TRUNCATED", "refusal, REFUSED", "pause_turn, INVALID_RESPONSE",
-        "tool_use, INVALID_RESPONSE"})
-    void stopReasonsAreReadBeforeContent(String stopReason, AiFailureKind kind) throws Exception {
+    @CsvSource({"max_tokens, TRUNCATED, false", "model_context_window_exceeded, TRUNCATED, false", "refusal, REFUSED, false",
+        "pause_turn, INVALID_RESPONSE, false", "tool_use, INVALID_RESPONSE, false", "schema_enforcement_failed, INVALID_RESPONSE, true"})
+    void stopReasonsAreReadBeforeContent(String stopReason, AiFailureKind kind, boolean retryable) throws Exception {
         try (LocalAiServer server = LocalAiServer.start()) {
             server.json(MESSAGES, 200, answer(stopReason));
 
@@ -70,6 +96,7 @@ class AnthropicMessagesClientTest {
                 new AiRequestShape(OutputMode.SCHEMA, TokenField.MAX_TOKENS, false), deadline());
 
             assertThat(((AiOutcome.Failed) outcome).failure().kind()).isEqualTo(kind);
+            assertThat(((AiOutcome.Failed) outcome).failure().retryable()).isEqualTo(retryable);
         }
     }
 

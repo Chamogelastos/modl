@@ -11,6 +11,7 @@ import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.config.ConfigManager.StandingGuiConfig;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.support.FakeModlHttpClient;
 import gg.modl.minecraft.core.support.FakePlatform;
 import gg.modl.minecraft.core.support.TestPluginServices;
@@ -47,7 +48,7 @@ class StandingMenuTest {
     void installServices() {
         locale = new LocaleManager();
         locale.setConfigValues(Collections.singletonMap("default_reason", DEFAULT_REASON));
-        TestPluginServices.install(new Cache(new CachedProfileRegistry()), locale);
+        TestPluginServices.install(new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled())), locale);
     }
 
     @Test
@@ -87,13 +88,13 @@ class StandingMenuTest {
 
     @Test
     void theIssuedReasonIsShownToStaff() {
-        assertEquals(ISSUED_REASON, locale.reasonOrDefault(staffPunishment(ISSUED_REASON).getIssuedReason()));
+        assertEquals(ISSUED_REASON, locale.renderedReason(staffPunishment(ISSUED_REASON).getIssuedReason()).plainText());
     }
 
     @Test
     void staffSeeTheDefaultReasonWhenNoneOrABlankOneWasGiven() {
-        assertEquals(DEFAULT_REASON, locale.reasonOrDefault(staffPunishment(null).getIssuedReason()));
-        assertEquals(DEFAULT_REASON, locale.reasonOrDefault(staffPunishment("  ").getIssuedReason()));
+        assertEquals(DEFAULT_REASON, locale.renderedReason(staffPunishment(null).getIssuedReason()).plainText());
+        assertEquals(DEFAULT_REASON, locale.renderedReason(staffPunishment("  ").getIssuedReason()).plainText());
     }
 
     @Test
@@ -104,7 +105,7 @@ class StandingMenuTest {
     @Test
     void anUnknownOrMissingLevelShowsNoDescriptionAndReportsNothing() {
         List<String> reported = new ArrayList<>();
-        locale.setMissingKeyReporter(reported::add);
+        locale = new LocaleManager("en_US", null, reported::add);
 
         assertTrue(statusItem(null).lore().isEmpty());
         assertTrue(statusItem("Bogus").lore().isEmpty());

@@ -1,7 +1,6 @@
 package gg.modl.minecraft.core.cache;
 
-import gg.modl.minecraft.api.http.response.PunishmentTypesResponse;
-import gg.modl.minecraft.api.http.response.SyncResponse;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -12,7 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,12 +20,12 @@ class CacheTest {
 
     @Test
     void cachedStaffPermissionsAreNotChangedBySourceListMutation() {
-        Cache cache = new Cache(new CachedProfileRegistry());
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         UUID playerUuid = UUID.randomUUID();
         List<String> permissions = new ArrayList<>();
         permissions.add("modl.reports");
 
-        cache.cacheStaffPermissions(playerUuid, "staff", "staff-id", "Moderator", permissions);
+        cache.cacheStaffPermissions(playerUuid, "staff", "staff-id", "Moderator", null, permissions);
         permissions.clear();
 
         assertTrue(cache.hasPermission(playerUuid, "modl.reports"));
@@ -34,12 +33,12 @@ class CacheTest {
 
     @Test
     void returnedPermissionListCannotMutateCache() throws Exception {
-        Cache cache = new Cache(new CachedProfileRegistry());
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         UUID playerUuid = UUID.randomUUID();
         List<String> sourcePermissions = new ArrayList<>();
         sourcePermissions.add("modl.reports");
 
-        cache.cacheStaffPermissions(playerUuid, "staff", "staff-id", "Moderator", sourcePermissions);
+        cache.cacheStaffPermissions(playerUuid, "staff", "staff-id", "Moderator", null, sourcePermissions);
 
         List<String> cachedPermissions = reflectCachedPermissions(cache, playerUuid);
 
@@ -49,68 +48,44 @@ class CacheTest {
     }
 
     @Test
-    void theStaffRoleComesFromThePermissionFeedFirst() {
-        CachedProfileRegistry registry = new CachedProfileRegistry();
-        Cache cache = new Cache(registry);
+    void whatIsKnownAboutAStaffMemberComesFromThePermissionFeed() {
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         UUID playerUuid = UUID.randomUUID();
-        registry.createProfile(playerUuid, PlayerConnection.of(new Object())).setStaffMember(activeStaff(playerUuid, "Helper"));
 
-        cache.cacheStaffPermissions(playerUuid, "mod", "staff-id", "Moderator", Collections.<String>emptyList());
+        cache.cacheStaffPermissions(playerUuid, "mod", "staff-id", "Moderator", null, Collections.singletonList("ticket.view.all"));
 
+        assertTrue(cache.isStaffMemberByPermissions(playerUuid));
         assertEquals("Moderator", cache.getStaffRole(playerUuid));
+        assertEquals("mod", cache.getStaffDisplayName(playerUuid));
+        assertEquals("staff-id", cache.getStaffId(playerUuid));
     }
 
     @Test
-    void theStaffRoleFallsBackToTheSyncedProfile() {
-        CachedProfileRegistry registry = new CachedProfileRegistry();
+    void aStaffMemberWhoLeftTheFeedIsNoLongerStaff() {
+        CachedProfileRegistry registry = new CachedProfileRegistry(MuteLedgers.unscheduled());
         Cache cache = new Cache(registry);
         UUID playerUuid = UUID.randomUUID();
-        registry.createProfile(playerUuid, PlayerConnection.of(new Object())).setStaffMember(activeStaff(playerUuid, "Event Team"));
+        registry.createProfile(playerUuid, PlayerConnection.of(new Object()));
+        cache.cacheStaffPermissions(playerUuid, "mod", "staff-id", "Moderator", null, Collections.singletonList("ticket.view.all"));
 
-        assertEquals("Event Team", cache.getStaffRole(playerUuid));
+        cache.retainStaff(Collections.<UUID>emptySet());
+
+        assertFalse(cache.isStaffMemberByPermissions(playerUuid));
+        assertFalse(cache.hasPermission(playerUuid, "ticket.view.all"));
+        assertNull(cache.getStaffDisplayName(playerUuid));
+        assertNull(cache.getStaffId(playerUuid));
     }
 
     @Test
     void aMissingOrBlankStaffRoleIsUnknown() {
-        Cache cache = new Cache(new CachedProfileRegistry());
+        Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
         UUID playerUuid = UUID.randomUUID();
 
         assertNull(cache.getStaffRole(playerUuid));
 
-        cache.cacheStaffPermissions(playerUuid, "staff", "staff-id", "", Collections.<String>emptyList());
+        cache.cacheStaffPermissions(playerUuid, "staff", "staff-id", "", null, Collections.<String>emptyList());
 
         assertNull(cache.getStaffRole(playerUuid));
-    }
-
-    private static SyncResponse.ActiveStaffMember activeStaff(UUID playerUuid, String role) {
-        return new SyncResponse.ActiveStaffMember(playerUuid.toString(), "Staff", "staff", role, "staff-id",
-                Collections.<String>emptyList(), true);
-    }
-
-    @Test
-    void replacedPunishmentTypesAreAnUnmodifiableCopyUntilCleared() {
-        Cache cache = new Cache(new CachedProfileRegistry());
-        List<PunishmentTypesResponse.PunishmentTypeData> source = new ArrayList<>();
-        source.add(type("Chat Abuse", 12));
-
-        cache.replacePunishmentTypes(source);
-        source.clear();
-
-        List<PunishmentTypesResponse.PunishmentTypeData> cached = cache.getPunishmentTypes();
-        assertNotNull(cached);
-        assertEquals(1, cached.size());
-        assertThrows(UnsupportedOperationException.class, cached::clear);
-
-        cache.replacePunishmentTypes(Collections.singletonList(type("Cheating", 13)));
-        assertEquals("Cheating", cache.getPunishmentTypes().get(0).getName());
-
-        cache.clearPunishmentTypes();
-        assertNull(cache.getPunishmentTypes());
-    }
-
-    private static PunishmentTypesResponse.PunishmentTypeData type(String name, int ordinal) {
-        return new PunishmentTypesResponse.PunishmentTypeData(name, "GAMEPLAY", "", "", null, null, null, null, null,
-                null, null, null, ordinal, ordinal, true);
     }
 
     @SuppressWarnings("unchecked")

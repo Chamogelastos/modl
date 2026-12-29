@@ -1,5 +1,7 @@
 package gg.modl.backend.player.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 import java.util.List;
@@ -12,21 +14,28 @@ public record PunishmentView(
     @Nullable Instant started,
     int typeOrdinal,
     String type,
-    List<Map<String, Object>> modifications,
-    List<Map<String, Object>> notes,
-    List<Map<String, Object>> evidence,
+    List<PunishmentModificationView> modifications,
+    List<PunishmentNoteView> notes,
+    List<PunishmentEvidenceView> evidence,
     List<String> attachedTicketIds,
-    Map<String, Object> data,
+    @JsonIgnore Map<String, Object> data,
     @Nullable String playerUuid,
-    @Nullable String playerName
+    @Nullable String playerName,
+    @JsonIgnore PunishmentStanding standing,
+    @JsonIgnore AutomatedReview automatedReview
 ) {
-    public PunishmentView withPlayer(@Nullable String playerUuid, @Nullable String playerName) {
-        return new PunishmentView(id, issuerName, issued, started, typeOrdinal, type,
-            modifications, notes, evidence, attachedTicketIds, data, playerUuid, playerName);
+    @JsonProperty("data")
+    public Map<String, Object> releasedData() {
+        return standing.releasedDataOver(data);
     }
 
-    public PunishmentView withEvidence(List<Map<String, Object>> evidence) {
+    public PunishmentView withPlayer(@Nullable String playerUuid, @Nullable String playerName) {
         return new PunishmentView(id, issuerName, issued, started, typeOrdinal, type,
-            modifications, notes, evidence, attachedTicketIds, data, playerUuid, playerName);
+            modifications, notes, evidence, attachedTicketIds, data, playerUuid, playerName, standing, automatedReview);
+    }
+
+    public PunishmentView withEvidence(List<PunishmentEvidenceView> evidence) {
+        return new PunishmentView(id, issuerName, issued, started, typeOrdinal, type,
+            modifications, notes, evidence, attachedTicketIds, data, playerUuid, playerName, standing, automatedReview);
     }
 }

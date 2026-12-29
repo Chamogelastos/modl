@@ -1,40 +1,46 @@
 package gg.modl.minecraft.core.impl.menus;
 
-import gg.modl.minecraft.core.impl.menus.util.MenuAsync;
+import gg.modl.minecraft.core.impl.menus.base.TitledMenu;
+import gg.modl.minecraft.core.impl.menus.util.CirrusText;
 import gg.modl.minecraft.core.PluginServices;
 import dev.simplix.cirrus.actionhandler.ActionHandlers;
 import dev.simplix.cirrus.item.CirrusItem;
 import dev.simplix.cirrus.item.CirrusItemType;
 import dev.simplix.cirrus.menu.CirrusInventoryType;
-import dev.simplix.cirrus.menus.SimpleMenu;
+import dev.simplix.cirrus.menu.DisplayedMenu;
+import dev.simplix.cirrus.menu.Menus;
 import dev.simplix.cirrus.model.CallResult;
-import dev.simplix.cirrus.text.CirrusChatElement;
+import dev.simplix.cirrus.player.CirrusPlayerWrapper;
 import gg.modl.minecraft.api.AbstractPlayer;
 import gg.modl.minecraft.api.http.ModlHttpClient;
-import gg.modl.minecraft.api.http.PanelUnavailableException;
-import gg.modl.minecraft.api.http.request.CreateTicketRequest;
-import gg.modl.minecraft.api.http.response.CreateTicketResponse;
 import gg.modl.minecraft.core.Platform;
-import gg.modl.minecraft.core.cache.CachedProfile.CooldownReservation;
+import gg.modl.minecraft.core.cache.CooldownReservation;
 import gg.modl.minecraft.core.config.ReportGuiConfig;
+import gg.modl.minecraft.core.evidence.EvidenceCaptureCoordinator;
+import gg.modl.minecraft.core.evidence.ReportVoice;
 import gg.modl.minecraft.core.impl.menus.util.MenuItems;
 import gg.modl.minecraft.core.impl.menus.util.ReportRenderUtil;
 import gg.modl.minecraft.core.locale.LocaleManager;
 import gg.modl.minecraft.core.service.ChatMessageCache;
 import gg.modl.minecraft.core.service.ReplayService;
 import gg.modl.minecraft.core.service.ReportTicket;
-import gg.modl.minecraft.core.service.TicketKind;
 import gg.modl.minecraft.core.service.TicketService;
-import gg.modl.minecraft.core.util.ApiFailures;
+import gg.modl.minecraft.core.text.ChatText;
+import gg.modl.minecraft.core.util.Futures;
+import gg.modl.minecraft.core.voice.capture.VoiceClipOutcome;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import static gg.modl.minecraft.core.util.Java8Collections.mapOf;
 
-public class ReportConfirmMenu extends SimpleMenu {
+public class ReportConfirmMenu extends TitledMenu {
+    static final int REPLAY_SLOT = 3;
+    static final int VOICE_SLOT = 5;
+
     private final AbstractPlayer reporter, target;
     private final ModlHttpClient httpClient;
     private final LocaleManager locale;
@@ -57,22 +63,23 @@ public class ReportConfirmMenu extends SimpleMenu {
         this.chatMessageCache = chatMessageCache;
         this.reportData = reportData;
 
-        title(locale.getMessage("messages.report_gui_title", mapOf("player", target.getUsername())));
+        title(locale.text("messages.report_gui_title", mapOf("player", target.getUsername())));
         type(CirrusInventoryType.GENERIC_9X3);
         buildMenu();
     }
 
     private void buildMenu() {
-        List<String> confirmLore = new ArrayList<>();
-        confirmLore.add(locale.getMessageWithRawValues("messages.report_summary_reason", mapOf("reason", String.valueOf(reportData.getReason()))));
+        List<ChatText> confirmLore = new ArrayList<>();
+        confirmLore.add(locale.text("messages.report_summary_reason", mapOf("reason", String.valueOf(reportData.getReason()))));
         if (reportData.getDetails() != null)
-            confirmLore.add(locale.getMessageWithRawValues("messages.report_summary_details", mapOf("details", reportData.getDetails())));
-        if (reportData.getChatLog() != null) confirmLore.add(locale.getMessage("messages.report_summary_chat_log"));
-        if (reportData.isAttachReplay()) confirmLore.add(locale.getMessage("messages.report_summary_replay"));
+            confirmLore.add(locale.text("messages.report_summary_details", mapOf("details", reportData.getDetails())));
+        if (reportData.getChatLog() != null) confirmLore.add(locale.text("messages.report_summary_chat_log"));
+        if (reportData.isAttachReplay()) confirmLore.add(locale.text("messages.report_summary_replay"));
+        if (reportData.isAttachVoice()) confirmLore.add(locale.text("messages.report_summary_voice"));
 
         set(CirrusItem.of(
                 CirrusItemType.of("minecraft:lime_terracotta"),
-                CirrusChatElement.ofLegacyText(locale.getMessage("messages.report_confirm")),
+                CirrusText.element(locale.text("messages.report_confirm")),
                 MenuItems.lore(confirmLore)
         ).slot(11).actionHandler("confirm"));
 
@@ -81,23 +88,59 @@ public class ReportConfirmMenu extends SimpleMenu {
 
         set(CirrusItem.of(
                 CirrusItemType.of("minecraft:red_terracotta"),
-                CirrusChatElement.ofLegacyText(locale.getMessage("messages.report_cancel")),
-                MenuItems.lore(locale.getMessageList("messages.report_cancel_lore"))
+                CirrusText.element(locale.text("messages.report_cancel")),
+                MenuItems.lore(locale.textLines("messages.report_cancel_lore"))
         ).slot(15).actionHandler("cancel"));
 
         if (reportData.isReplayCapture()) {
             boolean replayOn = reportData.isAttachReplay();
-            List<String> replayLore = ReportRenderUtil.replayToggleLore(locale, replayOn);
+            List<ChatText> replayLore = ReportRenderUtil.replayToggleLore(locale, replayOn);
             CirrusItem replayItem = CirrusItem.of(
                     CirrusItemType.of("minecraft:ender_eye"),
-                    CirrusChatElement.ofLegacyText(locale.getMessage("messages.report_attach_replay")),
+                    CirrusText.element(locale.text("messages.report_attach_replay")),
                     MenuItems.lore(replayLore)
-            ).slot(4).actionHandler("toggleReplay");
+            ).slot(REPLAY_SLOT).actionHandler("toggleReplay");
             if (replayOn) replayItem.glow();
             set(replayItem);
         }
+        if (reportData.isVoiceCapture()) {
+            boolean voiceOn = reportData.isAttachVoice();
+            CirrusItem voiceItem = CirrusItem.of(
+                    CirrusItemType.of("minecraft:note_block"),
+                    CirrusText.element(locale.text("messages.report_attach_voice")),
+                    MenuItems.lore(ReportRenderUtil.voiceToggleLore(locale, voiceOn))
+            ).slot(VOICE_SLOT).actionHandler("toggleVoice");
+            if (voiceOn) voiceItem.glow();
+            set(voiceItem);
+        }
 
         set(MenuItems.backButton().slot(22));
+    }
+
+    @Override
+    public DisplayedMenu display(CirrusPlayerWrapper player) {
+        DisplayedMenu displayed = super.display(player);
+        showWhenOffered(displayed, reportData.getReplayOffer(), REPLAY_SLOT);
+        showWhenOffered(displayed, reportData.getVoiceOffer(), VOICE_SLOT);
+        return displayed;
+    }
+
+    private void showWhenOffered(DisplayedMenu displayed, CompletableFuture<Boolean> offer, int toggleSlot) {
+        if (get(toggleSlot) != null) return;
+        Futures.whenSucceeded(offer, offered -> {
+            if (Boolean.TRUE.equals(offered)) platform.runOnMainThread(() -> rebuildIfShowing(displayed, toggleSlot));
+        }, platform.getLogger());
+    }
+
+    private void rebuildIfShowing(DisplayedMenu displayed, int toggleSlot) {
+        if (get(toggleSlot) != null || displayed.closed().get()
+                || Menus.of(reporter.getUuid()).orElse(null) != displayed) return;
+        rebuild(displayed);
+    }
+
+    private void rebuild(DisplayedMenu displayed) {
+        buildMenu();
+        displayed.update();
     }
 
     @Override
@@ -115,7 +158,13 @@ public class ReportConfirmMenu extends SimpleMenu {
 
         registerActionHandler("toggleReplay", click -> {
             reportData.setAttachReplay(!reportData.isAttachReplay());
-            buildMenu();
+            rebuild(click.clickedMenu());
+            return CallResult.DENY_GRABBING;
+        });
+
+        registerActionHandler("toggleVoice", click -> {
+            reportData.setAttachVoice(!reportData.isAttachVoice());
+            rebuild(click.clickedMenu());
             return CallResult.DENY_GRABBING;
         });
 
@@ -130,6 +179,11 @@ public class ReportConfirmMenu extends SimpleMenu {
     }
 
     private void submitReport() {
+        TicketService tickets = PluginServices.ticket();
+        if (tickets == null) {
+            sendMessage(locale.text("api_errors.startup_failed"));
+            return;
+        }
         ReportTicket ticket = ReportTicket.builder()
                 .reporter(reporter)
                 .target(target)
@@ -139,56 +193,31 @@ public class ReportConfirmMenu extends SimpleMenu {
                 .chatLog(reportData.getChatLog())
                 .createdServer(platform.getPlayerServer(reporter.getUuid()))
                 .build();
-        TicketKind kind = ticket.kind();
-
-        TicketService tickets = PluginServices.ticket();
-        CooldownReservation reservation = tickets != null
-                ? tickets.reserve(reporter.getUuid(), this::sendMessage, kind)
-                : CooldownReservation.untracked();
+        CooldownReservation reservation = tickets.startReport(reporter.getUuid(), this::sendMessage, ticket);
         if (reservation == null) return;
 
-        sendMessage(locale.getMessage("messages.submitting", mapOf("type", kind.inlineName(locale))));
-
-        CompletableFuture<@Nullable String> replayFuture;
-        ReplayService replayService = PluginServices.replay();
-        if (reportData.isAttachReplay() && replayService != null && replayService.shouldAttemptCapture(target.getUuid())) {
-            replayFuture = replayService.captureReplay(target.getUuid(), target.getUsername());
-        } else {
-            replayFuture = CompletableFuture.completedFuture(null);
-        }
-
-        MenuAsync.consume(platform, reporter.getUuid(), replayFuture.exceptionally(replayFailure -> null), replayUrl -> {
-            CreateTicketRequest request = ticket.withReplayUrl(replayUrl).toRequest();
-
-            CompletableFuture<CreateTicketResponse> future = httpClient.createTicket(request);
-
-            future.thenAccept(response -> {
-                String ticketId = response.getTicketId();
-                if (response.isSuccess() && ticketId != null) {
-                    sendMessage(locale.getMessage("messages.success", mapOf("type", kind.displayName(locale))));
-                    sendMessage(locale.getMessage("messages.ticket_id", mapOf("ticketId", ticketId)));
-
-                    if (tickets != null) tickets.sendTicketLink(reporter.getUuid(),
-                            locale.getMessage("messages.view_ticket_label"), ticketId, response.getPublicUrl());
-                } else {
-                    reservation.release();
-                    sendMessage(locale.getMessage("messages.failed_submit",
-                            mapOf("type", kind.inlineName(locale), "error", locale.sanitizeErrorMessage(response.getMessage()))));
-                }
-            }).exceptionally(throwable -> {
-                reservation.release();
-                if (throwable.getCause() instanceof PanelUnavailableException) {
-                    sendMessage(ApiFailures.unavailable(locale, (PanelUnavailableException) throwable.getCause()));
-                } else {
-                    sendMessage(locale.getMessage("messages.failed_submit",
-                            mapOf("type", kind.inlineName(locale), "error", locale.sanitizeErrorMessage(throwable.getMessage()))));
-                }
-                return null;
-            });
-        });
+        PluginServices services = PluginServices.get();
+        EvidenceCaptureCoordinator.Gathering evidence =
+                services.getEvidenceCaptures().gather(captureReplay(), captureVoice(services));
+        tickets.submitReport(reporter.getUuid(), this::sendMessage, ticket, reservation, evidence.ready(),
+                evidence::ticketCreated);
     }
 
-    private void sendMessage(String message) {
+    private CompletableFuture<@Nullable String> captureReplay() {
+        ReplayService replays = PluginServices.replay();
+        if (!reportData.isReplayCapture() || !reportData.isAttachReplay()
+                || replays == null || !replays.shouldAttemptCapture(target.getUuid())) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return replays.captureReplay(target.getUuid(), target.getUsername());
+    }
+
+    private List<CompletableFuture<VoiceClipOutcome>> captureVoice(PluginServices services) {
+        if (!reportData.isVoiceCapture() || !reportData.isAttachVoice()) return Collections.emptyList();
+        return ReportVoice.capture(services, reporter.getUuid(), target.getUuid(), target.getUsername(), platform.getLogger());
+    }
+
+    private void sendMessage(ChatText message) {
         platform.sendMessage(reporter.getUuid(), message);
     }
 }

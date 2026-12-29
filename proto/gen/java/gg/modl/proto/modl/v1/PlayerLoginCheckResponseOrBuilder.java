@@ -57,4 +57,15 @@ public interface PlayerLoginCheckResponseOrBuilder extends
    */
   gg.modl.proto.modl.v1.PendingStatWipeOrBuilder getPendingStatWipesOrBuilder(
       int index);
+
+  /**
+   * <code>optional int64 first_seen_at = 4 [json_name = "firstSeenAt"];</code>
+   * @return Whether the firstSeenAt field is set.
+   */
+  boolean hasFirstSeenAt();
+  /**
+   * <code>optional int64 first_seen_at = 4 [json_name = "firstSeenAt"];</code>
+   * @return The firstSeenAt.
+   */
+  long getFirstSeenAt();
 }

@@ -17,17 +17,18 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PunishTypeLoreTest {
+    private static final String CLICK_HINT = "{click-hint}";
     private final LocaleManager locale = new LocaleManager();
 
     @Test
     void aSingleSeverityTypeIsIssuedOnClick() {
-        assertEquals(locale.getMessage("menus.punish.click_to_issue"), PunishTypeLore.clickHint(type(true, null, null), locale));
+        assertEquals(locale.text("menus.punish.click_to_issue").legacyText(), PunishTypeLore.clickHint(type(true, null, null), locale).legacyText());
     }
 
     @Test
     void aTypeWithSeveritiesAsksForTheSeverity() {
-        assertEquals(locale.getMessage("menus.punish.click_to_select_severity"),
-                PunishTypeLore.clickHint(type(false, null, null), locale));
+        assertEquals(locale.text("menus.punish.click_to_select_severity").legacyText(),
+                PunishTypeLore.clickHint(type(false, null, null), locale).legacyText());
     }
 
     @Test
@@ -46,18 +47,18 @@ class PunishTypeLoreTest {
             if (!(description instanceof List)) continue;
             List<?> lines = (List<?>) description;
             described++;
-            assertEquals(PunishTypeLore.CLICK_HINT, lines.get(lines.size() - 1));
-            assertEquals(1, Collections.frequency(lines, PunishTypeLore.CLICK_HINT));
+            assertEquals(CLICK_HINT, lines.get(lines.size() - 1));
+            assertEquals(1, Collections.frequency(lines, CLICK_HINT));
         }
         assertTrue(described > 0);
     }
 
     @Test
     void offenderLevelLinesComeFromTheLocale() {
-        assertEquals(locale.getMessage("menus.punish.social_offender_level", mapOf("status", "Low")),
-                PunishTypeLore.socialStatusLine("Low", locale));
-        assertEquals(locale.getMessage("menus.punish.gameplay_offender_level", mapOf("status", "Habitual")),
-                PunishTypeLore.gameplayStatusLine("Habitual", locale));
+        assertEquals(locale.text("menus.punish.social_offender_level", mapOf("status", "Low")).legacyText(),
+                PunishTypeLore.socialStatusLine("Low", locale).legacyText());
+        assertEquals(locale.text("menus.punish.gameplay_offender_level", mapOf("status", "Habitual")).legacyText(),
+                PunishTypeLore.gameplayStatusLine("Habitual", locale).legacyText());
     }
 
     private static Map<String, Object> packagedPunishGui() throws IOException {
@@ -69,6 +70,6 @@ class PunishTypeLoreTest {
 
     private static PunishmentTypeData type(Boolean singleSeverity, Boolean untilUsernameChange, Boolean untilSkinChange) {
         return new PunishmentTypeData("Type", "GAMEPLAY", "", "", null, null, null, null, null,
-                singleSeverity, untilSkinChange, untilUsernameChange, 1, 12, true);
+                singleSeverity, untilSkinChange, untilUsernameChange, 1, 12, true, null);
     }
 }

@@ -1,9 +1,15 @@
 package gg.modl.minecraft.core.impl.http;
 
+import gg.modl.minecraft.core.chat.live.LiveModerationClient;
+import gg.modl.proto.modl.v1.LiveRuleSet;
+import gg.modl.proto.modl.v1.WatchPlayerRequest;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.Parser;
+import gg.modl.minecraft.api.MediaKind;
 import gg.modl.minecraft.api.http.ModlHttpClient;
+import gg.modl.minecraft.api.http.response.VoiceExemptionStatus;
+import gg.modl.minecraft.core.util.Uuids;
 import gg.modl.minecraft.api.http.request.ActionIssuer;
 import gg.modl.minecraft.api.http.request.AddPunishmentEvidenceRequest;
 import gg.modl.minecraft.api.http.request.AddPunishmentNoteRequest;
@@ -13,6 +19,7 @@ import gg.modl.minecraft.api.http.request.ClaimTicketRequest;
 import gg.modl.minecraft.api.http.request.CommandLogBatchRequest;
 import gg.modl.minecraft.api.http.request.CreatePlayerNoteRequest;
 import gg.modl.minecraft.api.http.request.CreateTicketRequest;
+import gg.modl.minecraft.api.http.request.DisruptiveMicrophone;
 import gg.modl.minecraft.api.http.request.EndImportJobRequest;
 import gg.modl.minecraft.api.http.request.ExportProgressRequest;
 import gg.modl.minecraft.api.http.request.ModifyPunishmentTicketsRequest;
@@ -33,11 +40,11 @@ import gg.modl.minecraft.api.http.request.RolePermissionChange;
 import gg.modl.minecraft.api.http.request.StatWipeAcknowledgeRequest;
 import gg.modl.minecraft.api.http.request.SyncRequest;
 import gg.modl.minecraft.api.http.request.TogglePunishmentOptionRequest;
+import gg.modl.minecraft.api.http.request.VoiceSegmentData;
 import gg.modl.minecraft.api.http.response.ChatLogsResponse;
 import gg.modl.minecraft.api.http.response.ClaimTicketResponse;
 import gg.modl.minecraft.api.http.response.CommandLogsResponse;
 import gg.modl.minecraft.api.http.response.CreateTicketResponse;
-import gg.modl.minecraft.api.http.response.DashboardStatsResponse;
 import gg.modl.minecraft.api.http.response.EvidenceUploadTokenResponse;
 import gg.modl.minecraft.api.http.response.ImportJobResponse;
 import gg.modl.minecraft.api.http.response.ImportStatusResponse;
@@ -53,7 +60,6 @@ import gg.modl.minecraft.api.http.response.PlayerGetResponse;
 import gg.modl.minecraft.api.http.response.PlayerJoinResponse;
 import gg.modl.minecraft.api.http.response.PlayerLookupResponse;
 import gg.modl.minecraft.api.http.response.PlayerNameResponse;
-import gg.modl.minecraft.api.http.response.PlayerNoteCreateResponse;
 import gg.modl.minecraft.api.http.response.PlayerProfileResponse;
 import gg.modl.minecraft.api.http.response.PlayerStandingResponse;
 import gg.modl.minecraft.api.http.response.PunishmentCreateResponse;
@@ -70,6 +76,7 @@ import gg.modl.minecraft.api.http.response.StatusReportResponse;
 import gg.modl.minecraft.api.http.response.SyncResponse;
 import gg.modl.minecraft.api.http.response.TicketsResponse;
 import gg.modl.minecraft.core.connection.BackendConnections;
+import gg.modl.minecraft.core.impl.http.proto.LiveVoiceProtoMapper;
 import gg.modl.minecraft.core.impl.http.proto.PlayerProtoMapper;
 import gg.modl.minecraft.core.impl.http.proto.PunishmentProtoMapper;
 import gg.modl.minecraft.core.impl.http.proto.StaffRoleProtoMapper;
@@ -78,23 +85,29 @@ import gg.modl.minecraft.core.impl.http.proto.SyncProtoMapper;
 import gg.modl.minecraft.core.impl.http.proto.TicketProtoMapper;
 import gg.modl.minecraft.core.player.OnlinePlayerPages;
 import gg.modl.proto.modl.v1.ApiError;
+import gg.modl.proto.modl.v1.VoiceExemptionAnswer;
+import gg.modl.proto.modl.v1.VoiceExemptionQuery;
+import gg.modl.proto.modl.v1.VoiceStaffCaptureRequest;
 import gg.modl.proto.modl.v1.PlayerLoginCheckResponse;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 
-public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements ModlHttpClient {
+public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements ModlHttpClient, LiveModerationClient {
     public static final String BASE_PATH = "/v3";
     private static final String HEADER_ACCEPT = "Accept", CONTENT_TYPE_PROTOBUF = "application/x-protobuf";
 
-    private final LegacyJsonRoutes legacyClient;
+    private final JsonRoutes jsonRoutes;
 
     public ModlHttpClientV3Impl(BackendConnections connections, boolean debugMode) {
         this(connections, debugMode, System::nanoTime);
@@ -102,13 +115,19 @@ public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements M
 
     ModlHttpClientV3Impl(BackendConnections connections, boolean debugMode, LongSupplier loginClock) {
         super(connections, BASE_PATH, debugMode, "V3", "modl-http-v3-", loginClock);
-        this.legacyClient = new LegacyJsonRoutes(connections, debugMode);
+        this.jsonRoutes = new JsonRoutes(connections, debugMode);
     }
 
     @Override
-    public void shutdown() {
-        legacyClient.shutdown();
-        super.shutdown();
+    void stopAccepting() {
+        jsonRoutes.stopAccepting();
+        super.stopAccepting();
+    }
+
+    @Override
+    void awaitStopped(long deadlineNanos) {
+        jsonRoutes.awaitStopped(deadlineNanos);
+        super.awaitStopped(deadlineNanos);
     }
 
     @Override
@@ -148,7 +167,7 @@ public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements M
 
     @Override
     public CompletableFuture<PlayerStandingResponse> getPlayerStanding(UUID uuid) {
-        return legacyClient.getPlayerStanding(uuid);
+        return jsonRoutes.getPlayerStanding(uuid);
     }
 
     @Override
@@ -181,19 +200,6 @@ public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements M
     public CompletableFuture<Void> createPlayerNote(CreatePlayerNoteRequest request) {
         return postVoid("/minecraft/players/" + RequestPaths.segment(request.getTargetUuid()) + "/notes",
             PlayerProtoMapper.toProto(request).toByteArray());
-    }
-
-    @Override
-    public CompletableFuture<PlayerNoteCreateResponse> createPlayerNoteWithResponse(CreatePlayerNoteRequest request) {
-        return post("/minecraft/players/" + RequestPaths.segment(request.getTargetUuid()) + "/notes",
-            PlayerProtoMapper.toProto(request).toByteArray(),
-            gg.modl.proto.modl.v1.PlayerNoteCreateResponse.parser(), PlayerProtoMapper::toPlayerNoteCreateResponse);
-    }
-
-    @Override
-    public CompletableFuture<LinkedAccountsResponse> getLinkedAccounts(UUID uuid) {
-        return get("/minecraft/players/" + uuid + "/linked-accounts",
-            gg.modl.proto.modl.v1.LinkedAccountsResponse.parser(), PlayerProtoMapper::toLinkedAccountsResponse);
     }
 
     @Override
@@ -342,16 +348,16 @@ public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements M
     }
 
     @Override
-    public CompletableFuture<TicketsResponse> getTickets(@Nullable String status, @Nullable String type) {
-        StringBuilder endpoint = new StringBuilder("/minecraft/tickets");
-        boolean hasParam = false;
-        if (status != null && !status.isEmpty() && !status.equals("all")) {
-            endpoint.append("?status=").append(RequestPaths.query(status));
-            hasParam = true;
-        }
-        if (type != null && !type.isEmpty()) endpoint.append(hasParam ? "&" : "?").append("type=").append(RequestPaths.query(type));
-        return get(endpoint.toString(),
+    public CompletableFuture<TicketsResponse> getTickets(@Nullable String status, @Nullable String type, int limit) {
+        return get("/minecraft/tickets" + listQuery("all".equals(status) ? null : status, type, limit),
             gg.modl.proto.modl.v1.TicketsResponse.parser(), TicketProtoMapper::toTicketsResponse);
+    }
+
+    private static String listQuery(@Nullable String status, @Nullable String type, int limit) {
+        StringBuilder query = new StringBuilder("?limit=").append(limit);
+        if (status != null && !status.isEmpty()) query.append("&status=").append(RequestPaths.query(status));
+        if (type != null && !type.isEmpty()) query.append("&type=").append(RequestPaths.query(type));
+        return query.toString();
     }
 
     @Override
@@ -368,17 +374,62 @@ public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements M
     }
 
     @Override
-    public CompletableFuture<ReportsResponse> getReports(String status) {
-        String endpoint = "/minecraft/reports";
-        if (status != null && !status.isEmpty()) endpoint += "?status=" + RequestPaths.query(status);
-        return get(endpoint, gg.modl.proto.modl.v1.ReportsResponse.parser(), PlayerProtoMapper::toReportsResponse);
+    public CompletableFuture<Void> attachEvidence(String ticketId, MediaKind kind, List<String> mediaIds) {
+        return postVoid("/minecraft/tickets/" + RequestPaths.segment(ticketId) + "/evidence",
+            TicketProtoMapper.toAttachEvidenceRequest(kind, mediaIds).toByteArray());
     }
 
     @Override
-    public CompletableFuture<ReportsResponse> getPlayerReports(UUID playerUuid, String status) {
-        String endpoint = "/minecraft/reports/player/" + playerUuid;
-        if (status != null && !status.isEmpty()) endpoint += "?status=" + RequestPaths.query(status);
-        return get(endpoint, gg.modl.proto.modl.v1.ReportsResponse.parser(), PlayerProtoMapper::toReportsResponse);
+    public CompletableFuture<VoiceExemptionStatus> voiceExemptions(Collection<UUID> players) {
+        VoiceExemptionQuery.Builder query = VoiceExemptionQuery.newBuilder();
+        for (UUID player : players) query.addPlayerUuids(player.toString());
+        return post("/minecraft/voice/exemptions", query.build().toByteArray(), VoiceExemptionAnswer.parser(),
+            ModlHttpClientV3Impl::exemptionStatus);
+    }
+
+    @Override
+    public CompletableFuture<Void> authorizeVoiceCapture(String minecraftUuid, String reason, @Nullable String ticketId,
+                                                         ActionIssuer issuer) {
+        VoiceStaffCaptureRequest.Builder body = VoiceStaffCaptureRequest.newBuilder().setReason(reason);
+        if (ticketId != null) body.setTicketId(ticketId);
+        issuer.writeTo(body::setIssuerId, body::setConsole);
+        return postVoid("/minecraft/players/" + RequestPaths.segment(minecraftUuid) + "/voice-capture", body.build().toByteArray());
+    }
+
+    @Override
+    public CompletableFuture<Void> uploadVoiceSegment(VoiceSegmentData segment) {
+        return postVoid("/minecraft/voice/segments", LiveVoiceProtoMapper.toProto(segment).toByteArray());
+    }
+
+    @Override
+    public CompletableFuture<Void> reportDisruptiveMicrophones(List<DisruptiveMicrophone> microphones) {
+        return postVoid("/minecraft/voice/activity", LiveVoiceProtoMapper.toProto(microphones).toByteArray());
+    }
+
+    private static VoiceExemptionStatus exemptionStatus(VoiceExemptionAnswer answer) {
+        return new VoiceExemptionStatus(uuidsOf(answer.getExemptUuidsList()), uuidsOf(answer.getUnplacedUuidsList()));
+    }
+
+    private static Set<UUID> uuidsOf(List<String> values) {
+        Set<UUID> uuids = new HashSet<>();
+        for (String value : values) {
+            UUID parsed = Uuids.parse(value);
+            if (parsed != null) uuids.add(parsed);
+        }
+        return uuids;
+    }
+
+    @Override
+    public CompletableFuture<ReportsResponse> getReports(String status, @Nullable String type, int limit) {
+        return get("/minecraft/reports" + listQuery(status, type, limit),
+            gg.modl.proto.modl.v1.ReportsResponse.parser(), PlayerProtoMapper::toReportsResponse);
+    }
+
+    @Override
+    public CompletableFuture<ReportsResponse> getPlayerReports(UUID playerUuid, String status, @Nullable String type,
+                                                               int limit) {
+        return get("/minecraft/reports/player/" + playerUuid + listQuery(status, type, limit),
+            gg.modl.proto.modl.v1.ReportsResponse.parser(), PlayerProtoMapper::toReportsResponse);
     }
 
     @Override
@@ -386,13 +437,6 @@ public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements M
                                                  ActionIssuer issuer) {
         return postVoid("/minecraft/reports/" + RequestPaths.segment(reportId) + "/dismiss",
             TicketProtoMapper.toDismissReportRequest(dismissedBy, reason, issuer).toByteArray());
-    }
-
-    @Override
-    public CompletableFuture<Void> resolveReport(String reportId, String resolvedBy, String resolution,
-                                                String punishmentId, ActionIssuer issuer) {
-        return postVoid("/minecraft/reports/" + RequestPaths.segment(reportId) + "/resolve",
-            TicketProtoMapper.toResolveReportRequest(resolvedBy, resolution, punishmentId, issuer).toByteArray());
     }
 
     @Override
@@ -433,19 +477,13 @@ public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements M
     }
 
     @Override
-    public CompletableFuture<DashboardStatsResponse> getDashboardStats() {
-        return get("/minecraft/dashboard/stats",
-            gg.modl.proto.modl.v1.MinecraftDashboardResponse.parser(), StaffRoleProtoMapper::toDashboardStatsResponse);
-    }
-
-    @Override
     public CompletableFuture<ImportJobResponse> startImport(StartImportJobRequest request) {
-        return legacyClient.startImport(request);
+        return jsonRoutes.startImport(request);
     }
 
     @Override
     public CompletableFuture<ImportStatusResponse> getImportStatus() {
-        return legacyClient.getImportStatus();
+        return jsonRoutes.getImportStatus();
     }
 
     @Override
@@ -456,43 +494,55 @@ public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements M
 
     @Override
     public CompletableFuture<ImportJobResponse> getImportJob(String jobId) {
-        return legacyClient.getImportJob(jobId);
+        return jsonRoutes.getImportJob(jobId);
     }
 
     @Override
     public CompletableFuture<ImportJobResponse> reportExportProgress(String jobId,
                                                                      ExportProgressRequest request) {
-        return legacyClient.reportExportProgress(jobId, request);
+        return jsonRoutes.reportExportProgress(jobId, request);
     }
 
     @Override
     public CompletableFuture<ImportJobResponse> endImport(String jobId, EndImportJobRequest request) {
-        return legacyClient.endImport(jobId, request);
+        return jsonRoutes.endImport(jobId, request);
     }
 
     @Override
     public CompletableFuture<Staff2faTokenResponse> generateStaff2faToken(String minecraftUuid, String ip) {
-        return legacyClient.generateStaff2faToken(minecraftUuid, ip);
+        return jsonRoutes.generateStaff2faToken(minecraftUuid, ip);
+    }
+
+    @Override
+    public CompletableFuture<Void> watchPlayer(String minecraftUuid, int hours, String reason, ActionIssuer issuer) {
+        WatchPlayerRequest.Builder body = WatchPlayerRequest.newBuilder().setHours(hours).setReason(reason);
+        issuer.writeTo(body::setIssuerId, body::setConsole);
+        return postVoid("/minecraft/players/" + RequestPaths.segment(minecraftUuid) + "/watch", body.build().toByteArray());
+    }
+
+    @Override
+    public CompletableFuture<LiveRuleSet> liveRules() {
+        return get("/minecraft/live-moderation/rules", LiveRuleSet.parser(), Function.identity());
     }
 
     @Override
     public CompletableFuture<PanelAccountLinkResponse> linkPanelAccount(PanelAccountLinkRequest request) {
-        return legacyClient.linkPanelAccount(request);
+        return jsonRoutes.linkPanelAccount(request);
     }
 
     @Override
     public CompletableFuture<PanelLoginLinkResponse> createPanelLoginLink(PanelLoginLinkRequest request) {
-        return legacyClient.createPanelLoginLink(request);
+        return jsonRoutes.createPanelLoginLink(request);
     }
 
     @Override
     public CompletableFuture<ChatLogsResponse> getChatLogs(String playerUuid, int limit) {
-        return legacyClient.getChatLogs(playerUuid, limit);
+        return jsonRoutes.getChatLogs(playerUuid, limit);
     }
 
     @Override
     public CompletableFuture<CommandLogsResponse> getCommandLogs(String playerUuid, int limit) {
-        return legacyClient.getCommandLogs(playerUuid, limit);
+        return jsonRoutes.getCommandLogs(playerUuid, limit);
     }
 
     private <P extends Message, R> CompletableFuture<R> get(String endpoint, Parser<P> parser, Function<P, R> mapper) {
@@ -542,7 +592,7 @@ public class ModlHttpClientV3Impl extends AbstractModlHttpTransport implements M
     }
 
     private CompletableFuture<Void> sendVoid(HttpRequest request) {
-        return execute(request, null, backgroundLane, (requestId, body) -> body).thenAccept(ignored -> { });
+        return execute(request, null, backgroundLane, NO_RESULT).thenAccept(ignored -> { });
     }
 
     private <P extends Message, R> R decodeProto(String requestId, byte[] body, Parser<P> parser, Function<P, R> mapper) {

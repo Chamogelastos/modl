@@ -10,9 +10,11 @@ public final class Permissions {
             CHAT_LOGS = "staff.chatlogs",
             COMMAND_LOGS = "staff.commandlogs",
             INTERCEPT = "staff.intercept",
+            STAFF_CHAT_TOGGLE = "staff.chat.toggle",
+            STAFF_CHAT_CLEAR = "staff.chat.clear",
+            STAFF_CHAT_SLOW = "staff.chat.slow",
             SETTINGS_VIEW = "admin.settings.view",
             SETTINGS_MODIFY = "admin.settings.modify",
-            STAFF_MANAGE = "admin.staff.manage",
             STAFF_MANAGE_MEMBERS = "admin.staff.manage.members",
             STAFF_MANAGE_ROLES = "admin.staff.manage.roles",
             PUNISHMENT_VIEW = "punishment.view",
@@ -31,10 +33,7 @@ public final class Permissions {
             PLAYER_NOTE = "player.note",
             PLAYER_WARN = "player.warn",
             TICKET_VIEW_ALL = "ticket.view.all",
-            TICKET_VIEW_ALL_NOTES = "ticket.view.all.notes",
-            TICKET_REPLY_ALL = "ticket.reply.all",
-            TICKET_REPLY_ALL_NOTES = "ticket.reply.all.notes",
             TICKET_CLOSE_ALL = "ticket.close.all",
-            TICKET_MANAGE = "ticket.manage",
-            TICKET_MANAGE_TAGS = "ticket.manage.tags";
+            VOICE_WATCH = "voice.watch",
+            VOICE_CAPTURE = "voice.capture";
 }

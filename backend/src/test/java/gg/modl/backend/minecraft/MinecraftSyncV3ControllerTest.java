@@ -1,5 +1,7 @@
 package gg.modl.backend.minecraft;
 
+import gg.modl.backend.instance.MinecraftCredential;
+import gg.modl.backend.player.data.punishment.MuteChannels;
 import gg.modl.backend.support.TestServers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,6 +14,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.google.protobuf.ByteString;
+import com.google.protobuf.UnknownFieldSet;
 import gg.modl.backend.infrastructure.exception.GlobalExceptionHandler;
 import gg.modl.backend.infrastructure.proto.ProtoBinaryHttpMessageConverter;
 import gg.modl.backend.infrastructure.proto.ProtoJsonHttpMessageConverter;
@@ -25,6 +29,7 @@ import gg.modl.backend.player.service.MinecraftSyncService;
 import gg.modl.backend.player.dto.response.SimplePunishmentView;
 import gg.modl.backend.player.dto.response.SyncDataView;
 import gg.modl.backend.player.service.SyncProtoFactory;
+import gg.modl.backend.player.dto.response.SyncInForceView;
 import gg.modl.backend.player.dto.response.SyncPunishmentEntry;
 import gg.modl.backend.player.dto.response.SyncResult;
 import gg.modl.backend.server.connection.ConnectedServerRegistry;
@@ -40,6 +45,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class MinecraftSyncV3ControllerTest {
+    private static final int REMOVED_CHAT_LOGS_FIELD = 4;
+
     private MinecraftSyncService minecraftSyncService;
     private MockMvc mockMvc;
     private Server server;
@@ -54,7 +61,8 @@ class MinecraftSyncV3ControllerTest {
             .setControllerAdvice(new GlobalExceptionHandler(new ProtobufErrorResponseWriter()), new ProtoValidationAdvice())
             .setMessageConverters(new ProtoBinaryHttpMessageConverter(), new ProtoJsonHttpMessageConverter())
             .defaultRequest(post("/")
-                .requestAttr(RequestAttribute.SERVER, server))
+                .requestAttr(RequestAttribute.SERVER, server)
+                .requestAttr(RequestAttribute.MINECRAFT_CREDENTIAL, MinecraftCredential.instanceKey()))
             .build();
     }
 
@@ -64,9 +72,7 @@ class MinecraftSyncV3ControllerTest {
             same(server),
             eq("2026-05-12T00:00:00Z"),
             any(),
-            eq("hub"),
-            any(),
-            any()
+            eq("hub")
         )).thenReturn(new SyncResult(
             "2026-05-12T00:00:01Z",
             new SyncDataView(
@@ -86,10 +92,8 @@ class MinecraftSyncV3ControllerTest {
                         0L,
                         null,
                         List.of(),
-                        false
+                        false, MuteChannels.NONE, false
                     ))),
-                List.of(),
-                List.of(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -97,7 +101,8 @@ class MinecraftSyncV3ControllerTest {
                 1_700_000_000_000L,
                 1_700_000_001_000L,
                 List.of(),
-                "https://panel.example.com"
+                "https://panel.example.com",
+                List.of(new SyncInForceView("11111111-2222-3333-4444-555555555555", "Byteful", null, List.of()))
             )
         ));
 
@@ -126,14 +131,38 @@ class MinecraftSyncV3ControllerTest {
         assertEquals(1_700_000_000_000L, response.getData().getStaffPermissionsUpdatedAt());
         assertEquals(1_700_000_001_000L, response.getData().getPunishmentTypesUpdatedAt());
         assertEquals("https://panel.example.com", response.getData().getPanelUrl());
+        assertEquals("11111111-2222-3333-4444-555555555555", response.getData().getInForce(0).getMinecraftUuid());
+        assertEquals(0, response.getData().getInForce(0).getMutesCount());
 
         verify(minecraftSyncService).sync(
             same(server),
             eq("2026-05-12T00:00:00Z"),
             any(),
-            eq("hub"),
-            any(),
-            any()
+            eq("hub")
         );
+    }
+
+    @Test
+    void v3SyncIgnoresLogsAnOlderPluginStillSends() throws Exception {
+        when(minecraftSyncService.sync(same(server), any(), any(), eq("hub"))).thenReturn(new SyncResult(
+            "2026-05-12T00:00:01Z",
+            new SyncDataView(List.of(), List.of(), List.of(), List.of(), List.of(), null, null, null,
+                "https://panel.example.com", List.of())));
+        SyncRequest request = SyncRequest.newBuilder()
+            .setServerName("hub")
+            .setUnknownFields(UnknownFieldSet.newBuilder()
+                .addField(REMOVED_CHAT_LOGS_FIELD, UnknownFieldSet.Field.newBuilder()
+                    .addLengthDelimited(ByteString.copyFromUtf8("a chat line"))
+                    .build())
+                .build())
+            .build();
+
+        mockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + "/players/sync")
+                .contentType(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
+                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
+                .content(request.toByteArray()))
+            .andExpect(status().isOk());
+
+        verify(minecraftSyncService).sync(same(server), any(), any(), eq("hub"));
     }
 }

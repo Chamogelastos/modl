@@ -65,6 +65,16 @@ class StatWipeHandlerTest {
     }
 
     @Test
+    void aServerWithoutCommandsHasNothingToWipe() {
+        StatWipeHandler handler = handler();
+
+        assertTrue(handler.execute("Steve", PLAYER, "punish01"));
+
+        assertTrue(dispatched.isEmpty());
+        assertTrue(warnings.isEmpty());
+    }
+
+    @Test
     void eachPunishmentRunsItsOwnWipe() {
         StatWipeHandler handler = handler("clearstats {player}");
 
@@ -75,11 +85,24 @@ class StatWipeHandlerTest {
     }
 
     @Test
-    void aWipeWithoutAPunishmentIdIsRefused() {
+    void aWipeWithoutAWellFormedPunishmentIdIsRefused() {
+        StatWipeHandler handler = handler("clearstats {player}");
+        StringBuilder tooLong = new StringBuilder();
+        for (int index = 0; index < 65; index++) tooLong.append('a');
+
+        for (String id : Arrays.asList("", "   ", "bad\nid", "x\u0000y", tooLong.toString())) {
+            assertFalse(handler.execute("Steve", PLAYER, id));
+        }
+        assertTrue(dispatched.isEmpty());
+        assertEquals(Collections.nCopies(5, "Refused a stat wipe with an invalid punishment id"), warnings);
+    }
+
+    @Test
+    void anImportedPunishmentIdIsWiped() {
         StatWipeHandler handler = handler("clearstats {player}");
 
-        assertFalse(handler.execute("Steve", PLAYER, ""));
-        assertTrue(dispatched.isEmpty());
+        assertTrue(handler.execute("Steve", PLAYER, "ab.cd:1"));
+        assertEquals(Collections.singletonList("clearstats Steve"), dispatched);
     }
 
     @Test
@@ -98,16 +121,16 @@ class StatWipeHandlerTest {
 
     @Test
     void theCommandsAWipeDependsOnChangeOnlyWhenTheConfiguredListChanges() {
-        ServerFeaturesConfig config = ServerFeaturesConfig.builder()
+        ServerFeaturesConfig config = ServerFeaturesConfig.packaged().toBuilder()
                 .statWipeCommands(Collections.singletonList("clearstats {player}")).build();
         StatWipeHandler handler = new StatWipeHandler(logger(), config, players());
         List<String> before = handler.commands();
 
-        config.applyReloadableSettings(ServerFeaturesConfig.builder()
+        config.applyReloadableSettings(ServerFeaturesConfig.packaged().toBuilder()
                 .statWipeCommands(new ArrayList<>(Collections.singletonList("clearstats {player}"))).build());
         assertEquals(before, handler.commands());
 
-        config.applyReloadableSettings(ServerFeaturesConfig.builder()
+        config.applyReloadableSettings(ServerFeaturesConfig.packaged().toBuilder()
                 .statWipeCommands(Collections.singletonList("eco reset {player}")).build());
         assertEquals(Collections.singletonList("clearstats {player}"), before);
         assertEquals(Collections.singletonList("eco reset {player}"), handler.commands());
@@ -115,7 +138,7 @@ class StatWipeHandlerTest {
 
     private StatWipeHandler handler(String... commands) {
         return new StatWipeHandler(logger(),
-                ServerFeaturesConfig.builder().statWipeCommands(Arrays.asList(commands)).build(), players());
+                ServerFeaturesConfig.packaged().toBuilder().statWipeCommands(Arrays.asList(commands)).build(), players());
     }
 
     private FeaturePlayerProvider players() {

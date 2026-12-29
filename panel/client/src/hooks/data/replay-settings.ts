@@ -1,31 +1,18 @@
 import { create } from '@bufbuild/protobuf';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
+import { ReplaySettingsSchema } from '@proto/modl/v1/replay_pb.ts';
 import {
   ReplaySettingsEnvelopeSchema,
-  ReplaySettingsSchema,
   UpdateReplaySettingsRequestSchema,
   type ReplaySettingsEnvelope,
-} from '@proto/modl/v1/replay_pb.ts';
-import { ApiHttpError, isConflictError } from '@/lib/http-error';
+} from '@proto/modl/v1/replay_panel_pb.ts';
 import { protoFetch, protoSend } from '@/lib/proto-fetch';
-import { toNum } from '@/lib/proto-ui';
-import type { WholeNumberRange } from '@/lib/whole-number';
-import type { SettingsWrite } from './settings';
-import { useConnectedServers } from './servers';
 import type { QueryGate } from './query-gate';
+import { useConnectedServers } from './servers';
+import { requiredSettingsData, settingsVersion } from './settings-envelope';
+import { useVersionedSettingsSave, type SettingsWrite } from './versioned-settings';
 
 const REPLAY_SETTINGS_PATH = '/v1/panel/settings/replays';
-const HTTP_FORBIDDEN = 403;
-
-export type ReplayNumberSetting = 'windowSeconds' | 'radiusBlocks' | 'memoryBudgetMb';
-
-export const REPLAY_SETTING_RANGES: Readonly<Record<ReplayNumberSetting, WholeNumberRange>> = {
-  windowSeconds: { min: 10, max: 300 },
-  radiusBlocks: { min: 16, max: 128 },
-  memoryBudgetMb: { min: 16, max: 1024 },
-};
-
-export const ANTICHEAT_NAME_MAX_LENGTH = 32;
 
 export interface ReplaySettings {
   enabled: boolean;
@@ -54,9 +41,8 @@ export interface ReplayServerStatus {
   memoryBudgetMb: number | null;
 }
 
-function versionedOf(envelope: ReplaySettingsEnvelope): VersionedReplaySettings | null {
-  const data = envelope.data;
-  if (data === undefined) return null;
+function versionedOf(envelope: ReplaySettingsEnvelope): VersionedReplaySettings {
+  const data = requiredSettingsData(envelope);
   return {
     value: {
       enabled: data.enabled,
@@ -68,45 +54,35 @@ function versionedOf(envelope: ReplaySettingsEnvelope): VersionedReplaySettings 
       memoryBudgetMb: data.memoryBudgetMb,
       anticheatName: data.anticheatName,
     },
-    version: envelope.meta === undefined ? 0 : toNum(envelope.meta.version),
+    version: settingsVersion(envelope.meta),
     choiceMade: envelope.choiceMadeAt !== undefined,
   };
 }
 
+const replaySettingsQuery = queryOptions({
+  queryKey: [REPLAY_SETTINGS_PATH],
+  queryFn: async () => versionedOf(await protoFetch(ReplaySettingsEnvelopeSchema, REPLAY_SETTINGS_PATH)),
+  refetchOnWindowFocus: false,
+});
+
 export function useReplaySettings({ enabled = true }: QueryGate = {}) {
-  return useQuery({
-    queryKey: [REPLAY_SETTINGS_PATH],
-    enabled,
-    queryFn: async () => versionedOf(await protoFetch(ReplaySettingsEnvelopeSchema, REPLAY_SETTINGS_PATH)),
-    refetchOnWindowFocus: false,
-  });
+  return useQuery({ ...replaySettingsQuery, enabled });
 }
 
 export function useSaveReplaySettings() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ expectedVersion, value }: SettingsWrite<ReplaySettings>): Promise<VersionedReplaySettings | null> => versionedOf(await protoSend(
-      'PUT',
-      REPLAY_SETTINGS_PATH,
-      UpdateReplaySettingsRequestSchema,
-      create(UpdateReplaySettingsRequestSchema, { expectedVersion: BigInt(expectedVersion), settings: create(ReplaySettingsSchema, value) }),
-      ReplaySettingsEnvelopeSchema,
-    )),
-    onSuccess: (saved) => {
-      queryClient.setQueryData([REPLAY_SETTINGS_PATH], saved);
-    },
-    onError: async (error) => {
-      if (isConflictError(error) || (error instanceof ApiHttpError && error.status === HTTP_FORBIDDEN)) {
-        await queryClient.invalidateQueries({ queryKey: [REPLAY_SETTINGS_PATH] });
-      }
-    },
-  });
+  return useVersionedSettingsSave(replaySettingsQuery.queryKey, async ({ expectedVersion, value }: SettingsWrite<ReplaySettings>) => versionedOf(await protoSend(
+    'PUT',
+    REPLAY_SETTINGS_PATH,
+    UpdateReplaySettingsRequestSchema,
+    create(UpdateReplaySettingsRequestSchema, { expectedVersion: BigInt(expectedVersion), settings: create(ReplaySettingsSchema, value) }),
+    ReplaySettingsEnvelopeSchema,
+  )));
 }
 
 export function useReplayServerStatuses({ enabled = true }: QueryGate = {}) {
   const servers = useConnectedServers({ enabled });
   const statuses: ReplayServerStatus[] = (servers.data ?? []).flatMap((server) => {
-    const features = server.features;
+    const features = server.features?.replays ?? null;
     if (features === null) return [];
     return [{
       key: server.instanceId || server.name,

@@ -9,11 +9,16 @@ import gg.modl.backend.email.EmailCapability;
 import gg.modl.backend.infrastructure.util.IdGenerator;
 import gg.modl.backend.instance.PublicUrls;
 import gg.modl.backend.log.service.PanelActionAuditor;
+import gg.modl.backend.media.attach.AttachableMedia;
+import gg.modl.backend.media.attach.MediaAttachRule;
 import gg.modl.backend.player.repository.PunishmentRepository;
+import gg.modl.backend.player.service.IssuerNameResolver;
 import gg.modl.backend.player.service.PlayerStatusCalculator;
 import gg.modl.backend.player.service.StaffNotices;
 import gg.modl.backend.player.service.SyncProtoFactory;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
+import gg.modl.backend.replay.repository.JooqReplayRepository;
+import gg.modl.backend.replay.service.AttachableReplays;
 import gg.modl.backend.role.service.MinecraftIssuerAuthorizer;
 import gg.modl.backend.settings.service.TicketFormSettingsService;
 import gg.modl.backend.staff.repository.StaffRepository;
@@ -30,18 +35,27 @@ import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.data.TicketStatus;
+import gg.modl.backend.ticket.repository.JooqTicketMediaRepository;
 import gg.modl.backend.ticket.repository.JooqTicketRepository;
 import gg.modl.backend.ticket.repository.JooqTicketVerificationRepository;
+import gg.modl.backend.ticket.repository.TicketMediaRepository;
 import gg.modl.backend.ticket.service.AppealWorkflowTransitionService;
+import gg.modl.backend.ticket.service.AssigneeNames;
 import gg.modl.backend.ticket.service.ContactEmailPolicy;
 import gg.modl.backend.ticket.service.MinecraftTicketService;
+import gg.modl.backend.ticket.service.PlayerTicketVisibility;
+import gg.modl.backend.ticket.service.TicketAssigneeReplacement;
+import gg.modl.backend.ticket.service.TicketAssignmentService;
+import gg.modl.backend.ticket.service.TicketClosureListener;
 import gg.modl.backend.ticket.service.PublicRecordAccessService;
 import gg.modl.backend.ticket.service.ReportCloser;
 import gg.modl.backend.ticket.service.TicketAccessKeys;
 import gg.modl.backend.ticket.service.TicketChangeAuthorizer;
 import gg.modl.backend.ticket.service.TicketContentService;
 import gg.modl.backend.ticket.service.TicketEmailVerificationService;
+import gg.modl.backend.ticket.service.TicketEvidenceService;
 import gg.modl.backend.ticket.service.TicketInserter;
+import gg.modl.backend.ticket.service.TicketMediaViews;
 import gg.modl.backend.ticket.service.TicketMessages;
 import gg.modl.backend.ticket.service.TicketNotificationService;
 import gg.modl.backend.ticket.service.TicketOpenedAnnouncer;
@@ -57,7 +71,10 @@ import gg.modl.backend.webhook.WebhookPublisher;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
 
 public record TicketHarness(
     SqlTestDatabase database,
@@ -70,7 +87,10 @@ public record TicketHarness(
     WebhookPublisher webhooks,
     RealtimeEventPublisher realtime,
     TicketNotificationService notifications,
-    TicketEmailVerificationService verificationService
+    TicketEmailVerificationService verificationService,
+    PanelActionAuditor auditor,
+    TicketClosureListener closures,
+    IssuerNameResolver issuerNames
 ) implements AutoCloseable {
     public static final Instant NOW = SqlTestDatabase.START;
     public static final String ACCESS_KEY = "k3y-0f-th3-t1ck3t-k3y-0f-th3-t1ck3t-k3y-0f";
@@ -101,7 +121,10 @@ public record TicketHarness(
             mock(WebhookPublisher.class),
             mock(RealtimeEventPublisher.class),
             mock(TicketNotificationService.class),
-            mock(TicketEmailVerificationService.class));
+            mock(TicketEmailVerificationService.class),
+            mock(PanelActionAuditor.class),
+            mock(TicketClosureListener.class),
+            mock(IssuerNameResolver.class));
     }
 
     public static StoredObjectUrlResolver localUrls() {
@@ -127,6 +150,15 @@ public record TicketHarness(
         return new TicketUploads(localUrls(), storageFiles);
     }
 
+    public TicketEvidenceService evidence() {
+        return evidence(List.of());
+    }
+
+    public TicketEvidenceService evidence(List<AttachableMedia> media) {
+        return new TicketEvidenceService(tickets, new JooqTicketMediaRepository(database.dsl(), database.insertIfAbsent()),
+            new MediaAttachRule(media), database.unitOfWork(), database.clock(), event -> { }, panelInvalidation());
+    }
+
     public TicketInserter inserter() {
         IdGenerator ids = new IdGenerator();
         return new TicketInserter(ids, new TicketAccessKeys(ids), tickets, database.unitOfWork());
@@ -147,11 +179,25 @@ public record TicketHarness(
         PublicUrls urls = mock(PublicUrls.class);
         when(urls.ticket(any(), any())).thenAnswer(invocation ->
             "https://panel.example.com/ticket/" + invocation.getArgument(0) + "?key=" + invocation.getArgument(1));
-        return new TicketPublicLinks(urls);
+        JooqReplayRepository replays = new JooqReplayRepository(database.dsl(), database.jsonColumns(), database.dialect(),
+            database.childRows());
+        return new TicketPublicLinks(urls, new TicketMediaViews(new JooqTicketMediaRepository(database.dsl(), database.insertIfAbsent()),
+            List.of(new AttachableReplays(replays))));
+    }
+
+    public TicketHarness withTickets(JooqTicketRepository replacement) {
+        return new TicketHarness(database, replacement, verifications, staff, storageFiles, forms, punishments, webhooks,
+            realtime, notifications, verificationService, auditor, closures, issuerNames);
+    }
+
+    public TicketHarness withStaff(StaffRepository replacement) {
+        return new TicketHarness(database, tickets, verifications, replacement, storageFiles, forms, punishments, webhooks,
+            realtime, notifications, verificationService, auditor, closures, issuerNames);
     }
 
     public TicketResponseAssembler assembler() {
-        return new TicketResponseAssembler(staff, links(), new StoredMediaLinks(mock(ObjectStorage.class)));
+        return new TicketResponseAssembler(staff, links(), new StoredMediaLinks(mock(ObjectStorage.class)),
+            new TicketMediaViews(mock(TicketMediaRepository.class), List.of()), tickets -> Set.of());
     }
 
     public TicketService ticketService() {
@@ -162,8 +208,12 @@ public record TicketHarness(
         return new TicketService(tickets, assembler(), forms, notifications, inserter(), content(), messages(),
             uploads(), announcer(), new ContactEmailPolicy(DELIVERY), changeAuthorizer, transitions(),
             reportCloser(),
+            appender(),
+            assigneeReplacement(),
             panelInvalidation(),
-            mock(PanelActionAuditor.class),
+            auditor,
+            closures,
+            issuerNames,
             database.unitOfWork(),
             database.clock());
     }
@@ -183,7 +233,7 @@ public record TicketHarness(
 
     public TicketReplyService replyService(TicketChangeAuthorizer changeAuthorizer) {
         return new TicketReplyService(tickets, notifications, messages(), appender(), uploads(), changeAuthorizer,
-            mock(PanelActionAuditor.class), database.unitOfWork(), database.clock());
+            auditor, database.unitOfWork(), database.clock());
     }
 
     public MinecraftTicketService minecraftService() {
@@ -191,20 +241,56 @@ public record TicketHarness(
     }
 
     public MinecraftTicketService minecraftService(MinecraftIssuerAuthorizer issuerAuthorizer) {
+        return minecraftService(issuerAuthorizer, event -> {
+        });
+    }
+
+    public MinecraftTicketService minecraftService(MinecraftIssuerAuthorizer issuerAuthorizer, ApplicationEventPublisher events) {
+        return minecraftService(evidence(), issuerAuthorizer, events);
+    }
+
+    public MinecraftTicketService minecraftService(TicketEvidenceService evidence) {
+        return minecraftService(evidence, mock(MinecraftIssuerAuthorizer.class), event -> {
+        });
+    }
+
+    private MinecraftTicketService minecraftService(TicketEvidenceService evidence, MinecraftIssuerAuthorizer issuerAuthorizer,
+                                                    ApplicationEventPublisher events) {
         PublicRecordAccessService access = new PublicRecordAccessService(
-            new TicketAccessKeys(new IdGenerator()), verificationService, DELIVERY);
-        return new MinecraftTicketService(tickets, notifications, inserter(), announcer(), links(), access, issuerAuthorizer,
-            messages(), panelInvalidation(), database.unitOfWork(), database.clock());
+            new TicketAccessKeys(new IdGenerator()), verificationService, DELIVERY, visibility());
+        return new MinecraftTicketService(tickets, inserter(), evidence, announcer(), links(), access, issuerAuthorizer,
+            messages(), panelInvalidation(), reportCloser(), closures, visibility(), events, database.unitOfWork(),
+            database.clock());
     }
 
     public AppealWorkflowTransitionService transitions() {
         return new AppealWorkflowTransitionService(tickets, punishments, notifications, messages(), appender(),
+            panelInvalidation(), database.unitOfWork(), database.clock());
+    }
+
+    public static PlayerTicketVisibility visibility() {
+        return new PlayerTicketVisibility(tickets -> Set.of());
+    }
+
+    public AssigneeNames assigneeNames() {
+        return new AssigneeNames(staff, owners(), database.clock());
+    }
+
+    public TicketAssigneeReplacement assigneeReplacement() {
+        return new TicketAssigneeReplacement(tickets, assigneeNames());
+    }
+
+    public TicketAssignmentService assignments(TicketChangeAuthorizer changeAuthorizer) {
+        return new TicketAssignmentService(tickets, assigneeNames(), changeAuthorizer, auditor, panelInvalidation(),
             database.unitOfWork(), database.clock());
     }
 
     public TicketSubscriptionService subscriptions() {
-        OwnerStaffRecords owners = new OwnerStaffRecords(staff, mock(StaffChanges.class), database.clock());
-        return new TicketSubscriptionService(staff, owners, tickets, database.unitOfWork(), database.clock());
+        return new TicketSubscriptionService(staff, owners(), tickets, assigneeNames(), database.unitOfWork(), database.clock());
+    }
+
+    private OwnerStaffRecords owners() {
+        return new OwnerStaffRecords(staff, mock(StaffChanges.class), database.clock());
     }
 
     public static Ticket.TicketBuilder ticket(String id) {

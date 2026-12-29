@@ -2,17 +2,22 @@ package gg.modl.minecraft.core.impl.commands.staff;
 
 import gg.modl.minecraft.api.Account;
 import gg.modl.minecraft.api.http.request.PlayerLookupRequest;
+import gg.modl.minecraft.api.http.response.LinkedAccountsResponse;
 import gg.modl.minecraft.core.HttpClientHolder;
 import gg.modl.minecraft.core.Platform;
 import gg.modl.minecraft.core.cache.Cache;
+import gg.modl.minecraft.core.command.ChatTextActor;
 import gg.modl.minecraft.core.command.RequiresPlayerView;
 import gg.modl.minecraft.core.command.StaffOnly;
 import gg.modl.minecraft.core.impl.menus.inspect.AltsMenu;
 import gg.modl.minecraft.core.impl.menus.util.MenuAsync;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.text.ChatText;
+import gg.modl.minecraft.core.text.NamedColor;
 import gg.modl.minecraft.core.util.CommandUtil;
 import gg.modl.minecraft.core.util.Pagination;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.jspecify.annotations.Nullable;
 import revxrsal.commands.annotation.Command;
 import revxrsal.commands.annotation.Description;
@@ -22,11 +27,12 @@ import revxrsal.commands.command.CommandActor;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import static gg.modl.minecraft.core.util.Java8Collections.mapOf;
 
 @RequiredArgsConstructor
 public class AltsCommand {
-    private static final String STATUS_COLOR_BANNED = "&c", STATUS_COLOR_MUTED = "&e", STATUS_COLOR_CLEAN = "&a";
+    private static final NamedColor STATUS_COLOR_BANNED = NamedColor.RED, STATUS_COLOR_MUTED = NamedColor.YELLOW, STATUS_COLOR_CLEAN = NamedColor.GREEN;
     private static final int ENTRIES_PER_PAGE = 8;
 
     private final HttpClientHolder httpClientHolder;
@@ -58,51 +64,62 @@ public class AltsCommand {
     }
 
     private void printAlts(CommandActor actor, String playerQuery, int page) {
-
         PlayerLookupRequest request = PlayerLookupRequest.builder().query(playerQuery).build();
 
-        httpClientHolder.getClient().lookupPlayer(request).thenAccept(response -> {
-            if (response.isSuccess() && response.getData() != null) {
-                String playerName = response.getData().getCurrentUsername();
-                UUID targetUuid = UUID.fromString(response.getData().getMinecraftUuid());
+        httpClientHolder.getClient().lookupPlayer(request).thenCompose(response -> {
+            if (!response.isSuccess() || response.getData() == null) {
+                ChatTextActor.reply(actor, localeManager.text("general.player_not_found"));
+                return CompletableFuture.completedFuture(null);
+            }
+            String playerName = response.getData().getCurrentUsername();
+            return loadPage(UUID.fromString(response.getData().getMinecraftUuid()), page)
+                    .thenAccept(loaded -> displayAlts(actor, playerName, loaded));
+        }).exceptionally(throwable -> CommandUtil.handleException(actor, throwable, localeManager));
+    }
 
-                httpClientHolder.getClient().getLinkedAccounts(targetUuid).thenAccept(linkedResponse -> displayAlts(actor, playerName, linkedResponse.getLinkedAccounts(), linkedResponse.isTruncated(), page)).exceptionally(throwable -> {
-                    CommandUtil.handleException(actor, throwable, localeManager);
-                    return null;
-                });
-            } else actor.reply(localeManager.getMessage("general.player_not_found"));
-        }).exceptionally(throwable -> {
-            CommandUtil.handleException(actor, throwable, localeManager);
-            return null;
+    private CompletableFuture<LoadedPage> loadPage(UUID target, int page) {
+        return requestPage(target, page).thenCompose(loaded -> {
+            int total = loaded.getAnswer().getTotalCount();
+            boolean pastTheEnd = loaded.getAnswer().getLinkedAccounts().isEmpty() && total > 0;
+            if (!pastTheEnd) return CompletableFuture.completedFuture(loaded);
+            return requestPage(target, Pagination.paginate(total, ENTRIES_PER_PAGE, page).getTotalPages());
         });
     }
 
-    private void displayAlts(CommandActor actor, String playerName, List<Account> linkedAccounts, boolean truncated, int page) {
-        actor.reply(localeManager.getMessage("print.alts.header", mapOf("player", playerName)));
+    private CompletableFuture<LoadedPage> requestPage(UUID target, int page) {
+        return httpClientHolder.getClient().getLinkedAccounts(target, page, ENTRIES_PER_PAGE)
+                .thenApply(answer -> new LoadedPage(answer, page));
+    }
 
-        if (linkedAccounts == null || linkedAccounts.isEmpty()) actor.reply(localeManager.getMessage("print.alts.empty"));
-        else PaginatedChatPrinter.printPageWithTotal(actor, localeManager, linkedAccounts, ENTRIES_PER_PAGE, page,
-                truncated ? "print.alts.total_truncated" : "print.alts.total", (index, ordinal) -> replyAltEntry(actor, linkedAccounts.get(index), ordinal));
+    private void displayAlts(CommandActor actor, String playerName, LoadedPage loaded) {
+        LinkedAccountsResponse answer = loaded.getAnswer();
+        List<Account> linkedAccounts = answer.getLinkedAccounts();
+        ChatTextActor.reply(actor, localeManager.text("print.alts.header", mapOf("player", playerName)));
 
-        actor.reply(localeManager.getMessage("print.alts.footer"));
+        if (linkedAccounts.isEmpty()) ChatTextActor.reply(actor, localeManager.text("print.alts.empty"));
+        else PaginatedChatPrinter.printServerPage(actor, localeManager, linkedAccounts, answer.getTotalCount(),
+                ENTRIES_PER_PAGE, loaded.getPage(), answer.isTruncated() ? "print.alts.total_truncated" : "print.alts.total",
+                (index, ordinal) -> replyAltEntry(actor, linkedAccounts.get(index), ordinal));
+
+        ChatTextActor.reply(actor, localeManager.text("print.alts.footer"));
     }
 
     private void replyAltEntry(CommandActor actor, Account account, int ordinal) {
-        String username = account.currentUsernameOr(localeManager.getUnknownWord());
+        Object username = localeManager.orUnknown(account.currentUsername());
 
-        String uuid = account.getMinecraftUuid() != null ? account.getMinecraftUuid().toString() : localeManager.getUnknownWord();
+        Object uuid = account.getMinecraftUuid() != null ? account.getMinecraftUuid().toString() : localeManager.unknownWord();
         boolean isBanned = account.hasActiveBan();
         boolean isMuted = account.hasActiveMute();
 
-        String status;
-        if (isBanned && isMuted) status = localeManager.getMessage("print.alts.status_banned_and_muted");
-        else if (isBanned) status = localeManager.getMessage("print.alts.status_banned");
-        else if (isMuted) status = localeManager.getMessage("print.alts.status_muted");
-        else status = localeManager.getMessage("print.alts.status_clean");
+        ChatText status;
+        if (isBanned && isMuted) status = localeManager.text("print.alts.status_banned_and_muted");
+        else if (isBanned) status = localeManager.text("print.alts.status_banned");
+        else if (isMuted) status = localeManager.text("print.alts.status_muted");
+        else status = localeManager.text("print.alts.status_clean");
 
-        String color = isBanned ? STATUS_COLOR_BANNED : (isMuted ? STATUS_COLOR_MUTED : STATUS_COLOR_CLEAN);
+        ChatText color = ChatText.colorMark(isBanned ? STATUS_COLOR_BANNED : (isMuted ? STATUS_COLOR_MUTED : STATUS_COLOR_CLEAN));
 
-        actor.reply(localeManager.getMessage("print.alts.entry", mapOf(
+        ChatTextActor.reply(actor, localeManager.text("print.alts.entry", mapOf(
                 "ordinal", String.valueOf(ordinal),
                 "color", color,
                 "username", username,
@@ -111,5 +128,9 @@ public class AltsCommand {
         )));
     }
 
+    @Value
+    private static class LoadedPage {
+        LinkedAccountsResponse answer;
+        int page;
+    }
 }
-

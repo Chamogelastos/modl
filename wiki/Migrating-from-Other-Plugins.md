@@ -36,7 +36,7 @@ Back up first ([Backups and Restore](Backups-and-Restore)). Imported bans and mu
 | `keep` | Imported IP history is kept regardless of `MODL_IP_HISTORY_DAYS`. |
 | `standard` | IP history follows `MODL_IP_HISTORY_DAYS`; this also ends an earlier `keep`. |
 
-`modl import status` shows progress or the last result; `modl import cancel` stops it at once and keeps what was imported. Only the local console can run these; players, RCON, command blocks, and `/proxycmd` cannot.
+`modl import status` shows progress or the last result; `modl import cancel` stops it at once and keeps what was imported. Only the local console can run these; players, RCON, command blocks, `/proxycmd`, and other plugins or mods cannot.
 
 ## What is imported
 
@@ -56,7 +56,7 @@ Back up first ([Backups and Restore](Backups-and-Restore)). Imported bans and mu
 | Names and addresses | Username and IP history |
 | A player stored by name only (AdvancedBan in offline mode) | The UUID from `usercache.json`; on an offline-mode server without a proxy, the offline UUID; otherwise left out |
 
-Not imported: IP range bans, name bans and the global database (BanManager), punishments without a player account, and EssentialsX mutes that already ended. Limit: 1,000,000 players.
+Not imported: IP range bans, name bans and the global database (BanManager), punishments without a player account, vanilla bans and EssentialsX mutes with an unreadable end date (the preview counts them), and EssentialsX mutes that already ended. Limit: 1,000,000 players.
 
 - Running it again only adds records; it does not change or lift earlier imports. After a `standard` import, kept IP history is released in the background; a new import waits until that is done.
 - One import runs at a time, and none starts while uploads move to another storage or the database moves.

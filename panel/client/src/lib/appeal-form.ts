@@ -1,7 +1,7 @@
 import { z } from './zod.ts';
 import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
 import { APPEAL_FORM_FIELD_TYPES, type AppealFormField, type AppealFormSection, type AppealFormSettings } from '../types/forms.ts';
-import { formFieldSchema, formSectionSchema, validEntries } from './form-definition.ts';
+import { appealFormFieldSchema, appealFormSectionSchema, validEntries } from './form-definition.ts';
 import { CHECKED_VALUE, chosenValues } from './form-field-editing.ts';
 import { joinedCheckboxValues, visibleFormFields, visibleFormSections } from './form-visibility.ts';
 
@@ -32,7 +32,7 @@ const hiddenAnswerSchema: AppealFieldSchema = z.union([
   z.array(appealFieldFileSchema),
 ]).optional();
 
-const appealFormFieldSchema = formFieldSchema(APPEAL_FORM_FIELD_TYPES);
+const appealFieldEntrySchema = appealFormFieldSchema(APPEAL_FORM_FIELD_TYPES);
 
 const receivedAppealFormSchema = z.object({
   fields: z.unknown(),
@@ -42,8 +42,8 @@ const receivedAppealFormSchema = z.object({
 export function parseAppealFormSettings(received: unknown): AppealFormSettings {
   const form = receivedAppealFormSchema.safeParse(received).data;
   return {
-    fields: validEntries<AppealFormField>(appealFormFieldSchema, form?.fields),
-    sections: validEntries<AppealFormSection>(formSectionSchema, form?.sections),
+    fields: validEntries<AppealFormField>(appealFieldEntrySchema, form?.fields),
+    sections: validEntries<AppealFormSection>(appealFormSectionSchema, form?.sections),
   };
 }
 
@@ -72,8 +72,12 @@ export interface AppealValidationMessages {
   readonly explanationTooShort: (count: number) => string;
 }
 
+function requiredText(minLength: number, error: string): AppealFieldSchema {
+  return z.string().refine((value) => value.trim().length >= minLength, { error });
+}
+
 function textSchema(field: AppealFormField, minLength: number, error: string): AppealFieldSchema {
-  return field.required ? z.string().min(minLength, { error }) : z.string().optional();
+  return field.required ? requiredText(minLength, error) : z.string().optional();
 }
 
 function appealFieldSchema(field: AppealFormField, messages: AppealValidationMessages): AppealFieldSchema {
@@ -143,7 +147,7 @@ export function appealFieldSchemas(
 ): Record<string, AppealFieldSchema> {
   if (form.fields.length === 0) {
     return {
-      [FALLBACK_REASON_FIELD_ID]: z.string().min(FALLBACK_REASON_MIN_LENGTH, { error: messages.explanationTooShort(FALLBACK_REASON_MIN_LENGTH) }),
+      [FALLBACK_REASON_FIELD_ID]: requiredText(FALLBACK_REASON_MIN_LENGTH, messages.explanationTooShort(FALLBACK_REASON_MIN_LENGTH)),
     };
   }
   const visibleIds = new Set(visibleAppealFields(form, values).map((field) => field.id));

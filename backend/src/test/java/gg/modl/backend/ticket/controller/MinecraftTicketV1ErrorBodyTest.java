@@ -9,20 +9,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import gg.modl.backend.ai.service.AITicketAnalysisService;
 import gg.modl.backend.infrastructure.exception.GlobalExceptionHandler;
 import gg.modl.backend.infrastructure.proto.ProtobufErrorResponseWriter;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestAttribute;
-import gg.modl.backend.replay.repository.ReplayRepository;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.serverkey.service.MemberRequestPolicy;
 import gg.modl.backend.support.TestServers;
-import gg.modl.backend.ticket.service.MinecraftTicketService;
 import gg.modl.backend.ticket.service.MinecraftTicketService.MinecraftTicketClaimResult;
 import gg.modl.backend.ticket.service.MinecraftTicketService.MinecraftTicketClaimStatus;
 import gg.modl.backend.ticket.service.MinecraftTicketService.ReportOperationResult;
 import gg.modl.backend.ticket.service.MinecraftTicketService.ReportOperationStatus;
+import gg.modl.backend.ticket.service.MinecraftTicketService;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,8 +46,8 @@ class MinecraftTicketV1ErrorBodyTest {
 
         mockMvc = MockMvcBuilders
             .standaloneSetup(
-                new MinecraftTicketsController(ticketService, mock(AITicketAnalysisService.class),
-                    new MemberRequestPolicy(mock(ReplayRepository.class))),
+                new MinecraftTicketsController(ticketService,
+                    new MemberRequestPolicy()),
                 new MinecraftReportsController(ticketService))
             .setControllerAdvice(new GlobalExceptionHandler(new ProtobufErrorResponseWriter()))
             .defaultRequest(get("/").requestAttr(RequestAttribute.SERVER, server))

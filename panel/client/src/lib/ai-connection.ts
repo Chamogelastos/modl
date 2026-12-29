@@ -5,7 +5,11 @@ import type {
   AiLimitsValue,
   AiModelOption,
   AiProvider,
+  AiReadinessId,
 } from '@/hooks/data/ai';
+import { AiLimitsSchema } from '@proto/modl/v1/ai_pb.ts';
+import { inclusiveRangeOf } from './proto-bounds.ts';
+import { wholeNumberInRange, type WholeNumberRange } from './whole-number.ts';
 
 export interface AiDraftEdits {
   baseUrl?: string;
@@ -27,12 +31,12 @@ export interface AiDraft {
 
 export type AiLimitField = keyof AiLimitsValue;
 
-export const AI_LIMIT_BOUNDS: Readonly<Record<AiLimitField, { min: number; max: number }>> = {
-  callsPerHour: { min: 1, max: 10_000 },
-  callsPerDay: { min: 1, max: 100_000 },
-  reportsPerReporterPerHour: { min: 1, max: 1_000 },
-  concurrentCalls: { min: 1, max: 16 },
-  maxOutputTokens: { min: 256, max: 32_768 },
+export const AI_LIMIT_BOUNDS: Readonly<Record<AiLimitField, WholeNumberRange>> = {
+  callsPerHour: inclusiveRangeOf(AiLimitsSchema.field.callsPerHour),
+  callsPerDay: inclusiveRangeOf(AiLimitsSchema.field.callsPerDay),
+  reportsPerReporterPerHour: inclusiveRangeOf(AiLimitsSchema.field.reportsPerReporterPerHour),
+  concurrentCalls: inclusiveRangeOf(AiLimitsSchema.field.concurrentCalls),
+  maxOutputTokens: inclusiveRangeOf(AiLimitsSchema.field.maxOutputTokens),
 };
 
 export const AI_LIMIT_FIELDS: readonly AiLimitField[] = [
@@ -55,6 +59,10 @@ export function normalizedBaseUrl(raw: string): string {
   } catch {
     return trimmed.replace(/\/+$/u, '');
   }
+}
+
+export function environmentMisconfigured(readiness: AiReadinessId): boolean {
+  return readiness === 'configProviderMissing' || readiness === 'configProviderUnknown';
 }
 
 export function savedConnectionFor(connections: readonly AiConnectionInfo[], providerId: string): AiConnectionInfo | null {
@@ -127,10 +135,7 @@ export function isTypedModelNew(models: readonly AiModelOption[], query: string)
 }
 
 export function parsedLimit(field: AiLimitField, raw: string): number | null {
-  if (!/^\d{1,6}$/u.test(raw.trim())) return null;
-  const value = Number(raw.trim());
-  const bounds = AI_LIMIT_BOUNDS[field];
-  return value >= bounds.min && value <= bounds.max ? value : null;
+  return wholeNumberInRange(raw, AI_LIMIT_BOUNDS[field]);
 }
 
 export function limitsFrom(raw: Readonly<Record<AiLimitField, string>>): AiLimitsValue | null {

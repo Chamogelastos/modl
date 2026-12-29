@@ -1,32 +1,33 @@
 package gg.modl.backend.player.service;
 
-import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.list;
 import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.setOptionalLong;
-import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.setOptionalString;
-import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.stringObjectMap;
 import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.stringValue;
 
 import gg.modl.backend.infrastructure.proto.ProtoMapperSupport;
+import gg.modl.backend.player.data.punishment.MuteChannels;
+import gg.modl.backend.player.dto.response.ActiveStaffMemberView;
+import gg.modl.backend.player.dto.response.PlayerNotificationView;
 import gg.modl.backend.player.dto.response.SimplePunishmentView;
+import gg.modl.backend.player.dto.response.Staff2faVerificationView;
+import gg.modl.backend.player.dto.response.StaffNoticeView;
 import gg.modl.backend.player.dto.response.SyncDataView;
+import gg.modl.backend.player.dto.response.SyncInForceView;
 import gg.modl.backend.player.dto.response.SyncPunishmentEntry;
 import gg.modl.backend.player.dto.response.SyncResult;
+import gg.modl.backend.player.repository.PunishmentRecord;
 import gg.modl.proto.modl.v1.SyncActiveStaffMember;
 import gg.modl.proto.modl.v1.SyncData;
+import gg.modl.proto.modl.v1.SyncInForce;
 import gg.modl.proto.modl.v1.SyncModifiedPunishment;
+import gg.modl.proto.modl.v1.SyncMuteChannels;
 import gg.modl.proto.modl.v1.SyncPendingPunishment;
-import gg.modl.proto.modl.v1.SyncPendingStatWipe;
 import gg.modl.proto.modl.v1.SyncPlayerNotification;
 import gg.modl.proto.modl.v1.SyncPunishmentModification;
+import gg.modl.proto.modl.v1.SyncPunishmentOutcome;
 import gg.modl.proto.modl.v1.SyncPunishmentWithModifications;
 import gg.modl.proto.modl.v1.SyncResponse;
 import gg.modl.proto.modl.v1.SyncStaff2faVerification;
 import gg.modl.proto.modl.v1.SyncStaffNotification;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.function.Consumer;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -45,9 +46,6 @@ public class SyncProtoFactory {
         data.pendingPunishments().stream()
             .map(this::toPendingPunishment)
             .forEach(builder::addPendingPunishments);
-        data.recentlyStartedPunishments().stream()
-            .map(this::toPendingPunishment)
-            .forEach(builder::addRecentlyStartedPunishments);
         data.recentlyModifiedPunishments().stream()
             .map(this::toModifiedPunishment)
             .forEach(builder::addRecentlyModifiedPunishments);
@@ -60,9 +58,6 @@ public class SyncProtoFactory {
         data.staffNotifications().stream()
             .map(this::toStaffNotification)
             .forEach(builder::addStaffNotifications);
-        data.pendingStatWipes().stream()
-            .map(this::toPendingStatWipe)
-            .forEach(builder::addPendingStatWipes);
         if (data.staff2faVerifications() != null) {
             data.staff2faVerifications().stream()
                 .map(this::toStaff2faVerification)
@@ -74,7 +69,30 @@ public class SyncProtoFactory {
         if (data.panelUrl() != null) {
             builder.setPanelUrl(data.panelUrl());
         }
+        data.inForce().stream()
+            .map(this::toInForce)
+            .forEach(builder::addInForce);
         return builder.build();
+    }
+
+    private SyncInForce toInForce(SyncInForceView entry) {
+        SyncInForce.Builder inForce = SyncInForce.newBuilder()
+            .setMinecraftUuid(stringValue(entry.minecraftUuid()))
+            .setUsername(stringValue(entry.username()));
+        if (entry.ban() != null) {
+            inForce.setBan(SimplePunishmentProto.of(entry.ban()));
+        }
+        entry.mutes().forEach(mute -> inForce.addMutes(SimplePunishmentProto.of(mute)));
+        return inForce.build();
+    }
+
+    public SyncMuteChannels toMuteChannels(PunishmentRecord changed, MuteChannels channels) {
+        return SyncMuteChannels.newBuilder()
+            .setMinecraftUuid(stringValue(changed.playerMinecraftUuid()))
+            .setPunishmentId(stringValue(changed.punishment().getId()))
+            .setMutesChat(channels.chat())
+            .setMutesVoice(channels.voice())
+            .build();
     }
 
     public SyncPendingPunishment toPendingPunishment(SyncPunishmentEntry entry) {
@@ -93,76 +111,56 @@ public class SyncProtoFactory {
             .build();
     }
 
-    public SyncPlayerNotification toPlayerNotification(Map<String, Object> notification) {
-        SyncPlayerNotification.Builder builder = SyncPlayerNotification.newBuilder()
-            .setId(stringValue(notification.get("id")))
-            .setMessage(stringValue(notification.get("message")))
-            .setType(stringValue(notification.get("type")));
-
-        setOptionalString(builder::setTargetPlayerUuid, notification.get("targetPlayerUuid"));
-        setOptionalLong(builder::setTimestamp, notification.get("timestamp"));
-        Object data = notification.get("data");
-        if (data instanceof Map<?, ?> dataMap) {
-            builder.setData(ProtoMapperSupport.legacyStruct(stringObjectMap(dataMap)));
-        }
-        return builder.build();
+    public SyncPlayerNotification toPlayerNotification(PlayerNotificationView notification) {
+        return PlayerNotificationProto.of(notification);
     }
 
-    public SyncStaffNotification toStaffNotification(Map<String, Object> notification) {
+    public SyncStaffNotification toStaffNotification(StaffNoticeView notice) {
         SyncStaffNotification.Builder builder = SyncStaffNotification.newBuilder()
-            .setId(stringValue(notification.get("id")))
-            .setType(stringValue(notification.get("type")))
-            .setMessage(stringValue(notification.get("message")));
-
-        setOptionalLong(builder::setTimestamp, notification.get("timestamp"));
-        Object data = notification.get("data");
-        if (data instanceof Map<?, ?> dataMap) {
-            builder.setData(ProtoMapperSupport.legacyStruct(stringObjectMap(dataMap)));
+            .setId(notice.id())
+            .setType(notice.type().name())
+            .setMessage(notice.message())
+            .setTimestamp(notice.timestamp());
+        if (notice.data() != null) {
+            builder.setData(ProtoMapperSupport.legacyStruct(notice.data()));
         }
         return builder.build();
     }
 
-    public SyncActiveStaffMember toActiveStaffMember(Map<String, Object> staff) {
-        SyncActiveStaffMember.Builder builder = SyncActiveStaffMember.newBuilder()
-            .setMinecraftUuid(stringValue(staff.get("minecraftUuid")))
-            .setMinecraftUsername(stringValue(staff.get("minecraftUsername")))
-            .setStaffUsername(stringValue(staff.get("staffUsername")))
-            .setStaffRole(stringValue(staff.get("staffRole")))
-            .setStaffId(stringValue(staff.get("staffId")));
-
-        list(staff.get("permissions")).stream()
-            .map(Objects::toString)
-            .forEach(builder::addPermissions);
-        setOptionalBoolean(builder::setTwoFactorSessionValid, staff.get("twoFactorSessionValid"));
-        return builder.build();
-    }
-
-    public SyncPendingStatWipe toPendingStatWipe(Map<String, Object> statWipe) {
-        return SyncPendingStatWipe.newBuilder()
-            .setMinecraftUuid(stringValue(statWipe.get("minecraftUuid")))
-            .setUsername(stringValue(statWipe.get("username")))
-            .setPunishmentId(stringValue(statWipe.get("punishmentId")))
+    public SyncActiveStaffMember toActiveStaffMember(ActiveStaffMemberView staff) {
+        return SyncActiveStaffMember.newBuilder()
+            .setMinecraftUuid(staff.minecraftUuid())
+            .setMinecraftUsername(staff.minecraftUsername())
+            .setStaffUsername(staff.staffUsername())
+            .setStaffRole(staff.staffRole())
+            .setSuperAdmin(staff.superAdmin())
+            .setStaffId(staff.staffId())
+            .addAllPermissions(staff.permissions())
+            .setTwoFactorSessionValid(staff.twoFactorSessionValid())
             .build();
     }
 
-    public SyncStaff2faVerification toStaff2faVerification(Map<String, Object> verification) {
+    public SyncStaff2faVerification toStaff2faVerification(Staff2faVerificationView verification) {
         return SyncStaff2faVerification.newBuilder()
-            .setMinecraftUuid(stringValue(verification.get("minecraftUuid")))
-            .setIp(stringValue(verification.get("ip")))
+            .setMinecraftUuid(verification.minecraftUuid())
+            .setIp(verification.ip())
             .build();
     }
 
     private SyncPunishmentWithModifications toPunishmentWithModifications(SimplePunishmentView punishment) {
-        SyncPunishmentWithModifications.Builder builder = SyncPunishmentWithModifications.newBuilder();
-        if (punishment == null) {
-            return builder.build();
-        }
-
-        builder.setId(stringValue(punishment.id()));
+        SyncPunishmentWithModifications.Builder builder = SyncPunishmentWithModifications.newBuilder()
+            .setId(stringValue(punishment.id()))
+            .setOutcome(toOutcome(punishment));
         punishment.modifications().stream()
             .map(this::toPunishmentModification)
             .forEach(builder::addModifications);
         return builder.build();
+    }
+
+    private static SyncPunishmentOutcome toOutcome(SimplePunishmentView punishment) {
+        SyncPunishmentOutcome.Builder outcome = SyncPunishmentOutcome.newBuilder().setEnded(punishment.ended());
+        setOptionalLong(outcome::setExpiration, punishment.expiration());
+        return outcome.build();
     }
 
     private SyncPunishmentModification toPunishmentModification(SimplePunishmentView.Modification modification) {
@@ -172,11 +170,5 @@ public class SyncProtoFactory {
         setOptionalLong(builder::setTimestamp, modification.timestamp());
         setOptionalLong(builder::setEffectiveDuration, modification.effectiveDuration());
         return builder.build();
-    }
-
-    private static void setOptionalBoolean(Consumer<Boolean> setter, @Nullable Object value) {
-        if (value instanceof Boolean bool) {
-            setter.accept(bool);
-        }
     }
 }

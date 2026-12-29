@@ -41,13 +41,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class InvitationService {
     private final StaffRepository staffRepository;
     private final InvitationRepository invitationRepository;
@@ -60,6 +58,7 @@ public class InvitationService {
     private final PermissionService permissionService;
     private final RoleAuthorization roleAuthorization;
     private final RankLocks rankLocks;
+    private final StaffChanges staffChanges;
     private final PanelActionAuditor panelActionAuditor;
     private final StaffCredentialRepository credentialRepository;
     private final AccountPasswords accountPasswords;
@@ -164,14 +163,7 @@ public class InvitationService {
         }
 
         String invitationLink = publicUrls.invitation(token);
-
-        try {
-            emailInvitation(server, email, role, invitationLink);
-        } catch (RuntimeException e) {
-            log.error("Failed to send invitation email to {}", EmailAddressUtil.mask(email), e);
-            unitOfWork.write(() -> invitationRepository.deleteById(invitationId));
-            throw InvitationRefusal.NOT_DELIVERED.toException();
-        }
+        emailInvitation(server, email, role, invitationLink);
         return new InviteResultResponse.InviteLink(email, invitationLink);
     }
 
@@ -191,12 +183,18 @@ public class InvitationService {
             .id(invitationId)
             .email(email)
             .roleId(role.getId())
+            .invitedById(staffIdOf(performer))
             .tokenHash(tokenHash)
             .expiresAt(INVITATION_VALIDITY.expiresAfter(now))
             .createdAt(now)
             .updatedAt(now)
             .build());
+        staffChanges.invitationsChanged(server);
         return Optional.empty();
+    }
+
+    private @Nullable String staffIdOf(RoleAuthorization.PerformerAuthority performer) {
+        return Optional.ofNullable(performer.email()).flatMap(staffRepository::findByEmail).map(Staff::getId).orElse(null);
     }
 
     private void emailInvitation(Server server, String email, StaffRole role, String invitationLink) {
@@ -212,15 +210,7 @@ public class InvitationService {
         RotatedInvitation rotated = rotation.get();
         Invitation previous = rotated.previous();
         String invitationLink = publicUrls.invitation(rotated.token());
-
-        try {
-            emailInvitation(server, previous.getEmail(), rotated.role(), invitationLink);
-        } catch (RuntimeException e) {
-            log.error("Failed to resend invitation email to {}, restoring previous token", EmailAddressUtil.mask(previous.getEmail()), e);
-            unitOfWork.write(() -> invitationRepository.rotateToken(invitationId, rotated.tokenHash(), previous.getTokenHash(),
-                previous.getExpiresAt(), clock.instant()));
-            throw e;
-        }
+        emailInvitation(server, previous.getEmail(), rotated.role(), invitationLink);
         panelActionAuditor.recordStaffAction(server, performer.email(),
             "Resent a staff invitation for the " + rotated.role().getName() + " role");
 
@@ -242,8 +232,12 @@ public class InvitationService {
             String tokenHash = oneTimeCodeCodec.hash(token);
             Instant now = clock.instant();
             boolean rotated = invitationRepository.rotateToken(invitationId, invitation.getTokenHash(), tokenHash,
-                INVITATION_VALIDITY.expiresAfter(now), now);
-            return rotated ? Optional.of(new RotatedInvitation(invitation, role, token, tokenHash)) : Optional.empty();
+                INVITATION_VALIDITY.expiresAfter(now), now, staffIdOf(performer));
+            if (!rotated) {
+                return Optional.empty();
+            }
+            staffChanges.invitationsChanged(server);
+            return Optional.of(new RotatedInvitation(invitation, role, token));
         });
     }
 
@@ -254,15 +248,14 @@ public class InvitationService {
         return new InvitationPreview(invitation.getEmail(), signInSettings.current().method());
     }
 
-    public Staff acceptInvitation(Server server, String token, @Nullable String password) {
+    public Staff acceptInvitation(Server server, String token, @Nullable String password, @Nullable String username) {
         requireWellFormedToken(token);
         Optional<PreparedPassword> prepared = passwordFor(server, token, password);
         String tokenHash = oneTimeCodeCodec.hash(token);
-        Staff staff = switch (unitOfWork.write(() -> redeem(server, tokenHash, prepared))) {
+        return switch (unitOfWork.write(() -> redeem(server, tokenHash, prepared, username))) {
             case Redemption.Joined joined -> joined.staff();
             case Redemption.Refused refused -> throw refused.reason();
         };
-        return staff;
     }
 
     private Optional<PreparedPassword> passwordFor(Server server, String token, @Nullable String password) {
@@ -279,9 +272,9 @@ public class InvitationService {
         }
     }
 
-    private Redemption redeem(Server server, String tokenHash, Optional<PreparedPassword> password) {
+    private Redemption redeem(Server server, String tokenHash, Optional<PreparedPassword> password, @Nullable String username) {
         Redemption redemption = invitationRepository.consumeActive(tokenHash, clock.instant())
-            .map(invitation -> joinStaff(server, invitation))
+            .map(invitation -> joinStaff(server, invitation, username))
             .orElseGet(() -> new Redemption.Refused(AuthFailures.invitationInvalid()));
         if (redemption instanceof Redemption.Joined joined) {
             password.ifPresent(prepared -> credentialRepository.replace(joined.staff().getEmail(), prepared.hash(), clock.instant()));
@@ -290,22 +283,35 @@ public class InvitationService {
         return redemption;
     }
 
-    private Redemption joinStaff(Server server, Invitation invitation) {
+    private Redemption joinStaff(Server server, Invitation invitation, @Nullable String username) {
         String email = invitation.getEmail();
         if (RoleAuthorization.isSuperAdminEmail(server, email) || staffRepository.existsByEmail(email)) {
             return emailTaken();
         }
-        rankLocks.lockRoles(RoleAuthorization.PerformerAuthority.unidentified(), invitation.getRoleId());
-        Optional<StaffRole> role = permissionService.getRoleById(server, invitation.getRoleId());
-        if (role.isEmpty()) {
-            return new Redemption.Refused(new ValidationException(ROLE_NO_LONGER_EXISTS));
-        }
-        if (RoleAuthorization.isSuperAdminRole(role.get())) {
+        try {
+            requireSenderMayStillInvite(server, invitation);
+        } catch (ForbiddenException refused) {
             return new Redemption.Refused(new ForbiddenException(ROLE_MUST_BE_REISSUED));
+        } catch (ValidationException refused) {
+            return new Redemption.Refused(refused);
         }
-        return staffService.createInvitedStaff(server, email, invitation.getRoleId())
+        return staffService.createInvitedStaff(server, email, invitation.getRoleId(), username)
             .<Redemption>map(Redemption.Joined::new)
             .orElseGet(InvitationService::emailTaken);
+    }
+
+    private void requireSenderMayStillInvite(Server server, Invitation invitation) {
+        String senderId = invitation.getInvitedById();
+        RoleAuthorization.PerformerAuthority sender = senderId == null
+            ? RoleAuthorization.PerformerAuthority.owner(server.getAdminEmail())
+            : roleAuthorization.staffPerformer(server, senderId);
+        rankLocks.lockStaff(server, sender);
+        rankLocks.lockRoles(sender, invitation.getRoleId());
+        if (permissionService.getRoleById(server, invitation.getRoleId()).isEmpty()) {
+            throw new ValidationException(ROLE_NO_LONGER_EXISTS);
+        }
+        roleAuthorization.requireStaffManage(server, sender, PermissionService.ADMIN_STAFF_MANAGE_MEMBERS);
+        roleAuthorization.assertGrantableRoleId(server, sender, invitation.getRoleId());
     }
 
     private static Redemption emailTaken() {
@@ -320,6 +326,6 @@ public class InvitationService {
         }
     }
 
-    private record RotatedInvitation(Invitation previous, StaffRole role, String token, String tokenHash) {
+    private record RotatedInvitation(Invitation previous, StaffRole role, String token) {
     }
 }

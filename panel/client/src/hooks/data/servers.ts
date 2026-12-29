@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { ServerRole } from '@proto/modl/v1/common_pb.ts';
 import {
+  type ServerFeatureStatus,
+} from '@proto/modl/v1/servers_pb.ts';
+import {
   ConnectedServersResponseSchema,
   ServerCompatibility,
   type ConnectedServer as ConnectedServerMessage,
-  type ServerFeatureStatus,
-} from '@proto/modl/v1/servers_pb.ts';
+} from '@proto/modl/v1/servers_panel_pb.ts';
+import { VoicePluginKind, type VoicePlugin as VoicePluginMessage } from '@proto/modl/v1/voice_pb.ts';
 import { protoFetch } from '@/lib/proto-fetch';
 import { tsToIso } from '@/lib/proto-ui';
 import type { QueryGate } from './query-gate';
@@ -33,6 +36,11 @@ export interface ConnectedServer {
 }
 
 export interface ServerFeatures {
+  replays: ServerReplayFeatures | null;
+  voicePlugins: readonly VoicePlugin[];
+}
+
+export interface ServerReplayFeatures {
   replaysSupported: boolean;
   replaysActive: boolean;
   anticheatIntegrationActive: boolean;
@@ -40,14 +48,47 @@ export interface ServerFeatures {
   replayMemoryBudgetMb: number | null;
 }
 
-function toFeatures(features: ServerFeatureStatus | undefined): ServerFeatures | null {
-  if (features === undefined) return null;
+export type VoicePluginName = 'simple-voice-chat' | 'plasmo-voice';
+
+export interface VoicePlugin {
+  name: VoicePluginName;
+  version: string;
+}
+
+function toVoicePluginName(kind: VoicePluginKind): VoicePluginName | null {
+  switch (kind) {
+    case VoicePluginKind.SIMPLE_VOICE_CHAT:
+      return 'simple-voice-chat';
+    case VoicePluginKind.PLASMO_VOICE:
+      return 'plasmo-voice';
+    case VoicePluginKind.UNSPECIFIED:
+      return null;
+  }
+}
+
+function toVoicePlugins(plugins: readonly VoicePluginMessage[]): VoicePlugin[] {
+  return plugins.flatMap((plugin) => {
+    const name = toVoicePluginName(plugin.kind);
+    return name === null ? [] : [{ name, version: plugin.version }];
+  });
+}
+
+function toReplayFeatures(features: ServerFeatureStatus): ServerReplayFeatures | null {
+  if (features.serverFeaturesAbsent) return null;
   return {
     replaysSupported: features.replaysSupported,
     replaysActive: features.replaysActive,
     anticheatIntegrationActive: features.anticheatIntegrationActive,
     detectedAnticheats: features.detectedAnticheats,
     replayMemoryBudgetMb: features.replayMemoryBudgetMb === 0 ? null : features.replayMemoryBudgetMb,
+  };
+}
+
+function toFeatures(features: ServerFeatureStatus | undefined): ServerFeatures | null {
+  if (features === undefined) return null;
+  return {
+    replays: toReplayFeatures(features),
+    voicePlugins: toVoicePlugins(features.voice?.detectedVoicePlugins ?? []),
   };
 }
 

@@ -8,18 +8,22 @@ import dev.simplix.cirrus.item.CirrusItemType;
 import dev.simplix.cirrus.model.CirrusClickType;
 import dev.simplix.cirrus.model.Click;
 import dev.simplix.cirrus.player.CirrusPlayerWrapper;
-import dev.simplix.cirrus.text.CirrusChatElement;
 import gg.modl.minecraft.api.http.ModlHttpClient;
 import gg.modl.minecraft.api.http.response.RolesListResponse;
 import gg.modl.minecraft.api.http.response.StaffListResponse;
 import gg.modl.minecraft.core.Platform;
 import gg.modl.minecraft.core.impl.menus.base.BaseStaffListMenu;
+import gg.modl.minecraft.core.impl.menus.util.CirrusText;
 import gg.modl.minecraft.core.impl.menus.util.MenuAsync;
 import gg.modl.minecraft.core.impl.menus.util.MenuItems;
 import gg.modl.minecraft.core.impl.menus.util.SkinTextureCache;
 import gg.modl.minecraft.core.impl.menus.util.StaffViewer;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.staff.SuperAdminRole;
 import gg.modl.minecraft.core.staff.action.StaffRequirements;
+import gg.modl.minecraft.core.text.ChatText;
+import gg.modl.minecraft.core.text.NamedColor;
+import gg.modl.minecraft.core.util.Uuids;
 import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 
@@ -42,17 +46,18 @@ public class StaffListMenu extends BaseStaffListMenu<StaffListMenu.StaffMember> 
         private final String id;
         private final @Nullable UUID uuid;
         private final String username, currentRole;
+        private final @Nullable Boolean superAdmin;
 
-        public StaffMember(String id, @Nullable UUID uuid, String username, String currentRole) {
+        public StaffMember(String id, @Nullable UUID uuid, String username, String currentRole, @Nullable Boolean superAdmin) {
             this.id = id;
             this.uuid = uuid;
             this.username = username;
             this.currentRole = currentRole;
+            this.superAdmin = superAdmin;
         }
 
     }
 
-    private static final String SUPER_ADMIN_ROLE = "Super Admin";
     private static final String KEY = "menus.staff_list.";
 
     private List<StaffMember> staffMembers = new ArrayList<>();
@@ -64,8 +69,8 @@ public class StaffListMenu extends BaseStaffListMenu<StaffListMenu.StaffMember> 
     @Getter private CompletableFuture<Void> dataFuture;
 
     public StaffListMenu(Platform platform, ModlHttpClient httpClient, UUID viewerUuid, String viewerName,
-                         boolean isAdmin, PanelUrl panelUrl, @Nullable Consumer<CirrusPlayerWrapper> backAction) {
-        super(PluginServices.locale().getMessage("menus.titles.manage_staff"), platform, httpClient, viewerUuid, viewerName, isAdmin, panelUrl, backAction);
+                         PanelUrl panelUrl, @Nullable Consumer<CirrusPlayerWrapper> backAction) {
+        super(PluginServices.locale().text("menus.titles.manage_staff"), platform, httpClient, viewerUuid, viewerName, panelUrl, backAction);
 
         this.viewer = new StaffViewer(platform, viewerUuid);
         this.hasPermission = viewer.allows(StaffRequirements.MANAGE_STAFF_MEMBERS);
@@ -78,10 +83,10 @@ public class StaffListMenu extends BaseStaffListMenu<StaffListMenu.StaffMember> 
     }
 
     private StaffListMenu(Platform platform, ModlHttpClient httpClient, UUID viewerUuid, String viewerName,
-                          boolean isAdmin, PanelUrl panelUrl, @Nullable Consumer<CirrusPlayerWrapper> backAction,
+                          PanelUrl panelUrl, @Nullable Consumer<CirrusPlayerWrapper> backAction,
                           List<StaffMember> existingStaff, List<String> existingRoles, RoleEditor editor,
                           Map<String, String> existingSelections) {
-        super(PluginServices.locale().getMessage("menus.titles.manage_staff"), platform, httpClient, viewerUuid, viewerName, isAdmin, panelUrl, backAction);
+        super(PluginServices.locale().text("menus.titles.manage_staff"), platform, httpClient, viewerUuid, viewerName, panelUrl, backAction);
 
         this.viewer = new StaffViewer(platform, viewerUuid);
         this.hasPermission = viewer.allows(StaffRequirements.MANAGE_STAFF_MEMBERS);
@@ -103,9 +108,10 @@ public class StaffListMenu extends BaseStaffListMenu<StaffListMenu.StaffMember> 
 
             availableRoles.clear();
             for (RolesListResponse.RoleEntry role : response.getRoles()) {
-                roles.add(RoleListMenu.Role.of(role));
-                if (!SUPER_ADMIN_ROLE.equals(role.getName()))
-                    availableRoles.add(role.getName());
+                RoleListMenu.Role listed = RoleListMenu.Role.of(role);
+                roles.add(listed);
+                if (!listed.isSuperAdmin())
+                    availableRoles.add(listed.getName());
             }
         });
 
@@ -116,14 +122,9 @@ public class StaffListMenu extends BaseStaffListMenu<StaffListMenu.StaffMember> 
 
             staffMembers.clear();
             for (StaffListResponse.StaffEntry entry : response.getStaff()) {
-                UUID uuid = null;
-                if (entry.getMinecraftUuid() != null) {
-                    try {
-                        uuid = UUID.fromString(entry.getMinecraftUuid());
-                    } catch (Exception ignored) {}
-                }
+                UUID uuid = Uuids.parse(entry.getMinecraftUuid());
                 String displayName = entry.getMinecraftUsername() != null ? entry.getMinecraftUsername() : entry.getUsername();
-                staffMembers.add(new StaffMember(entry.getId(), uuid, displayName, entry.getRole()));
+                staffMembers.add(new StaffMember(entry.getId(), uuid, displayName, entry.getRole(), entry.getSuperAdmin()));
 
                 if (uuid != null && uuid.equals(viewerUuid)) {
                     viewerRole.set(entry.getRole());
@@ -140,7 +141,7 @@ public class StaffListMenu extends BaseStaffListMenu<StaffListMenu.StaffMember> 
     }
 
     private boolean isSuperAdmin(StaffMember staff) {
-        return SUPER_ADMIN_ROLE.equals(staff.getCurrentRole());
+        return SuperAdminRole.is(staff.getSuperAdmin(), staff.getCurrentRole());
     }
 
     private boolean isViewerSelf(StaffMember staff) {
@@ -166,18 +167,17 @@ public class StaffListMenu extends BaseStaffListMenu<StaffListMenu.StaffMember> 
     protected CirrusItem emptyPlaceholder() {
         if (!hasPermission)
             return MenuItems.localized(CirrusItemType.BARRIER, "menus.common.no_permission", KEY + "no_permission_lore");
-        return createEmptyPlaceholder(localeManager().getMessage("menus.empty.staff_members"));
+        return createEmptyPlaceholder(localeManager().text("menus.empty.staff_members"));
     }
 
     @Override
     protected CirrusItem mapItem(StaffMember staff) {
         boolean canMod = canModify(staff);
-        List<String> lore = canMod ? buildSelectableStaffLore(staff) : buildLockedStaffLore(staff);
+        List<ChatText> lore = canMod ? buildSelectableStaffLore(staff) : buildLockedStaffLore(staff);
 
         CirrusItem headItem = CirrusItem.of(
                 CirrusItemType.PLAYER_HEAD,
-                CirrusChatElement.ofLegacyText(
-                        (canMod ? MenuItems.COLOR_GOLD : MenuItems.COLOR_GRAY) + staff.getUsername()),
+                CirrusText.element(ChatText.value(staff.getUsername()).colored(canMod ? NamedColor.GOLD : NamedColor.GRAY)),
                 MenuItems.lore(lore)
         );
 
@@ -186,37 +186,37 @@ public class StaffListMenu extends BaseStaffListMenu<StaffListMenu.StaffMember> 
         return headItem;
     }
 
-    private List<String> buildLockedStaffLore(StaffMember staff) {
+    private List<ChatText> buildLockedStaffLore(StaffMember staff) {
         LocaleManager locale = localeManager();
-        List<String> lore = new ArrayList<>();
-        lore.add(locale.getMessage(KEY + "role", mapOf("role", String.valueOf(staff.getCurrentRole()))));
-        lore.add("");
+        List<ChatText> lore = new ArrayList<>();
+        lore.add(locale.text(KEY + "role", mapOf("role", String.valueOf(staff.getCurrentRole()))));
+        lore.add(ChatText.empty());
         if (isSuperAdmin(staff)) {
-            lore.add(locale.getMessage(KEY + "super_admin_locked"));
+            lore.add(locale.text(KEY + "super_admin_locked"));
         } else if (isViewerSelf(staff)) {
-            lore.add(locale.getMessage(KEY + "self_locked"));
+            lore.add(locale.text(KEY + "self_locked"));
         } else {
-            lore.addAll(locale.getMessageList(KEY + "rank_locked"));
+            lore.addAll(locale.textLines(KEY + "rank_locked"));
         }
         return lore;
     }
 
-    private List<String> buildSelectableStaffLore(StaffMember staff) {
+    private List<ChatText> buildSelectableStaffLore(StaffMember staff) {
         LocaleManager locale = localeManager();
-        List<String> lore = new ArrayList<>();
+        List<ChatText> lore = new ArrayList<>();
         String selectedRole = selectedRoles.getOrDefault(staff.getId(), staff.getCurrentRole());
 
-        lore.add(locale.getMessage(KEY + "roles_header"));
+        lore.add(locale.text(KEY + "roles_header"));
         for (String role : grantableRoles()) {
             String lineKey;
             if (role.equals(staff.getCurrentRole())) lineKey = "role_current";
             else if (role.equals(selectedRole)) lineKey = "role_selected";
             else lineKey = "role_option";
-            lore.add(locale.getMessage(KEY + lineKey, mapOf("role", role)));
+            lore.add(locale.text(KEY + lineKey, mapOf("role", role)));
         }
-        lore.add("");
-        lore.add(locale.getMessage(KEY + "cycle_roles"));
-        lore.add(locale.getMessage(KEY + "apply_role"));
+        lore.add(ChatText.empty());
+        lore.add(locale.text(KEY + "cycle_roles"));
+        lore.add(locale.text(KEY + "apply_role"));
         return lore;
     }
 
@@ -237,7 +237,7 @@ public class StaffListMenu extends BaseStaffListMenu<StaffListMenu.StaffMember> 
     private void cycleRole(Click click, StaffMember staff) {
         List<String> grantable = grantableRoles();
         if (grantable.isEmpty()) {
-            sendMessage(localeManager().getMessage(KEY + "no_roles"));
+            sendMessage(localeManager().text(KEY + "no_roles"));
             return;
         }
 
@@ -247,32 +247,34 @@ public class StaffListMenu extends BaseStaffListMenu<StaffListMenu.StaffMember> 
         String nextRole = grantable.get(nextIndex);
 
         selectedRoles.put(staff.getId(), nextRole);
-        sendMessage(localeManager().getMessage(KEY + "role_chosen", mapOf("role", nextRole)));
+        sendMessage(localeManager().text(KEY + "role_chosen", mapOf("role", nextRole)));
 
-        StaffListMenu newMenu = new StaffListMenu(platform, httpClient, viewerUuid, viewerName, isAdmin, panelUrl,
+        StaffListMenu newMenu = new StaffListMenu(platform, httpClient, viewerUuid, viewerName, panelUrl,
                 backAction, staffMembers, availableRoles, editor, selectedRoles);
-        ActionHandlers.openMenu(newMenu).handle(click);
+        ActionHandlers.openMenu(onSamePage(newMenu)).handle(click);
     }
 
     private void applyRole(Click click, StaffMember staff) {
         String selectedRole = selectedRoles.getOrDefault(staff.getId(), staff.getCurrentRole());
 
         if (selectedRole.equals(staff.getCurrentRole())) {
-            sendMessage(localeManager().getMessage(KEY + "already_current", mapOf("player", String.valueOf(staff.getUsername()))));
+            sendMessage(localeManager().text(KEY + "already_current", mapOf("player", String.valueOf(staff.getUsername()))));
             return;
         }
 
-        sendMessage(localeManager().getMessage(KEY + "applying", mapOf("role", selectedRole, "player", String.valueOf(staff.getUsername()))));
+        sendMessage(localeManager().text(KEY + "applying", mapOf("role", selectedRole, "player", String.valueOf(staff.getUsername()))));
         updateRole(staff, selectedRole, click.player());
     }
 
     void updateRole(StaffMember staff, String role, CirrusPlayerWrapper player) {
         String issuerId = PluginServices.cache().getStaffId(viewerUuid);
+        int page = currentPageIndex().get();
         MenuAsync.consume(platform, viewerUuid, httpClient.updateStaffRole(staff.getId(), role, issuerId), updated -> {
-            sendMessage(localeManager().getMessage(KEY + "updated"));
+            sendMessage(localeManager().text(KEY + "updated"));
             selectedRoles.remove(staff.getId());
 
-            StaffListMenu newMenu = new StaffListMenu(platform, httpClient, viewerUuid, viewerName, isAdmin, panelUrl, backAction);
+            StaffListMenu newMenu = onPage(
+                    new StaffListMenu(platform, httpClient, viewerUuid, viewerName, panelUrl, backAction), page);
             MenuAsync.displayWhenLoaded(platform, newMenu.getDataFuture(), player, newMenu::display);
         });
     }

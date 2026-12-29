@@ -47,12 +47,12 @@ public interface ChatLogEntryOrBuilder extends
       getMessageBytes();
 
   /**
-   * <code>string server = 4 [json_name = "server", (.buf.validate.field) = { ... }</code>
+   * <code>string server = 4 [json_name = "server"];</code>
    * @return The server.
    */
   java.lang.String getServer();
   /**
-   * <code>string server = 4 [json_name = "server", (.buf.validate.field) = { ... }</code>
+   * <code>string server = 4 [json_name = "server"];</code>
    * @return The bytes for server.
    */
   com.google.protobuf.ByteString
@@ -63,4 +63,35 @@ public interface ChatLogEntryOrBuilder extends
    * @return The timestamp.
    */
   long getTimestamp();
+
+  /**
+   * <code>repeated string rule_hits = 6 [json_name = "ruleHits", (.buf.validate.field) = { ... }</code>
+   * @return A list containing the ruleHits.
+   */
+  java.util.List<java.lang.String>
+      getRuleHitsList();
+  /**
+   * <code>repeated string rule_hits = 6 [json_name = "ruleHits", (.buf.validate.field) = { ... }</code>
+   * @return The count of ruleHits.
+   */
+  int getRuleHitsCount();
+  /**
+   * <code>repeated string rule_hits = 6 [json_name = "ruleHits", (.buf.validate.field) = { ... }</code>
+   * @param index The index of the element to return.
+   * @return The ruleHits at the given index.
+   */
+  java.lang.String getRuleHits(int index);
+  /**
+   * <code>repeated string rule_hits = 6 [json_name = "ruleHits", (.buf.validate.field) = { ... }</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the ruleHits at the given index.
+   */
+  com.google.protobuf.ByteString
+      getRuleHitsBytes(int index);
+
+  /**
+   * <code>bool blocked = 7 [json_name = "blocked"];</code>
+   * @return The blocked.
+   */
+  boolean getBlocked();
 }

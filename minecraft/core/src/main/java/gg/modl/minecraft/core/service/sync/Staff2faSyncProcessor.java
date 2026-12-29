@@ -34,7 +34,7 @@ class Staff2faSyncProcessor {
         for (SyncResponse.Staff2faVerification verification : verifications) {
             try {
                 UUID uuid = UUID.fromString(verification.getMinecraftUuid());
-                AbstractPlayer player = platform.getPlayer(uuid);
+                AbstractPlayer player = platform.getAbstractPlayer(uuid);
                 if (player == null || !staff2faService.verifyConnection(uuid, verification.getIp(), player.getIpAddress())) {
                     continue;
                 }
@@ -47,11 +47,11 @@ class Staff2faSyncProcessor {
     }
 
     private void notifyVerified(UUID uuid, AbstractPlayer player) {
-        platform.sendMessage(uuid, localeManager.getMessage("staff_2fa.verify_success"));
+        platform.sendMessage(uuid, localeManager.text("staff_2fa.verify_success"));
         String inGameName = player.getUsername();
         String panelName = cache.getStaffDisplayName(uuid);
         if (panelName == null) panelName = inGameName;
-        platform.staffBroadcast(localeManager.getMessage("staff_notifications.verified",
+        platform.staffBroadcast(localeManager.text("staff_notifications.verified",
                 mapOf("staff", panelName, "in-game-name", inGameName, "server", platform.getServerName())));
     }
 }

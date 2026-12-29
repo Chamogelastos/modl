@@ -17,17 +17,19 @@ import {
 } from './player-query-keys';
 import {
   CreatePlayerNoteRequestSchema,
+  VpnStatus,
+  type IPEntry,
+} from '@proto/modl/v1/player_pb.ts';
+import {
   PlayerDetailResponseSchema,
   PanelLinkedAccountsResponseSchema,
   PanelFindAndLinkAccountsResponseSchema,
   PlayerReplaysResponseSchema,
   PlayerSearchResultsResponseSchema,
-  VpnStatus,
-  type IPEntry,
   type PlayerDetailResponse,
   type PlayerReplayResponse,
   type PlayerSearchResult,
-} from '@proto/modl/v1/player_pb.ts';
+} from '@proto/modl/v1/player_panel_pb.ts';
 
 export interface PlayerReplaySummary {
   replayId: string;
@@ -38,7 +40,6 @@ export interface PlayerReplaySummary {
   createdAt: string;
   status: string;
   replayUrl: string;
-  matchSource: string;
 }
 
 export interface PlayerPresence {
@@ -104,7 +105,6 @@ const mapReplay = (replay: PlayerReplayResponse): PlayerReplaySummary => ({
   createdAt: new Date(toNum(replay.createdAt)).toISOString(),
   status: replay.status,
   replayUrl: replay.replayUrl,
-  matchSource: replay.matchSource,
 });
 
 export function usePlayer(uuid: string) {

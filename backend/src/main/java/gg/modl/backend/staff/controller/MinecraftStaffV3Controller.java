@@ -9,6 +9,7 @@ import gg.modl.backend.infrastructure.rest.RequestUtil;
 import gg.modl.backend.role.service.MinecraftIssuer;
 import gg.modl.backend.role.service.RoleAuthorization;
 import gg.modl.backend.server.data.Server;
+import gg.modl.backend.staff.StaffFailures;
 import gg.modl.backend.staff.dto.response.MinecraftStaffPermissionsResponse;
 import gg.modl.backend.staff.dto.response.MinecraftStaffSummaryResponse;
 import gg.modl.backend.staff.service.MinecraftStaffService;
@@ -107,6 +108,6 @@ public class MinecraftStaffV3Controller {
     }
 
     private static ResponseEntity<ApiError> staffMemberNotFound() {
-        return error(HttpStatus.NOT_FOUND, "NOT_FOUND", "Staff member not found");
+        return error(HttpStatus.NOT_FOUND, StaffFailures.STAFF_NOT_FOUND, StaffFailures.STAFF_NOT_FOUND_MESSAGE);
     }
 }

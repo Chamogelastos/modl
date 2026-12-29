@@ -1,6 +1,9 @@
 import gg.modl.build.JavaStrictness
 import gg.modl.build.LintArguments
 import gg.modl.build.ModlJavaExtension
+import gg.modl.build.ModuleHost
+import gg.modl.build.ThirdPartyData
+import gg.modl.build.VendoredComponent
 import gg.modl.build.library
 import gg.modl.build.versionCatalog
 import net.ltgt.gradle.errorprone.CheckSeverity
@@ -12,16 +15,28 @@ plugins {
 }
 
 val modlJava = extensions.create<ModlJavaExtension>("modlJava").apply {
-    release.convention(ModlJavaExtension.MINECRAFT_RUNTIME_RELEASE)
+    toolchain.convention(ModlJavaExtension.serverJava(providers))
+    release.convention(ModlJavaExtension.minecraftJava(providers))
     strictness.convention(JavaStrictness.NULL_CHECKED)
     unmarkedPackages.convention(emptySet())
+    host.convention(ModuleHost.ANY)
+    vendored.convention(emptySet())
+    thirdPartyData.convention(emptySet())
+}
+
+listOf(JavaPlugin.API_ELEMENTS_CONFIGURATION_NAME, JavaPlugin.RUNTIME_ELEMENTS_CONFIGURATION_NAME).forEach { name ->
+    configurations.named(name) {
+        attributes.attributeProvider(ModuleHost.ATTRIBUTE, modlJava.host.map { it.name })
+        attributes.attributeProvider(VendoredComponent.ATTRIBUTE.attribute, modlJava.vendored.map(VendoredComponent.ATTRIBUTE::encode))
+        attributes.attributeProvider(ThirdPartyData.ATTRIBUTE.attribute, modlJava.thirdPartyData.map(ThirdPartyData.ATTRIBUTE::encode))
+    }
 }
 
 version = providers.gradleProperty("modl.version").get()
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(ModlJavaExtension.TOOLCHAIN_VERSION)
+        languageVersion = modlJava.toolchain.map(JavaLanguageVersion::of)
     }
 }
 

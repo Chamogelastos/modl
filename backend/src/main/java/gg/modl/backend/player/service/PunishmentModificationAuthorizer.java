@@ -32,10 +32,7 @@ public class PunishmentModificationAuthorizer {
     private final MinecraftIssuerAuthorizer issuerAuthorizer;
 
     public void requirePermitted(Server server, @Nullable String staffEmail, AddModificationRequest request) {
-        PunishmentModificationType type = PunishmentModificationType.fromName(request.type());
-        if (type == null) {
-            throw new ValidationException(UNSUPPORTED_MODIFICATION, "INVALID_ARGUMENT");
-        }
+        PunishmentModificationType type = request.type();
         String permission = requiredPermission(type)
             .orElseThrow(() -> new ValidationException(UNSUPPORTED_MODIFICATION, "INVALID_ARGUMENT"));
 
@@ -52,6 +49,18 @@ public class PunishmentModificationAuthorizer {
         }
     }
 
+    public void requireMayPardon(Server server, @Nullable String staffEmail) {
+        if (!identifiedPermissions(server, staffEmail).has(PermissionService.PUNISHMENT_MODIFY_PARDON)) {
+            throw new ForbiddenException(NOT_PERMITTED);
+        }
+    }
+
+    public void requireMayConfirm(Server server, @Nullable String staffEmail) {
+        if (!identifiedPermissions(server, staffEmail).has(PermissionService.PUNISHMENT_MODIFY)) {
+            throw new ForbiddenException(NOT_PERMITTED);
+        }
+    }
+
     public PunishmentShortening shorteningBy(Server server, @Nullable String staffEmail) {
         return PunishmentShortening.grantedBy(() -> identifiedPermissions(server, staffEmail)::has);
     }
@@ -61,11 +70,8 @@ public class PunishmentModificationAuthorizer {
     }
 
     private PanelPrincipalPermissions identifiedPermissions(Server server, @Nullable String staffEmail) {
-        RoleAuthorization.PerformerAuthority performer = roleAuthorization.panelPerformer(server, staffEmail);
-        if (!performer.identified()) {
-            throw new ForbiddenException(NOT_PERMITTED);
-        }
-        return new PanelPrincipalPermissions(server, performer.roleId(), performer.superAdmin(), permissionService);
+        return PanelPrincipalPermissions.identified(server, roleAuthorization.panelPerformer(server, staffEmail), permissionService)
+            .orElseThrow(() -> new ForbiddenException(NOT_PERMITTED));
     }
 
     private static ForbiddenException approvalNeedsPardon() {
@@ -76,10 +82,11 @@ public class PunishmentModificationAuthorizer {
         return switch (type) {
             case MANUAL_PARDON, APPEAL_ACCEPT -> Optional.of(PermissionService.PUNISHMENT_MODIFY_PARDON);
             case MANUAL_DURATION_CHANGE, APPEAL_DURATION_CHANGE -> Optional.of(PermissionService.PUNISHMENT_MODIFY_DURATION);
-            case SET_ALT_BLOCKING_TRUE, SET_ALT_BLOCKING_FALSE, SET_WIPING_TRUE, SET_WIPING_FALSE ->
+            case SET_ALT_BLOCKING_TRUE, SET_ALT_BLOCKING_FALSE, SET_WIPING_TRUE, SET_WIPING_FALSE, SET_VOICE_MUTE_TRUE,
+                 SET_VOICE_MUTE_FALSE ->
                 Optional.of(PermissionService.PUNISHMENT_MODIFY_OPTIONS);
             case APPEAL_REJECT -> Optional.of(PermissionService.PUNISHMENT_MODIFY);
-            case SYSTEM_PARDON, ROLLBACK -> Optional.empty();
+            case SYSTEM_PARDON, ROLLBACK, AUTOMATED_CONFIRMED -> Optional.empty();
         };
     }
 

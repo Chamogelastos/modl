@@ -86,7 +86,7 @@ class CollationContractTest {
     void dayBucketsStartAtUtcMidnight(DialectTarget target) {
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             KernelRows.insertAll(database, IntStream.range(0, SENT.size())
-                .mapToObj(row -> new ChatLogsRecord((long) row + 1, PLAYER, "Steve", "line", "lobby", SENT.get(row)))
+                .mapToObj(row -> new ChatLogsRecord((long) row + 1, PLAYER, "Steve", "line", "lobby", SENT.get(row), false, null))
                 .toList());
             Field<Long> dayStart = TimeBuckets.dayStart(CHAT_LOGS.SENT_AT);
 
@@ -104,8 +104,8 @@ class CollationContractTest {
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             Instant expires = KernelRows.NOW.plus(Duration.ofHours(1));
             KernelRows.insert(database,
-                new AuthCodesRecord("lower@example.com", "a1b2c3d4", 0, KernelRows.NOW, expires, 0, null, expires),
-                new AuthCodesRecord("upper@example.com", "A1B2C3D4", 0, KernelRows.NOW, expires, 0, null, expires));
+                new AuthCodesRecord("lower@example.com", "SIGN_IN", "a1b2c3d4", 0, KernelRows.NOW, expires, 0, null, expires),
+                new AuthCodesRecord("upper@example.com", "SIGN_IN", "A1B2C3D4", 0, KernelRows.NOW, expires, 0, null, expires));
 
             assertEquals(List.of("lower@example.com"), emailsWithHash(database, "a1b2c3d4"));
             assertEquals(List.of("upper@example.com"), emailsWithHash(database, "A1B2C3D4"));

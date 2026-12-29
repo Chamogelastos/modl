@@ -5,6 +5,7 @@ import static gg.modl.backend.database.jooq.Tables.PLAYER_IPS;
 import static gg.modl.backend.database.jooq.Tables.PLAYER_LINKS;
 import static gg.modl.backend.database.jooq.Tables.PLAYER_NOTES;
 import static gg.modl.backend.database.jooq.Tables.PUNISHMENTS;
+import static gg.modl.backend.player.PunishmentStore.change;
 import static gg.modl.backend.player.repository.PlayerFixtures.NOW;
 import static gg.modl.backend.player.repository.PlayerFixtures.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,7 +18,6 @@ import static org.mockito.Mockito.when;
 import gg.modl.backend.database.DatabaseUnavailableException;
 import gg.modl.backend.database.WriteAttemptHook;
 import gg.modl.backend.database.jooq.tables.records.PlayersRecord;
-import gg.modl.backend.databasemove.DatabaseMoves;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
 import gg.modl.backend.instance.PublicUrls;
 import gg.modl.backend.iplookup.http.IpLookupTransport;
@@ -33,19 +33,27 @@ import gg.modl.backend.iplookup.service.IpLookupService;
 import gg.modl.backend.iplookup.settings.PlayerAddressSettings;
 import gg.modl.backend.iplookup.settings.PlayerAddressSettingsStore;
 import gg.modl.backend.log.service.LogService;
-import gg.modl.backend.player.PlayerService;
+import gg.modl.backend.maintenance.MaintenanceKind;
+import gg.modl.backend.maintenance.MaintenanceLease;
+import gg.modl.backend.maintenance.MaintenanceOperations;
+import gg.modl.backend.maintenance.TestMaintenance;
 import gg.modl.backend.player.data.IPEntry;
+import gg.modl.backend.player.data.Player;
 import gg.modl.backend.player.data.PlayerNoteKind;
+import gg.modl.backend.player.data.UsernameEntry;
 import gg.modl.backend.player.data.punishment.Punishment;
-import gg.modl.backend.player.data.punishment.PunishmentModification;
 import gg.modl.backend.player.data.punishment.PunishmentModificationType;
+import gg.modl.backend.player.data.punishment.PunishmentStatus;
 import gg.modl.backend.player.data.punishment.ResolvedCategory;
 import gg.modl.backend.player.dto.response.LoginCheckResult;
 import gg.modl.backend.player.dto.response.PlayerJoinResult;
+import gg.modl.backend.player.dto.response.PlayerNotificationView;
 import gg.modl.backend.player.dto.response.SimplePunishmentView;
 import gg.modl.backend.player.repository.PlayerFixtures;
 import gg.modl.backend.player.repository.PlayerParts;
 import gg.modl.backend.player.repository.PlayerRepositories;
+import gg.modl.backend.player.repository.PunishmentPatch;
+import gg.modl.backend.player.repository.PunishmentRepository;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.role.service.MinecraftIssuer;
 import gg.modl.backend.role.service.MinecraftIssuerAuthorizer;
@@ -60,12 +68,13 @@ import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.RetryInjection;
 import gg.modl.backend.support.sql.SqlContractTest;
 import gg.modl.backend.support.sql.SqlTestDatabase;
-import gg.modl.backend.ticket.repository.TicketRepository;
+import gg.modl.backend.ticket.service.MinecraftTicketService;
 import gg.modl.backend.ticket.service.TicketService;
 import gg.modl.backend.webhook.WebhookPublisher;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -80,15 +89,17 @@ class PlayerLoginServiceContractTest {
     private static final String HOME = "203.0.113.7";
     private static final int CHECK_STATEMENT_GUARD = 8;
     private static final int JOIN_STATEMENT_GUARD = 15;
+    private static final int MUTE = 1;
     private static final int BAN = 2;
     private static final List<PunishmentType> TYPES = List.of(
         PunishmentType.builder().ordinal(0).name("Kick").build(),
+        PunishmentType.builder().ordinal(MUTE).name("Mute").build(),
         PunishmentType.builder().ordinal(BAN).name("Ban").build(),
         PunishmentType.builder().ordinal(Punishment.LINKED_BAN_TYPE_ORDINAL).name("Linked Ban").build());
 
     private final Server server = TestServers.server("server", "admin@example.com");
     private final PunishmentTypeService types = mock(PunishmentTypeService.class);
-    private final DatabaseMoves moves = mock(DatabaseMoves.class);
+    private final MaintenanceOperations maintenance = TestMaintenance.none();
     private final AtomicInteger statements = new AtomicInteger();
     private final AtomicInteger commits = new AtomicInteger();
     private final WriteAttemptHook countingCommits = attempt -> commits.incrementAndGet();
@@ -116,12 +127,59 @@ class PlayerLoginServiceContractTest {
     }
 
     @SqlContractTest
+    void theCheckNamesWhenAKnownPlayerWasFirstSeen(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            Logins logins = logins(database);
+
+            assertThat(logins.check("Steve", HOME).firstSeen()).isEqualTo(database.clock().instant());
+            Instant joinedAt = database.clock().instant();
+            logins.join("Steve", HOME);
+            database.clock().advance(Duration.ofHours(3));
+
+            assertThat(logins.check("Steve", HOME).firstSeen()).isEqualTo(joinedAt);
+        }
+    }
+
+    @SqlContractTest
+    void anAdmittedJoinNamesWhenThePlayerWasFirstSeen(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            Logins logins = logins(database);
+            Instant firstJoin = database.clock().instant();
+
+            assertThat(logins.join("Steve", HOME).firstSeenAt()).isEqualTo(firstJoin);
+            database.clock().advance(Duration.ofHours(3));
+            assertThat(logins.join("Steve", HOME).firstSeenAt()).isEqualTo(firstJoin);
+        }
+    }
+
+    @SqlContractTest
+    void theCheckNamesTheImportedHistoryOfAPlayerWhoNeverJoinedLive(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            Logins logins = logins(database);
+            Instant firstAddressed = NOW.minus(Duration.ofDays(900));
+            Instant named = NOW.minus(Duration.ofDays(400));
+            IPEntry address = IPEntry.builder().ipAddress(HOME).firstLogin(firstAddressed).lastLogin(named).build();
+            PlayerFixtures.seed(PlayerRepositories.on(database), Player.builder()
+                .id("veteran00000001")
+                .minecraftUuid(uuid("Veteran"))
+                .usernames(new ArrayList<>(List.of(new UsernameEntry("Veteran", named))))
+                .ipAddresses(new ArrayList<>(List.of(address)))
+                .build());
+            assertThat(player(database, "Veteran").getFirstJoinAt()).isNull();
+
+            assertThat(logins.check("Veteran", HOME).firstSeen()).isEqualTo(firstAddressed);
+        }
+    }
+
+    @SqlContractTest
     void aCheckDuringADatabaseMoveIsRefusedAsMoving(DialectTarget target) {
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             Logins logins = logins(database);
-            when(moves.isMovingDatabase()).thenReturn(true);
-
-            assertThatThrownBy(() -> logins.check("Steve", HOME)).isInstanceOf(DatabaseUnavailableException.class);
+            try (MaintenanceLease move = maintenance.acquire(MaintenanceKind.DATABASE_MOVE)) {
+                assertThatThrownBy(() -> logins.check("Steve", HOME))
+                    .isInstanceOfSatisfying(DatabaseUnavailableException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(DatabaseUnavailableException.Reason.MOVING));
+            }
         }
     }
 
@@ -207,6 +265,27 @@ class PlayerLoginServiceContractTest {
     }
 
     @SqlContractTest
+    void aLinkedBanThatStaffShortenedIsNotIssuedAgainAfterItEnded(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+            Logins logins = logins(database);
+            lookups(database).save(lookup(HOME, VpnStatus.NO, "NL"));
+            logins.join("Main", HOME);
+            String parentId = altBlockingBan(database, "Main").getId();
+            String linkedId = logins.check("Alt", HOME).activePunishments().getFirst().id();
+            PunishmentRepository punishments = PlayerRepositories.on(database).punishments();
+            database.unitOfWork().write(() -> punishments.appendModification(linkedId,
+                punishments.findById(linkedId).orElseThrow().version(),
+                change("SHORTER1", PunishmentModificationType.MANUAL_DURATION_CHANGE.name(), database.clock().instant(),
+                    Duration.ofHours(1).toMillis()),
+                PunishmentPatch.NONE, List.of()));
+            database.clock().advance(Duration.ofHours(2));
+
+            assertThat(logins.check("Alt", HOME).activePunishments()).isEmpty();
+            assertThat(database.dsl().fetchCount(PUNISHMENTS, PUNISHMENTS.LINKED_BAN_ID.eq(parentId))).isEqualTo(1);
+        }
+    }
+
+    @SqlContractTest
     void anAltWhoseOwnAddressRowIsStillFlaggedAsAProxyIsRefusedByItsLoginAddress(DialectTarget target) {
         try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
             Logins logins = logins(database);
@@ -257,6 +336,7 @@ class PlayerLoginServiceContractTest {
             PlayerJoinResult refused = logins.join("Steve", HOME);
 
             assertThat(refused.sessionStartedAt()).isNull();
+            assertThat(refused.firstSeenAt()).isNull();
             assertThat(refused.pendingNotifications()).isEmpty();
             assertThat(refused.activePunishments()).singleElement().satisfies(view -> {
                 assertThat(view.id()).isEqualTo(ban.getId());
@@ -293,15 +373,15 @@ class PlayerLoginServiceContractTest {
 
             logins.players().createNote(server, uuid("Steve").toString(), PlayerNoteKind.WARNING, "spam", "Console",
                 MinecraftIssuer.of(null, true));
-            List<Map<String, Object>> delivered = logins.join("Steve", HOME).pendingNotifications();
-            List<Map<String, Object>> redelivered = logins.join("Steve", HOME).pendingNotifications();
+            List<PlayerNotificationView> delivered = logins.join("Steve", HOME).pendingNotifications();
+            List<PlayerNotificationView> redelivered = logins.join("Steve", HOME).pendingNotifications();
             logins.players().acknowledgeNotifications(server, uuid("Steve").toString(),
-                List.of(String.valueOf(delivered.getFirst().get("id"))), null);
+                List.of(String.valueOf(delivered.getFirst().id())));
 
             assertThat(delivered).singleElement().satisfies(notice -> {
-                assertThat(notice.get("type")).isEqualTo(PlayerWarnings.NOTIFICATION_TYPE);
-                assertThat(notice.get("targetPlayerUuid")).isEqualTo(uuid("Steve").toString());
-                assertThat(notice.get("data")).isEqualTo(Map.of(PlayerWarnings.ISSUER, "Console", PlayerWarnings.REASON, "spam"));
+                assertThat(notice.type()).isEqualTo(PlayerWarnings.NOTIFICATION_TYPE);
+                assertThat(notice.targetPlayerUuid()).isEqualTo(uuid("Steve").toString());
+                assertThat(notice.data()).isEqualTo(Map.of(PlayerWarnings.ISSUER, "Console", PlayerWarnings.REASON, "spam"));
             });
             assertThat(redelivered).isEqualTo(delivered);
             assertThat(logins.join("Steve", HOME).pendingNotifications()).isEmpty();
@@ -362,21 +442,29 @@ class PlayerLoginServiceContractTest {
     }
 
     @SqlContractTest
-    void aRolledBackKickIsNotDeliveredWhileAnUndeliveredOneStillIs(DialectTarget target) {
-        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory)) {
+    void aMuteStartsAtTheJoinAndAQueuedOneKeepsWaiting(DialectTarget target) {
+        try (SqlTestDatabase database = SqlTestDatabase.start(target, dataDirectory, new RetryInjection())) {
             Logins logins = logins(database);
-            logins.join("Kicked", null);
-            String id = player(database, "Kicked").getId();
-            PlayerRepositories repositories = PlayerRepositories.on(database);
-            Punishment waiting = PlayerFixtures.insert(repositories.punishments(), id,
-                PlayerFixtures.punishment(0, ResolvedCategory.NONE, NOW, null, null));
-            Punishment rolledBack = PlayerFixtures.punishment(0, ResolvedCategory.NONE, NOW, null, null);
-            rolledBack.getModifications().add(new PunishmentModification(
-                "modification", PunishmentModificationType.ROLLBACK.name(), NOW, "Admin", null, "", null, null, null));
-            PlayerFixtures.insert(repositories.punishments(), id, rolledBack);
+            PlayerJoinResult earlier = logins.join("Loud", HOME);
+            logins.disconnect("Loud", earlier.sessionStartedAt());
+            PunishmentRepository punishments = PlayerRepositories.on(database).punishments();
+            String playerId = player(database, "Loud").getId();
+            long day = Duration.ofDays(1).toMillis();
+            Punishment mute = PlayerFixtures.insert(punishments, playerId,
+                PlayerFixtures.punishment(MUTE, ResolvedCategory.MUTE, NOW, null, day));
+            Punishment queued = PlayerFixtures.punishment(MUTE, ResolvedCategory.MUTE, NOW.plusSeconds(1), null, day);
+            queued.data().setStatus(PunishmentStatus.UNSTARTED);
+            PlayerFixtures.insert(punishments, playerId, queued);
+            database.clock().advance(Duration.ofDays(2));
+            Instant joinedAt = database.clock().instant();
 
-            assertThat(logins.check("Kicked", null).activePunishments())
-                .extracting(SimplePunishmentView::id).containsExactly(waiting.getId());
+            assertThat(logins.join("Loud", HOME).activePunishments()).singleElement().satisfies(view -> {
+                assertThat(view.id()).isEqualTo(mute.getId());
+                assertThat(view.started()).isTrue();
+                assertThat(view.expiration()).isEqualTo(joinedAt.toEpochMilli() + day);
+            });
+            assertThat(punishments.findById(mute.getId()).orElseThrow().punishment().getStarted()).isEqualTo(joinedAt);
+            assertThat(punishments.findById(queued.getId()).orElseThrow().punishment().getStarted()).isNull();
         }
     }
 
@@ -494,6 +582,19 @@ class PlayerLoginServiceContractTest {
         PlayerStatusCalculator calculator = new PlayerStatusCalculator(
             types, mock(OffenderThresholdSettingsService.class), database.clock());
         AltBlockingParents altBlockingParents = new AltBlockingParents(repositories.punishments(), calculator, addressSettings);
+        PunishmentRealtimePublisher realtime = mock(PunishmentRealtimePublisher.class);
+        PunishmentPromotion promotion = new PunishmentPromotion(database.unitOfWork(), database.clock(), repositories.punishments(),
+            repositories.lock(), calculator, realtime, types, TestMuteChannelRules.enforcing(calculator), event -> { });
+        PunishmentAmendments amendments = new PunishmentAmendments(repositories.punishments(), database.unitOfWork(), promotion,
+            event -> { });
+        PunishmentIssuing issuing = new PunishmentIssuing(database.unitOfWork(), repositories.punishments(), types, realtime,
+            mock(LogService.class), mock(WebhookPublisher.class));
+        LinkedBans linkedBans = new LinkedBans(database.unitOfWork(), database.clock(), repositories.punishments(),
+            repositories.lock(), calculator, types, altBlockingParents, issuing, amendments, promotion, realtime);
+        PunishmentChangePushes changePushes =
+            new PunishmentChangePushes(database.unitOfWork(), repositories.punishments(), realtime);
+        RestrictionPardons restrictionPardons = new RestrictionPardons(database.unitOfWork(), database.clock(),
+            repositories.punishments(), repositories.lock(), calculator, amendments, linkedBans, changePushes);
         PunishmentLifecycleService lifecycle = new PunishmentLifecycleService(
             database.unitOfWork(),
             database.clock(),
@@ -502,28 +603,30 @@ class PlayerLoginServiceContractTest {
             repositories.lock(),
             mock(EvidenceFileAttachments.class),
             mock(TicketService.class),
-            calculator,
             types,
             mock(PunishmentDurationCalculator.class),
             issuers,
             mock(PermissionService.class),
             mock(RoleAuthorization.class),
-            mock(WebhookPublisher.class),
-            mock(PunishmentRealtimePublisher.class),
-            mock(LogService.class),
-            new PunishmentPromotion(database.unitOfWork(), database.clock(), repositories.punishments(), repositories.lock(),
-                calculator, mock(PunishmentRealtimePublisher.class)),
             mock(MinecraftIssuerAuthorizer.class),
-            altBlockingParents);
+            changePushes,
+            promotion,
+            amendments,
+            issuing,
+            linkedBans);
         PlayerPresence presence = new PlayerPresence(database.unitOfWork(), repositories.players(),
             mock(RealtimeEventPublisher.class));
-        PlayerWarnings warnings = new PlayerWarnings(repositories.players(), database.unitOfWork(), issuers,
-            mock(RealtimeEventPublisher.class), new SyncProtoFactory(), database.clock());
+        PlayerNotificationLinks notificationLinks = new PlayerNotificationLinks(mock(PublicUrls.class));
+        PlayerNotes notes = new PlayerNotes(repositories.players(), database.unitOfWork(), mock(RealtimeEventPublisher.class));
+        PlayerWarnings warnings = new PlayerWarnings(repositories.players(), notes, database.unitOfWork(), issuers,
+            mock(RealtimeEventPublisher.class), new SyncProtoFactory(), notificationLinks, database.clock());
         LoginEnforcement enforcement = new LoginEnforcement(
             database.clock(),
             presence,
             repositories.punishments(),
-            lifecycle,
+            restrictionPardons,
+            promotion,
+            linkedBans,
             new AccountLinkingService(repositories.players(), addressSettings, mock(AddressForwardingMonitor.class),
                 database.clock()),
             new IpLookupService(new JooqIpLookupRepository(counted, database.unitOfWork(), database.upserts()),
@@ -533,19 +636,19 @@ class PlayerLoginServiceContractTest {
         PlayerLoginService service = new PlayerLoginService(
             database.unitOfWork(),
             database.clock(),
-            moves,
+            maintenance,
             repositories.players(),
             calculator,
             altBlockingParents,
-            new DeliveredPunishments(calculator, types, issuers),
+            new DeliveredPunishments(calculator, types, issuers, TestMuteChannelRules.enforcing(calculator)),
             enforcement,
             lifecycle,
             presence,
-            new PlayerNotificationLinks(mock(PublicUrls.class)));
+            notificationLinks);
         MinecraftPlayerService players = new MinecraftPlayerService(
             mock(PlayerService.class),
             repositories.players(),
-            mock(TicketRepository.class),
+            mock(MinecraftTicketService.class),
             calculator,
             types,
             lifecycle,
@@ -553,6 +656,7 @@ class PlayerLoginServiceContractTest {
             mock(MinecraftIssuerAuthorizer.class),
             database.clock(),
             mock(MinecraftPunishmentViews.class),
+            notes,
             warnings,
             presence);
         return new Logins(service, players, server);

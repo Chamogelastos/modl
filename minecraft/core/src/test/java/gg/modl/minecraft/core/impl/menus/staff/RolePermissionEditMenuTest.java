@@ -8,8 +8,11 @@ import gg.modl.minecraft.core.PluginServices;
 import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.connection.PanelUrl;
+import gg.modl.minecraft.core.impl.menus.MenuScreen;
 import gg.modl.minecraft.core.impl.menus.util.MenuItems;
+import gg.modl.minecraft.core.impl.menus.util.MenuSlots;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.support.FakeModlHttpClient;
 import gg.modl.minecraft.core.support.FakePlatform;
 import gg.modl.minecraft.core.support.TestPluginServices;
@@ -29,11 +32,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RolePermissionEditMenuTest {
-    private static final RoleListMenu.Role ADMIN = new RoleListMenu.Role("admin", "Admin", "", new ArrayList<>(), 1);
-    private static final RoleListMenu.Role MODERATOR = new RoleListMenu.Role("moderator", "Moderator", "", new ArrayList<>(), 2);
+    private static final RoleListMenu.Role ADMIN = new RoleListMenu.Role("admin", "Admin", "", new ArrayList<>(), 1, false);
+    private static final RoleListMenu.Role MODERATOR = new RoleListMenu.Role("moderator", "Moderator", "", new ArrayList<>(), 2, false);
 
     private final UUID viewer = UUID.randomUUID();
-    private final Cache cache = new Cache(new CachedProfileRegistry());
+    private final Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
     private final LocaleManager locale = new LocaleManager();
     private final PluginServices services = TestPluginServices.install(cache, locale,
             TestPluginServices.runningGate(cache, locale), null);
@@ -100,9 +103,9 @@ class RolePermissionEditMenuTest {
 
         assertTrue(menu.toggleable(held));
         assertFalse(menu.toggleable(lacking));
-        assertEquals(Collections.singletonList(locale.getMessage("menus.role_permissions.not_grantable")),
+        assertEquals(Collections.singletonList(locale.text("menus.role_permissions.not_grantable").legacyText()),
                 lore(menu.mapItem(lacking)));
-        assertEquals(Collections.singletonList(locale.getMessage(MenuItems.CLICK_TO_TOGGLE)), lore(menu.mapItem(held)));
+        assertEquals(Collections.singletonList(locale.text(MenuItems.CLICK_TO_TOGGLE).legacyText()), lore(menu.mapItem(held)));
     }
 
     @Test
@@ -116,6 +119,29 @@ class RolePermissionEditMenuTest {
         assertEquals(CirrusItemType.BARRIER, menu.emptyPlaceholder().itemType());
     }
 
+    @Test
+    void togglingAPermissionOnTheSecondPageStaysThere() {
+        List<PermissionEntry> entries = new ArrayList<>();
+        List<String> held = new ArrayList<>(Collections.singletonList(Permissions.STAFF_MANAGE_ROLES));
+        for (int index = 0; index < 9; index++) {
+            entries.add(entry("test.permission." + index, "staff", null, false));
+            held.add("test.permission." + index);
+        }
+        grant(held.toArray(new String[0]));
+        int secondItemSlot = 29;
+
+        try (MenuScreen screen = MenuScreen.of(viewer)) {
+            menu(RolePermissionCatalog.of(entries)).display(screen.viewer());
+            screen.click(MenuSlots.PAGE_NEXT);
+            assertEquals(CirrusItemType.GRAY_DYE, screen.item(secondItemSlot).itemType());
+
+            screen.click(secondItemSlot);
+
+            assertTrue(screen.title().endsWith("(2/2)"), screen.title());
+            assertEquals(CirrusItemType.LIME_DYE, screen.item(secondItemSlot).itemType());
+        }
+    }
+
     static PermissionEntry entry(String id, String category, String parentId, boolean superAdminOnly) {
         return new PermissionEntry(id, "Name of " + id, category, parentId, superAdminOnly);
     }
@@ -125,13 +151,13 @@ class RolePermissionEditMenuTest {
     }
 
     private RolePermissionEditMenu menu(RolePermissionCatalog catalog, RoleListMenu.Role role) {
-        return new RolePermissionEditMenu(new FakePlatform(), new FakeModlHttpClient(), viewer, "Admin", false,
+        return new RolePermissionEditMenu(new FakePlatform(), new FakeModlHttpClient(), viewer, "Admin",
                 PanelUrl.of("https://panel.example.com"), role, catalog,
                 RoleEditor.of(viewer, Arrays.asList(ADMIN, MODERATOR)), null);
     }
 
     private void grant(String... permissions) {
-        cache.cacheStaffPermissions(viewer, "Admin", "staff-1", "Admin", Arrays.asList(permissions));
+        cache.cacheStaffPermissions(viewer, "Admin", "staff-1", "Admin", null, Arrays.asList(permissions));
     }
 
     private static RolePermissionEditMenu.Permission permission(RolePermissionEditMenu menu, String node) {

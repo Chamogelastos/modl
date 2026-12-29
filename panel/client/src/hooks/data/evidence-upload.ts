@@ -1,7 +1,13 @@
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
-import { z } from '@/lib/zod';
-import { apiFetch, type ApiRequestOptions } from '@/lib/api';
-import { apiErrorBodyMessage, parseJsonOrNull } from '@/lib/http-error';
+import type { DescMessage, MessageShape } from '@bufbuild/protobuf';
+import {
+  EvidenceUploadConfirmedSchema,
+  EvidenceUploadGrantSchema,
+  EvidenceUploadSubmittedSchema,
+  EvidenceUploadTokenInfoSchema,
+} from '@proto/modl/v1/storage_pb.ts';
+import { ApiHttpError } from '@/lib/http-error';
+import { protoFetch } from '@/lib/proto-fetch';
 import i18n from '@/lib/i18n';
 import { uploadObject, type UploadProgress } from '@/lib/object-upload';
 
@@ -10,6 +16,7 @@ export interface EvidenceUploadTokenInfo {
   playerName: string;
   issuerName: string;
   maxUploadBytes: number;
+  maxFiles: number;
 }
 
 export interface UploadedEvidence {
@@ -20,82 +27,42 @@ export interface UploadedEvidence {
 export interface EvidenceSubmission {
   url: string;
   fileName: string;
-  fileType: string;
-  fileSize: number;
 }
 
-export class EvidenceUploadError extends Error {
-  constructor(message: string) {
-    super(message);
+class EvidenceUploadError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'EvidenceUploadError';
   }
 }
-
-const tokenInfoSchema = z.object({
-  punishmentId: z.string(),
-  playerName: z.string(),
-  issuerName: z.string(),
-  maxUploadBytes: z.number().int().nonnegative(),
-});
-
-const presignSchema = z.object({
-  presignedUrl: z.string().min(1),
-  key: z.string().min(1),
-  method: z.string().optional(),
-  requiredHeaders: z.record(z.string(), z.string()).optional(),
-});
-
-const confirmSchema = z.object({
-  url: z.string().min(1),
-  key: z.string().min(1),
-});
 
 function evidenceUploadPath(token: string, action = ''): string {
   return `/v1/public/evidence-upload/${encodeURIComponent(token)}${action}`;
 }
 
-async function readEvidenceResponse<Schema extends z.ZodType>(
-  response: Response,
-  schema: Schema,
-  fallbackMessage: string,
-): Promise<z.infer<Schema>> {
-  const bodyText = await response.text().catch(() => '');
-  if (!response.ok) {
-    throw new EvidenceUploadError(apiErrorBodyMessage(bodyText) ?? fallbackMessage);
-  }
-  const parsed = schema.safeParse(parseJsonOrNull(bodyText));
-  if (!parsed.success) {
-    throw new EvidenceUploadError(fallbackMessage);
-  }
-  return parsed.data;
-}
-
-interface EvidenceFailureMessages {
-  readonly unreachable: string;
-  readonly rejected: string;
-}
-
-function evidenceFailure(message: string): EvidenceFailureMessages {
-  return { unreachable: message, rejected: message };
-}
-
-async function requestEvidence<Schema extends z.ZodType>(
+async function requestEvidence<Desc extends DescMessage>(
   path: string,
-  options: ApiRequestOptions,
-  schema: Schema,
-  messages: EvidenceFailureMessages,
-): Promise<z.infer<Schema>> {
-  const response = await apiFetch(path, options).catch(() => {
-    throw new EvidenceUploadError(messages.unreachable);
-  });
-  return readEvidenceResponse(response, schema, messages.rejected);
+  schema: Desc,
+  failureMessage: string,
+  body?: unknown,
+): Promise<MessageShape<Desc>> {
+  try {
+    return await protoFetch(schema, path, body === undefined ? {} : { method: 'POST', body });
+  } catch (error) {
+    if (error instanceof ApiHttpError) throw error;
+    throw new EvidenceUploadError(failureMessage, { cause: error });
+  }
 }
 
 async function fetchEvidenceUploadToken(token: string): Promise<EvidenceUploadTokenInfo> {
-  return requestEvidence(evidenceUploadPath(token), {}, tokenInfoSchema, {
-    unreachable: i18n.t('evidence.validateFailed'),
-    rejected: i18n.t('evidence.invalidToken'),
-  });
+  const info = await requestEvidence(evidenceUploadPath(token), EvidenceUploadTokenInfoSchema, i18n.t('evidence.validateFailed'));
+  return {
+    punishmentId: info.punishmentId,
+    playerName: info.playerName,
+    issuerName: info.issuerName,
+    maxUploadBytes: Number(info.maxUploadBytes),
+    maxFiles: info.maxFiles,
+  };
 }
 
 export function useEvidenceUploadToken(token: string) {
@@ -109,21 +76,31 @@ export function useEvidenceUploadToken(token: string) {
 }
 
 async function presignEvidenceUpload(token: string, file: File) {
-  return requestEvidence(
+  const failureMessage = i18n.t('evidence.presignFailed');
+  const grant = await requestEvidence(
     evidenceUploadPath(token, '/presign'),
-    { method: 'POST', body: { fileName: file.name, contentType: file.type, fileSize: file.size } },
-    presignSchema,
-    evidenceFailure(i18n.t('evidence.presignFailed')),
+    EvidenceUploadGrantSchema,
+    failureMessage,
+    { fileName: file.name, contentType: file.type, fileSize: file.size },
   );
+  if (grant.presignedUrl === '' || grant.key === '') {
+    throw new EvidenceUploadError(failureMessage);
+  }
+  return grant;
 }
 
 async function confirmEvidenceUpload(token: string, key: string): Promise<UploadedEvidence> {
-  return requestEvidence(
+  const failureMessage = i18n.t('evidence.confirmFailed');
+  const confirmed = await requestEvidence(
     evidenceUploadPath(token, '/confirm'),
-    { method: 'POST', body: { key } },
-    confirmSchema,
-    evidenceFailure(i18n.t('evidence.confirmFailed')),
+    EvidenceUploadConfirmedSchema,
+    failureMessage,
+    { key },
   );
+  if (confirmed.url === '' || confirmed.key === '') {
+    throw new EvidenceUploadError(failureMessage);
+  }
+  return { url: confirmed.url, key: confirmed.key };
 }
 
 export async function uploadEvidenceFile(
@@ -140,14 +117,12 @@ export async function uploadEvidenceFile(
   return confirmEvidenceUpload(token, presigned.key);
 }
 
-const submitSchema = z.object({});
-
 async function submitEvidence(token: string, evidence: EvidenceSubmission[]): Promise<void> {
   await requestEvidence(
     evidenceUploadPath(token, '/submit'),
-    { method: 'POST', body: { evidence } },
-    submitSchema,
-    evidenceFailure(i18n.t('evidence.submitFailed')),
+    EvidenceUploadSubmittedSchema,
+    i18n.t('evidence.submitFailed'),
+    { evidence },
   );
 }
 

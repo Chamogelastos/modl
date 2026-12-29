@@ -1,21 +1,29 @@
 package gg.modl.minecraft.core.boot;
 
+import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpServer;
 import gg.modl.minecraft.api.http.request.StartupRequest;
 import gg.modl.minecraft.core.connection.BackendConnections;
 import gg.modl.minecraft.core.connection.BackendEndpoint;
 import gg.modl.minecraft.core.connection.ConnectionConfig;
+import gg.modl.minecraft.core.connection.ConnectionConfigException;
 import gg.modl.minecraft.core.connection.ConnectionConfigLoader;
+import gg.modl.minecraft.core.connection.DetectedForwarding;
 import gg.modl.minecraft.core.connection.PanelUrl;
-import gg.modl.minecraft.core.connection.ProxyForwarding;
 import gg.modl.minecraft.core.embedded.EmbeddedServerException;
 import gg.modl.minecraft.core.login.LoginAttempt;
 import gg.modl.minecraft.core.login.LoginCheck;
 import gg.modl.minecraft.core.login.LoginVerdict;
 import gg.modl.minecraft.core.packet.PacketEventsRequirement;
 import gg.modl.minecraft.core.plugin.PluginInfo;
+import gg.modl.minecraft.core.selfupdate.UpdateSite;
 import gg.modl.minecraft.core.support.RecordingPluginLogger;
+import gg.modl.minecraft.core.support.RecordingSelfUpdate;
 import gg.modl.minecraft.core.support.TempConfigs;
+import gg.modl.minecraft.core.support.TestUpdateSite;
+import gg.modl.update.PluginUpdateReport;
+import gg.modl.update.PluginUpdateStatus;
+import gg.modl.update.ReleaseVersion;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -31,14 +40,17 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import static java.util.Collections.singletonList;
@@ -66,9 +78,11 @@ class PluginLifecycleTest {
     Path dataFolder;
 
     private final RecordingPluginLogger logger = new RecordingPluginLogger();
+    private final RecordingSelfUpdate selfUpdate = new RecordingSelfUpdate();
     private final FakeHost host = new FakeHost();
     private final AtomicInteger failuresBeforeSuccess = new AtomicInteger();
     private final AtomicInteger startupRequests = new AtomicInteger();
+    private final List<Optional<String>> instanceIdsNamed = new CopyOnWriteArrayList<>();
     private volatile String startupJson = STARTUP_JSON;
     private volatile String acceptedKey = "modl_key";
     private volatile String keyOnDisk = "modl_key";
@@ -79,7 +93,7 @@ class PluginLifecycleTest {
     void startBackend() throws IOException {
         backend = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         backend.createContext("/v2/minecraft/startup", exchange -> {
-            exchange.getRequestBody().readAllBytes();
+            instanceIdsNamed.add(instanceIdNamedBy(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
             startupRequests.incrementAndGet();
             if (!acceptedKey.equals(exchange.getRequestHeaders().getFirst("X-API-Key"))) {
                 byte[] rejected = "{\"message\":\"A valid API key is required\",\"code\":\"UNAUTHENTICATED\"}"
@@ -132,12 +146,133 @@ class PluginLifecycleTest {
         lifecycle = remoteLifecycle(this::reachableSource);
         lifecycle.enable(REQUEST, bootstrap);
         awaitCoreStart(bootstrap);
+        startupJson = INCOMPATIBLE_STARTUP_JSON;
 
         BackendConnections connections = bootstrap.sessions.get(0).getConnections();
         connections.report(connections.mismatchWith("9.0.0"));
 
         assertEquals(CoreState.INCOMPATIBLE, lifecycle.availability().state());
         assertFalse(loginVerdict().isAdmitted());
+    }
+
+    @Test
+    void anIncompatibleCoreRunsAgainOnceTheServerAcceptsThePlugin() throws Exception {
+        RecordingBootstrap bootstrap = incompatibleCore(this::reachableSource);
+        BackendConnections connections = bootstrap.sessions.get(0).getConnections();
+        AtomicInteger accepted = new AtomicInteger();
+        connections.onKeyAccepted(accepted::incrementAndGet);
+
+        startupJson = STARTUP_JSON;
+
+        awaitState(CoreState.RUNNING);
+        PluginLifecycle running = lifecycle;
+        synchronized (running) {
+            assertTrue(loginVerdict().isAdmitted());
+            assertEquals(1, accepted.get());
+        }
+        assertEquals(1, Collections.frequency(logger.infos(), "The modl server accepts this plugin again."));
+        assertEquals(1, bootstrap.sessions.size());
+        assertEquals(1, notRunningBlocks());
+    }
+
+    @Test
+    void aCoreThatReconnectsNamesTheInstanceItRunsAs() throws Exception {
+        incompatibleCore(this::reachableSource);
+        startupJson = STARTUP_JSON;
+        awaitState(CoreState.RUNNING);
+
+        List<Optional<String>> named = List.copyOf(instanceIdsNamed);
+        assertEquals(Optional.empty(), named.get(0));
+        List<Optional<String>> namedByReconnects = named.subList(1, named.size());
+        assertFalse(namedByReconnects.isEmpty());
+        assertEquals(Collections.nCopies(namedByReconnects.size(), Optional.of("srv-1")), namedByReconnects);
+    }
+
+    @Test
+    void aLostConnectionKeepsAnIncompatibleCoreIncompatible() throws Exception {
+        incompatibleCore(this::reachableSource);
+
+        failuresBeforeSuccess.set(Integer.MAX_VALUE);
+        awaitWarningStartingWith("Failed to connect to the modl server at " + endpoint().baseUrl());
+
+        assertEquals(CoreState.INCOMPATIBLE, lifecycle.availability().state());
+        assertTrue(loginVerdict().refusalText().legacyText().contains("being updated"), loginVerdict().refusalText().legacyText());
+        assertEquals(1, notRunningBlocks());
+    }
+
+    @Test
+    void anIncompatibleCoreWhoseKeyIsRejectedNamesTheKeyAndRunsWithTheOneFromConnectionYml() throws Exception {
+        RecordingBootstrap bootstrap = incompatibleCore(this::configuredKeySource);
+        BackendConnections connections = bootstrap.sessions.get(0).getConnections();
+
+        acceptedKey = "renewed_key";
+
+        awaitState(CoreState.KEY_REJECTED);
+        assertTrue(loginVerdict().refusalText().legacyText().contains("Connection to panel failed"), loginVerdict().refusalText().legacyText());
+        awaitWarning("The modl server at " + connections.baseUrl() + " rejected the API key, retrying in 0s. "
+                + "Check remote.api-key.");
+
+        startupJson = STARTUP_JSON;
+        keyOnDisk = "renewed_key";
+
+        awaitState(CoreState.RUNNING);
+        assertEquals("renewed_key", connections.requestHeaders().get("X-API-Key"));
+        assertFalse(logger.infos().contains("The modl server accepts this plugin again."), logger.infos().toString());
+    }
+
+    @Test
+    void aRefusalWhileTheResumeWaitsForTheMainThreadLeavesNoConnectorBehind() throws Exception {
+        RecordingBootstrap bootstrap = new RecordingBootstrap();
+        lifecycle = remoteLifecycle(this::reachableSource);
+        lifecycle.enable(REQUEST, bootstrap);
+        awaitCoreStart(bootstrap);
+        BackendConnections connections = bootstrap.sessions.get(0).getConnections();
+        host.holdsMainThreadTasks = true;
+        connections.report(connections.mismatchWith("9.0.0"));
+        await(() -> host.heldTasks.size() == 1);
+        startupJson = INCOMPATIBLE_STARTUP_JSON;
+        int requestsBeforeTheSecondRefusal = startupRequests.get();
+
+        connections.report(connections.mismatchWith("9.0.0"));
+        await(() -> startupRequests.get() > requestsBeforeTheSecondRefusal);
+        TimeUnit.MILLISECONDS.sleep(TEST_MISMATCH_RETRY_MILLIS / 2);
+        host.heldTasks.remove().run();
+
+        assertEquals(CoreState.RUNNING, lifecycle.availability().state());
+        TimeUnit.MILLISECONDS.sleep(TEST_MISMATCH_RETRY_MILLIS);
+        int requestsAfterTheResume = startupRequests.get();
+        TimeUnit.MILLISECONDS.sleep(6 * TEST_MISMATCH_RETRY_MILLIS);
+        assertEquals(requestsAfterTheResume, startupRequests.get());
+    }
+
+    @Test
+    void anIncompatibleCoreThatIsShutDownAsksNoMore() throws Exception {
+        incompatibleCore(this::reachableSource);
+
+        lifecycle.shutdown();
+        TimeUnit.MILLISECONDS.sleep(2 * TEST_MISMATCH_RETRY_MILLIS);
+        int requestsAfterTheShutdown = startupRequests.get();
+        TimeUnit.MILLISECONDS.sleep(6 * TEST_MISMATCH_RETRY_MILLIS);
+
+        assertEquals(requestsAfterTheShutdown, startupRequests.get());
+    }
+
+    private RecordingBootstrap incompatibleCore(Supplier<BackendSource> source) throws Exception {
+        RecordingBootstrap bootstrap = new RecordingBootstrap();
+        lifecycle = remoteLifecycle(source);
+        lifecycle.enable(REQUEST, bootstrap);
+        awaitCoreStart(bootstrap);
+        startupJson = INCOMPATIBLE_STARTUP_JSON;
+        int requestsWhileRunning = startupRequests.get();
+        BackendConnections connections = bootstrap.sessions.get(0).getConnections();
+        connections.report(connections.mismatchWith("9.0.0"));
+        await(() -> startupRequests.get() >= requestsWhileRunning + 2);
+        assertEquals(CoreState.INCOMPATIBLE, lifecycle.availability().state());
+        return bootstrap;
+    }
+
+    private long notRunningBlocks() {
+        return logger.severes().stream().filter(line -> line.startsWith("modl is not running: ")).count();
     }
 
     @Test
@@ -158,7 +293,7 @@ class PluginLifecycleTest {
         assertEquals(CoreState.KEY_REJECTED, lifecycle.availability().state());
         assertEquals("api_errors.connection_failed", lifecycle.availability().state().refusalMessageKey());
         assertFalse(loginVerdict().isAdmitted());
-        assertTrue(loginVerdict().refusal().contains("Connection to panel failed"), loginVerdict().refusal());
+        assertTrue(loginVerdict().refusalText().legacyText().contains("Connection to panel failed"), loginVerdict().refusalText().legacyText());
 
         keyOnDisk = "renewed_key";
 
@@ -228,7 +363,7 @@ class PluginLifecycleTest {
         awaitState(CoreState.INCOMPATIBLE);
         assertEquals("api_errors.version_mismatch", lifecycle.availability().state().refusalMessageKey());
         assertFalse(loginVerdict().isAdmitted());
-        assertTrue(loginVerdict().refusal().contains("being updated"), loginVerdict().refusal());
+        assertTrue(loginVerdict().refusalText().legacyText().contains("being updated"), loginVerdict().refusalText().legacyText());
         assertTrue(bootstrap.sessions.isEmpty());
 
         startupJson = STARTUP_JSON;
@@ -249,7 +384,86 @@ class PluginLifecycleTest {
 
         awaitState(CoreState.STARTING);
         assertFalse(loginVerdict().isAdmitted());
-        assertTrue(loginVerdict().refusal().contains("Connection to panel failed"), loginVerdict().refusal());
+        assertTrue(loginVerdict().refusalText().legacyText().contains("Connection to panel failed"), loginVerdict().refusalText().legacyText());
+    }
+
+    @Test
+    void theUpdaterLearnsHowEveryStartWentAndStopsAfterTheCore() throws Exception {
+        failuresBeforeSuccess.set(1);
+        List<String> order = new CopyOnWriteArrayList<>();
+        RecordingBootstrap bootstrap = RecordingBootstrap.stoppingWith(() -> order.addAll(selfUpdate.steps()));
+        lifecycle = remoteLifecycle(this::reachableSource);
+        lifecycle.enable(REQUEST, bootstrap);
+        awaitCoreStart(bootstrap);
+
+        lifecycle.shutdown();
+
+        assertEquals(List.of(RecordingSelfUpdate.BEGIN, RecordingSelfUpdate.CONFIGURED, RecordingSelfUpdate.UNREACHABLE,
+                RecordingSelfUpdate.CONNECTED), order);
+        assertEquals(RecordingSelfUpdate.SHUT_DOWN, selfUpdate.steps().get(selfUpdate.steps().size() - 1));
+        assertTrue(selfUpdate.failures().isEmpty(), selfUpdate.failures().toString());
+    }
+
+    @Test
+    void anIncompatiblePluginNamesItsOwnUpdateOnceItIsReady() throws Exception {
+        startupJson = INCOMPATIBLE_STARTUP_JSON;
+        lifecycle = remoteLifecycle(this::reachableSource);
+        lifecycle.enable(REQUEST, new RecordingBootstrap());
+        awaitState(CoreState.INCOMPATIBLE);
+        assertEquals(1, notRunningBlocks());
+
+        PluginUpdateReport ready = PluginUpdateReport.of(PluginUpdateStatus.RESTART, ReleaseVersion.parse("9.0.0"));
+        selfUpdate.reports(ready, "modl 9.0.0 is ready.");
+        selfUpdate.reports(ready, "modl 9.0.0 is ready.");
+
+        awaitSevere("modl 9.0.0 is ready.");
+        assertEquals(2, notRunningBlocks());
+        assertTrue(selfUpdate.steps().contains(RecordingSelfUpdate.REFUSED));
+    }
+
+    @Test
+    void aPluginThatMustReturnToItsPreviousVersionLoadsNothingElse() throws IOException {
+        writeRemoteConfig();
+        AtomicBoolean loaded = new AtomicBoolean();
+        selfUpdate.returnsAtOnce(StartupFailure.of("modl 3.1.0 stopped 3 times before it was ready.", "Restart this server."));
+        lifecycle = new PluginLifecycle(host, loader(), config -> reachableSource(), failures -> 0, TEST_MISMATCH_RETRY_MILLIS, selfUpdate);
+
+        assertNull(lifecycle.load(() -> loaded.set(true)));
+        lifecycle.enable(REQUEST, new RecordingBootstrap());
+
+        assertFalse(loaded.get());
+        assertTrue(logger.severes().contains("modl is not running: modl 3.1.0 stopped 3 times before it was ready."), logger.severes().toString());
+        assertFalse(selfUpdate.steps().contains(RecordingSelfUpdate.CONFIGURED));
+        assertEquals(CoreState.UNAVAILABLE, lifecycle.availability().state());
+    }
+
+    @Test
+    void theUpdaterLearnsWhetherTheHostOrThisVersionCausedAFailedStart() throws Exception {
+        assertFalse(failureOf(RecordingBootstrap.failingToConnect(new IllegalStateException("broken listener")), () -> { }).isCausedByTheHost());
+        assertFalse(failureOf(new RecordingBootstrap(), () -> {
+            throw new IllegalStateException("a library is broken");
+        }).isCausedByTheHost());
+        assertTrue(failureOf(new RecordingBootstrap(), () -> {
+            throw new UncheckedIOException(new IOException("repo1.maven.org does not answer"));
+        }).isCausedByTheHost());
+        assertTrue(failureOf(new RecordingBootstrap(), () -> {
+            throw new ConnectionConfigException("connection.yml: mode must be one of embedded, remote");
+        }).isCausedByTheHost());
+        host.unmetRequirement = PacketEventsRequirement.unmetBy(null);
+        assertTrue(failureOf(new RecordingBootstrap(), () -> { }).isCausedByTheHost());
+    }
+
+    private StartupFailure failureOf(RecordingBootstrap bootstrap, Runnable prerequisites) throws Exception {
+        writeRemoteConfig();
+        selfUpdate.failures().clear();
+        lifecycle = new PluginLifecycle(host, loader(), config -> reachableSource(), failures -> 0, TEST_MISMATCH_RETRY_MILLIS, selfUpdate);
+        lifecycle.load(prerequisites);
+        lifecycle.enable(REQUEST, bootstrap);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+        while (selfUpdate.failures().isEmpty() && System.nanoTime() < deadline) Thread.sleep(5);
+        lifecycle.shutdown();
+        assertEquals(1, selfUpdate.failures().size());
+        return selfUpdate.failures().get(0);
     }
 
     @Test
@@ -314,7 +528,7 @@ class PluginLifecycleTest {
 
         lifecycle.enable(REQUEST, bootstrap);
         assertFalse(loginVerdict().isAdmitted());
-        assertTrue(loginVerdict().refusal().contains("Connection to panel failed"));
+        assertTrue(loginVerdict().refusalText().legacyText().contains("Connection to panel failed"));
 
         assertEquals(1, bootstrap.preparations.get());
         awaitCoreStart(bootstrap);
@@ -348,7 +562,7 @@ class PluginLifecycleTest {
         lifecycle.enable(REQUEST, bootstrap);
 
         assertFalse(loginVerdict().isAdmitted());
-        assertTrue(loginVerdict().refusal().contains("Connection to panel failed"));
+        assertTrue(loginVerdict().refusalText().legacyText().contains("Connection to panel failed"));
         assertTrue(bootstrap.sessions.isEmpty());
         assertEquals(1, bootstrap.preparations.get());
         assertEquals(CoreState.STARTING, lifecycle.availability().state());
@@ -374,7 +588,7 @@ class PluginLifecycleTest {
 
         awaitSevere("modl is not running: The built-in panel made no startup progress for 180 seconds.");
         assertTrue(logger.severes().stream().anyMatch(line -> line.startsWith("Fix the problem and restart the server")));
-        assertTrue(loginVerdict().refusal().contains("not running"));
+        assertTrue(loginVerdict().refusalText().legacyText().contains("not running"));
         assertTrue(bootstrap.sessions.isEmpty());
         assertEquals(CoreState.UNAVAILABLE, lifecycle.availability().state());
         assertEquals(1, bootstrap.preparations.get());
@@ -430,7 +644,7 @@ class PluginLifecycleTest {
 
         assertTrue(bootstrap.sessions.isEmpty());
         assertFalse(loginVerdict().isAdmitted());
-        assertTrue(loginVerdict().refusal().contains("not running"));
+        assertTrue(loginVerdict().refusalText().legacyText().contains("not running"));
         assertTrue(logger.severes().stream().anyMatch(line -> line.contains("modl is not running: connection.yml: remote.api-key")));
         assertTrue(logger.severes().stream().anyMatch(line -> line.contains("Players cannot join")));
     }
@@ -499,11 +713,11 @@ class PluginLifecycleTest {
         assertEquals(singletonList(CoreState.UNAVAILABLE), bootstrap.statesWhenPrepared);
         assertTrue(bootstrap.sessions.isEmpty());
         assertFalse(loginVerdict().isAdmitted());
-        assertTrue(loginVerdict().refusal().contains("PacketEvents 2.14.0 or newer"));
+        assertTrue(loginVerdict().refusalText().legacyText().contains("PacketEvents 2.15.1 or newer"));
         assertTrue(logger.severes().stream().anyMatch(line ->
-                line.equals("modl is not running: PacketEvents is not installed, but modl needs PacketEvents 2.14.0 or newer.")));
+                line.equals("modl is not running: PacketEvents is not installed, but modl needs PacketEvents 2.15.1 or newer.")));
         assertTrue(logger.severes().stream().anyMatch(line ->
-                line.equals("Install PacketEvents 2.14.0 or newer and restart the server.")));
+                line.equals("Install PacketEvents 2.15.1 or newer and restart the server.")));
         assertFalse(lifecycle.availability().state().isRunning());
     }
 
@@ -564,7 +778,7 @@ class PluginLifecycleTest {
         lifecycle.enable(REQUEST,
                 RecordingBootstrap.failingToConnect(new NoClassDefFoundError("net/kyori/adventure/text/Component")));
 
-        awaitSevere("modl is not running: modl failed to start (net/kyori/adventure/text/Component).");
+        awaitSevere("modl is not running: modl failed to start (NoClassDefFoundError: net/kyori/adventure/text/Component).");
         assertFalse(loginVerdict().isAdmitted());
     }
 
@@ -585,6 +799,24 @@ class PluginLifecycleTest {
     }
 
     @Test
+    void anUnmetPrerequisiteFailsClosedWithItsOwnReasonAndRemedy() throws IOException {
+        writeRemoteConfig();
+        lifecycle = new PluginLifecycle(host, loader(), config -> reachableSource(), failures -> 0);
+        RecordingBootstrap bootstrap = new RecordingBootstrap();
+
+        assertNull(lifecycle.load(() -> {
+            throw new UnmetPrerequisiteException(StartupFailure.of("The loader cannot add libraries.", "Update the loader."));
+        }));
+        lifecycle.enable(REQUEST, bootstrap);
+
+        assertEquals(0, bootstrap.preparations.get());
+        assertFalse(loginVerdict().isAdmitted());
+        assertTrue(logger.severes().stream().anyMatch(line -> line.equals("modl is not running: The loader cannot add libraries.")));
+        assertTrue(logger.severes().contains("Update the loader."));
+        assertTrue(logger.warnings().stream().noneMatch(line -> line.contains("modl failed to load")));
+    }
+
+    @Test
     void aMalformedLocaleOverrideStillDeniesLogins() throws IOException {
         Files.createDirectories(dataFolder.resolve("locale"));
         TempConfigs.write(dataFolder.resolve("locale").resolve("en_US.yml"), "api_errors: [unclosed", "  : : :");
@@ -593,7 +825,7 @@ class PluginLifecycleTest {
 
         lifecycle.enable(REQUEST, new RecordingBootstrap());
         assertFalse(loginVerdict().isAdmitted());
-        assertTrue(loginVerdict().refusal().contains("Connection to panel failed"));
+        assertTrue(loginVerdict().refusalText().legacyText().contains("Connection to panel failed"));
     }
 
     @Test
@@ -612,6 +844,49 @@ class PluginLifecycleTest {
         assertEquals("backend", order.get(1));
     }
 
+    @Test
+    void aPanelRestartRefusesLoginsUntilThePanelIsBackAndAFailedRestartFailsClosed() throws Exception {
+        FakeSource source = new FakeSource(CompletableFuture.completedFuture(endpoint()));
+        RecordingBootstrap bootstrap = new RecordingBootstrap();
+        lifecycle = remoteLifecycle(() -> source);
+        lifecycle.enable(REQUEST, bootstrap);
+        awaitCoreStart(bootstrap);
+
+        source.availability.restarting();
+        assertEquals(CoreState.STARTING, lifecycle.availability().state());
+        assertFalse(loginVerdict().isAdmitted());
+
+        source.availability.restarted();
+        assertEquals(CoreState.RUNNING, lifecycle.availability().state());
+        assertTrue(loginVerdict().isAdmitted());
+        assertTrue(logger.infos().contains("The built-in panel restarted. Players can join again."), logger.infos().toString());
+
+        source.availability.restarting();
+        source.availability.restartFailed(StartupFailure.of("The built-in panel did not start again for the update (boom).",
+                "Restart the Minecraft server to finish or roll back the update."));
+        assertEquals(CoreState.UNAVAILABLE, lifecycle.availability().state());
+        assertFalse(loginVerdict().isAdmitted());
+        awaitSevere("modl is not running: The built-in panel did not start again for the update (boom).");
+        awaitSevere("Restart the Minecraft server to finish or roll back the update.");
+        assertEquals(1, bootstrap.preparations.get());
+    }
+
+    @Test
+    void aRestartBeforeTheCoreFirstConnectedLeavesTheStartAlone() throws Exception {
+        CompletableFuture<BackendEndpoint> starting = new CompletableFuture<>();
+        FakeSource source = new FakeSource(starting);
+        RecordingBootstrap bootstrap = new RecordingBootstrap();
+        lifecycle = remoteLifecycle(() -> source);
+        lifecycle.enable(REQUEST, bootstrap);
+
+        source.availability.restarting();
+        source.availability.restarted();
+        starting.complete(endpoint());
+        awaitCoreStart(bootstrap);
+
+        assertEquals(CoreState.RUNNING, lifecycle.availability().state());
+    }
+
     private LoginVerdict loginVerdict() {
         return lifecycle.entrance().admit(ATTEMPT).join();
     }
@@ -628,6 +903,16 @@ class PluginLifecycleTest {
         assertTrue(logger.warnings().contains(expected), logger.warnings().toString());
     }
 
+    private void awaitWarningStartingWith(String prefix) throws InterruptedException {
+        await(() -> logger.warnings().stream().anyMatch(line -> line.startsWith(prefix)));
+    }
+
+    private static void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) TimeUnit.MILLISECONDS.sleep(5);
+        assertTrue(condition.getAsBoolean(), "condition not met in time");
+    }
+
     private void awaitSevere(String expected) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
         while (!logger.severes().contains(expected) && System.nanoTime() < deadline) TimeUnit.MILLISECONDS.sleep(20);
@@ -637,7 +922,7 @@ class PluginLifecycleTest {
     private PluginLifecycle remoteLifecycle(Supplier<BackendSource> source) throws IOException {
         writeRemoteConfig();
         PluginLifecycle remote = new PluginLifecycle(host, loader(), config -> source.get(), failures -> 0,
-                TEST_MISMATCH_RETRY_MILLIS);
+                TEST_MISMATCH_RETRY_MILLIS, selfUpdate);
         remote.load(() -> { });
         return remote;
     }
@@ -679,13 +964,17 @@ class PluginLifecycleTest {
                 logger.severes().toString());
     }
 
+    private static Optional<String> instanceIdNamedBy(String startupBody) {
+        return Optional.ofNullable(new Gson().fromJson(startupBody, StartupRequest.class).getServerInstanceId());
+    }
+
     private void writeRemoteConfig() throws IOException {
         TempConfigs.write(dataFolder.resolve(ConnectionConfig.FILE_NAME), "mode: remote", "remote:",
                 "  url: \"http://127.0.0.1:1\"", "  api-key: \"modl_key\"");
     }
 
     private ConnectionConfigLoader loader() {
-        return new ConnectionConfigLoader(dataFolder, PlatformType.SPIGOT, ProxyForwarding.NONE, logger);
+        return new ConnectionConfigLoader(dataFolder, PlatformType.SPIGOT, DetectedForwarding.none(), logger);
     }
 
     private BackendSource reachableSource() {
@@ -705,15 +994,19 @@ class PluginLifecycleTest {
         private volatile Set<Integer> gamePorts = Collections.singleton(25565);
         private volatile Set<Integer> rconPorts = Collections.emptySet();
         private final AtomicInteger mainThreadTasks = new AtomicInteger();
+        private final Queue<Runnable> heldTasks = new ConcurrentLinkedQueue<>();
+        private volatile boolean holdsMainThreadTasks;
 
         @Override public PlatformType platformType() { return PlatformType.SPIGOT; }
         @Override public Path dataFolder() { return dataFolder; }
         @Override public RecordingPluginLogger logger() { return logger; }
         @Override public void runOnMainThread(Runnable task) {
             mainThreadTasks.incrementAndGet();
-            task.run();
+            if (holdsMainThreadTasks) heldTasks.add(task);
+            else task.run();
         }
         @Override public Optional<StartupFailure> unmetRequirement() { return unmetRequirement; }
+        @Override public UpdateSite updateSite() { return TestUpdateSite.swappedAtStop(dataFolder.resolve("modl.jar")); }
         @Override public Set<Integer> gamePorts() { return gamePorts; }
         @Override public Set<Integer> rconPorts() { return rconPorts; }
     }
@@ -722,6 +1015,7 @@ class PluginLifecycleTest {
         private final CompletableFuture<BackendEndpoint> endpoint;
         private final Runnable onShutdown;
         private final Supplier<Optional<String>> configuredApiKey;
+        private volatile BackendAvailability availability = BackendAvailability.IGNORED;
 
         private FakeSource(CompletableFuture<BackendEndpoint> endpoint) {
             this(endpoint, () -> {});
@@ -744,7 +1038,7 @@ class PluginLifecycleTest {
             return new FakeSource(failed);
         }
 
-        @Override public void start() {}
+        @Override public void start(BackendAvailability given) { availability = given; }
         @Override public CompletableFuture<BackendEndpoint> endpoint() { return endpoint; }
         @Override public String currentPanelUrl() { return null; }
         @Override public String rejectedCredentialsRemedy() { return "Check remote.api-key."; }

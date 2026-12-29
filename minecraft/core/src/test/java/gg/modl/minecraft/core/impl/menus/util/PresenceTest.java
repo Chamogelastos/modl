@@ -6,6 +6,7 @@ import gg.modl.minecraft.core.PluginServices;
 import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.support.TestPluginServices;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -32,7 +33,7 @@ class PresenceTest {
 
     @BeforeEach
     void install() {
-        services = TestPluginServices.install(new Cache(new CachedProfileRegistry()), locale);
+        services = TestPluginServices.install(new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled())), locale);
     }
 
     @AfterEach
@@ -46,7 +47,7 @@ class PresenceTest {
                 Collections.singletonList(address(EARLIEST_ADDRESS)));
 
         assertEquals(FIRST_JOIN, Presence.firstJoin(account));
-        assertEquals(locale.formatDate(FIRST_JOIN), Presence.firstJoinText(locale, account));
+        assertEquals(locale.formatDate(FIRST_JOIN).legacyText(), Presence.firstJoinText(locale, account).legacyText());
     }
 
     @Test
@@ -78,7 +79,7 @@ class PresenceTest {
         Account account = account(Collections.<String, Object>emptyMap(), Collections.<IPAddress>emptyList());
 
         assertNull(Presence.firstJoin(account));
-        assertEquals(locale.getUnknownWord(), Presence.firstJoinText(locale, account));
+        assertEquals(locale.unknownWord(), Presence.firstJoinText(locale, account));
     }
 
     private static Account account(Map<String, Object> data, List<IPAddress> addresses) {
@@ -88,7 +89,6 @@ class PresenceTest {
                 Collections.singletonList(new Account.Username("modltarget", TODAY)),
                 Collections.emptyList(),
                 addresses,
-                Collections.emptyList(),
                 Collections.emptyList(),
                 data
         );

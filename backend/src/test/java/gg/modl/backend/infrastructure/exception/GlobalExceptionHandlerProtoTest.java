@@ -1,6 +1,7 @@
 package gg.modl.backend.infrastructure.exception;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -49,7 +50,6 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.validation.annotation.Validated;
@@ -137,6 +137,36 @@ class GlobalExceptionHandlerProtoTest {
         assertEquals(
             Set.of("minecraft_uuid", "username"),
             error.getFieldViolationsList().stream().map(FieldViolation::getField).collect(Collectors.toSet()));
+    }
+
+    @Test
+    void v1ProtoValidationFailureNamesTheFieldsAndTheirRules() throws Exception {
+        MvcResult result = mockMvc.perform(post("/v1/public/player-login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .content("{\"minecraftUuid\":\"not-a-uuid\",\"username\":\"invalid name\"}"))
+            .andExpect(status().isBadRequest())
+            .andReturn();
+
+        ErrorResponseDTO error = ApplicationJson.MAPPER.readValue(result.getResponse().getContentAsByteArray(), ErrorResponseDTO.class);
+        assertEquals("INVALID_ARGUMENT", error.code());
+        assertEquals(Set.of("minecraft_uuid", "username"),
+            error.fieldViolations().stream().map(FieldProblem::field).collect(Collectors.toSet()));
+        assertTrue(error.fieldViolations().stream().noneMatch(problem -> problem.code().isEmpty()));
+        assertTrue(error.message().startsWith("Invalid data provided: "), error.message());
+        assertTrue(error.message().contains("minecraft_uuid ") && error.message().contains("username "), error.message());
+        assertFalse(error.message().contains("not-a-uuid") || error.message().contains("invalid name"), error.message());
+    }
+
+    @Test
+    void anIllegalArgumentIsAFaultOfTheServer() throws Exception {
+        MvcResult result = mockMvc.perform(get("/v1/public/illegal-argument").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isInternalServerError())
+            .andReturn();
+
+        ErrorResponseDTO error = ApplicationJson.MAPPER.readValue(result.getResponse().getContentAsByteArray(), ErrorResponseDTO.class);
+        assertEquals("INTERNAL", error.code());
+        assertEquals("An internal error occurred", error.message());
     }
 
     @Test
@@ -445,6 +475,29 @@ class GlobalExceptionHandlerProtoTest {
     }
 
     @Test
+    void aFieldProblemIsNamedInTheJsonBody() throws Exception {
+        MvcResult result = mockMvc.perform(get("/v1/public/field-problem").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest())
+            .andReturn();
+
+        ErrorResponseDTO error = ApplicationJson.MAPPER.readValue(result.getResponse().getContentAsByteArray(), ErrorResponseDTO.class);
+        assertEquals("LIVE_RULE_INVALID", error.code());
+        assertEquals(List.of(new FieldProblem("rules.regex_rules[1]", "the pattern is invalid", "INVALID_PATTERN")), error.fieldViolations());
+    }
+
+    @Test
+    void aFieldProblemIsNamedInTheProtobufBody() throws Exception {
+        MvcResult result = mockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT + "/field-problem"))
+            .andExpect(status().isBadRequest())
+            .andReturn();
+
+        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
+        assertEquals("LIVE_RULE_INVALID", error.getCode());
+        assertEquals(List.of(FieldViolation.newBuilder().setField("rules.regex_rules[1]").setMessage("the pattern is invalid")
+            .setCode("INVALID_PATTERN").build()), error.getFieldViolationsList());
+    }
+
+    @Test
     void aProtobufCooldownCarriesRetryMetadata() throws Exception {
         MvcResult result = mockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT + "/cooldown"))
             .andExpect(status().isTooManyRequests())
@@ -465,6 +518,18 @@ class GlobalExceptionHandlerProtoTest {
             return SimpleResponse.newBuilder().setSuccess(true).build();
         }
 
+        @PostMapping("/v1/public/player-login")
+        @ResponseBody
+        SimpleResponse publicPlayerLogin(@RequestBody PlayerLoginRequest request) {
+            return SimpleResponse.newBuilder().setSuccess(true).build();
+        }
+
+        @GetMapping("/v1/public/illegal-argument")
+        @ResponseBody
+        SimpleResponse illegalArgument() {
+            throw new IllegalArgumentException("an internal detail");
+        }
+
         @GetMapping("/v1/public/coded-conflict")
         @ResponseBody
         SimpleResponse codedConflict() {
@@ -475,6 +540,13 @@ class GlobalExceptionHandlerProtoTest {
         @ResponseBody
         SimpleResponse cooldown() {
             throw new TooManyRequestsException("Wait", "SETUP_CODE_COOLDOWN", Duration.ofMillis(90_001));
+        }
+
+        @GetMapping({"/v1/public/field-problem", RESTMappingV3.PREFIX_MINECRAFT + "/field-problem"})
+        @ResponseBody
+        SimpleResponse fieldProblem() {
+            throw new FieldValidationException("Rule invalid", "LIVE_RULE_INVALID",
+                List.of(new FieldProblem("rules.regex_rules[1]", "the pattern is invalid", "INVALID_PATTERN")));
         }
 
         @PostMapping(

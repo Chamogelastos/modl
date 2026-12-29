@@ -1,49 +1,56 @@
-import type { ArtifactId } from "../artifacts";
 import { lineOf } from "../lines";
+import { slotPort, TOPOLOGY_BASE_PORTS } from "../host-slot";
 import { settings } from "../settings";
-import { requireServer, type UpOptions } from "../state";
+import { gameServerJar, requireServer } from "../state";
 import { paperService, renderCompose } from "./compose";
 import { embeddedConnectionPatches, modlConfigPatches, serverFeaturesPatches } from "./modl-config";
-import { installEmbeddedServer, installPlugins, writeConnection, writeModlConfig, writePaperFiles, writeServerFeatures } from "./server-files";
+import { installEmbeddedServer, writeConnection, writeModlConfig, writeServerFeatures } from "./server-files";
 import type { BootContext, BootStep, PrepareContext, ServerSpec, TopologyDefinition } from "./types";
+import { voiceServerArtifacts, voiceServerJars, writeVoiceServerConfig } from "../voice/hosts";
+import type { UpOptions } from "../state";
 
 const PAPER = "paper";
-const REAL_CLIENT_PLUGINS: readonly ArtifactId[] = ["viaversion", "viabackwards"];
+const BASE_PORTS = TOPOLOGY_BASE_PORTS.standalone;
+const VOICE_PORT = slotPort(BASE_PORTS.voice);
 
-function realClientPlugins(options: UpOptions): readonly ArtifactId[] {
-  return options.realClient ? REAL_CLIENT_PLUGINS : [];
-}
-
-function paperSpec(): ServerSpec {
+function paperSpec(options: UpOptions): ServerSpec {
   return {
     name: PAPER,
     kind: "paper",
     role: "standalone",
     service: PAPER,
     memory: settings().embeddedHost,
-    ports: { game: 25700, rcon: 25750, http: 18123 },
+    ports: {
+      game: slotPort(BASE_PORTS.game),
+      rcon: slotPort(BASE_PORTS.rcon),
+      http: slotPort(BASE_PORTS.panel),
+      ...(options.voice === "none" ? {} : { voice: VOICE_PORT }),
+    },
   };
 }
 
 export const standalone: TopologyDefinition = {
   name: "standalone",
-  description: "Paper + PacketEvents + modl embedded: the panel runs inside the Minecraft server",
-  panelPort: 18123,
+  description: "the line's game server + PacketEvents + modl embedded: the panel runs inside the Minecraft server",
+  panelPort: slotPort(BASE_PORTS.panel),
   roles: { entry: PAPER, core: PAPER, data: PAPER, notices: PAPER },
-  servers: () => [paperSpec()],
-  artifacts: (options) => [lineOf(options).paper.artifact, "packeteventsSpigot", ...realClientPlugins(options)],
+  servers: (options) => [paperSpec(options)],
+  artifacts: (options) => [...lineOf(options).paper.artifacts("none", options.realClient), ...voiceServerArtifacts(options)],
   needsServerJar: () => false,
   expectedBootProblems: [],
 
   async prepare(context: PrepareContext): Promise<void> {
     const dir = requireServer(context.state, PAPER).dataDir;
-    writePaperFiles(dir, {
+    await lineOf(context.state.options).paper.install({
+      dir,
       rconPassword: context.state.rconPassword,
       forwarding: { kind: "none" },
       motd: "modl standalone",
-      world: lineOf(context.state.options).paper.worldProperties(),
+      modlJar: gameServerJar(context.state),
+      realClient: context.state.options.realClient,
+      extraJars: voiceServerJars(context.state.options),
     });
-    await installPlugins(dir, [context.artifactPath("packeteventsSpigot"), context.state.pluginJar, ...realClientPlugins(context.state.options).map((id) => context.artifactPath(id))]);
+    writeVoiceServerConfig(dir, context.state.options, VOICE_PORT);
     await installEmbeddedServer(dir, context.state.options.updateFixture);
     writeConnection(dir, context.resources.connection, embeddedConnectionPatches(context.state.options.presetAdminEmail, context.state.instance.baseUrl));
     writeModlConfig(dir, context.resources.config, modlConfigPatches(PAPER, context.state.options.updateFixture));
@@ -52,7 +59,7 @@ export const standalone: TopologyDefinition = {
 
   compose(context: PrepareContext): string {
     return renderCompose(context.state, {
-      [PAPER]: paperService({ state: context.state, spec: paperSpec(), heapMb: settings().embeddedHost.heapMb, hostsPanel: true }),
+      [PAPER]: paperService({ state: context.state, spec: paperSpec(context.state.options), hostsPanel: true }),
     });
   },
 

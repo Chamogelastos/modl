@@ -8,14 +8,23 @@ import { GroupRow, GroupRows } from '@/components/ui/group-list';
 import { IconAction } from '@/components/ui/icon-action';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Notice } from '@/components/ui/notice';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle, EditorDialogContent } from '@/components/ui/dialog';
 import type { PunishmentType } from '@proto/modl/v1/settings_pb.ts';
+import {
+  REPORT_TRANSCRIPTION_MODES,
+  type AiModerationConfig,
+  type AiVoiceReadiness,
+  type ReportTranscriptionModeId,
+} from '@/hooks/data/ai-moderation-settings';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useConfirmation } from '@/hooks/use-confirmation';
 import { AiProviderSettings } from './ai/AiProviderSettings';
+import { SwitchRow } from './layout/SettingFields';
 import { useSettingsPageCanModify } from './layout/SettingsPageFrame';
 import { aiPunishmentConfigKey, canToggleAiReview, selectableAiPunishmentTypes } from '@/lib/ai-moderation';
 import { useAiStatus } from '@/hooks/data/ai';
@@ -34,9 +43,11 @@ const NO_PUNISHMENT_TYPES: PunishmentType[] = [];
 
 const TicketAiModerationSettings = () => {
   const { t } = useTranslation();
-  const { canLoadSettingsData } = usePermissions();
-  const { data: punishmentTypes = NO_PUNISHMENT_TYPES } = usePunishmentTypes({ enabled: canLoadSettingsData('punishmentTypes') });
-  const { draft, load } = useAiModerationDraft();
+  const { canLoadSettingsData, isSuperAdmin } = usePermissions();
+  const canLoadPunishmentTypes = canLoadSettingsData('punishmentTypes');
+  const punishmentTypesQuery = usePunishmentTypes({ enabled: canLoadPunishmentTypes });
+  const punishmentTypes = punishmentTypesQuery.data ?? NO_PUNISHMENT_TYPES;
+  const { draft, load, readiness, acknowledgementNeeded } = useAiModerationDraft();
   const { data: aiStatus } = useAiStatus(true);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editedConfig, setEditedConfig] = useState<AIPunishmentConfig | null>(null);
@@ -66,32 +77,24 @@ const TicketAiModerationSettings = () => {
         <AiProviderSettings />
       </SettingsSection>
 
-      <SettingsLoadGate loads={[load]}>
+      <SettingsLoadGate loads={canLoadPunishmentTypes ? [load, punishmentTypesQuery] : [load]}>
         <SettingsSection title={t('settings.tickets.reviewTitle')}>
-          <div className="flex items-center justify-between gap-4">
-            <Label htmlFor="ai-review-enabled">{t('settings.tickets.enableAIModeration')}</Label>
-            <Switch
-              id="ai-review-enabled"
-              checked={aiModerationSettings.enableAIReview}
-              disabled={!canModify || !canToggleAiReview(aiModerationSettings.enableAIReview, aiStatus?.ready === true)}
-              onCheckedChange={(checked) => {
-                setAiModerationSettings((prev) => ({ ...prev, enableAIReview: checked }));
-              }}
-            />
-          </div>
+          <SwitchRow
+            id="ai-review-enabled"
+            label={t('settings.tickets.enableAIModeration')}
+            checked={aiModerationSettings.enableAIReview}
+            disabled={!canModify || !canToggleAiReview(aiModerationSettings.enableAIReview, aiStatus?.ready === true)}
+            onChange={(enableAIReview) => { setAiModerationSettings((prev) => ({ ...prev, enableAIReview })); }}
+          />
           {aiModerationSettings.enableAIReview && (
             <>
-              <div className="flex items-center justify-between gap-4">
-                <Label htmlFor="ai-automated-actions">{t('settings.tickets.enableAutomatedActions')}</Label>
-                <Switch
-                  id="ai-automated-actions"
-                  checked={aiModerationSettings.enableAutomatedActions}
-                  disabled={!canModify}
-                  onCheckedChange={(checked) => {
-                    setAiModerationSettings((prev) => ({ ...prev, enableAutomatedActions: checked }));
-                  }}
-                />
-              </div>
+              <SwitchRow
+                id="ai-automated-actions"
+                label={t('settings.tickets.enableAutomatedActions')}
+                checked={aiModerationSettings.enableAutomatedActions}
+                disabled={!canModify}
+                onChange={(enableAutomatedActions) => { setAiModerationSettings((prev) => ({ ...prev, enableAutomatedActions })); }}
+              />
 
               <div className="space-y-3">
                 <div className="flex min-h-9 items-center justify-between gap-2">
@@ -139,6 +142,16 @@ const TicketAiModerationSettings = () => {
             </>
           )}
         </SettingsSection>
+        {readiness !== null && (
+          <VoiceReportsSection
+            value={aiModerationSettings}
+            readiness={readiness}
+            acknowledgementNeeded={acknowledgementNeeded}
+            dataFlowEditable={canModify && isSuperAdmin}
+            policyEditable={canModify}
+            onChange={setAiModerationSettings}
+          />
+        )}
       </SettingsLoadGate>
 
       {isAddDialogOpen && (
@@ -184,6 +197,94 @@ const TicketAiModerationSettings = () => {
   );
 };
 
+const TRANSCRIPTION_MODE_KEYS: Readonly<Record<ReportTranscriptionModeId, string>> = {
+  off: 'settings.tickets.voice.mode.off',
+  onOpen: 'settings.tickets.voice.mode.onOpen',
+  auto: 'settings.tickets.voice.mode.auto',
+};
+
+interface VoiceReportsSectionProps {
+  readonly value: AiModerationConfig;
+  readonly readiness: AiVoiceReadiness;
+  readonly acknowledgementNeeded: boolean;
+  readonly dataFlowEditable: boolean;
+  readonly policyEditable: boolean;
+  readonly onChange: (update: (previous: AiModerationConfig) => AiModerationConfig) => void;
+}
+
+const VoiceReportsSection = ({ value, readiness, acknowledgementNeeded, dataFlowEditable, policyEditable, onChange }: VoiceReportsSectionProps) => {
+  const { t } = useTranslation();
+  const { voice } = value;
+  const transcribing = voice.reportTranscription !== 'off';
+  const changeVoice = (change: Partial<AiModerationConfig['voice']>) => {
+    onChange((previous) => ({ ...previous, voice: { ...previous.voice, ...change } }));
+  };
+  return (
+    <SettingsSection title={t('settings.tickets.voice.title')}>
+      <Field label={t('settings.tickets.voice.mode.label')}>
+        {(control) => (
+          <Select
+            value={voice.reportTranscription}
+            disabled={!dataFlowEditable || (!readiness.transcriptionReady && !transcribing)}
+            onValueChange={(chosen) => {
+              const mode = REPORT_TRANSCRIPTION_MODES.find((candidate) => candidate === chosen);
+              if (mode === undefined) return;
+              changeVoice(mode === 'off'
+                ? { reportTranscription: mode, analyzeVoiceReports: false, allowAutomatedActionsFromVoice: false }
+                : { reportTranscription: mode });
+            }}
+          >
+            <SelectTrigger {...control} className="w-full max-w-xs" data-testid="ai-voice-transcription-mode">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {REPORT_TRANSCRIPTION_MODES.map((mode) => (
+                <SelectItem key={mode} value={mode}>{t(TRANSCRIPTION_MODE_KEYS[mode])}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
+      {acknowledgementNeeded && (
+        <Notice variant="warning">
+          <div className="space-y-2">
+            <p>{t('settings.tickets.voice.warning')}</p>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="ai-voice-acknowledge"
+                checked={value.acknowledgeReportTranscription}
+                disabled={!dataFlowEditable}
+                onCheckedChange={(checked) => { onChange((previous) => ({ ...previous, acknowledgeReportTranscription: checked === true })); }}
+              />
+              <Label htmlFor="ai-voice-acknowledge">{t('settings.tickets.voice.acknowledge')}</Label>
+            </div>
+          </div>
+        </Notice>
+      )}
+      {transcribing && value.enableAIReview && (
+        <SwitchRow
+          id="ai-voice-analysis"
+          label={t('settings.tickets.voice.analyze')}
+          checked={voice.analyzeVoiceReports}
+          disabled={!dataFlowEditable || (!readiness.voiceAnalysisReady && !voice.analyzeVoiceReports)}
+          onChange={(checked) => {
+            changeVoice(checked ? { analyzeVoiceReports: true } : { analyzeVoiceReports: false, allowAutomatedActionsFromVoice: false });
+          }}
+        />
+      )}
+      {transcribing && value.enableAIReview && voice.analyzeVoiceReports && value.enableAutomatedActions && (
+        <SwitchRow
+          id="ai-voice-actions"
+          label={t('settings.tickets.voice.automatedActions')}
+          checked={voice.allowAutomatedActionsFromVoice}
+          disabled={!policyEditable || (!readiness.voiceActionsSupported && !voice.allowAutomatedActionsFromVoice)}
+          onChange={(allowAutomatedActionsFromVoice) => { changeVoice({ allowAutomatedActionsFromVoice }); }}
+        />
+      )}
+    </SettingsSection>
+  );
+};
+
 interface AddAIPunishmentDialogProps {
   punishmentTypes: PunishmentType[];
   existingConfigs: Record<string, AIPunishmentConfig>;
@@ -203,7 +304,7 @@ const AddAIPunishmentDialog = ({ punishmentTypes, existingConfigs, onEnable, onC
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-lg">
+      <EditorDialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('settings.tickets.enableAIPunishmentType')}</DialogTitle>
           <DialogDescription>
@@ -276,7 +377,7 @@ const AddAIPunishmentDialog = ({ punishmentTypes, existingConfigs, onEnable, onC
             {t('settings.tickets.enableForAI')}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </EditorDialogContent>
     </Dialog>
   );
 };
@@ -293,7 +394,7 @@ const EditAIPunishmentDialog = ({ config, onSave, onClose }: EditAIPunishmentDia
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-lg">
+      <EditorDialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('settings.tickets.editAIPunishmentConfig')}</DialogTitle>
           <DialogDescription className="sr-only">{config.name}</DialogDescription>
@@ -326,7 +427,7 @@ const EditAIPunishmentDialog = ({ config, onSave, onClose }: EditAIPunishmentDia
             {t('common.save')}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </EditorDialogContent>
     </Dialog>
   );
 };

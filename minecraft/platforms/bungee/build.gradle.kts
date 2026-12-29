@@ -1,3 +1,4 @@
+import gg.modl.build.ModuleHost
 import gg.modl.build.expandPluginDescriptor
 import gg.modl.build.pluginDescriptorProperties
 
@@ -6,10 +7,16 @@ plugins {
     id("modl.mockito-agent")
 }
 
+modlJava {
+    host = ModuleHost.BUNGEECORD
+}
+
 dependencies {
     compileOnly(libs.bungeecord.api)
 
     implementation(project(":minecraft:core"))
+    implementation(project(":minecraft:platforms:bungee-chat"))
+    implementation(project(":minecraft:platforms:voice-plasmo-proxy"))
     implementation(project(":minecraft:api"))
 
     compileOnly(libs.lamp.common)
@@ -27,6 +34,8 @@ dependencies {
     testImplementation(platform(libs.mockito.bom))
     testImplementation(libs.mockito.core)
     testImplementation(libs.bungeecord.api)
+    testImplementation(libs.lamp.common)
+    testImplementation(libs.lamp.bungee)
 }
 
 tasks.processResources {

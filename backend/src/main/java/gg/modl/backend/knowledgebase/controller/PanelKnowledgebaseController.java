@@ -4,8 +4,10 @@ import gg.modl.backend.infrastructure.authorization.RequiresPanelPermission;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
 import gg.modl.backend.knowledgebase.data.KnowledgebaseArticle;
+import gg.modl.backend.knowledgebase.repository.KnowledgebaseArticleSummary;
 import gg.modl.backend.knowledgebase.service.KnowledgebaseArticleService;
 import gg.modl.backend.knowledgebase.service.KnowledgebaseCategoryService;
+import gg.modl.backend.knowledgebase.service.KnowledgebaseNotFound;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.role.service.PermissionService;
 import gg.modl.backend.server.data.Server;
@@ -50,8 +52,7 @@ public class PanelKnowledgebaseController {
     public ResponseEntity<PanelKnowledgebaseCategoriesResponse> getCategories(HttpServletRequest request) {
         Server server = RequestUtil.getRequestServer(request);
         var categories = categoryService.getAllCategories(server);
-        Map<String, List<KnowledgebaseArticle>> articlesByCategory =
-            articleService.getAllArticlesGroupedByCategory(server);
+        Map<String, List<KnowledgebaseArticleSummary>> articlesByCategory = articleService.getAllArticlesGroupedByCategory();
 
         return ResponseEntity.ok(mapper.toPanelCategoriesResponse(
             categories,

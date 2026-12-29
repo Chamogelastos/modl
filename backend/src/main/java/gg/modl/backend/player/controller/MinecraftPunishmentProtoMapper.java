@@ -1,18 +1,20 @@
 package gg.modl.backend.player.controller;
 
-import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.booleanValue;
 import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.longValue;
+import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.setOptionalBoolean;
+import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.setOptionalEpochMillis;
 import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.setOptionalLong;
+import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.setOptionalString;
 import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.stringValue;
 
 import gg.modl.backend.infrastructure.proto.ProtoMapperSupport;
+import gg.modl.backend.player.data.punishment.PunishmentDataView;
 import gg.modl.backend.player.dto.request.MinecraftCreatePunishmentRequest;
 import gg.modl.backend.player.dto.response.PunishmentView;
-import gg.modl.backend.player.service.PunishmentAccountState;
 import gg.modl.proto.modl.v1.CreatePunishmentRequest;
 import gg.modl.proto.modl.v1.PunishmentDetailResponse;
 import gg.modl.proto.modl.v1.RecentPunishmentsResponse;
-import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 final class MinecraftPunishmentProtoMapper {
     private MinecraftPunishmentProtoMapper() {
@@ -30,23 +32,22 @@ final class MinecraftPunishmentProtoMapper {
                 .setTypeOrdinal(punishment.typeOrdinal());
 
         setOptionalLong(builder::setStartedAt, punishment.started());
-        Map<String, Object> accountState = punishment.data() == null ? Map.of() : punishment.data();
-        builder.setActive(booleanValue(accountState.get(PunishmentAccountState.ACTIVE_DATA_KEY)));
-        setOptionalLong(builder::setExpiresAt, accountState.get(PunishmentAccountState.EXPIRES_DATA_KEY));
+        builder.setActive(punishment.standing().active());
+        setOptionalEpochMillis(builder::setExpiresAt, punishment.standing().expires());
         punishment.attachedTicketIds().forEach(builder::addAttachedTicketIds);
-
-        if (punishment.data() != null) {
-            builder.setData(ProtoMapperSupport.legacyStruct(punishment.data()));
-        }
-        punishment.modifications().stream()
-            .map(ProtoMapperSupport::legacyStruct)
-            .forEach(builder::addModifications);
-        punishment.notes().stream()
-            .map(ProtoMapperSupport::legacyStruct)
-            .forEach(builder::addNotes);
-        punishment.evidence().stream()
-            .map(ProtoMapperSupport::legacyStruct)
-            .forEach(builder::addEvidence);
+        builder.setData(ProtoMapperSupport.legacyStruct(punishment.releasedData()));
+        punishment.modifications().forEach(modification -> builder
+            .addModificationEntries(PunishmentEntryProto.modification(modification))
+            .addModifications(PunishmentEntryProto.legacyModification(modification)));
+        punishment.notes().forEach(note -> builder
+            .addNoteEntries(PunishmentEntryProto.note(note))
+            .addNotes(PunishmentEntryProto.legacyNote(note)));
+        punishment.evidence().forEach(evidence -> builder
+            .addEvidenceEntries(PunishmentEntryProto.evidence(evidence))
+            .addEvidence(PunishmentEntryProto.legacyEvidence(evidence)));
+        builder.addAllChannels(MuteChannelProtos.of(punishment.standing().mute().channels()));
+        setOptionalBoolean(builder::setVoiceMute, punishment.standing().mute().voiceChoice());
+        setOptionalString(builder::setEffectiveCategory, categoryOf(punishment));
 
         return builder.build();
     }
@@ -64,21 +65,26 @@ final class MinecraftPunishmentProtoMapper {
         setOptionalLong(builder::setStarted, punishment.started());
         builder.setTypeOrdinal(punishment.typeOrdinal());
         punishment.modifications().stream()
-            .map(MinecraftPlayerProtoMapper::toPunishmentModification)
+            .map(PunishmentEntryProto::modification)
             .forEach(builder::addModifications);
         punishment.notes().stream()
-            .map(MinecraftPlayerProtoMapper::toPunishmentNote)
+            .map(PunishmentEntryProto::note)
             .forEach(builder::addNotes);
         punishment.evidence().stream()
-            .map(MinecraftPlayerProtoMapper::toPunishmentEvidence)
+            .map(PunishmentEntryProto::evidence)
             .forEach(builder::addEvidence);
         punishment.attachedTicketIds().forEach(builder::addAttachedTicketIds);
 
-        if (punishment.data() != null) {
-            builder.setData(ProtoMapperSupport.legacyStruct(punishment.data()));
-        }
+        builder.setData(ProtoMapperSupport.legacyStruct(punishment.releasedData()));
+        builder.addAllChannels(MuteChannelProtos.of(punishment.standing().mute().channels()));
+        setOptionalBoolean(builder::setVoiceMute, punishment.standing().mute().voiceChoice());
+        setOptionalString(builder::setEffectiveCategory, categoryOf(punishment));
 
         return builder.build();
+    }
+
+    private static @Nullable String categoryOf(PunishmentView punishment) {
+        return PunishmentDataView.ofMap(punishment.data()).enforcementCategory().displayName();
     }
 
     static MinecraftCreatePunishmentRequest toLegacyCreatePunishmentRequest(

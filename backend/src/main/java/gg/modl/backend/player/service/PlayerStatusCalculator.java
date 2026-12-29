@@ -5,6 +5,7 @@ import gg.modl.backend.player.data.punishment.PunishmentDataView;
 import gg.modl.backend.player.data.punishment.PunishmentState;
 import gg.modl.backend.player.data.punishment.ResolvedCategory;
 import gg.modl.backend.server.data.Server;
+import gg.modl.backend.settings.data.OffenderLevel;
 import gg.modl.backend.settings.data.OffenderThresholdSettings;
 import gg.modl.backend.settings.data.PunishmentType;
 import gg.modl.backend.settings.service.OffenderThresholdSettingsService;
@@ -33,18 +34,13 @@ public class PlayerStatusCalculator {
         long gameplayExpiryMs = thresholdSettings.getGameplay().getPointExpiryMs();
         long now = clock.millis();
 
-        int socialPoints = 0;
-        int gameplayPoints = 0;
-
+        PlayerStatus status = statusAt(thresholdSettings, 0, 0);
         for (Punishment punishment : punishments) {
-            if (!countsTowardStanding(punishment)) {
+            if (!countsTowardStanding(punishment) || punishment.isUnconfirmedJudgement()) {
                 continue;
             }
 
-            int typeOrdinal = punishment.getTypeOrdinal();
-            String severity = punishment.data().severity();
-
-            PunishmentType type = typesByOrdinal.get(typeOrdinal);
+            PunishmentType type = typesByOrdinal.get(punishment.getTypeOrdinal());
             if (type == null) {
                 continue;
             }
@@ -57,19 +53,22 @@ public class PlayerStatusCalculator {
                 }
             }
 
-            int points = type.getPointsForSeverity(severity != null ? severity : "regular");
-
-            if (type.isSocial()) {
-                socialPoints += points;
-            } else if (type.isGameplay()) {
-                gameplayPoints += points;
-            }
+            status = withPointsOf(status, type, punishment.data().severity(), thresholdSettings);
         }
 
-        String socialStatus = thresholdSettings.getSocialOffenderLevel(socialPoints);
-        String gameplayStatus = thresholdSettings.getGameplayOffenderLevel(gameplayPoints);
+        return status;
+    }
 
-        return new PlayerStatus(socialStatus, gameplayStatus, socialPoints, gameplayPoints);
+    public PlayerStatus withPointsOf(PlayerStatus status, PunishmentType type, @Nullable String severity,
+                                     OffenderThresholdSettings thresholds) {
+        int points = type.getPointsForSeverity(severity != null ? severity : "regular");
+        return statusAt(thresholds, status.socialPoints() + (type.isSocial() ? points : 0),
+            status.gameplayPoints() + (type.isGameplay() ? points : 0));
+    }
+
+    private static PlayerStatus statusAt(OffenderThresholdSettings thresholds, int socialPoints, int gameplayPoints) {
+        return new PlayerStatus(thresholds.socialLevel(socialPoints), thresholds.gameplayLevel(gameplayPoints), socialPoints,
+            gameplayPoints);
     }
 
     public boolean isPunishmentActive(Punishment punishment) {
@@ -96,7 +95,6 @@ public class PlayerStatusCalculator {
 
         return !punishment.hasEndedEnforcement();
     }
-
 
     public @Nullable Instant getEffectiveExpiry(Punishment punishment) {
         return PunishmentState.displayExpiry(punishment, now());
@@ -137,8 +135,8 @@ public class PlayerStatusCalculator {
     }
 
     public record PlayerStatus(
-        String social,
-        String gameplay,
+        OffenderLevel social,
+        OffenderLevel gameplay,
         int socialPoints,
         int gameplayPoints
     ) {

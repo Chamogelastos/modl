@@ -1,7 +1,5 @@
 package gg.modl.backend.minecraft;
 
-import com.google.protobuf.Empty;
-import com.google.protobuf.ListValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -13,19 +11,19 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.same;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-import static gg.modl.backend.minecraft.BackendPunishmentPreviewFactory.previewBuilder;
-import static gg.modl.backend.minecraft.BackendPunishmentPreviewFactory.previewError;
-import static gg.modl.backend.minecraft.BackendPunishmentPreviewFactory.severityPreview;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.google.protobuf.Empty;
+import com.google.protobuf.ListValue;
 import com.google.protobuf.NullValue;
 import com.google.protobuf.Struct;
 import com.google.protobuf.Value;
@@ -42,20 +40,25 @@ import gg.modl.backend.infrastructure.rest.RequestAttribute;
 import gg.modl.backend.instance.MinecraftCredential;
 import gg.modl.backend.player.controller.MinecraftPunishmentController;
 import gg.modl.backend.player.controller.MinecraftPunishmentV3Controller;
+import gg.modl.backend.player.data.punishment.MuteStanding;
+import gg.modl.backend.player.data.punishment.PunishmentOperationResult;
+import gg.modl.backend.player.data.punishment.PunishmentOperationStatus;
 import gg.modl.backend.player.dto.request.MinecraftCreatePunishmentRequest;
+import gg.modl.backend.player.dto.response.AutomatedReview;
+import gg.modl.backend.player.dto.response.PunishmentEvidenceView;
+import gg.modl.backend.player.dto.response.PunishmentModificationView;
+import gg.modl.backend.player.dto.response.PunishmentNoteView;
 import gg.modl.backend.player.dto.response.PunishmentPreviewView;
-import gg.modl.backend.player.dto.response.PunishmentSeverityPreviewView;
+import gg.modl.backend.player.dto.response.PunishmentStanding;
 import gg.modl.backend.player.dto.response.PunishmentView;
 import gg.modl.backend.player.service.MinecraftPunishmentActions;
-import gg.modl.backend.player.service.PunishmentAccountState;
 import gg.modl.backend.player.service.PunishmentEvidenceService;
 import gg.modl.backend.player.service.PunishmentLifecycleService;
 import gg.modl.backend.player.service.PunishmentModificationAuthorizer;
 import gg.modl.backend.player.service.PunishmentMutationService;
-import gg.modl.backend.player.service.PunishmentQueryService.PunishmentOperationResult;
-import gg.modl.backend.player.service.PunishmentQueryService.PunishmentOperationStatus;
 import gg.modl.backend.player.service.PunishmentQueryService;
 import gg.modl.backend.player.service.StatWipeAcknowledgements;
+import gg.modl.backend.player.service.TestPunishmentViews;
 import gg.modl.backend.role.service.MinecraftIssuer;
 import gg.modl.backend.role.service.MinecraftIssuerAuthorizer;
 import gg.modl.backend.role.service.PermissionService;
@@ -92,20 +95,30 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.beanvalidation.MethodValidationPostProcessor;
 import tools.jackson.databind.JsonNode;
 
 class MinecraftPunishmentV3ControllerTest {
     private static final String PLAYER_UUID = "11111111-2222-3333-4444-555555555555";
+    private static final Set<String> PREVIEW_NAMES = Set.of("status", "success", "message", "socialStatus", "gameplayStatus",
+        "socialPoints", "gameplayPoints", "offenderStatus", "lenient", "regular", "aggravated", "singleSeverity",
+        "singleSeverityPunishment", "permanentUntilUsernameChange", "permanentUntilSkinChange", "canBeAltBlocking",
+        "canBeStatWiping", "category");
+    private static final Set<String> PREVIEW_SEVERITY_NAMES = Set.of("severity", "points", "durationMs", "durationFormatted",
+        "punishmentType", "permanent", "newSocialStatus", "newGameplayStatus", "newSocialPoints", "newGameplayPoints");
 
     private PunishmentLifecycleService punishmentLifecycleService;
     private PunishmentMutationService punishmentMutationService;
@@ -134,32 +147,43 @@ class MinecraftPunishmentV3ControllerTest {
             issuerAuthorizer,
             new PunishmentModificationAuthorizer(mock(RoleAuthorization.class), mock(PermissionService.class), issuerAuthorizer));
 
-        v3MockMvc = MockMvcBuilders.standaloneSetup(new MinecraftPunishmentV3Controller(
+        v3MockMvc = MockMvcBuilders.standaloneSetup(validated(new MinecraftPunishmentV3Controller(
                 punishmentLifecycleService,
                 statWipeAcknowledgements,
                 punishmentQueryService,
                 actions
-            ))
+            )))
             .setControllerAdvice(new GlobalExceptionHandler(new ProtobufErrorResponseWriter()), new ProtoValidationAdvice())
             .setMessageConverters(new ProtoBinaryHttpMessageConverter(), new ProtoJsonHttpMessageConverter())
-            .defaultRequest(post("/").requestAttr(RequestAttribute.SERVER, server))
+            .defaultRequest(post("/")
+                .requestAttr(RequestAttribute.SERVER, server)
+                .requestAttr(RequestAttribute.MINECRAFT_CREDENTIAL, MinecraftCredential.instanceKey()))
             .build();
 
-        v1MockMvc = MockMvcBuilders.standaloneSetup(new MinecraftPunishmentController(
+        v1MockMvc = MockMvcBuilders.standaloneSetup(validated(new MinecraftPunishmentController(
                 punishmentQueryService,
                 punishmentLifecycleService,
                 statWipeAcknowledgements,
                 actions
-            ))
+            )))
             .setControllerAdvice(new GlobalExceptionHandler(new ProtobufErrorResponseWriter()))
-            .defaultRequest(post("/").requestAttr(RequestAttribute.SERVER, server))
+            .defaultRequest(post("/")
+                .requestAttr(RequestAttribute.SERVER, server)
+                .requestAttr(RequestAttribute.MINECRAFT_CREDENTIAL, MinecraftCredential.instanceKey()))
             .build();
+    }
+
+    private static Object validated(Object controller) {
+        MethodValidationPostProcessor validation = new MethodValidationPostProcessor();
+        validation.setProxyTargetClass(true);
+        validation.afterPropertiesSet();
+        return validation.postProcessAfterInitialization(controller, controller.getClass().getSimpleName());
     }
 
     @Test
     void v3PreviewSuccessReturnsBinaryResponseMappedFromDtoAndCallsServiceWithQueryParams() throws Exception {
         PunishmentPreviewView dto =
-            previewBuilder()
+            PunishmentPreviewView.builder()
                 .status(200)
                 .success(true)
                 .message("Preview calculated")
@@ -174,10 +198,10 @@ class MinecraftPunishmentV3ControllerTest {
                 .permanentUntilSkinChange(false)
                 .canBeAltBlocking(true)
                 .canBeStatWiping(false)
-                .lenient(severityPreview("lenient", 1, 3_600_000L, "1h", "mute", false, "medium", "low", 13, 3))
-                .regular(severityPreview("regular", 2, 7_200_000L, "2h", "mute", false, "high", "low", 14, 3))
-                .aggravated(severityPreview("aggravated", 3, 0L, "Permanent", "ban", true, "high", "medium", 15, 4))
-                .singleSeverity(severityPreview("single", 4, 86_400_000L, "1d", "ban", false, "critical", "high", 16, 5))
+                .lenient(new PunishmentPreviewView.Severity("lenient", 1, 3_600_000L, "1h", "mute", false, "medium", "low", 13, 3))
+                .regular(new PunishmentPreviewView.Severity("regular", 2, 7_200_000L, "2h", "mute", false, "high", "low", 14, 3))
+                .aggravated(new PunishmentPreviewView.Severity("aggravated", 3, 0L, "Permanent", "ban", true, "high", "medium", 15, 4))
+                .singleSeverity(new PunishmentPreviewView.Severity("single", 4, 86_400_000L, "1d", "ban", false, "critical", "high", 16, 5))
                 .build();
         when(punishmentQueryService.previewPunishment(server, PLAYER_UUID, 7)).thenReturn(dto);
 
@@ -213,7 +237,7 @@ class MinecraftPunishmentV3ControllerTest {
 
     @Test
     void v3PreviewErrorDtoReturnsBinaryOkWithEmbeddedFailureAndNoSeverityPreviews() throws Exception {
-        PunishmentPreviewView dto = previewError("Player not found");
+        PunishmentPreviewView dto = PunishmentPreviewView.error("Player not found");
         when(punishmentQueryService.previewPunishment(server, PLAYER_UUID, 7)).thenReturn(dto);
 
         MvcResult result = performV3Preview(PLAYER_UUID, 7)
@@ -233,25 +257,9 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3PreviewRejectsJsonAcceptWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT + "/punishments/preview")
-                .queryParam("playerUuid", PLAYER_UUID)
-                .queryParam("typeOrdinal", "7")
-                .accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isNotAcceptable())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(406, error.getStatusCode());
-        assertEquals("NOT_ACCEPTABLE", error.getCode());
-        verifyNoInteractions(punishmentQueryService);
-    }
-
-    @Test
     void v1PreviewStillReturnsJsonResponse() throws Exception {
         PunishmentPreviewView dto =
-            previewBuilder()
+            PunishmentPreviewView.builder()
                 .status(200)
                 .success(true)
                 .message("Preview calculated")
@@ -261,6 +269,7 @@ class MinecraftPunishmentV3ControllerTest {
                 .gameplayPoints(2)
                 .offenderStatus("low")
                 .category("chat")
+                .regular(new PunishmentPreviewView.Severity("regular", 2, 7_200_000L, "2h", "mute", false, "high", "low", 14, 3))
                 .build();
         when(punishmentQueryService.previewPunishment(server, PLAYER_UUID, 7)).thenReturn(dto);
 
@@ -278,37 +287,28 @@ class MinecraftPunishmentV3ControllerTest {
         assertTrue(json.get("success").asBoolean());
         assertEquals("Preview calculated", json.get("message").asString());
         assertEquals("chat", json.get("category").asString());
+        assertEquals(PREVIEW_NAMES, Set.copyOf(json.propertyNames()));
+        assertEquals(PREVIEW_SEVERITY_NAMES, Set.copyOf(json.get("regular").propertyNames()));
         assertFalse(result.getResponse().getContentType().contains(ProtobufMediaTypes.APPLICATION_X_PROTOBUF_VALUE));
     }
 
     @Test
-    void v3DetailSuccessReturnsBinaryResponseMappedFromLegacyPunishmentMap() throws Exception {
+    void v3DetailCarriesTypedEntriesBesideTheLegacyStructs() throws Exception {
         Map<String, Object> data = nestedStructMap();
-        data.put(PunishmentAccountState.ACTIVE_DATA_KEY, false);
-        data.put(PunishmentAccountState.EXPIRES_DATA_KEY, 1_700_000_020_000L);
 
-        Map<String, Object> modification = new LinkedHashMap<>();
-        modification.put("id", "mod-1");
-        modification.put("date", Instant.ofEpochMilli(1_700_000_030_000L));
-        modification.put("type", "DURATION_CHANGE");
-        modification.put("data", Map.of("duration", "temporary"));
-
-        Map<String, Object> note = new LinkedHashMap<>();
-        note.put("id", "note-1");
-        note.put("date", Instant.ofEpochMilli(1_700_000_040_000L));
-        note.put("text", "Initial note");
-        note.put("metadata", List.of("internal", Map.of("level", 2)));
-
-        Map<String, Object> evidence = new LinkedHashMap<>();
-        evidence.put("type", "FILE");
-        evidence.put("url", "https://example.com/evidence.png");
-        evidence.put("uploadedAt", Instant.ofEpochMilli(1_700_000_050_000L));
-        evidence.put("fileSize", 2048L);
+        PunishmentModificationView modification = new PunishmentModificationView("mod-1", "DURATION_CHANGE",
+            Instant.ofEpochMilli(1_700_000_030_000L), "Senior Mod", "extended", 3_600_000L,
+            Map.of("duration", "temporary"), "staff-1", "ticket-9");
+        PunishmentNoteView note = new PunishmentNoteView("note-1", "Initial note", "Note Mod",
+            Instant.ofEpochMilli(1_700_000_040_000L), "staff-2");
+        PunishmentEvidenceView evidence = new PunishmentEvidenceView(null, "https://example.com/evidence.png", "FILE",
+            "Evidence Mod", Instant.ofEpochMilli(1_700_000_050_000L), null, null, 2048L, "staff-3");
 
         PunishmentView punishment = new PunishmentView(
             "punishment-1", "Mod", Instant.ofEpochMilli(1_700_000_000_000L), Instant.ofEpochMilli(1_700_000_010_000L),
             7, "Mute", List.of(modification), List.of(note), List.of(evidence),
-            List.of("ticket-1", "ticket-2"), data, PLAYER_UUID, "PlayerOne");
+            List.of("ticket-1", "ticket-2"), data, PLAYER_UUID, "PlayerOne",
+            new PunishmentStanding(false, Instant.ofEpochMilli(1_700_000_020_000L), false, MuteStanding.NONE), AutomatedReview.NONE);
         when(punishmentQueryService.getMinecraftPunishmentById(server, "punishment-1"))
             .thenReturn(Optional.of(punishment));
 
@@ -336,6 +336,8 @@ class MinecraftPunishmentV3ControllerTest {
         assertEquals(7, detail.getTypeOrdinal());
         assertEquals(List.of("ticket-1", "ticket-2"), detail.getAttachedTicketIdsList());
         assertNestedStructMap(detail.getData());
+        assertFalse(detail.getData().getFieldsOrThrow("active").getBoolValue());
+        assertEquals(1_700_000_020_000.0, detail.getData().getFieldsOrThrow("expires").getNumberValue());
 
         assertEquals(1, detail.getModificationsCount());
         assertStructField(detail.getModifications(0), "id", "mod-1");
@@ -348,16 +350,42 @@ class MinecraftPunishmentV3ControllerTest {
         assertStructField(detail.getNotes(0), "id", "note-1");
         assertStructField(detail.getNotes(0), "date", "2023-11-14T22:14:00Z");
         assertStructField(detail.getNotes(0), "text", "Initial note");
-        assertEquals("internal", detail.getNotes(0).getFieldsOrThrow("metadata")
-            .getListValue().getValues(0).getStringValue());
-        assertEquals(2.0, detail.getNotes(0).getFieldsOrThrow("metadata")
-            .getListValue().getValues(1).getStructValue().getFieldsOrThrow("level").getNumberValue());
+        assertFalse(detail.getNotes(0).containsFields("issuerId"));
 
         assertEquals(1, detail.getEvidenceCount());
         assertStructField(detail.getEvidence(0), "type", "FILE");
         assertStructField(detail.getEvidence(0), "url", "https://example.com/evidence.png");
         assertStructField(detail.getEvidence(0), "uploadedAt", "2023-11-14T22:14:10Z");
         assertStructNumberField(detail.getEvidence(0), "fileSize", 2048.0);
+        assertFalse(detail.getEvidence(0).containsFields("uploadedById"));
+        assertFalse(detail.getModifications(0).containsFields("issuerId"));
+
+        assertEquals(1, detail.getModificationEntriesCount());
+        assertEquals("mod-1", detail.getModificationEntries(0).getId());
+        assertEquals("DURATION_CHANGE", detail.getModificationEntries(0).getType());
+        assertEquals(1_700_000_030_000L, detail.getModificationEntries(0).getDate());
+        assertEquals("Senior Mod", detail.getModificationEntries(0).getIssuerName());
+        assertEquals("staff-1", detail.getModificationEntries(0).getIssuerId());
+        assertEquals("extended", detail.getModificationEntries(0).getReason());
+        assertEquals(3_600_000L, detail.getModificationEntries(0).getEffectiveDuration());
+        assertEquals("ticket-9", detail.getModificationEntries(0).getAppealTicketId());
+        assertStructField(detail.getModificationEntries(0).getData(), "duration", "temporary");
+
+        assertEquals(1, detail.getNoteEntriesCount());
+        assertEquals("note-1", detail.getNoteEntries(0).getId());
+        assertEquals("Initial note", detail.getNoteEntries(0).getText());
+        assertEquals("Note Mod", detail.getNoteEntries(0).getIssuerName());
+        assertEquals("staff-2", detail.getNoteEntries(0).getIssuerId());
+        assertEquals(1_700_000_040_000L, detail.getNoteEntries(0).getDate());
+
+        assertEquals(1, detail.getEvidenceEntriesCount());
+        assertEquals("https://example.com/evidence.png", detail.getEvidenceEntries(0).getUrl());
+        assertEquals("FILE", detail.getEvidenceEntries(0).getType());
+        assertEquals("Evidence Mod", detail.getEvidenceEntries(0).getUploadedBy());
+        assertEquals("staff-3", detail.getEvidenceEntries(0).getUploadedById());
+        assertEquals(1_700_000_050_000L, detail.getEvidenceEntries(0).getUploadedAt());
+        assertEquals(2048L, detail.getEvidenceEntries(0).getFileSize());
+        assertFalse(detail.getEvidenceEntries(0).hasText());
 
         verify(punishmentQueryService).getMinecraftPunishmentById(server, "punishment-1");
         verifyNoMoreInteractions(punishmentQueryService);
@@ -382,21 +410,6 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3DetailRejectsJsonAcceptWithBinaryApiErrorAndSkipsService() throws Exception {
-        MvcResult result = v3MockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT
-                + "/punishments/punishment-1")
-                .accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isNotAcceptable())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(406, error.getStatusCode());
-        assertEquals("NOT_ACCEPTABLE", error.getCode());
-        verifyNoInteractions(punishmentQueryService);
-    }
-
-    @Test
     void v1DetailNotFoundReturnsCodedErrorBody() throws Exception {
         when(punishmentQueryService.getMinecraftPunishmentById(server, "missing"))
             .thenReturn(Optional.empty());
@@ -414,7 +427,7 @@ class MinecraftPunishmentV3ControllerTest {
     void v1DetailStillReturnsJsonMapShape() throws Exception {
         PunishmentView punishment = new PunishmentView(
             "punishment-1", null, null, null, 0, null, List.of(), List.of(), List.of(),
-            List.of(), Map.of(), PLAYER_UUID, "PlayerOne");
+            List.of(), Map.of(), PLAYER_UUID, "PlayerOne", TestPunishmentViews.ENDED, AutomatedReview.NONE);
         when(punishmentQueryService.getMinecraftPunishmentById(server, "punishment-1"))
             .thenReturn(Optional.of(punishment));
 
@@ -445,35 +458,19 @@ class MinecraftPunishmentV3ControllerTest {
         data.put("list", List.of("first", 2, false));
         data.put("nested", Map.of("child", "inside"));
 
-        Map<String, Object> modificationData = Map.of("duration", "temporary");
-        Map<String, Object> modification = new LinkedHashMap<>();
-        modification.put("id", "mod-1");
-        modification.put("type", "DURATION_CHANGE");
-        modification.put("date", Instant.ofEpochMilli(1_700_000_030_000L));
-        modification.put("issuerName", "Senior Mod");
-        modification.put("effectiveDuration", 3_600_000L);
-        modification.put("data", modificationData);
-
-        Map<String, Object> note = new LinkedHashMap<>();
-        note.put("id", "note-1");
-        note.put("text", "Initial note");
-        note.put("issuerName", "Note Mod");
-        note.put("date", Instant.ofEpochMilli(1_700_000_040_000L));
-
-        Map<String, Object> evidence = new LinkedHashMap<>();
-        evidence.put("text", "Screenshot evidence");
-        evidence.put("url", "https://example.com/evidence.png");
-        evidence.put("type", "FILE");
-        evidence.put("uploadedBy", "Evidence Mod");
-        evidence.put("uploadedAt", Instant.ofEpochMilli(1_700_000_050_000L));
-        evidence.put("fileName", "evidence.png");
-        evidence.put("fileType", "image/png");
-        evidence.put("fileSize", 2048L);
+        PunishmentModificationView modification = new PunishmentModificationView("mod-1", "DURATION_CHANGE",
+            Instant.ofEpochMilli(1_700_000_030_000L), "Senior Mod", "extended", 3_600_000L,
+            Map.of("duration", "temporary"), null, null);
+        PunishmentNoteView note = new PunishmentNoteView("note-1", "Initial note", "Note Mod",
+            Instant.ofEpochMilli(1_700_000_040_000L), null);
+        PunishmentEvidenceView evidence = new PunishmentEvidenceView("Screenshot evidence",
+            "https://example.com/evidence.png", "FILE", "Evidence Mod", Instant.ofEpochMilli(1_700_000_050_000L),
+            "evidence.png", "image/png", 2048L, null);
 
         PunishmentView punishment = new PunishmentView(
             "punishment-1", "Mod", Instant.ofEpochMilli(1_700_000_000_000L), Instant.ofEpochMilli(1_700_000_010_000L),
             7, "Mute", List.of(modification), List.of(note), List.of(evidence),
-            List.of("ticket-1", "ticket-2"), data, PLAYER_UUID, "PlayerOne");
+            List.of("ticket-1", "ticket-2"), data, PLAYER_UUID, "PlayerOne", TestPunishmentViews.ENDED, AutomatedReview.NONE);
         when(punishmentQueryService.getRecentPunishments(server, 12)).thenReturn(List.of(punishment));
 
         MvcResult result = performV3Recent("12")
@@ -623,24 +620,10 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3RecentRejectsJsonAcceptWithBinaryApiErrorAndSkipsService() throws Exception {
-        MvcResult result = v3MockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT + "/punishments/recent")
-                .accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isNotAcceptable())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(406, error.getStatusCode());
-        assertEquals("NOT_ACCEPTABLE", error.getCode());
-        verifyNoInteractions(punishmentQueryService);
-    }
-
-    @Test
     void v1RecentStillReturnsJsonMapShape() throws Exception {
         PunishmentView punishment = new PunishmentView(
             "punishment-1", null, Instant.ofEpochMilli(1_700_000_000_000L), null, 0, null, List.of(), List.of(),
-            List.of(), List.of(), Map.of(), PLAYER_UUID, "PlayerOne");
+            List.of(), List.of(), Map.of(), PLAYER_UUID, "PlayerOne", TestPunishmentViews.ENDED, AutomatedReview.NONE);
         when(punishmentQueryService.getRecentPunishments(server, 48)).thenReturn(List.of(punishment));
 
         MvcResult result = v1MockMvc.perform(get(RESTMappingV1.MINECRAFT_PUNISHMENTS + "/recent")
@@ -657,6 +640,29 @@ class MinecraftPunishmentV3ControllerTest {
         assertFalse(result.getResponse().getContentType().contains(ProtobufMediaTypes.APPLICATION_X_PROTOBUF_VALUE));
         verify(punishmentQueryService).getRecentPunishments(server, 48);
         verifyNoMoreInteractions(punishmentQueryService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "8761"})
+    void v1RecentRejectsHoursOutsideTheSameRangeAsV3(String hours) throws Exception {
+        v1MockMvc.perform(get(RESTMappingV1.MINECRAFT_PUNISHMENTS + "/recent")
+                .queryParam("hours", hours)
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
+
+        verifyNoInteractions(punishmentQueryService);
+    }
+
+    @Test
+    void theLongestRecentWindowIsAcceptedOnBothRoutes() throws Exception {
+        when(punishmentQueryService.getRecentPunishments(server, 8760)).thenReturn(List.of());
+
+        performV3Recent("8760").andExpect(status().isOk());
+        v1MockMvc.perform(get(RESTMappingV1.MINECRAFT_PUNISHMENTS + "/recent").queryParam("hours", "8760"))
+            .andExpect(status().isOk());
+
+        verify(punishmentQueryService, times(2)).getRecentPunishments(server, 8760);
     }
 
     @Test
@@ -851,29 +857,6 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3CreateRejectsTooManyDataEntriesWithBinaryApiErrorAndSkipsService() throws Exception {
-        Struct.Builder data = Struct.newBuilder();
-        for (String key : numberedIds("data-", 51)) {
-            data.putFields(key, Value.newBuilder().setStringValue("value").build());
-        }
-        CreatePunishmentRequest request = validCreatePunishmentRequest().toBuilder()
-            .setData(data.build())
-            .build();
-
-        MvcResult result = performV3Create(request)
-            .andExpect(status().isBadRequest())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(400, error.getStatusCode());
-        assertEquals("INVALID_ARGUMENT", error.getCode());
-        assertEquals("data must contain no more than 50 entries", error.getMessage());
-        assertTrue(error.getFieldViolationsList().isEmpty());
-        verifyNoInteractions(punishmentLifecycleService);
-    }
-
-    @Test
     void v3CreateRejectsJsonContentTypeWithBinaryApiError() throws Exception {
         MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + "/punishments/create")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -1017,45 +1000,6 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3CreateDynamicRejectsTooManyDataEntriesWithBinaryApiErrorAndSkipsService() throws Exception {
-        Struct.Builder data = Struct.newBuilder();
-        for (String key : numberedIds("data-", 51)) {
-            data.putFields(key, Value.newBuilder().setStringValue("value").build());
-        }
-        CreatePunishmentRequest request = validCreatePunishmentRequest().toBuilder()
-            .setData(data.build())
-            .build();
-
-        MvcResult result = performV3CreateDynamic(request)
-            .andExpect(status().isBadRequest())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(400, error.getStatusCode());
-        assertEquals("INVALID_ARGUMENT", error.getCode());
-        assertEquals("data must contain no more than 50 entries", error.getMessage());
-        assertTrue(error.getFieldViolationsList().isEmpty());
-        verifyNoInteractions(punishmentLifecycleService);
-    }
-
-    @Test
-    void v3CreateDynamicRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + "/punishments/dynamic")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-        verifyNoInteractions(punishmentLifecycleService);
-    }
-
-    @Test
     void v1CreateDynamicInvalidUuidStillReturnsJsonBadRequest() throws Exception {
         MvcResult result = v1MockMvc.perform(post(RESTMappingV1.MINECRAFT_PUNISHMENTS + "/dynamic")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -1105,6 +1049,35 @@ class MinecraftPunishmentV3ControllerTest {
         assertEquals("punishment-1", punishmentIdCaptor.getValue());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void v3AcknowledgePassesTheFlagItWasSent(boolean executed) throws Exception {
+        when(punishmentLifecycleService.acknowledgePunishment(same(server), any(), any(), anyBoolean()))
+            .thenReturn(PunishmentOperationResult.success("Punishment acknowledged", 1));
+
+        performV3Acknowledge(validRequest("punishment-1").toBuilder().setSuccess(executed).build())
+            .andExpect(status().isOk());
+
+        verify(punishmentLifecycleService)
+            .acknowledgePunishment(server, UUID.fromString(PLAYER_UUID), "punishment-1", executed);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void v1AcknowledgePassesTheFlagItWasSent(boolean executed) throws Exception {
+        when(punishmentLifecycleService.acknowledgePunishment(same(server), any(), any(), anyBoolean()))
+            .thenReturn(PunishmentOperationResult.success("Punishment acknowledged", 1));
+
+        v1MockMvc.perform(post(RESTMappingV1.MINECRAFT_PUNISHMENTS + "/acknowledge")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"punishmentId\":\"punishment-1\",\"playerUuid\":\"%s\",\"success\":%s}"
+                    .formatted(PLAYER_UUID, executed)))
+            .andExpect(status().isOk());
+
+        verify(punishmentLifecycleService)
+            .acknowledgePunishment(server, UUID.fromString(PLAYER_UUID), "punishment-1", executed);
+    }
+
     @Test
     void v3AcknowledgeNoOpReturnsBinaryOkStatusMessage() throws Exception {
         when(punishmentLifecycleService.acknowledgePunishment(same(server), any(), any(), anyBoolean()))
@@ -1152,8 +1125,6 @@ class MinecraftPunishmentV3ControllerTest {
         PunishmentAcknowledgeRequest request = PunishmentAcknowledgeRequest.newBuilder()
             .setPunishmentId("   ")
             .setPlayerUuid("not-a-uuid")
-            .setExecutedAt("x".repeat(65))
-            .setErrorMessage("x".repeat(501))
             .setSuccess(false)
             .build();
 
@@ -1169,31 +1140,12 @@ class MinecraftPunishmentV3ControllerTest {
             .anyMatch(violation -> violation.getField().contains("punishment_id")));
         assertTrue(error.getFieldViolationsList().stream()
             .anyMatch(violation -> violation.getField().contains("player_uuid")));
-        assertTrue(error.getFieldViolationsList().stream()
-            .anyMatch(violation -> violation.getField().contains("executed_at")));
-        assertTrue(error.getFieldViolationsList().stream()
-            .anyMatch(violation -> violation.getField().contains("error_message")));
         verifyNoInteractions(punishmentLifecycleService);
     }
 
     @Test
-    void v3AcknowledgeRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT + "/punishments/acknowledge")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-    }
-
-    @Test
     void v3StatWipeAcknowledgeSuccessReturnsBinaryStatusSuccessMessageAndUsesPathPunishmentId() throws Exception {
-        when(statWipeAcknowledgements.acknowledge(same(server), any(), any(), any()))
+        when(statWipeAcknowledgements.acknowledge(same(server), any(), any(), any(), anyBoolean()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.SUCCESS, "Stat wipe acknowledged", true, 1));
 
         MvcResult result = performV3StatWipeAcknowledge("path-punishment", validStatWipeRequest("body-punishment"))
@@ -1207,13 +1159,13 @@ class MinecraftPunishmentV3ControllerTest {
         assertTrue(response.getSuccess());
         assertEquals("Stat wipe acknowledged", response.getMessage());
 
-        verify(statWipeAcknowledgements).acknowledge(server, "path-punishment", MinecraftCredential.instanceKey(), "hub");
+        verify(statWipeAcknowledgements).acknowledge(server, "path-punishment", MinecraftCredential.instanceKey(), "hub", true);
         verifyNoMoreInteractions(statWipeAcknowledgements);
     }
 
     @Test
     void v3StatWipeAcknowledgeNoOpReturnsBinaryOkStatusMessageAndDefaultSuccess() throws Exception {
-        when(statWipeAcknowledgements.acknowledge(same(server), any(), any(), any()))
+        when(statWipeAcknowledgements.acknowledge(same(server), any(), any(), any(), anyBoolean()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.NO_OP, "Already acknowledged", false, 0));
 
         MvcResult result = performV3StatWipeAcknowledge("punishment-1", validStatWipeRequest("punishment-1"))
@@ -1229,8 +1181,24 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
+    void aFailedStatWipeIsPassedOnAndReportedAsNotSucceededOnBothRoutes() throws Exception {
+        when(statWipeAcknowledgements.acknowledge(server, "punishment-1", MinecraftCredential.instanceKey(), "hub", false))
+            .thenReturn(PunishmentOperationResult.noOp("The wipe stays due"));
+
+        MvcResult result = performV3StatWipeAcknowledge("punishment-1",
+            validStatWipeRequest("punishment-1").toBuilder().setSuccess(false).build()).andExpect(status().isOk()).andReturn();
+        assertFalse(StatWipeAcknowledgeResponse.parseFrom(result.getResponse().getContentAsByteArray()).getSuccess());
+
+        performV1Modification("stat-wipe-acknowledge",
+            "{\"punishmentId\":\"punishment-1\",\"serverName\":\"hub\",\"success\":false}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.message").value("The wipe stays due"));
+    }
+
+    @Test
     void v3StatWipeAcknowledgeNotFoundReturnsBinaryApiErrorWithTheMessage() throws Exception {
-        when(statWipeAcknowledgements.acknowledge(same(server), any(), any(), any()))
+        when(statWipeAcknowledgements.acknowledge(same(server), any(), any(), any(), anyBoolean()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.NOT_FOUND, "Punishment not found", false, 0));
 
         MvcResult result = performV3StatWipeAcknowledge("missing-punishment", validStatWipeRequest("missing-punishment"))
@@ -1243,7 +1211,7 @@ class MinecraftPunishmentV3ControllerTest {
 
     @Test
     void v3StatWipeAcknowledgeInvalidRequestReturnsBinaryApiErrorWithTheMessage() throws Exception {
-        when(statWipeAcknowledgements.acknowledge(same(server), any(), any(), any()))
+        when(statWipeAcknowledgements.acknowledge(same(server), any(), any(), any(), anyBoolean()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.INVALID_REQUEST, "Invalid acknowledgement", false, 0));
 
         MvcResult result = performV3StatWipeAcknowledge("punishment-1", validStatWipeRequest("punishment-1"))
@@ -1274,23 +1242,6 @@ class MinecraftPunishmentV3ControllerTest {
             .anyMatch(violation -> violation.getField().contains("punishment_id")));
         assertTrue(error.getFieldViolationsList().stream()
             .anyMatch(violation -> violation.getField().contains("server_name")));
-        verifyNoInteractions(statWipeAcknowledgements);
-    }
-
-    @Test
-    void v3StatWipeAcknowledgeRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT
-                + "/punishments/punishment-1/stat-wipe-acknowledge")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
         verifyNoInteractions(statWipeAcknowledgements);
     }
 
@@ -1489,23 +1440,6 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3AddNoteRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT
-                + "/punishments/punishment-1/note")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-        verifyNoInteractions(punishmentEvidenceService);
-    }
-
-    @Test
     void v3AddEvidenceSuccessReturnsBinaryStatusSuccessMessageAndCallsService() throws Exception {
         when(punishmentEvidenceService.addEvidence(same(server), any(), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.SUCCESS, "Evidence added", true, 1));
@@ -1679,25 +1613,8 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3AddEvidenceRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT
-                + "/punishments/punishment-1/evidence")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-        verifyNoInteractions(punishmentEvidenceService);
-    }
-
-    @Test
-    void v3CreateUploadTokenSuccessReturnsBinaryStatusTokenAndCallsServiceWithPathIdAndIssuerName() throws Exception {
-        when(punishmentQueryService.createEvidenceUploadToken(same(server), any(), any()))
+    void v3CreateUploadTokenSuccessReturnsBinaryStatusTokenAndCallsServiceWithPathIdAndIssuer() throws Exception {
+        when(punishmentQueryService.createEvidenceUploadToken(same(server), any(), any(), any()))
             .thenReturn(Optional.of("upload-token-1"));
 
         MvcResult result = performV3CreateUploadToken("path-punishment", validUploadTokenRequest())
@@ -1710,20 +1627,12 @@ class MinecraftPunishmentV3ControllerTest {
         assertEquals(200, response.getStatus());
         assertEquals("upload-token-1", response.getToken());
 
-        ArgumentCaptor<String> punishmentIdCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> issuerNameCaptor = ArgumentCaptor.forClass(String.class);
-        verify(punishmentQueryService).createEvidenceUploadToken(
-            same(server),
-            punishmentIdCaptor.capture(),
-            issuerNameCaptor.capture()
-        );
-        assertEquals("path-punishment", punishmentIdCaptor.getValue());
-        assertEquals("Mod", issuerNameCaptor.getValue());
+        verify(punishmentQueryService).createEvidenceUploadToken(server, "path-punishment", "Mod", "staff-1");
     }
 
     @Test
     void v3CreateUploadTokenNotFoundReturnsBinaryApiError() throws Exception {
-        when(punishmentQueryService.createEvidenceUploadToken(same(server), any(), any()))
+        when(punishmentQueryService.createEvidenceUploadToken(same(server), any(), any(), any()))
             .thenReturn(Optional.empty());
 
         MvcResult result = performV3CreateUploadToken("missing-punishment", validUploadTokenRequest())
@@ -1735,38 +1644,25 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3CreateUploadTokenConsoleIssuerFieldsMapIssuerNameToNullServiceArgument() throws Exception {
-        when(punishmentQueryService.createEvidenceUploadToken(same(server), any(), any()))
+    void v3CreateUploadTokenConsoleIssuerFieldsMapToNullServiceArguments() throws Exception {
+        when(punishmentQueryService.createEvidenceUploadToken(same(server), any(), any(), any()))
             .thenReturn(Optional.of("upload-token-1"));
 
         performV3CreateUploadToken("punishment-1", CreateEvidenceUploadTokenRequest.newBuilder()
             .setConsole(true).build())
             .andExpect(status().isOk());
 
-        verify(punishmentQueryService).createEvidenceUploadToken(
-            same(server),
-            eq("punishment-1"),
-            isNull()
-        );
+        verify(punishmentQueryService).createEvidenceUploadToken(server, "punishment-1", null, null);
     }
 
     @Test
-    void v3CreateUploadTokenIssuerIdDoesNotAffectServiceArguments() throws Exception {
-        when(punishmentQueryService.createEvidenceUploadToken(same(server), any(), any()))
-            .thenReturn(Optional.of("upload-token-1"));
+    void v3CreateUploadTokenWithoutABodyIsRefused() throws Exception {
+        MvcResult result = performV3CreateUploadToken("punishment-1", CreateEvidenceUploadTokenRequest.getDefaultInstance())
+            .andExpect(status().isBadRequest())
+            .andReturn();
 
-        CreateEvidenceUploadTokenRequest request = validUploadTokenRequest().toBuilder()
-            .setIssuerId("issuer-1")
-            .build();
-
-        performV3CreateUploadToken("punishment-1", request)
-            .andExpect(status().isOk());
-
-        verify(punishmentQueryService).createEvidenceUploadToken(
-            same(server),
-            eq("punishment-1"),
-            eq("Mod")
-        );
+        assertEquals("INVALID_ARGUMENT", ApiError.parseFrom(result.getResponse().getContentAsByteArray()).getCode());
+        verifyNoInteractions(punishmentQueryService);
     }
 
     @Test
@@ -1788,23 +1684,6 @@ class MinecraftPunishmentV3ControllerTest {
             .anyMatch(violation -> violation.getField().contains("issuer_name")));
         assertTrue(error.getFieldViolationsList().stream()
             .anyMatch(violation -> violation.getField().contains("issuer_id")));
-        verifyNoInteractions(punishmentQueryService);
-    }
-
-    @Test
-    void v3CreateUploadTokenRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT
-                + "/punishments/punishment-1/upload-token")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
         verifyNoInteractions(punishmentQueryService);
     }
 
@@ -1982,23 +1861,6 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3PardonRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT
-                + "/punishments/punishment-1/pardon")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-        verifyNoInteractions(punishmentLifecycleService);
-    }
-
-    @Test
     void v3ToggleOptionInvalidRequestReturnsBinaryApiErrorWithTheMessage() throws Exception {
         when(punishmentMutationService.toggleOption(same(server), any(), any(), any(Boolean.class), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.INVALID_REQUEST, "Invalid option", false, 0));
@@ -2142,25 +2004,8 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3ToggleOptionRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT
-                + "/punishments/punishment-1/toggle")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-        verifyNoInteractions(punishmentMutationService);
-    }
-
-    @Test
     void v3ChangeDurationSuccessReturnsBinaryStatusSuccessMessageAndCallsService() throws Exception {
-        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any()))
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.SUCCESS, "Duration changed", true, 1));
 
         MvcResult result = performV3ChangeDuration("path-punishment", validChangeDurationRequest("body-punishment"))
@@ -2185,7 +2030,8 @@ class MinecraftPunishmentV3ControllerTest {
             newDurationCaptor.capture(),
             issuerNameCaptor.capture(),
             issuerIdCaptor.capture(),
-            any()
+            any(),
+            isNull()
         );
         assertEquals("path-punishment", punishmentIdCaptor.getValue());
         assertEquals(3600L, newDurationCaptor.getValue());
@@ -2195,7 +2041,7 @@ class MinecraftPunishmentV3ControllerTest {
 
     @Test
     void v3ChangeDurationNotFoundReturnsBinaryApiErrorWithTheMessage() throws Exception {
-        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any()))
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.NOT_FOUND, "Punishment not found", false, 0));
 
         MvcResult result = performV3ChangeDuration("missing-punishment", validChangeDurationRequest("missing-punishment"))
@@ -2208,7 +2054,7 @@ class MinecraftPunishmentV3ControllerTest {
 
     @Test
     void v3ChangeDurationInvalidRequestReturnsBinaryApiErrorWithTheMessage() throws Exception {
-        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any()))
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.INVALID_REQUEST, "Invalid duration", false, 0));
 
         MvcResult result = performV3ChangeDuration("punishment-1", validChangeDurationRequest("punishment-1"))
@@ -2220,8 +2066,23 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
+    void changingTheLengthOfAnEndedPunishmentAnswersAConflictWithItsCodeOnBothRoutes() throws Exception {
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
+            .thenReturn(PunishmentOperationResult.ended());
+
+        MvcResult result = performV3ChangeDuration("punishment-1", validChangeDurationRequest("punishment-1"))
+            .andExpect(status().isConflict())
+            .andReturn();
+        assertApiError(result, 409, "PUNISHMENT_ENDED", "This punishment has already ended");
+
+        performV1Modification("duration", v1ModificationRoutes().get("duration"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("PUNISHMENT_ENDED"));
+    }
+
+    @Test
     void v3ChangeDurationAcceptsOmittedBodyPunishmentIdAndUsesPathPunishmentId() throws Exception {
-        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any()))
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.SUCCESS, "Duration changed", true, 1));
 
         ChangePunishmentDurationRequest request = ChangePunishmentDurationRequest.newBuilder()
@@ -2239,13 +2100,14 @@ class MinecraftPunishmentV3ControllerTest {
             eq(3600L),
             eq("Mod"),
             eq("issuer-1"),
-            any()
+            any(),
+            isNull()
         );
     }
 
     @Test
     void v3ChangeDurationUsesPathPunishmentIdWhenBodyDiffers() throws Exception {
-        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any()))
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.SUCCESS, "Duration changed", true, 1));
 
         performV3ChangeDuration("path-punishment", validChangeDurationRequest("body-punishment"))
@@ -2257,13 +2119,14 @@ class MinecraftPunishmentV3ControllerTest {
             eq(3600L),
             eq("Mod"),
             eq("issuer-1"),
-            any()
+            any(),
+            isNull()
         );
     }
 
     @Test
     void v3ChangeDurationConsoleIssuerFieldsMapToNullServiceArguments() throws Exception {
-        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any()))
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.SUCCESS, "Duration changed", true, 1));
 
         ChangePunishmentDurationRequest request = ChangePunishmentDurationRequest.newBuilder()
@@ -2281,13 +2144,14 @@ class MinecraftPunishmentV3ControllerTest {
             eq(3600L),
             isNull(),
             isNull(),
-            any()
+            any(),
+            isNull()
         );
     }
 
     @Test
     void v3ChangeDurationOmittedNewDurationPassesNullAndReturnsSuccess() throws Exception {
-        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any()))
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.SUCCESS, "Duration changed", true, 1));
 
         ChangePunishmentDurationRequest request = ChangePunishmentDurationRequest.newBuilder()
@@ -2313,7 +2177,8 @@ class MinecraftPunishmentV3ControllerTest {
             isNull(),
             eq("Mod"),
             eq("issuer-1"),
-            any()
+            any(),
+            isNull()
         );
     }
 
@@ -2342,23 +2207,6 @@ class MinecraftPunishmentV3ControllerTest {
             .anyMatch(violation -> violation.getField().contains("issuer_id")));
         assertTrue(error.getFieldViolationsList().stream()
             .anyMatch(violation -> violation.getField().contains("new_duration")));
-        verifyNoInteractions(punishmentMutationService);
-    }
-
-    @Test
-    void v3ChangeDurationRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT
-                + "/punishments/punishment-1/duration")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
         verifyNoInteractions(punishmentMutationService);
     }
 
@@ -2531,23 +2379,6 @@ class MinecraftPunishmentV3ControllerTest {
     }
 
     @Test
-    void v3ModifyTicketsRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(post(RESTMappingV3.PREFIX_MINECRAFT
-                + "/punishments/punishment-1/tickets")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-        verifyNoInteractions(punishmentMutationService);
-    }
-
-    @Test
     void v1PardonOversizedReasonStillReturnsJsonError() throws Exception {
         MvcResult result = v1MockMvc.perform(post(RESTMappingV1.MINECRAFT_PUNISHMENTS
                 + "/punishment-1/pardon")
@@ -2711,6 +2542,29 @@ class MinecraftPunishmentV3ControllerTest {
         verifyNoInteractions(punishmentMutationService);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", ",\"newDuration\":null"})
+    void v1ChangeDurationNeedsADuration(String duration) throws Exception {
+        performV1Modification("duration", "{\"issuerName\":\"Mod\",\"issuerId\":\"issuer-1\"" + duration + "}")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
+
+        verifyNoInteractions(punishmentMutationService);
+    }
+
+    @Test
+    void v1ChangeDurationToZeroIsPermanent() throws Exception {
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
+            .thenReturn(PunishmentOperationResult.success("Duration changed", 1));
+
+        performV1Modification("duration", "{\"console\":true,\"newDuration\":0}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.success").value(true));
+
+        verify(punishmentMutationService)
+            .changeDuration(same(server), eq("punishment-1"), eq(0L), isNull(), isNull(), any(), isNull());
+    }
+
     @Test
     void v1CreateUploadTokenOversizedIssuerNameStillReturnsJsonError() throws Exception {
         MvcResult result = v1MockMvc.perform(post(RESTMappingV1.MINECRAFT_PUNISHMENTS
@@ -2756,7 +2610,7 @@ class MinecraftPunishmentV3ControllerTest {
         assertEquals(400, error.status());
         assertTrue(error.error().startsWith("Invalid data provided"));
         assertFalse(result.getResponse().getContentType().contains(ProtobufMediaTypes.APPLICATION_X_PROTOBUF_VALUE));
-        verifyNoInteractions(punishmentMutationService);
+        verifyNoInteractions(statWipeAcknowledgements);
     }
 
     @Test
@@ -2820,7 +2674,7 @@ class MinecraftPunishmentV3ControllerTest {
     @Test
     void v1NoteEvidenceDurationAndTicketsAnswerAnInvalidRequestWith400() throws Exception {
         stubNoteEvidenceAndTickets(new PunishmentOperationResult(PunishmentOperationStatus.INVALID_REQUEST, "Not applicable", false, 0));
-        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any()))
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.INVALID_REQUEST, "Not applicable", false, 0));
 
         for (Map.Entry<String, String> route : v1ModificationRoutes().entrySet()) {
@@ -2835,7 +2689,7 @@ class MinecraftPunishmentV3ControllerTest {
     @Test
     void v1NoteEvidenceDurationAndTicketsReportANoOpAsNotSucceeded() throws Exception {
         stubNoteEvidenceAndTickets(new PunishmentOperationResult(PunishmentOperationStatus.NO_OP, "Nothing changed", false, 0));
-        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any()))
+        when(punishmentMutationService.changeDuration(same(server), any(), any(), any(), any(), any(), any()))
             .thenReturn(new PunishmentOperationResult(PunishmentOperationStatus.NO_OP, "Nothing changed", false, 0));
 
         for (Map.Entry<String, String> route : v1ModificationRoutes().entrySet()) {
@@ -3014,7 +2868,6 @@ class MinecraftPunishmentV3ControllerTest {
         return PunishmentAcknowledgeRequest.newBuilder()
             .setPunishmentId(punishmentId)
             .setPlayerUuid(PLAYER_UUID)
-            .setExecutedAt("2026-05-02T20:00:00Z")
             .setSuccess(true)
             .build();
     }

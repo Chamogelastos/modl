@@ -1,3 +1,4 @@
+import { MOD_LOADER_NAMES, MOD_LOADERS, PROXY_FORWARDING_MODS } from "./mod-targets";
 import type { MinecraftKind } from "./state";
 import { escapeRegExp } from "./util";
 
@@ -5,16 +6,23 @@ export const IMPORT_SOURCE_NAMES = ["LiteBans", "AdvancedBan", "LibertyBans", "B
 
 export const IMPORT_SOURCE = `(?:${IMPORT_SOURCE_NAMES.join("|")})`;
 
+const MOD_PLATFORMS = MOD_LOADERS.map((loader) => MOD_LOADER_NAMES[loader]);
+const CORE_PLATFORMS = ["Spigot", "Velocity", "BungeeCord", ...MOD_PLATFORMS];
+const MEMBER_PLATFORMS = ["Spigot", ...MOD_PLATFORMS];
+const FORWARDING_MODS = [...new Set(MOD_LOADERS.flatMap((loader) => PROXY_FORWARDING_MODS[loader].detected))].map(escapeRegExp);
+
 export const ConsolePatterns = {
   paperReady: /Done \([\d.,]+s\)! For help/,
   velocityReady: /Done \([\d.,]+s\)!/,
   bungeecordReady: /Listening on \/\S+:\d+/,
-  pluginBooted: /modl is running \((?:Spigot|Velocity|BungeeCord)\)\./,
-  memberBooted: /modl is running \(Spigot, behind-proxy mode\)\./,
+  pluginBooted: new RegExp(`modl is running \\((?:${CORE_PLATFORMS.join("|")})\\)\\.`),
+  memberBooted: new RegExp(`modl is running \\((?:${MEMBER_PLATFORMS.join("|")}), behind-proxy mode\\)\\.`),
   bukkitReloadComplete: /Reload complete\./,
+  modlReloadComplete: /Reload complete\./,
+  teleported: /Teleported \S+ to/,
   commandWhileStarting: /Connection to panel failed\. Please try again in a moment\./,
   modlVersionReply: /modl v\S+ - Moderation and Support Management System/,
-  pluginFailed: /Error occurred while enabling modl|Could not load (?:plugin )?'[^']*modl[^']*'|modl is not running: /i,
+  pluginFailed: /Error occurred while enabling modl|Could not load (?:plugin )?'[^']*modl[^']*'|Could not execute entrypoint stage '\w+' due to errors, provided by 'modl'|modl is not running: /i,
   missingPacketEvents: /modl is not running: PacketEvents is not installed, but modl needs PacketEvents \S+ or newer\./,
   packetEventsRemedy: /Install PacketEvents \S+ or newer and restart the server\./,
   panelPortInUse: /Port (\d+) is already in use, so the built-in panel cannot start/,
@@ -24,6 +32,7 @@ export const ConsolePatterns = {
   gameHostPortHint: /This server runs on a game host(?: \(its game port is \d+\))?, which only forwards the ports it allocates to the server\. Add an allocation for port \d+ in the host panel's Network tab, or set embedded\.port in \S+ to an extra port it already allocated\./,
   memberWaitsForKey:
     /\[network\] This server has no server key yet \(remote\.api-key in \S+ is empty\), so modl stays idle\. Players can still join; the proxy enforces bans and mutes\. Create a key in Panel > Settings > General > Minecraft servers > Add server, choose Behind a proxy, paste it into remote\.api-key, and run \/modlserver reload\./,
+  memberStartFailed: /modl failed to start in behind-proxy mode/,
   memberFoundKey: /\[network\] Found a server key in remote\.api-key; connecting to the modl server at \S+\./,
   panelUnreachable: /This server could not open the panel at \S+\. If you cannot open it in your browser either, the port is not forwarded to this server or the tunnel is down; see \S+\. Some networks cannot reach their own public address, so if the page opens for you, ignore this\./,
   panelLoopbackUnreachable:
@@ -40,6 +49,7 @@ export const ConsolePatterns = {
   storageVersioningUnknown:
     /modl cannot read the versioning state of the S3 bucket \S+; deleted files may remain as old versions\. Allow s3:GetBucketVersioning for the modl keys\./,
   storageNotOwned: /This modl installation cannot use the storage for uploaded files: .+\./,
+  voiceClipsRemovedEarly: /Voice clips are being removed early: storage is full \([\d.]+ (?:B|KB|MB|GB) of [\d.]+ (?:B|KB|MB|GB)\)\./,
   tunnelConnected: /Cloudflare Tunnel connected: https:\/\/\S+/,
   tunnelNotConnected:
     /Cloudflare Tunnel is not connected after 1 minute\. Check the tunnel token \(MODL_TUNNEL_TOKEN or connection\.yml embedded\.tunnel\.token\) and that this host allows outbound connections to Cloudflare on port 7844; modl keeps retrying\./,
@@ -54,13 +64,13 @@ export const ConsolePatterns = {
   setupCode: /(?:Setup|Owner sign-in) code: ([A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4})\. Open (.+?\/setup) and enter it \(valid 1 hour\)\./,
   setupCodeFile: /The code is also saved in (\S+)\./,
   setupConfigFallback: /If this console is unreliable, stop the server, set /,
-  memberModeDetected: /Proxy forwarding is enabled on this server \([^)]*\), so \S+ was created with mode: behind-proxy\./,
+  memberModeDetected: new RegExp(`Proxy forwarding is enabled on this server \\((?:\\S+\\.yml \\S+|${FORWARDING_MODS.join("|")})\\), so \\S+ was created with mode: behind-proxy\\.`),
   networkProxyCommandRunning: /\[network\] Running \/(\S+) for (\S+) console/,
   networkProxyCommandRefused: /\[network\] Refused \/(\S+) from (\S+) console: this command does not run for another server's console\./,
   statWipeExecuted: /Executed (\d+) stat-wipe command\(s\) for (\w+) \(punishment: ([\w-]+)\)/,
   statWipeCommandRefused: /Stat-wipe command '.+' is unknown or was refused; check stat-wipe-commands in server-features\.yml/,
   statWipeNotDone:
-    /\[stat-wipe\] (?:Failed for \S+(?:; it stays pending without keeping the player out|, will retry at the player's next login)|Failed to acknowledge for \S+: |Skipped a stat wipe with an invalid player (?:id|name or punishment id from the modl network))|Refused a stat wipe(?: without a punishment id|: the player name is not safe to put in a console command)|No stat-wipe-commands configured/,
+    /\[stat-wipe\] (?:Failed for \S+; it stays pending without keeping the player out|Failed to acknowledge for \S+: |Skipped a stat wipe with an invalid player id|Ignored a stat wipe for an invalid player id from the modl network)|Refused a stat wipe(?: with an invalid punishment id|: the player name is not safe to put in a console command)/,
   realtimeHandshakeTimeout: /\[Realtime\] No answer from the backend within \d+s; reconnecting/,
   realtimeEnded:
     /\[Realtime\] The modl server ended live updates \([^)]+\); this server falls back to periodic sync until the plugin restarts\./,
@@ -69,6 +79,14 @@ export const ConsolePatterns = {
   moderationReconcilerStopTimeout: /\[server-features\] The moderation reconciler did not stop within \d+ seconds/,
   configFileRejected:
     /\[config\] Leaving \S+ untouched, it is not valid YAML|\[(?:config|server-features)\] Failed to (?:re)?load \S+\.yml: |\[StaffMode\] Failed to load \S+\.yml: /,
+  configValueIgnored:
+    /\S+ in config\.yml must be (?:true or false; using (?:true|false)|auto, enabled, or disabled; using auto|a list of command names; it is treated as empty|a section; (?:the defaults apply|chat and command logging keep their defaults))\./,
+  guiSlotIgnored:
+    /Skipping (?:punish|report) GUI (?:slot \d+: the menu has the slots 1 to \d+|entry '.*': a slot is a number from 1 to \d+|(?:slot \d+|'info'): expected a mapping but got \w+)|(?:punish|report) GUI slot \d+: ordinal '.*' is not a number/,
+  guiSectionsLeft: /Could not move .+ out of config\.yml safely; leaving config\.yml as it is\./,
+  localeValueIgnored: /\S+ in .+ has the wrong form \(a section where a text belongs, or the reverse\); using the bundled text\./,
+  serverFeaturesValueIgnored:
+    /\S+ in server-features\.yml must be (?:true or false|a number|a name|a list of commands|a section); using .+\.|stat-wipe-commands in server-features\.yml has a blank entry; it is ignored\./,
   statWipeRelog: /Your statistics are being reset pursuant to a recently expired ban/,
   networkUnknownServerName: /\[network\] .+ is not a server name in the proxy config/,
   networkRefusedStaffAction: /\[network\] Refused a staff action from /,
@@ -108,6 +126,10 @@ export const ConsolePatterns = {
     /remote\.url \S+ sends the API key without encryption to a public address\. Use https:\/\/ \(see https:\/\/github\.com\/modl-gg\/modl\/wiki\/HTTPS-and-Reverse-Proxy\)\./,
   databaseLockWait: /Another modl server is using this database; waiting up to \d+ seconds for it to stop\./,
   databaseLockLost: /modl lost its database lock and stopped serving to protect your data\. Restart the server\./,
+  databaseUnreachableWait: /modl cannot reach its database \(.+\); waiting up to \d+ seconds for it to answer\./,
+  databaseUnreachableStopped:
+    /modl could not reach its database for \d+ seconds and stopped serving to protect your data\. Restart the server once the database answers\./,
+  databaseServerOld: /\S+ [\d.]+ is older than [\d.]+, which modl is tested with; upgrade the database server\./,
   databaseRetainedLockLost:
     /The stopped modl server still has open database connections and lost its database lock\. Restart the server before another modl server uses this database\./,
   databaseDiskFull:
@@ -125,7 +147,16 @@ export const ConsolePatterns = {
   importUnreadablePlayer: new RegExp(`${IMPORT_SOURCE} import could not read player \\S+: `),
   replayLink: /\/replay\?id=([A-Za-z0-9_-]+)/,
   anticheatTicketFailed: /\[anticheat\] (?:Failed to create|Error creating) report ticket: /,
-  replayNotDelivered: /\[replay\] (?:No replay of .+ was captured: |Replay upload failed for .+: |The replay of .+ was not (?:uploaded: |captured: the replay uploader is not connected))/,
+  voiceIntegrationAttached: /Voice chat integration: (?:Simple Voice Chat|Plasmo Voice)(?: \S+)? \((?:mutes|evidence)(?:, (?:mutes|evidence))*\)$/m,
+  voiceIntegrationFailed: /Voice chat integration failed: (?:Simple Voice Chat|Plasmo Voice)(?: \S+)? is not supported \(.+\)\./,
+  moderationStateClipped:
+    /\[network\] More than \d+ players are frozen or in staff mode; this modl server passes on only the first \d+ of each until it is updated/,
+  voiceRuntimeWarnings:
+    /\[voice\] (?:More than \d+ online players are voice muted; members enforce the first \d+ until fewer are muted|Could not apply the voice settings from the panel: |Could not detach a voice chat integration: )/,
+  voiceClipNotDelivered:
+    /\[voice\] (?:Could not capture the voice of .+|Voice clip upload failed for .+|A network voice capture failed(?:: .+)?|Could not attach a late voice clip to ticket \S+: .+)$/m,
+  plasmoEncryptionUnavailable: /Plasmo Voice encryption is unavailable; voice evidence is off on this server\./,
+  replayNotDelivered: /\[replay\] (?:No replay of .+ was captured: |Replay upload failed for .+: |Could not attach a late replay to ticket \S+: |The replay of .+ was not (?:uploaded: |captured: the replay uploader is not connected))/,
   staffCustodySetAside:
     /\[staff-mode\] The custody record of [0-9a-f-]{36} (?:is not marked in their saved player data, which keeps its own inventory|cannot be read and is not marked in their saved player data(?: \(.+\))?); nothing was restored and the record is kept as \S+\.kept/,
   staffModeRefused:
@@ -182,7 +213,57 @@ export const HostedImportErrors = {
   linkNotAllowed: "IMPORT_LINK_NOT_ALLOWED",
   uploadOffset: "IMPORT_UPLOAD_OFFSET",
   active: "IMPORT_ACTIVE",
-  alreadyImported: "ALREADY_IMPORTED",
+} as const;
+
+export const HostedImportBlockers = {
+  alreadyImported: "HOSTED_IMPORT_BLOCKER_ALREADY_IMPORTED",
+} as const;
+
+export const HostedImportReasons = {
+  archiveUnreadable: /^HOSTED_IMPORT_REASON_ARCHIVE_(?:NOT_ZIP|DAMAGED|INCOMPLETE)$/,
+  archiveChecksum: /^HOSTED_IMPORT_REASON_ARCHIVE_CHECKSUM$/,
+  archiveFormat: /^HOSTED_IMPORT_REASON_ARCHIVE_FORMAT$/,
+} as const;
+
+export const LiveModerationMessages = {
+  limited: /Live moderation is limited: .+ budget at 90%\. Only reports are analyzed until .+\./,
+  paused: /Live moderation paused escalations: budget used up until .+\. Flags are counted, not ticketed\./,
+  dropped: /Live moderation dropped \d+ chat lines in the last minute: the queue is full\./,
+  screeningLimited: /Live moderation screening is at its daily limit until .+\. Only rules apply\./,
+  ticketLimit: /Live moderation reached its daily automod ticket limit \(\d+\)\./,
+  demoted: /Live moderation demoted .+ to flag: (?:agreement fell below 90%|fewer than 50 episodes were decided in the last 30 days with the current rules and models)\./,
+  voiceBehind: /Live voice moderation fell back to watched players: transcription is behind\./,
+  settingsFailed: /\[live\] Could not apply the live moderation settings from the panel: /,
+  rulesFetchFailed: /Could not load the live moderation chat rules from the panel; modl keeps retrying\./,
+  rulesRefused:
+    /Could not use the live moderation chat rules from the panel: .+\. Chat keeps the rules it had until the rules are saved again or modl is updated\./,
+} as const;
+
+export const VoiceReportEndpoints = {
+  minecraftTickets: "/v1/minecraft/tickets",
+  transcriptionSettings: "/v1/panel/settings/transcription",
+  transcriptionConnection: (provider: string) => `/v1/panel/settings/transcription/connections/${encodeURIComponent(provider)}`,
+  transcriptionTest: "/v1/panel/settings/transcription/test",
+  aiModerationDataFlow: "/v1/panel/settings/ai-moderation/data-flow",
+  transcript: (clipId: string) => `/v1/panel/voice-clips/${encodeURIComponent(clipId)}/transcript`,
+  transcribe: (clipId: string) => `/v1/panel/voice-clips/${encodeURIComponent(clipId)}/transcribe`,
+} as const;
+
+export const ReportTranscriptionModes = {
+  off: "REPORT_TRANSCRIPTION_MODE_OFF",
+  onOpen: "REPORT_TRANSCRIPTION_MODE_ON_OPEN",
+  auto: "REPORT_TRANSCRIPTION_MODE_AUTO",
+} as const;
+
+export const TranscriptStatuses = {
+  notRequested: "TRANSCRIPT_STATUS_NOT_REQUESTED",
+  queued: "TRANSCRIPT_STATUS_QUEUED",
+  running: "TRANSCRIPT_STATUS_RUNNING",
+  done: "TRANSCRIPT_STATUS_DONE",
+} as const;
+
+export const TranscriptionMessages = {
+  paused: /Transcription is paused: (?:no transcription provider is ready|the report transcription budget is used up|the transcription provider keeps failing|the transcription provider refused the connection)\. Reports keep their audio and wait for transcription\./,
 } as const;
 
 export const ImportMessages = {
@@ -192,7 +273,9 @@ export const ImportMessages = {
   sourceLocked: new RegExp(`${IMPORT_SOURCE} is running and keeps its database file open\\. Remove its jar`),
   previewReady: /To start, run within 60 seconds: \/modl import [a-z]+ confirm/,
   previewCounts: new RegExp(`${IMPORT_SOURCE} records: bans (\\d+), mutes (\\d+), warnings (\\d+), kicks (\\d+), notes (\\d+), players (\\d+)\\.`),
-  detected: /Found here: [a-z, ]+\. Supported: [a-z, ]+\./,
+  previewWithoutAccount: /Not imported: punishments without a player account \((\d+)\)\./,
+  previewScoped: /IP-wide punishments: (\d+), server-scoped: (\d+)\./,
+  detected: /Found here: ([a-z, ]+)\. Supported: [a-z, ]+\./,
   busyHere: /An import check or import is already running here\./,
   choicesRequired: /Both choices are required: \/modl import [a-z]+ confirm/,
   started: new RegExp(`${IMPORT_SOURCE} import started \\((?:widen|skip), (?:keep|standard)\\)\\.`),
@@ -232,7 +315,12 @@ export const UpdateMessages = {
   restoring: /Restoring the database from \S+, the backup made before updating modl from \S+ to \S+/,
   rolledBack: /The update from modl \S+ to \S+ did not finish, so modl returned to \S+/,
   updated: /Updated modl from \S+ to \S+/,
-  didNotStart: /modl \S+ did not start(?::| within \d+ minutes| \()/,
+  didNotStart: /modl \S+ did not start(?::| \()|modl made no progress while starting the update; stopping it/,
+  launcherReturning: /The update to modl \S+ did not start; returning to modl \S+|The downloaded modl \S+ is unusable \(.+\); returning to modl \S+/,
+  launcherRestartRefused: /modl asked to restart for an update, but \S+ holds none/,
+  launcherCleanupFailed: /modl could not remove the earlier update files in /,
+  launcherLost: /modl lost the connection to its launcher \(.+\) and stops/,
+  unrecoverable: /The update from modl \S+ to \S+ did not finish and may have changed the database, and no pre-update backup exists, so modl cannot return to \S+ by itself\. Replace this modl with modl \S+ /,
   backupFailed: /The backup before updating modl from \S+ to \S+ failed: .+Nothing was changed\./,
   cannotStart: /modl cannot start: /,
   downgradeRefused: /This database was last used by modl \S+, which is newer than this modl \S+/,
@@ -241,9 +329,30 @@ export const UpdateMessages = {
   restarting: /Restarting the built-in panel to finish the update\.\.\./,
   restarted: /The built-in panel restarted\. Players can join again\./,
   returning: /modl \S+ did not start \(.+\)\. Returning to modl \S+\./,
-  stagedUnusable: /The staged update to modl \S+ cannot be used \(.+\)\. Staying on modl \S+\./,
+  deferred: /The update to modl \S+ cannot be prepared \(.+\)\. Starting modl \S+; modl tries the update again on the next start\./,
+  installedUpdateRuns:
+    /modl \S+, installed with Update now, runs in place of this modl \S+\. To go back to \S+, stop modl and move .+ away\./,
+  downloadsAgain: /\S+ (?:is damaged|does not verify) \(.+\)\. modl downloads it again\./,
+  cannotRunOnPlugin: /The installed update cannot run on this plugin: /,
+  importRefused: /modl is installing an update\. Try again when the update finishes\./,
   restartRefused: /The built-in panel asked to restart for an update, but no staged update was found\.|The staged update could not be read: /,
   restartRemedy: /Restart the Minecraft server to finish or roll back the update\./,
+} as const;
+
+export const ServerUpdateMessages = {
+  ready: /modl \S+ is ready\. Restart this (?:server|proxy) to finish the update\./,
+  downloading: /modl \S+ is being downloaded for this server\. Restart this (?:server|proxy) once it is ready\./,
+  updated: /This server now runs modl \S+ \(before: \S+\)\./,
+  cannotInstall: /modl \S+ cannot be installed on this server: .+/,
+  didNotStart: /modl \S+ did not start \(.+\)\. Restart this (?:server|proxy) to return to modl \S+\./,
+  keptStopping: /modl is not running: modl \S+ stopped \d+ times before it was ready\./,
+  returned: /modl \S+ did not start on this server, so modl \S+ is back\. Reason: .+/,
+  cancelled: /The update to modl \S+ was cancelled\. Restart this (?:server|proxy) to return to modl \S+\./,
+  notPutBack: /modl \S+ could not be put back: .+/,
+  notWritten: /modl could not write .+ \(.+\), so it may lose track of its last update\./,
+  panelFollows: /The modl server is updated next\. modl reconnects on its own afterwards\./,
+  putBack:
+    /modl \S+ was put back on this server, so modl \S+ is not installed again until you press Try again in Panel > Settings > System > Updates\./,
 } as const;
 
 export const DatabaseMoveMessages = {
@@ -295,9 +404,27 @@ export const UpdateEnums = {
   docker: "DEPLOYMENT_KIND_DOCKER",
   available: "INSTALL_AVAILABILITY_AVAILABLE",
   dockerInstall: "INSTALL_AVAILABILITY_DOCKER",
-  pluginJarRequired: "INSTALL_AVAILABILITY_PLUGIN_JAR_REQUIRED",
+  withServers: "INSTALL_AVAILABILITY_WITH_SERVERS",
   installFailed: "INSTALL_PHASE_FAILED",
   backupDirectory: "INSTALL_FAILURE_BACKUP_DIRECTORY",
+} as const;
+
+export const ServerUpdateStatuses = {
+  current: "SERVER_UPDATE_STATUS_CURRENT",
+  ready: "SERVER_UPDATE_STATUS_READY",
+  restart: "SERVER_UPDATE_STATUS_RESTART",
+  blocked: "SERVER_UPDATE_STATUS_BLOCKED",
+  failed: "SERVER_UPDATE_STATUS_FAILED",
+} as const;
+
+export const ServerUpdateProblems = {
+  turnedOff: "SERVER_UPDATE_PROBLEM_TURNED_OFF",
+  startFailed: "SERVER_UPDATE_PROBLEM_START_FAILED",
+} as const;
+
+export const ServerRolloutPhases = {
+  preparing: "SERVER_ROLLOUT_PHASE_PREPARING",
+  restarting: "SERVER_ROLLOUT_PHASE_RESTARTING",
 } as const;
 
 export const PANEL_STALL_TIMEOUT_MS = 180_000;
@@ -311,7 +438,7 @@ export const EMBEDDED_STARTUP_PROGRESS = new RegExp(
 export const StartupFailurePatterns = {
   separator: /\[modl\]:? ={20,}\s*$/m,
   reason: /modl is not running: /,
-  remedy: /(?:Edit \S+|Fix the problem|Fix the modl server address|Check the errors above|Install PacketEvents \S+ or newer) and restart the (?:server|proxy)\b/,
+  remedy: /(?:Edit \S+|Fix the problem|Check the errors above|Install PacketEvents \S+ or newer) and restart the (?:server|proxy)\b/,
   coreFailure: /\[modl\]:? modl failed to (?:start|load)(?: in behind-proxy mode)?\s*$/m,
   consequence: /Players cannot join until this is fixed\./,
   commandRefusal: /The moderation system on this server is not running\. Please try again later\./,
@@ -366,6 +493,10 @@ export const StaffMessages = {
   staffListVanishTag: /\[V\]/,
 } as const;
 
+export function quitAnnouncement(player: string): RegExp {
+  return new RegExp(`^${escapeRegExp(player)} left the game`);
+}
+
 export function presenceAnnouncement(player: string): RegExp {
   return new RegExp(`^${escapeRegExp(player)} (?:joined the game|left the game|has made the advancement|has completed the challenge|has reached the goal|has just earned the achievement)`);
 }
@@ -374,7 +505,7 @@ export function frozeBroadcast(target: string): RegExp {
   return new RegExp(`: froze ${escapeRegExp(target)}\\]`);
 }
 
-export const PARDON_SUCCESS = /(?:Successfully )?pardoned (?:punishment #|\S+'s \d+ )/i;
+export const PARDON_SUCCESS = /Pardoned (?:punishment #[A-Za-z0-9]+|\S+: \d+ \([^)]+\))\./;
 
 export const REPORT_TICKET_ID = /Ticket ID:\s*([A-Za-z0-9_-]+)/;
 
@@ -410,10 +541,86 @@ export function findLoginCode(lines: readonly string[], email: string): string |
   return null;
 }
 
+export const VoiceScopes = {
+  chat: "VOICE_SCOPE_CHAT",
+  chatAndVoice: "VOICE_SCOPE_CHAT_AND_VOICE",
+  voice: "VOICE_SCOPE_VOICE",
+} as const;
+
+export const UNSTARTED_PUNISHMENT_STATUS = "Unstarted";
+
 export const PlayerNotices = {
+  banned: /You (?:are|have been)\s+(?:(?:temporarily|permanently)\s+)?banned for:[\s\S]*Appeal at \S* using ID #\S+/,
   connectionFailed: /Connection to panel failed\. Please try again in a moment\./,
   muted: /You (?:are|have been) (?:temporarily |permanently )?muted/i,
   warned: /You have received a warning from /,
+  voiceMuted: /You are muted in voice chat/,
+  voiceProcessingNotice: /Voice chat on this server can be recorded and transcribed for moderation\./,
+} as const;
+
+export const VoiceClipLines = {
+  buffered: (player: string) => new RegExp(`The voice of ${player} is buffered\\.`),
+  notBuffered: (player: string) => new RegExp(`The voice of ${player} is not buffered\\.`),
+  exempt: (player: string) => new RegExp(`${player} is exempt from voice evidence\\.`),
+  evidenceOff: (player: string) => new RegExp(`Voice evidence is off for ${player}\\.`),
+  state: (player: string) => new RegExp(`(?:The voice of ${player} is (?:not )?buffered|${player} is exempt from voice evidence|Voice evidence is off for ${player}|Could not find out whether the voice of ${player} is buffered)`),
+  ticketCreated: (player: string) => new RegExp(`Voice of ${player} saved to ticket ([A-Za-z0-9_-]+)\\.`),
+  attached: (player: string, ticket: string) => new RegExp(`Voice of ${player} attached to ticket ${ticket}\\.`),
+  nothingCaptured: (player: string) => new RegExp(`No voice of ${player} was captured\\.`),
+  panelUnreachable: /The panel cannot be reached right now/,
+  outcome: (player: string) => new RegExp(`(?:Voice of ${player} (?:saved to|attached to) ticket|No voice of ${player} was captured|Could not capture voice: |The panel cannot be reached right now)`),
+} as const;
+
+export const VoiceTrackRoles = {
+  target: "VOICE_TRACK_ROLE_TARGET",
+  reporter: "VOICE_TRACK_ROLE_REPORTER",
+  context: "VOICE_TRACK_ROLE_CONTEXT",
+} as const;
+
+export const MEDIA_KIND_VOICE = "MEDIA_KIND_VOICE";
+export const MEDIA_KIND_REPLAY = "MEDIA_KIND_REPLAY";
+export const VOICE_STAFF_CAPTURE_AUDIT = /Started a voice capture of /;
+
+export const CommandSourceMessages = {
+  commandBlocksOff: /Command blocks cannot run modl commands\./,
+  executeAsOff: /modl commands do not run through \/execute as another player or entity\./,
+  noPermission: /You don't have permission to use this command\./,
+  unrecognized: /modl commands cannot run from here\./,
+  executorUnreadable: /Command blocks cannot run modl commands on this Paper build: the target of \/execute as cannot be read\./,
+  consoleInputUnrecognized:
+    /modl cannot recognize commands typed in this server's console, so (?:console-only commands such as \/modl import(?:, and \/modlserver reload from the console,)?|\/modlserver reload from the console) (?:are|is) refused until modl is updated\./,
+  signCommandsUnrecognized:
+    /modl cannot recognize sign commands on this server, so players can run modl commands only by typing them until modl is updated\./,
+  configRejected:
+    /command_sources(?:\.(?:command_blocks|execute_as) in config\.yml must be true or false; using (?:true|false)| in config\.yml must be a section; command blocks and \/execute as stay off)\./,
+} as const;
+
+function snbtString(value: string): string {
+  return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+}
+
+export const CommandBlockCommands = {
+  forceload: (x: number, z: number) => `forceload add ${x} ${z}`,
+  unforceload: (x: number, z: number) => `forceload remove ${x} ${z}`,
+  place: (x: number, y: number, z: number, command: string) =>
+    `setblock ${x} ${y} ${z} command_block{Command:"${snbtString(command)}"}`,
+  power: (x: number, y: number, z: number) => `setblock ${x} ${y} ${z} redstone_block`,
+  clear: (x: number, y: number, z: number) => `setblock ${x} ${y} ${z} air`,
+  lastOutput: (x: number, y: number, z: number) => `data get block ${x} ${y} ${z} LastOutput`,
+  blockDataReply: /has the following block data: |Found no elements matching /,
+  executeAs: (player: string, command: string) => `execute as ${player} run ${command}`,
+} as const;
+
+function signSide(command: string): string {
+  return `{messages:[{text:"modl",click_event:{action:"run_command",command:"${snbtString(command)}"}},{text:""},{text:""},{text:""}]}`;
+}
+
+export const SignCommands = {
+  platform: (x: number, y: number, z: number) => `fill ${x - 1} ${y - 1} ${z} ${x + 1} ${y - 1} ${z + 2} stone`,
+  clearPlatform: (x: number, y: number, z: number) => `fill ${x - 1} ${y - 1} ${z} ${x + 1} ${y - 1} ${z + 2} air`,
+  place: (x: number, y: number, z: number, command: string) =>
+    `setblock ${x} ${y} ${z} oak_sign{is_waxed:1b,allow_op_features:1b,front_text:${signSide(command)},back_text:${signSide(command)}}`,
+  standBeside: (player: string, x: number, y: number, z: number) => `tp ${player} ${x + 0.5} ${y} ${z + 2.5} 180 0`,
 } as const;
 
 export function publicPunishmentNotice(player: string, outcome: "banned" | "muted" | "kicked"): RegExp {
@@ -429,6 +636,7 @@ export const PlayerCommands = {
   panelLogin: "/modl panel",
   standing: "/standing",
   report: (target: string) => `/report ${target}`,
+  voiceClipCapture: (target: string, reason: string) => `/voiceclip capture ${target} ${reason}`,
   reportWithoutTarget: "/report",
   punish: (target: string) => `/punish ${target}`,
   mute: (target: string, reason: string) => `/mute ${target} ${reason}`,
@@ -439,8 +647,30 @@ export const PlayerCommands = {
   switchServer: (server: string) => `/server ${server}`,
 } as const;
 
+export const PaperReloadRaceAnchors = {
+  threadName: "Paper Async Command Builder Thread Pool",
+  frameClass: "net.minecraft.commands.Commands",
+  frameMethodPrefix: "lambda$sendCommands$",
+} as const;
+
 export const PaperProblems = {
-  reloadCommandTreeRace: /Paper Async Command Builder Thread Pool[\s\S]*ConcurrentModificationException[\s\S]*net\.minecraft\.commands\.Commands\.sendAsync/,
+  reloadCommandTreeRace: new RegExp(
+    `${escapeRegExp(PaperReloadRaceAnchors.threadName)}[\\s\\S]*ConcurrentModificationException[\\s\\S]*`
+      + `${escapeRegExp(`${PaperReloadRaceAnchors.frameClass}.${PaperReloadRaceAnchors.frameMethodPrefix}`)}\\d+\\(`,
+  ),
+} as const;
+
+const VIA_CLASSES_GONE = "The plugin classloader for ViaVersion has thrown a zip file error";
+
+export const ViaVersionProblems = {
+  droppedAfterReload: (player: string) => new RegExp(`(?:^|: )${escapeRegExp(player)} lost connection: .*${VIA_CLASSES_GONE}`),
+  anyDropAfterReload: new RegExp(` lost connection: .*${VIA_CLASSES_GONE}`),
+  closedWithoutReason: (player: string) => new RegExp(`(?:^|: )${escapeRegExp(player)} lost connection: Disconnected$`),
+  kickedAfterReload: new RegExp(VIA_CLASSES_GONE),
+} as const;
+
+export const VoicePluginProblems = {
+  svcReloadWarning: /\[voicechat\] Simple Voice Chat does not support reloads! Expect that things will break!/,
 } as const;
 
 export const CommandErrorMessages = {
@@ -453,12 +683,16 @@ export const CommandErrorMessages = {
 
 export const ConsoleCommands = {
   ban: (player: string, reason: string) => `ban ${player} ${reason}`,
+  voiceClipStatus: (player: string) => `voiceclip status ${player}`,
+  voiceClipAttach: (ticket: string, player: string, reason: string) => `voiceclip attach ${ticket} ${player} ${reason}`,
   banWithoutTarget: "ban",
   unknownModlSubcommand: "modl hlep",
   modlHelpWithExtraInput: (extra: string) => `modl help 1 ${extra}`,
   inspectPunishment: (id: string) => `inspect #${id}`,
   statWipeBan: (player: string, duration: string, reason: string) => `ban ${player} ${duration} -stat-wipe ${reason}`,
   mute: (player: string, reason: string) => `mute ${player} ${reason}`,
+  tempMute: (player: string, duration: string, reason: string) => `mute ${player} ${duration} ${reason}`,
+  punish: (player: string, type: string, reason: string) => `punish ${player} ${type} ${reason}`,
   unmute: (player: string) => `unmute ${player}`,
   warn: (player: string, reason: string) => `warn ${player} ${reason}`,
   alts: (player: string, page: number) => (page <= 1 ? `alts ${player} -p` : `alts ${player} -p ${page}`),
@@ -481,6 +715,8 @@ export const ConsoleCommands = {
   reload: "bukkit:reload confirm",
   modlVersion: "modl",
   modlStatus: "modl status",
+  modlReload: "modl reload",
+  reloadServerFeatures: "modlserver reload",
   velocityPlayerList: "glist all",
 } as const;
 
@@ -497,17 +733,24 @@ export const Endpoints = {
   updatesCheck: "/v1/panel/updates/check",
   updatesDismiss: "/v1/panel/updates/dismiss",
   updatesInstall: "/v1/panel/updates/install",
+  updatesRolloutCancel: "/v1/panel/updates/rollout/cancel",
+  updatesRolloutContinue: "/v1/panel/updates/rollout/continue",
+  updatesRolloutRetry: "/v1/panel/updates/rollout/retry",
   serverKeys: "/v1/panel/settings/server-keys",
   serverKey: (id: string) => `/v1/panel/settings/server-keys/${encodeURIComponent(id)}`,
   minecraftStartup: "/v2/minecraft/startup",
+  minecraftCompatibility: "/v2/minecraft/compatibility",
   minecraftSyncV3: "/v3/minecraft/players/sync",
   minecraftLoginCheck: "/v3/minecraft/players/login-check",
   minecraftJoin: "/v3/minecraft/players/join",
+  minecraftVoiceClipUpload: "/v3/minecraft/voice-clips/upload",
+  minecraftVoiceClipConfirm: (clipId: string) => `/v3/minecraft/voice-clips/${encodeURIComponent(clipId)}/confirm`,
+  minecraftVoiceSegments: "/v3/minecraft/voice/segments",
+  minecraftTicketEvidence: (ticketId: string) => `/v3/minecraft/tickets/${encodeURIComponent(ticketId)}/evidence`,
   minecraftDisconnect: "/v3/minecraft/players/disconnect",
   generalSettings: "/v1/panel/settings/general",
   playerAddressSettings: "/v1/panel/settings/player-addresses",
   webhookSettings: "/v1/panel/settings/webhooks",
-  aiModerationSettings: "/v1/panel/settings/ai-moderation",
   dataRetentionSettings: "/v1/panel/settings/data-retention",
   panelStaff: "/v1/panel/staff",
   panelPlayer: (uuid: string) => `/v1/panel/players/${encodeURIComponent(uuid)}`,
@@ -553,10 +796,18 @@ export const Endpoints = {
   sharedReplay: (token: string) => `/v1/public/replays/shared/${encodeURIComponent(token)}`,
   sharedReplayFile: (token: string) => `/v1/public/replays/shared/${encodeURIComponent(token)}/file`,
   replaySettings: "/v1/panel/settings/replays",
+  voiceChatSettings: "/v1/panel/settings/voice-chat",
+  voiceChatDataFlow: "/v1/panel/settings/voice-chat/data-flow",
+  voiceClip: (id: string) => `/v1/panel/voice-clips/${encodeURIComponent(id)}`,
+  playerVoiceLogs: (uuid: string) => `/v1/panel/players/${encodeURIComponent(uuid)}/voice-logs`,
+  playerVoiceExempt: (uuid: string) => `/v1/panel/players/${encodeURIComponent(uuid)}/voice-exempt`,
+  auditLogs: "/v1/panel/logs?limit=100",
+  punishmentTypes: "/v1/panel/settings/punishment-types",
+  punishmentType: (ordinal: number) => `/v1/panel/settings/punishment-types/${ordinal}`,
   storageObject: (key: string) => `/v1/storage/objects/${key}`,
 } as const;
 
-export const LOGIN_LINK_URL = /https?:\/\/[^\s"'\\]+\/auth\/link\?token=([A-Za-z0-9._~-]+)/;
+export const LOGIN_LINK_URL = /https?:\/\/[^\s"'\\]+\/auth\/link#token=([A-Za-z0-9._~-]+)/;
 
 export const LOGIN_LINK_TEXT = /^Open the panel$/;
 
@@ -572,13 +823,17 @@ export function setupCodeKind(text: string): SetupCodeKind {
   return OWNER_SIGN_IN_CODE.test(text) ? "owner" : "setup";
 }
 
+export const SETUP_CODE_FILE_NAME = "setup-code.txt";
+
+export const PLUGIN_DATA_FOLDER_NAME = "data";
+
 export const SetupCodeFiles = {
-  plugin: "plugins/modl/setup-code.txt",
-  standalone: "setup-code.txt",
+  plugin: `plugins/modl/${SETUP_CODE_FILE_NAME}`,
+  standalone: SETUP_CODE_FILE_NAME,
 } as const;
 
 export const DataDirectories = {
-  plugin: "plugins/modl/data",
+  plugin: `plugins/modl/${PLUGIN_DATA_FOLDER_NAME}`,
   standalone: ".",
 } as const;
 
@@ -595,12 +850,12 @@ export const SetupPhases = {
 export type SetupPhase = (typeof SetupPhases)[keyof typeof SetupPhases];
 
 export function isSetupPhase(value: string): value is SetupPhase {
-  return (Object.values(SetupPhases) as string[]).includes(value);
+  return Object.values(SetupPhases).some((phase) => phase === value);
 }
 
 export const SetupHosts = { plugin: "SETUP_HOST_PLUGIN", standalone: "SETUP_HOST_STANDALONE" } as const;
 
-export const SettingsErrors = { serverNameManaged: "SERVER_NAME_MANAGED_BY_CONFIG" } as const;
+export const SettingsErrors = { serverNameManaged: "SERVER_NAME_MANAGED_BY_CONFIG", acknowledgementRequired: "ACKNOWLEDGEMENT_REQUIRED" } as const;
 
 export const AuthErrors = { unauthenticated: "UNAUTHENTICATED" } as const;
 
@@ -641,14 +896,13 @@ export const ReplayErrors = {
   notChosen: "SETUP_REPLAYS_NOT_CHOSEN",
 } as const;
 
-export const ReplayShareExpiries = { sevenDays: "REPLAY_SHARE_EXPIRY_SEVEN_DAYS" } as const;
+export const MediaShareExpiries = { sevenDays: "MEDIA_SHARE_EXPIRY_SEVEN_DAYS" } as const;
 
 export const REPLAY_FILE_MAGIC = "MODL";
 
 export const SetupStepStatuses = {
   pending: "SETUP_STEP_STATUS_PENDING",
   done: "SETUP_STEP_STATUS_DONE",
-  skipped: "SETUP_STEP_STATUS_SKIPPED",
 } as const;
 
 export const PublicUrlVerdicts = {
@@ -660,8 +914,19 @@ export const PublicUrlVerdicts = {
 
 export const MailTestOutcomes = { connectFailed: "MAIL_TEST_OUTCOME_CONNECT_FAILED" } as const;
 
-const CONNECTED_PLATFORMS: Record<MinecraftKind, string> = { paper: "SPIGOT", velocity: "VELOCITY", bungeecord: "BUNGEECORD" };
+export const ConnectedPlatforms = {
+  spigot: "SPIGOT",
+  fabric: "FABRIC",
+  neoforge: "NEOFORGE",
+  forge: "FORGE",
+  velocity: "VELOCITY",
+  bungeecord: "BUNGEECORD",
+} as const;
 
-export function connectedPlatform(kind: MinecraftKind): string {
-  return CONNECTED_PLATFORMS[kind];
+export type ConnectedPlatform = (typeof ConnectedPlatforms)[keyof typeof ConnectedPlatforms];
+
+const PROXY_PLATFORMS: Record<Exclude<MinecraftKind, "paper">, ConnectedPlatform> = { velocity: ConnectedPlatforms.velocity, bungeecord: ConnectedPlatforms.bungeecord };
+
+export function connectedPlatform(kind: MinecraftKind, gameServer: ConnectedPlatform): ConnectedPlatform {
+  return kind === "paper" ? gameServer : PROXY_PLATFORMS[kind];
 }

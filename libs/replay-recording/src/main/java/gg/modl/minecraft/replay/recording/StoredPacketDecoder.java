@@ -14,11 +14,11 @@ import com.github.retrooper.packetevents.protocol.world.chunk.TileEntity;
 import com.github.retrooper.packetevents.protocol.world.chunk.impl.v1_16.Chunk_v1_9;
 import com.github.retrooper.packetevents.protocol.world.chunk.impl.v1_8.Chunk_v1_8;
 import com.github.retrooper.packetevents.protocol.world.chunk.impl.v_1_18.Chunk_v1_18;
-import com.github.retrooper.packetevents.protocol.world.chunk.palette.DataPalette;
 import com.github.retrooper.packetevents.protocol.world.dimension.DimensionType;
 import com.github.retrooper.packetevents.protocol.world.dimension.DimensionTypes;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChunkData;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateLight;
+import gg.modl.minecraft.replay.format.ReplayLimits;
 import org.jspecify.annotations.Nullable;
 
 import java.util.BitSet;
@@ -29,14 +29,16 @@ import java.util.zip.DataFormatException;
 
 final class StoredPacketDecoder {
     private final ServerVersion serverVersion;
+    private final InflaterPool inflaters;
 
-    StoredPacketDecoder(ServerVersion serverVersion) {
+    StoredPacketDecoder(ServerVersion serverVersion, InflaterPool inflaters) {
         this.serverVersion = serverVersion;
+        this.inflaters = inflaters;
     }
 
     DecodedColumn decodeBase(StoredChunk chunk, WorldSegment segment) throws DataFormatException {
         RawPacket packet = chunk.packet();
-        byte[] raw = packet.inflate();
+        byte[] raw = packet.inflate(inflaters);
         if (packet.kind() == RawPacket.LEGACY_BULK) return LegacyChunkFormat.decodeBulkEntry(raw, chunk.bulkIndex());
         if (packet.kind() == RawPacket.LEGACY_CHUNK) return LegacyChunkFormat.decodeSingle(raw);
         return decodeModern(raw, segment);
@@ -44,13 +46,13 @@ final class StoredPacketDecoder {
 
     DecodedColumn decodePartial(TimedPacket partial, WorldSegment segment) throws DataFormatException {
         RawPacket packet = partial.getPacket();
-        byte[] raw = packet.inflate();
+        byte[] raw = packet.inflate(inflaters);
         return packet.kind() == RawPacket.LEGACY_CHUNK ? LegacyChunkFormat.decodeSingle(raw) : decodeModern(raw, segment);
     }
 
     Set<Integer> partialSections(TimedPacket partial, WorldSegment segment) throws DataFormatException {
         RawPacket packet = partial.getPacket();
-        byte[] raw = packet.inflate();
+        byte[] raw = packet.inflate(inflaters);
         Set<Integer> sectionYs = new HashSet<>();
         if (packet.kind() == RawPacket.LEGACY_CHUNK) {
             int mask = LegacyChunkFormat.singleMask(raw);
@@ -65,7 +67,7 @@ final class StoredPacketDecoder {
 
     void applyLightUpdates(DecodedColumn column, StoredChunk chunk, WorldSegment segment) throws DataFormatException {
         for (TimedPacket update : chunk.lightUpdates()) {
-            applyLight(column, lightOf(update.getPacket().inflate(), segment));
+            applyLight(column, lightOf(update.getPacket().inflate(inflaters), segment));
         }
     }
 
@@ -78,19 +80,19 @@ final class StoredPacketDecoder {
         for (int i = 0; i < chunks.length; i++) {
             BaseChunk chunk = chunks[i];
             if (chunk == null) continue;
-            int @Nullable [] states = chunk.isEmpty() ? null : new int[DecodedSection.BLOCKS];
+            int @Nullable [] states = chunk.isEmpty() ? null : new int[ReplayLimits.SECTION_STATES];
             if (states != null) {
-                for (int y = 0; y < 16; y++) {
-                    for (int z = 0; z < 16; z++) {
-                        for (int x = 0; x < 16; x++) {
-                            states[DecodedSection.index(x, y, z)] = chunk.getBlockId(x, y, z);
+                for (int y = 0; y < ReplayLimits.SECTION_BLOCKS_PER_AXIS; y++) {
+                    for (int z = 0; z < ReplayLimits.SECTION_BLOCKS_PER_AXIS; z++) {
+                        for (int x = 0; x < ReplayLimits.SECTION_BLOCKS_PER_AXIS; x++) {
+                            states[ReplayLimits.sectionBlock(x, y, z)] = chunk.getBlockId(x, y, z);
                         }
                     }
                 }
             }
             DecodedSection section = new DecodedSection(minSection + i, states);
             sectionLight(section, chunk);
-            if (chunk instanceof Chunk_v1_18) section.biomes(biomes(((Chunk_v1_18) chunk).getBiomeData()));
+            if (chunk instanceof Chunk_v1_18) section.biomes(BiomeCells.of(((Chunk_v1_18) chunk).getBiomeData()));
             column.put(section);
         }
         LightData light = packet.getLightData();
@@ -106,17 +108,6 @@ final class StoredPacketDecoder {
             Chunk_v1_8 legacy = (Chunk_v1_8) chunk;
             section.light(data(legacy.getSkyLight()), data(legacy.getBlockLight()));
         }
-    }
-
-    private static int[] biomes(@Nullable DataPalette palette) {
-        if (palette == null) return new int[0];
-        int[] ids = new int[DecodedSection.BIOMES];
-        for (int y = 0; y < 4; y++) {
-            for (int z = 0; z < 4; z++) {
-                for (int x = 0; x < 4; x++) ids[(y * 4 + z) * 4 + x] = palette.get(x, y, z);
-            }
-        }
-        return ids;
     }
 
     private static byte @Nullable [] data(@Nullable NibbleArray3d array) {

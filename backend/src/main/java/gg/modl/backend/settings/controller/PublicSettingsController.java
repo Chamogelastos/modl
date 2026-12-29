@@ -4,11 +4,11 @@ import gg.modl.backend.auth.WebAuthnService;
 import gg.modl.backend.auth.controller.SignInProtoMapper;
 import gg.modl.backend.auth.settings.SignInSettingsService;
 import gg.modl.backend.email.EmailCapability;
+import gg.modl.backend.homepage.service.HomepageSettingsService;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.settings.data.GeneralSettings;
-import gg.modl.backend.settings.data.TicketFormSettings;
 import gg.modl.backend.settings.service.GeneralSettingsService;
 import gg.modl.backend.settings.service.TicketFormSettingsService;
 import gg.modl.backend.theme.controller.PublicThemeProtoMapper;
@@ -32,25 +32,19 @@ public class PublicSettingsController {
     private final PublicThemeService themes;
     private final CustomCssService stylesheets;
     private final WebAuthnService passkeys;
+    private final HomepageSettingsService homepage;
 
     @GetMapping
     public PublicSettingsResponse getPublicSettings(HttpServletRequest request) {
         Server server = RequestUtil.getRequestServer(request);
         GeneralSettings generalSettings = generalSettingsService.getGeneralSettings(server);
-        TicketFormSettings ticketForms = ticketFormSettingsService.getTicketFormSettings(server);
-        return PanelSettingsProtoMapper.toPublicSettingsResponse(new gg.modl.backend.settings.dto.response.PublicSettingsResponse(
-            true,
-            generalSettings.getServerDisplayName(),
-            generalSettings.getPanelIconUrl(),
-            generalSettings.getHomepageIconUrl(),
-            ticketFormSettingsService.buildTicketFormsResponse(ticketForms),
-            generalSettings.getDefaultLanguage(),
-            emailCapability.isDeliveryEnabled()
-        )).toBuilder()
+        return PanelSettingsProtoMapper.toPublicSettingsResponse(generalSettings,
+                ticketFormSettingsService.getTicketFormSettings(server), emailCapability.isDeliveryEnabled())
             .setSignInMethod(SignInProtoMapper.toProto(signInSettings.current().method()))
             .setTheme(PublicThemeProtoMapper.toProto(themes.current()))
             .setCustomCssRevision(stylesheets.published().revision())
             .setPasskeyRpId(passkeys.relyingPartyId().orElse(""))
+            .setHomepageEnabled(homepage.current().enabled())
             .build();
     }
 }

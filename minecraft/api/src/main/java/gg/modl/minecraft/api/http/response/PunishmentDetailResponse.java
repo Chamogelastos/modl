@@ -1,10 +1,11 @@
 package gg.modl.minecraft.api.http.response;
 
+import gg.modl.minecraft.api.EnforcementCategory;
 import gg.modl.minecraft.api.Evidence;
 import gg.modl.minecraft.api.Modification;
+import gg.modl.minecraft.api.MuteSlot;
 import gg.modl.minecraft.api.Note;
 import gg.modl.minecraft.api.Punishment;
-import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -31,24 +32,20 @@ public class PunishmentDetailResponse extends StatusResponse {
 
     @Getter @Builder @NoArgsConstructor @AllArgsConstructor
     public static class PunishmentDetail {
-        private static final String ACTIVE_DATA_KEY = "active";
-
-        private String id, playerUuid, playerName, issuerName, type;
+        private String id, playerUuid;
+        private @Nullable String playerName;
+        private String issuerName, type;
         private @Nullable Instant issued, started, expires;
-        @Getter(AccessLevel.NONE)
-        private @Nullable Boolean active;
+        private boolean active;
         private Map<String, Object> data;
         private @Nullable List<Modification> modifications;
         private @Nullable List<Note> notes;
         private @Nullable List<Evidence> evidence;
         private @Nullable List<String> attachedTicketIds;
         private int typeOrdinal;
-
-        public boolean isActive() {
-            if (active != null) return active;
-            Object stored = data != null ? data.get(ACTIVE_DATA_KEY) : null;
-            return !Boolean.FALSE.equals(stored);
-        }
+        private @Nullable List<MuteSlot> channels;
+        private @Nullable Boolean voiceChoice;
+        private @Nullable EnforcementCategory category;
 
         public List<Modification> getModifications() {
             return modifications != null ? modifications : Collections.emptyList();
@@ -72,6 +69,9 @@ public class PunishmentDetailResponse extends StatusResponse {
                     .evidence(evidence != null ? new ArrayList<>(evidence) : new ArrayList<>())
                     .attachedTicketIds(attachedTicketIds != null ? new ArrayList<>(attachedTicketIds) : new ArrayList<>())
                     .dataMap(dataMap)
+                    .channels(channels)
+                    .voiceChoice(voiceChoice)
+                    .category(category)
                     .build();
         }
 

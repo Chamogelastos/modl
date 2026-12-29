@@ -61,4 +61,93 @@ gg.modl.proto.modl.v1.AIPunishmentConfig defaultValue);
    * @return The version.
    */
   long getVersion();
+
+  /**
+   * <code>.modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription"];</code>
+   * @return The enum numeric value on the wire for reportTranscription.
+   */
+  int getReportTranscriptionValue();
+  /**
+   * <code>.modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription"];</code>
+   * @return The reportTranscription.
+   */
+  gg.modl.proto.modl.v1.ReportTranscriptionMode getReportTranscription();
+
+  /**
+   * <code>bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];</code>
+   * @return The analyzeVoiceReports.
+   */
+  boolean getAnalyzeVoiceReports();
+
+  /**
+   * <code>bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];</code>
+   * @return The allowAutomatedActionsFromVoice.
+   */
+  boolean getAllowAutomatedActionsFromVoice();
+
+  /**
+   * <code>bool transcription_ready = 8 [json_name = "transcriptionReady"];</code>
+   * @return The transcriptionReady.
+   */
+  boolean getTranscriptionReady();
+
+  /**
+   * <code>bool voice_analysis_ready = 9 [json_name = "voiceAnalysisReady"];</code>
+   * @return The voiceAnalysisReady.
+   */
+  boolean getVoiceAnalysisReady();
+
+  /**
+   * <code>bool voice_actions_supported = 10 [json_name = "voiceActionsSupported"];</code>
+   * @return The voiceActionsSupported.
+   */
+  boolean getVoiceActionsSupported();
+
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgement acknowledgements = 11 [json_name = "acknowledgements"];</code>
+   */
+  java.util.List<gg.modl.proto.modl.v1.ProcessingAcknowledgement> 
+      getAcknowledgementsList();
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgement acknowledgements = 11 [json_name = "acknowledgements"];</code>
+   */
+  gg.modl.proto.modl.v1.ProcessingAcknowledgement getAcknowledgements(int index);
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgement acknowledgements = 11 [json_name = "acknowledgements"];</code>
+   */
+  int getAcknowledgementsCount();
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgement acknowledgements = 11 [json_name = "acknowledgements"];</code>
+   */
+  java.util.List<? extends gg.modl.proto.modl.v1.ProcessingAcknowledgementOrBuilder> 
+      getAcknowledgementsOrBuilderList();
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgement acknowledgements = 11 [json_name = "acknowledgements"];</code>
+   */
+  gg.modl.proto.modl.v1.ProcessingAcknowledgementOrBuilder getAcknowledgementsOrBuilder(
+      int index);
+
+  /**
+   * <code>repeated .modl.v1.AcknowledgementRequirement acknowledgement_requirements = 12 [json_name = "acknowledgementRequirements"];</code>
+   */
+  java.util.List<gg.modl.proto.modl.v1.AcknowledgementRequirement> 
+      getAcknowledgementRequirementsList();
+  /**
+   * <code>repeated .modl.v1.AcknowledgementRequirement acknowledgement_requirements = 12 [json_name = "acknowledgementRequirements"];</code>
+   */
+  gg.modl.proto.modl.v1.AcknowledgementRequirement getAcknowledgementRequirements(int index);
+  /**
+   * <code>repeated .modl.v1.AcknowledgementRequirement acknowledgement_requirements = 12 [json_name = "acknowledgementRequirements"];</code>
+   */
+  int getAcknowledgementRequirementsCount();
+  /**
+   * <code>repeated .modl.v1.AcknowledgementRequirement acknowledgement_requirements = 12 [json_name = "acknowledgementRequirements"];</code>
+   */
+  java.util.List<? extends gg.modl.proto.modl.v1.AcknowledgementRequirementOrBuilder> 
+      getAcknowledgementRequirementsOrBuilderList();
+  /**
+   * <code>repeated .modl.v1.AcknowledgementRequirement acknowledgement_requirements = 12 [json_name = "acknowledgementRequirements"];</code>
+   */
+  gg.modl.proto.modl.v1.AcknowledgementRequirementOrBuilder getAcknowledgementRequirementsOrBuilder(
+      int index);
 }

@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.impl.commands.staff;
 
+import gg.modl.minecraft.core.command.ChatTextActor;
 import gg.modl.minecraft.core.connection.PanelUrl;
 import dev.simplix.cirrus.player.CirrusPlayerWrapper;
 import gg.modl.minecraft.api.AbstractPlayer;
@@ -10,11 +11,11 @@ import gg.modl.minecraft.core.command.StaffOnly;
 import gg.modl.minecraft.core.impl.menus.staff.StaffMembersMenu;
 import gg.modl.minecraft.core.locale.LocaleManager;
 import gg.modl.minecraft.core.network.ModerationSessionService;
+import gg.modl.minecraft.core.text.ChatText;
 import gg.modl.minecraft.core.util.CommandUtil;
 import gg.modl.minecraft.core.util.Futures;
 import gg.modl.minecraft.core.util.Pagination;
 import gg.modl.minecraft.core.staff.PermissionUtil;
-import gg.modl.minecraft.core.util.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.jspecify.annotations.Nullable;
@@ -50,13 +51,10 @@ public class StaffListCommand {
         }
 
         UUID viewerUuid = actor.uniqueId();
-        AbstractPlayer viewer = platform.getAbstractPlayer(viewerUuid, false);
+        AbstractPlayer viewer = platform.getAbstractPlayer(viewerUuid);
         String viewerName = viewer != null ? viewer.getName() : viewerUuid.toString();
-        boolean isAdmin = PermissionUtil.hasAnyPermission(actor, cache,
-                Permissions.SETTINGS_VIEW, Permissions.SETTINGS_MODIFY);
-
         StaffMembersMenu menu = new StaffMembersMenu(
-                platform, httpClientHolder.getClient(), viewerUuid, viewerName, isAdmin, panelUrl, null);
+                platform, httpClientHolder.getClient(), viewerUuid, viewerName, panelUrl, null);
         Futures.whenComplete(menu.getDataFuture(), (unused, throwable) -> {
             if (throwable != null) {
                 CommandUtil.handleException(actor, throwable, localeManager);
@@ -74,20 +72,20 @@ public class StaffListCommand {
     private void printStaffList(CommandActor actor, int page) {
         List<StaffEntry> staffEntries = collectOnlineStaff();
 
-        actor.reply(localeManager.getMessage("print.staff_list.header", mapOf(
+        ChatTextActor.reply(actor, localeManager.text("print.staff_list.header", mapOf(
                 "count", String.valueOf(staffEntries.size())
         )));
 
         if (staffEntries.isEmpty()) {
-            actor.reply(localeManager.getMessage("print.staff_list.empty"));
+            ChatTextActor.reply(actor, localeManager.text("print.staff_list.empty"));
             return;
         }
 
         PaginatedChatPrinter.printPageWithTotal(actor, localeManager, staffEntries, ENTRIES_PER_PAGE, page,
                 "print.staff_list.total", (index, ordinal) -> {
                     StaffEntry entry = staffEntries.get(index);
-                    String vanishTag = entry.isVanished() ? localeManager.getMessage("print.staff_list.vanish") : "";
-                    actor.reply(localeManager.getMessage("print.staff_list.entry", mapOf(
+                    ChatText vanishTag = entry.isVanished() ? localeManager.text("print.staff_list.vanish") : ChatText.empty();
+                    ChatTextActor.reply(actor, localeManager.text("print.staff_list.entry", mapOf(
                             "role", entry.getRole(),
                             "player", entry.getDisplayName(),
                             "in-game-name", entry.getInGameName(),
@@ -102,7 +100,7 @@ public class StaffListCommand {
         for (UUID uuid : cache.getRegistry().getOnlinePlayers()) {
             if (!PermissionUtil.isStaff(uuid, cache)) continue;
 
-            AbstractPlayer player = platform.getPlayer(uuid);
+            AbstractPlayer player = platform.getAbstractPlayer(uuid);
             String inGameName = player != null ? player.getName() : uuid.toString();
             String displayName = cache.getStaffDisplayName(uuid);
             String role = cache.getStaffRole(uuid);
@@ -111,8 +109,8 @@ public class StaffListCommand {
             entries.add(new StaffEntry(
                     displayName != null ? displayName : inGameName,
                     inGameName,
-                    role != null ? role : localeManager.getStaffWord(),
-                    server != null ? server : localeManager.getUnknownWord(),
+                    role != null ? role : localeManager.staffWord(),
+                    localeManager.orUnknown(server),
                     moderation.isVanished(uuid)
             ));
         }
@@ -123,8 +121,8 @@ public class StaffListCommand {
     private static class StaffEntry {
         String displayName;
         String inGameName;
-        String role;
-        String server;
+        Object role;
+        Object server;
         boolean vanished;
     }
 }

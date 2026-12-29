@@ -1,10 +1,12 @@
 package gg.modl.backend.player.data.punishment;
 
 import gg.modl.backend.player.data.StoredInstants;
+import gg.modl.backend.settings.data.VoiceScope;
 import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 public final class PunishmentDataView {
@@ -139,6 +141,23 @@ public final class PunishmentDataView {
         mutable().put(PunishmentData.WIPE_AFTER_EXPIRY, wipeAfterExpiry);
     }
 
+    public Optional<Boolean> voiceMuteOverride() {
+        return data != null && data.get(PunishmentData.VOICE_MUTE) instanceof Boolean value ? Optional.of(value) : Optional.empty();
+    }
+
+    public void setVoiceMute(boolean voiceMute) {
+        mutable().put(PunishmentData.VOICE_MUTE, voiceMute);
+    }
+
+    public Optional<VoiceScope> issuedVoiceScope() {
+        return data != null && data.get(PunishmentData.VOICE_SCOPE) instanceof String name
+            ? VoiceScope.named(name) : Optional.empty();
+    }
+
+    public void setIssuedVoiceScope(VoiceScope scope) {
+        mutable().put(PunishmentData.VOICE_SCOPE, scope.name());
+    }
+
     public boolean silent() {
         return data != null && Boolean.TRUE.equals(data.get(PunishmentData.SILENT));
     }
@@ -156,10 +175,6 @@ public final class PunishmentDataView {
         Map<String, Object> values = mutable();
         values.put(PunishmentData.STAT_WIPE_COMPLETED, true);
         values.put(PunishmentData.STAT_WIPE_COMPLETED_AT, completedAt);
-    }
-
-    public void setPendingAcknowledgement(boolean pendingAcknowledgement) {
-        mutable().put(PunishmentData.PENDING_ACKNOWLEDGEMENT, pendingAcknowledgement);
     }
 
     public boolean removePendingAcknowledgement() {
@@ -182,13 +197,6 @@ public final class PunishmentDataView {
 
     public void setLinkedBanParentUuid(String linkedBanParentUuid) {
         mutable().put(PunishmentData.LINKED_BAN_PARENT_UUID, linkedBanParentUuid);
-    }
-
-    public void removeDurationAndOptions() {
-        if (data != null) {
-            data.remove(PunishmentData.DURATION);
-            removeOptions();
-        }
     }
 
     public void removeOptions() {

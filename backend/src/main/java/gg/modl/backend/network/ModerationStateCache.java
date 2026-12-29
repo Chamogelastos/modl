@@ -2,69 +2,71 @@ package gg.modl.backend.network;
 
 import gg.modl.proto.modl.v1.ModerationStateEvent;
 import java.time.Clock;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Predicate;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ModerationStateCache {
-    private final Clock clock;
-    private final Map<String, Entry> bySource = new LinkedHashMap<>();
+    private final RetiringSources<ModerationSource> sources;
 
     public ModerationStateCache(Clock clock) {
-        this.clock = clock;
+        this.sources = new RetiringSources<>(clock);
     }
 
-    synchronized void put(String coreConnectionId, CoreIdentity core, ModerationStateEvent stamped) {
-        bySource.put(stamped.getSourceInstanceId(), new Entry(coreConnectionId, core, stamped, null));
+    synchronized Optional<CoreModeration> put(String coreConnectionId, CoreIdentity core, ModerationStateEvent stamped) {
+        String instanceId = stamped.getSourceInstanceId();
+        CoreModeration earlier = sources.find(instanceId).flatMap(ModerationSource::state).orElse(null);
+        return sources.claim(instanceId, core, coreConnectionId, () -> new ModerationSource(earlier)).accept(stamped);
     }
 
-    synchronized List<ModerationStateEvent> current() {
-        return bySource.values().stream().map(Entry::state).toList();
+    synchronized List<CoreModeration> current() {
+        return statesOf(sources.all());
     }
 
     synchronized void coreClosed(String coreConnectionId) {
-        Instant retireAt = clock.instant().plus(NetworkLimits.RETIRE_AFTER);
-        bySource.replaceAll((source, entry) -> entry.coreConnectionId().equals(coreConnectionId) && entry.retireAt() == null
-            ? entry.retiringAt(retireAt)
-            : entry);
+        sources.closed(coreConnectionId);
     }
 
-    synchronized List<String> coreJoined(String sourceInstanceId, CoreIdentity core, String coreConnectionId) {
-        Entry returning = bySource.get(sourceInstanceId);
-        if (returning != null) {
-            bySource.put(sourceInstanceId, new Entry(coreConnectionId, returning.core(), returning.state(), null));
+    synchronized List<CoreModeration> coreJoined(String sourceInstanceId, CoreIdentity core, String coreConnectionId) {
+        return retired(sources.joined(sourceInstanceId, core, coreConnectionId));
+    }
+
+    synchronized List<CoreModeration> retireDue() {
+        return retired(sources.due());
+    }
+
+    private static List<CoreModeration> retired(List<ModerationSource> removed) {
+        return statesOf(removed).stream().map(CoreModeration::retired).toList();
+    }
+
+    private static List<CoreModeration> statesOf(List<ModerationSource> sources) {
+        return sources.stream().map(ModerationSource::state).flatMap(Optional::stream).toList();
+    }
+
+    private static final class ModerationSource {
+        private final PageCollector<ModerationStateEvent> pages = new PageCollector<>();
+        private @Nullable CoreModeration latest;
+
+        private ModerationSource(@Nullable CoreModeration earlier) {
+            this.latest = earlier;
         }
-        return removeWhere(entry -> entry.retireAt() != null && entry.core().equals(core)
-            && !entry.state().getSourceInstanceId().equals(sourceInstanceId));
-    }
 
-    synchronized List<String> retireDue() {
-        Instant now = clock.instant();
-        return removeWhere(entry -> entry.retireAt() != null && !entry.retireAt().isAfter(now));
-    }
-
-    private List<String> removeWhere(Predicate<Entry> retired) {
-        List<String> removed = new ArrayList<>();
-        for (Iterator<Map.Entry<String, Entry>> iterator = bySource.entrySet().iterator(); iterator.hasNext(); ) {
-            Map.Entry<String, Entry> entry = iterator.next();
-            if (retired.test(entry.getValue())) {
-                iterator.remove();
-                removed.add(entry.getKey());
-            }
+        private Optional<CoreModeration> state() {
+            return Optional.ofNullable(latest);
         }
-        return removed;
-    }
 
-    private record Entry(String coreConnectionId, CoreIdentity core, ModerationStateEvent state, @Nullable Instant retireAt) {
-        Entry retiringAt(Instant at) {
-            return new Entry(coreConnectionId, core, state, at);
+        private Optional<CoreModeration> accept(ModerationStateEvent page) {
+            return pages.accept(page.getEpoch(), page.getRevision(), page.getPage(), page.getPageCount(), page)
+                .map(round -> replaceWith(CoreModeration.of(page.getSourceInstanceId(), round)));
+        }
+
+        private CoreModeration replaceWith(CoreModeration state) {
+            CoreModeration earlier = latest;
+            CoreModeration stored = earlier == null ? state : state.replacing(earlier);
+            latest = stored;
+            return stored;
         }
     }
 }

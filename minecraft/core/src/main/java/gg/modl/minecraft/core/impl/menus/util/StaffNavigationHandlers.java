@@ -25,37 +25,36 @@ public final class StaffNavigationHandlers {
             BiConsumer<StaffTab, Consumer<Click>> registrar,
             Platform platform, ModlHttpClient httpClient,
             UUID viewerUuid, String viewerName,
-            boolean isAdmin, PanelUrl panelUrl) {
+            PanelUrl panelUrl) {
 
         registrar.accept(StaffTab.ONLINE_PLAYERS, click -> {
-            OnlinePlayersMenu menu = new OnlinePlayersMenu(platform, httpClient, viewerUuid, viewerName, isAdmin, panelUrl, null);
+            OnlinePlayersMenu menu = new OnlinePlayersMenu(platform, httpClient, viewerUuid, viewerName, panelUrl, null);
             MenuAsync.displayWhenLoaded(platform, menu.getDataFuture(), click.player(), menu::display);
         });
 
         StaffViewer viewer = new StaffViewer(platform, viewerUuid);
         registrar.accept(StaffTab.REPORTS, viewer.guard(StaffRequirements.VIEW_TICKETS, click -> {
-            StaffReportsMenu menu = new StaffReportsMenu(platform, httpClient, viewerUuid, viewerName, isAdmin, panelUrl, null);
+            StaffReportsMenu menu = new StaffReportsMenu(platform, httpClient, viewerUuid, viewerName, panelUrl, null);
             MenuAsync.displayWhenLoaded(platform, menu.getDataFuture(), click.player(), menu::display);
         }));
 
         registrar.accept(StaffTab.PUNISHMENTS, viewer.guard(StaffRequirements.VIEW_PLAYERS, click -> {
-            RecentPunishmentsMenu menu = new RecentPunishmentsMenu(platform, httpClient, viewerUuid, viewerName, isAdmin, panelUrl, null);
+            RecentPunishmentsMenu menu = new RecentPunishmentsMenu(platform, httpClient, viewerUuid, viewerName, panelUrl, null);
             MenuAsync.displayWhenLoaded(platform, menu.getDataFuture(), click.player(), menu::display);
         }));
 
         registrar.accept(StaffTab.TICKETS, viewer.guard(StaffRequirements.VIEW_TICKETS, click -> {
-            TicketsMenu menu = new TicketsMenu(platform, httpClient, viewerUuid, viewerName, isAdmin, panelUrl, null);
+            TicketsMenu menu = new TicketsMenu(platform, httpClient, viewerUuid, viewerName, panelUrl, null);
             MenuAsync.displayWhenLoaded(platform, menu.getDataFuture(), click.player(), menu::display);
         }));
 
         registrar.accept(StaffTab.PANEL, click -> {
             click.clickedMenu().close();
-            String panelJson = BrowserLink.json(
-                    PluginServices.locale().getMessage("menus.staff_tabs.panel_link_label"), panelUrl.get());
-            platform.sendJsonMessage(viewerUuid, panelJson);
+            platform.sendMessage(viewerUuid,
+                    BrowserLink.of(PluginServices.locale().text("menus.staff_tabs.panel_link_label"), panelUrl.get()));
         });
 
         registrar.accept(StaffTab.SETTINGS, click ->
-                ActionHandlers.openMenu(new SettingsMenu(platform, httpClient, viewerUuid, viewerName, isAdmin, panelUrl, null)).handle(click));
+                ActionHandlers.openMenu(new SettingsMenu(platform, httpClient, viewerUuid, viewerName, panelUrl, null)).handle(click));
     }
 }

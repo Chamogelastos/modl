@@ -6,10 +6,16 @@ import static gg.modl.backend.database.jooq.Tables.PLAYER_IPS;
 import static org.mockito.Mockito.mock;
 
 import gg.modl.backend.database.WriteAttemptHook;
+import gg.modl.backend.database.sql.DatabaseWorkExecutor;
 import gg.modl.backend.infrastructure.disk.DiskSpaceFloor;
+import gg.modl.backend.infrastructure.scheduling.BulkWorkPause;
+import gg.modl.backend.infrastructure.scheduling.ScheduledDatabaseJobs;
 import gg.modl.backend.instance.InstanceTestKit;
 import gg.modl.backend.log.repository.JooqAuditLogRepository;
 import gg.modl.backend.log.service.LogService;
+import gg.modl.backend.maintenance.MaintenanceKind;
+import gg.modl.backend.maintenance.MaintenanceOperations;
+import gg.modl.backend.maintenance.TestMaintenance;
 import gg.modl.backend.migration.config.MigrationConfiguration;
 import gg.modl.backend.migration.data.ExportCounts;
 import gg.modl.backend.migration.data.ImportEnding;
@@ -19,6 +25,7 @@ import gg.modl.backend.migration.data.ImportedCounts;
 import gg.modl.backend.migration.data.IpHistoryRetention;
 import gg.modl.backend.migration.data.MigrationStatus;
 import gg.modl.backend.migration.data.ScopedPunishments;
+import gg.modl.backend.migration.repository.ImportJobRepository;
 import gg.modl.backend.migration.repository.JooqImportJobRepository;
 import gg.modl.backend.player.config.IpHistoryPolicy;
 import gg.modl.backend.player.repository.ImportedAddressRetention;
@@ -26,6 +33,7 @@ import gg.modl.backend.player.repository.JooqRetainedIpHistoryRepository;
 import gg.modl.backend.player.repository.PlayerFixtures;
 import gg.modl.backend.player.repository.PlayerRepositories;
 import gg.modl.backend.player.repository.RetainedIpHistoryRepository;
+import gg.modl.backend.retention.TimedDrain;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.support.MutableClock;
 import gg.modl.backend.support.TestServers;
@@ -53,6 +61,7 @@ final class ImportTestKit implements AutoCloseable {
     private final RetainedIpHistoryRelease release;
     private volatile boolean movingFiles;
     private volatile boolean movingDatabase;
+    private final MaintenanceOperations maintenance;
     private final ImportProcessingJobs processing;
     private final ImportWorkerLauncher launcher;
     private final ImportJobFileIntake intake;
@@ -66,10 +75,12 @@ final class ImportTestKit implements AutoCloseable {
         this.files = new ImportUploadFiles(uploadDirectory);
         LogService log = new LogService(new JooqAuditLogRepository(database.dsl(), database.unitOfWork(), database.sequencer(),
             database.jsonColumns()), database.unitOfWork(), database.clock());
-        this.release = new RetainedIpHistoryRelease(jobs, retained);
+        this.release = new RetainedIpHistoryRelease(jobs, retained, TimedDrain.pausedBy(BulkWorkPause.NEVER));
+        this.maintenance = TestMaintenance.with(new PluginImportActivity(jobs, database.clock()),
+            TestMaintenance.activity(MaintenanceKind.STORAGE_MOVE, () -> movingFiles),
+            TestMaintenance.activity(MaintenanceKind.DATABASE_MOVE, () -> movingDatabase));
         this.service = new MigrationService(jobs, release, IpHistoryPolicy.ofDays(365), new MigrationConfiguration(), log,
-            database.unitOfWork(), database.clock(), new ImportExclusion(), TestImports.none(), () -> movingFiles,
-            () -> movingDatabase);
+            database.unitOfWork(), database.clock(), maintenance);
         this.processing = new ImportProcessingJobs(jobs, retained, new RetainedIpHistoryReleaseWorker(release), log,
             database.unitOfWork(), database.clock());
         this.launcher = new ImportWorkerLauncher(instance.instanceContext(), worker, processing);
@@ -83,6 +94,10 @@ final class ImportTestKit implements AutoCloseable {
 
     InstanceTestKit instance() {
         return instance;
+    }
+
+    MaintenanceOperations maintenance() {
+        return maintenance;
     }
 
     MutableClock clock() {
@@ -154,8 +169,16 @@ final class ImportTestKit implements AutoCloseable {
         return new ImportUploadReceiver(receiving, files, new DiskSpaceFloor(0, 0), MAX_BYTES, clock());
     }
 
+    ScheduledDatabaseJobs databaseJobs() {
+        return new ScheduledDatabaseJobs(instance.database().bean(DatabaseWorkExecutor.class), () -> true, BulkWorkPause.NEVER);
+    }
+
     ImportJobRecovery recovery() {
-        return new ImportJobRecovery(jobs, files, launcher, instance.unitOfWork(), clock());
+        return recovery(jobs);
+    }
+
+    ImportJobRecovery recovery(ImportJobRepository repository) {
+        return new ImportJobRecovery(repository, files, launcher, instance.unitOfWork(), clock(), databaseJobs());
     }
 
     String startJob() {
@@ -188,7 +211,7 @@ final class ImportTestKit implements AutoCloseable {
     }
 
     void completeKeeping() {
-        service.end(readyServer, jobs.findActive().orElseThrow().getId(), ImportEnding.CANCELLED, null, null);
+        service.end(readyServer, jobs.findActive().orElseThrow().getId(), ImportEnding.CANCELLED, null);
         clock().advance(Duration.ofSeconds(1));
         String jobId = startJob(IpHistoryRetention.KEEP);
         service.reportExport(jobId, true, new ExportCounts(3, 4, 1, 2));

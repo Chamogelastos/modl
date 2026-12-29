@@ -24,8 +24,16 @@ public final class SpigotBelongings implements BelongingsPort {
     private volatile @Nullable BelongingsFormat format;
 
     public SpigotBelongings(Plugin plugin) {
+        this(markOf(plugin));
+    }
+
+    SpigotBelongings(Optional<CustodyMark> mark) {
+        this.mark = mark;
+    }
+
+    private static Optional<CustodyMark> markOf(Plugin plugin) {
         Optional<CustodyMark> persistentData = PersistentDataMark.detect(plugin);
-        this.mark = persistentData.isPresent() ? persistentData : AttributeMark.detect();
+        return persistentData.isPresent() ? persistentData : AttributeMark.detect();
     }
 
     @Override
@@ -67,7 +75,7 @@ public final class SpigotBelongings implements BelongingsPort {
         if (!isEmpty(player.getItemOnCursor())) throw new BelongingsException("An item is still on the cursor");
         PlayerInventory inventory = player.getInventory();
         return itemFormat.capture(inventory.getContents(), inventory.getArmorContents(), player.getGameMode(),
-                Vitals.of(player));
+                PlayerVitals.of(player));
     }
 
     @Override
@@ -86,7 +94,7 @@ public final class SpigotBelongings implements BelongingsPort {
         PlayerInventory inventory = player.getInventory();
         return isEmpty(player.getItemOnCursor())
                 && player.getGameMode() == expected.getMode()
-                && expected.getVitals().hasSameExperience(player)
+                && expected.getVitals().hasSameExperienceAs(PlayerVitals.of(player))
                 && itemFormat.areIdentical(expected.getContents(), inventory.getContents())
                 && itemFormat.areIdentical(expected.getArmor(), inventory.getArmorContents());
     }
@@ -121,7 +129,7 @@ public final class SpigotBelongings implements BelongingsPort {
         player.closeInventory();
         inventory.setContents(contents);
         inventory.setArmorContents(armor);
-        saved.getVitals().applyTo(player);
+        PlayerVitals.apply(saved.getVitals(), player);
         mark.ifPresent(present -> present.clear(player));
     }
 

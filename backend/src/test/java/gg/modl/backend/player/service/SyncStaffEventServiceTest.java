@@ -8,9 +8,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import gg.modl.backend.instance.PublicUrls;
+import gg.modl.backend.player.data.punishment.MuteChannels;
 import gg.modl.backend.player.data.punishment.Punishment;
 import gg.modl.backend.player.data.punishment.PunishmentIssuerKind;
 import gg.modl.backend.player.dto.response.SimplePunishmentView;
+import gg.modl.backend.player.dto.response.StaffNoticeView;
 import gg.modl.backend.player.dto.response.SyncPunishmentEntry;
 import gg.modl.backend.player.repository.PunishmentRecord;
 import gg.modl.backend.player.repository.PunishmentRepository;
@@ -21,6 +23,7 @@ import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.data.TicketStatus;
 import gg.modl.backend.ticket.repository.TicketRepository;
+import gg.modl.proto.fixtures.NoticeFields;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -56,12 +59,12 @@ class SyncStaffEventServiceTest {
         when(tickets.firstReplies(List.of("CHAT-1"))).thenReturn(Map.of("CHAT-1",
             TicketReply.builder().id("r1").content("**spam** in chat").created(LAST_SYNC).build()));
 
-        Map<String, Object> notice = onlyNotice(List.of());
+        StaffNoticeView notice = onlyNotice(List.of());
 
-        assertThat(notice).containsEntry("id", "ticket_CHAT-1")
-            .containsEntry("type", StaffNoticeType.TICKET_CREATED.name())
-            .containsEntry("message", "Alex: reported Steve (Chat)");
-        assertThat(notice.get("data")).isEqualTo(Map.of(
+        assertThat(notice.id()).isEqualTo("ticket_CHAT-1");
+        assertThat(notice.type()).isEqualTo(StaffNoticeType.TICKET_CREATED);
+        assertThat(notice.message()).isEqualTo("Alex: reported Steve (Chat)");
+        assertThat(notice.data()).isEqualTo(Map.of(
             "ticketId", "CHAT-1",
             "creatorName", "Alex",
             "subject", "Chat Report",
@@ -70,6 +73,20 @@ class SyncStaffEventServiceTest {
             "ticketType", "chat",
             "reportedPlayer", "Steve",
             "category", "chat"));
+    }
+
+    @Test
+    void aReportFromANamedServerCarriesEveryFieldThePluginReads() {
+        Ticket report = ticket("PLAYER-1", TicketCategory.PLAYER).reportedPlayer("Steve")
+            .data(new HashMap<>(Map.of("createdServer", "lobby"))).build();
+        when(tickets.findNewestCreatedSince(any(), anyInt())).thenReturn(List.of(report));
+
+        StaffNoticeView notice = onlyNotice(List.of());
+
+        assertThat(notice.message()).isEqualTo("Alex on lobby: reported Steve (Gameplay)");
+        assertThat(notice.data()).containsEntry("createdServer", "lobby");
+        assertThat(notice.data().keySet())
+            .containsExactlyInAnyOrderElementsOf(NoticeFields.staffNotice(StaffNoticeType.TICKET_CREATED.name()));
     }
 
     @Test
@@ -85,26 +102,26 @@ class SyncStaffEventServiceTest {
         SyncPunishmentEntry pardonedBefore = pardoned("OLD", LAST_SYNC.minusSeconds(60));
         SyncPunishmentEntry pardonedSince = pardoned("NEW", LAST_SYNC.plusSeconds(60));
 
-        Map<String, Object> notice = onlyNotice(List.of(pardonedBefore, pardonedSince));
+        StaffNoticeView notice = onlyNotice(List.of(pardonedBefore, pardonedSince));
 
-        assertThat(notice).containsEntry("id", "pardon_NEW")
-            .containsEntry("message", "Admin: pardoned Steve's Manual Ban");
+        assertThat(notice.id()).isEqualTo("pardon_NEW");
+        assertThat(notice.message()).isEqualTo("Admin: pardoned Steve's Manual Ban");
     }
 
     @Test
     void aPardonAtTheLastSyncIsAnnounced() {
-        Map<String, Object> notice = onlyNotice(List.of(pardoned("EDGE", LAST_SYNC)));
+        StaffNoticeView notice = onlyNotice(List.of(pardoned("EDGE", LAST_SYNC)));
 
-        assertThat(notice).containsEntry("id", "pardon_EDGE");
+        assertThat(notice.id()).isEqualTo("pardon_EDGE");
     }
 
     @Test
     void aPunishmentIssuedAtTheLastSyncIsAnnounced() {
         when(punishments.findRecent(LAST_SYNC, 50)).thenReturn(List.of(issued("EDGE", LAST_SYNC)));
 
-        Map<String, Object> notice = onlyNotice(List.of());
+        StaffNoticeView notice = onlyNotice(List.of());
 
-        assertThat(notice).containsEntry("id", "punishment_EDGE");
+        assertThat(notice.id()).isEqualTo("punishment_EDGE");
     }
 
     @Test
@@ -116,9 +133,9 @@ class SyncStaffEventServiceTest {
             issued("NEWER", LAST_SYNC.plusSeconds(20)),
             issued("OLDER", LAST_SYNC.plusSeconds(10))));
 
-        List<Map<String, Object>> notices = service.collectStaffEvents(server, LAST_SYNC, types(), List.of());
+        List<StaffNoticeView> notices = service.collectStaffEvents(server, LAST_SYNC, types(), List.of());
 
-        assertThat(notices).extracting(notice -> notice.get("id"))
+        assertThat(notices).extracting(StaffNoticeView::id)
             .containsExactly("ticket_SUPPORT-1", "ticket_SUPPORT-2", "punishment_OLDER", "punishment_NEWER");
     }
 
@@ -144,8 +161,8 @@ class SyncStaffEventServiceTest {
         return new PunishmentRecord("player-id", "11111111-2222-3333-4444-555555555555", "Steve", punishment, 0);
     }
 
-    private Map<String, Object> onlyNotice(List<SyncPunishmentEntry> modified) {
-        List<Map<String, Object>> notices = service.collectStaffEvents(server, LAST_SYNC, types(), modified);
+    private StaffNoticeView onlyNotice(List<SyncPunishmentEntry> modified) {
+        List<StaffNoticeView> notices = service.collectStaffEvents(server, LAST_SYNC, types(), modified);
         assertThat(notices).hasSize(1);
         return notices.getFirst();
     }
@@ -158,7 +175,7 @@ class SyncStaffEventServiceTest {
     private static SyncPunishmentEntry pardoned(String id, Instant at) {
         SimplePunishmentView view = new SimplePunishmentView(id, "Manual Ban", "BAN", 2, 2, true, null, "reason",
             "Mod", LAST_SYNC.minusSeconds(600).toEpochMilli(), null,
-            List.of(new SimplePunishmentView.Modification("MANUAL_PARDON", at.toEpochMilli(), 0L, "Admin")), false);
+            List.of(new SimplePunishmentView.Modification("MANUAL_PARDON", at.toEpochMilli(), 0L, "Admin")), false, MuteChannels.NONE, false);
         return new SyncPunishmentEntry("11111111-2222-3333-4444-555555555555", "Steve", view);
     }
 

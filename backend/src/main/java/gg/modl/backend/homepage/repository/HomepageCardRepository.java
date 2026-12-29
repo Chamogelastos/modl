@@ -7,15 +7,11 @@ import java.util.Optional;
 public interface HomepageCardRepository {
     void insert(HomepageCard card);
 
-    boolean hasAny();
-
     List<HomepageCard> findAllOrdered();
 
     List<HomepageCard> findVisibleOrdered();
 
     Optional<HomepageCard> findById(String id);
-
-    int findMaxOrdinal();
 
     Optional<HomepageCard> update(String id, HomepageCardPatch patch);
 

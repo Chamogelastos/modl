@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PERMISSIONS, canAttachTicketsAtCreation, canViewPlayers, dashboardFeedAccess, playerProfileAccess, ticketNoteAccess } from './permissions.ts';
+import {
+  PERMISSIONS,
+  aiDecisionAccess,
+  canAttachTicketsAtCreation,
+  canListenToVoice,
+  canViewPlayers,
+  dashboardFeedAccess,
+  playerProfileAccess,
+  punishmentApplyPermission,
+  ticketConversationAccess,
+  ticketNoteAccess,
+} from './permissions.ts';
 
 await test('view, modify or any apply permission views players', () => {
   for (const granted of ['punishment.view', 'punishment.modify', 'punishment.apply.7']) {
@@ -35,14 +46,14 @@ await test('the assigned ticket updates card needs only the ticket view permissi
 });
 
 await test('the player tickets feed needs the ticket view permission', () => {
-  assert.equal(playerProfileAccess([PERMISSIONS.PUNISHMENT_VIEW, PERMISSIONS.PUNISHMENT_MODIFY], true).tickets, false);
-  assert.equal(playerProfileAccess([PERMISSIONS.TICKET_REPLY_ALL, PERMISSIONS.TICKET_CLOSE_ALL], true).tickets, false);
-  assert.equal(playerProfileAccess([PERMISSIONS.PUNISHMENT_VIEW, PERMISSIONS.TICKET_VIEW_ALL], false).tickets, true);
+  assert.equal(playerProfileAccess([PERMISSIONS.PUNISHMENT_VIEW, PERMISSIONS.PUNISHMENT_MODIFY], true, false).tickets, false);
+  assert.equal(playerProfileAccess([PERMISSIONS.TICKET_REPLY_ALL, PERMISSIONS.TICKET_CLOSE_ALL], true, false).tickets, false);
+  assert.equal(playerProfileAccess([PERMISSIONS.PUNISHMENT_VIEW, PERMISSIONS.TICKET_VIEW_ALL], false, false).tickets, true);
 });
 
 await test('the punish tab needs a punishment type the staff member can apply', () => {
-  assert.equal(playerProfileAccess([PERMISSIONS.PUNISHMENT_VIEW], false).punish, false);
-  assert.equal(playerProfileAccess([PERMISSIONS.PUNISHMENT_VIEW], true).punish, true);
+  assert.equal(playerProfileAccess([PERMISSIONS.PUNISHMENT_VIEW], false, false).punish, false);
+  assert.equal(playerProfileAccess([PERMISSIONS.PUNISHMENT_VIEW], true, false).punish, true);
 });
 
 await test('ticket notes need their own permissions, not the ticket view and reply permissions', () => {
@@ -56,4 +67,44 @@ await test('attaching tickets to a new punishment needs both the link and the ti
   assert.equal(canAttachTicketsAtCreation([PERMISSIONS.PUNISHMENT_MODIFY_TICKETS]), false);
   assert.equal(canAttachTicketsAtCreation([PERMISSIONS.TICKET_CLOSE_ALL]), false);
   assert.equal(canAttachTicketsAtCreation([PERMISSIONS.PUNISHMENT_MODIFY_TICKETS, PERMISSIONS.TICKET_CLOSE_ALL]), true);
+});
+
+await test('applying an AI suggestion needs the ticket status permission and the type of the suggestion', () => {
+  const suggestion = { suggestedType: 8, punished: false };
+  assert.equal(aiDecisionAccess([PERMISSIONS.TICKET_CLOSE_ALL, punishmentApplyPermission(8)], suggestion).apply, true);
+  assert.equal(aiDecisionAccess([PERMISSIONS.TICKET_CLOSE_ALL, punishmentApplyPermission(9)], suggestion).apply, false);
+  assert.equal(aiDecisionAccess([punishmentApplyPermission(8)], suggestion).apply, false);
+  assert.equal(aiDecisionAccess([PERMISSIONS.TICKET_CLOSE_ALL, punishmentApplyPermission(8)], { ...suggestion, suggestedType: null }).apply, false);
+});
+
+await test('dismissing an automated punishment also needs the pardon permission', () => {
+  const replies = [PERMISSIONS.TICKET_REPLY_ALL];
+  assert.equal(aiDecisionAccess(replies, { suggestedType: 8, punished: false }).dismiss, true);
+  assert.equal(aiDecisionAccess(replies, { suggestedType: 8, punished: true }).dismiss, false);
+  assert.equal(aiDecisionAccess([...replies, PERMISSIONS.PUNISHMENT_MODIFY_PARDON], { suggestedType: 8, punished: true }).dismiss, true);
+  assert.equal(aiDecisionAccess([PERMISSIONS.PUNISHMENT_MODIFY], { suggestedType: 8, punished: true }).confirm, true);
+});
+
+await test('the voice data tab is only for the super admin', () => {
+  assert.equal(playerProfileAccess([PERMISSIONS.PUNISHMENT_MODIFY], true, false).voiceData, false);
+  assert.equal(playerProfileAccess([], false, true).voiceData, true);
+});
+
+await test('the voice log tab needs its own permission and access to players', () => {
+  assert.equal(playerProfileAccess([PERMISSIONS.STAFF_VOICELOGS, PERMISSIONS.PUNISHMENT_VIEW], false, false).voiceLogs, true);
+  assert.equal(playerProfileAccess([PERMISSIONS.STAFF_VOICELOGS], false, false).voiceLogs, false);
+  assert.equal(playerProfileAccess([PERMISSIONS.PUNISHMENT_VIEW], false, true).voiceLogs, false);
+});
+
+await test('listening to voice clips needs the listen permission and access to players', () => {
+  assert.equal(canListenToVoice([PERMISSIONS.VOICE_LISTEN, PERMISSIONS.PUNISHMENT_VIEW]), true);
+  assert.equal(canListenToVoice([PERMISSIONS.VOICE_LISTEN]), false);
+  assert.equal(canListenToVoice([PERMISSIONS.PUNISHMENT_VIEW]), false);
+});
+
+await test('replying needs the reply permission and reopening also the close permission', () => {
+  assert.deepEqual(ticketConversationAccess([PERMISSIONS.TICKET_VIEW_ALL]), { canReply: false, canReopen: false });
+  assert.deepEqual(ticketConversationAccess([PERMISSIONS.TICKET_VIEW_ALL, PERMISSIONS.TICKET_REPLY_ALL]), { canReply: true, canReopen: false });
+  assert.deepEqual(ticketConversationAccess([PERMISSIONS.TICKET_CLOSE_ALL]), { canReply: false, canReopen: false });
+  assert.deepEqual(ticketConversationAccess([PERMISSIONS.TICKET_REPLY_ALL, PERMISSIONS.TICKET_CLOSE_ALL]), { canReply: true, canReopen: true });
 });

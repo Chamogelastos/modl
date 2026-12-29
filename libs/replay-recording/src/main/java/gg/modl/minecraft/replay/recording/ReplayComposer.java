@@ -3,7 +3,6 @@ package gg.modl.minecraft.replay.recording;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import gg.modl.minecraft.replay.format.ReplayFileFormat;
 import gg.modl.proto.modl.v1.ReplayEnd;
-import gg.modl.proto.modl.v1.ReplayFrame;
 import gg.modl.proto.modl.v1.ReplayHeader;
 import org.jspecify.annotations.Nullable;
 
@@ -26,12 +25,13 @@ final class ReplayComposer {
     private final int fallingBlockType;
     private final Logger logger;
 
-    ReplayComposer(RecorderSettings settings, ServerVersion serverVersion, NameTable names, int fallingBlockType, Logger logger) {
+    ReplayComposer(RecorderSettings settings, ServerVersion serverVersion, NameTable names, int fallingBlockType, InflaterPool inflaters,
+                   Logger logger) {
         this.settings = settings;
         this.serverVersion = serverVersion;
         this.names = names;
         this.blockNames = new BlockStateNames(serverVersion.toClientVersion());
-        this.decoder = new StoredPacketDecoder(serverVersion);
+        this.decoder = new StoredPacketDecoder(serverVersion, inflaters);
         this.fallingBlockType = fallingBlockType;
         this.logger = logger;
     }
@@ -81,7 +81,8 @@ final class ReplayComposer {
         RecordingSnapshot snapshot = request.getSnapshot();
         long windowStart = Math.max(0L, snapshot.getCaptureTime() - request.getWindowMs());
 
-        PathTracker path = new PathTracker(snapshot.getBaseline().copy(), windowStart);
+        PathTracker path = new PathTracker(snapshot.getBaseline().copy(), windowStart,
+                ColumnHistory.resendTimes(snapshot.getChunks(), windowStart));
         for (JournalBlock block : snapshot.getBlocks()) block.replay(path);
 
         Map<Integer, WorldSegment> segments = new HashMap<>();
@@ -99,12 +100,11 @@ final class ReplayComposer {
                     snapshot.getStartEpochMs(), snapshot.getCaptureTime(), header -> header(header, request, snapshot, model, segments));
             for (JournalBlock block : snapshot.getBlocks()) block.replay(emitter);
             emitter.finish(snapshot.getCaptureTime());
-            writer.write(ReplayFrame.newBuilder().setEnd(ReplayEnd.newBuilder()
+            writer.end(ReplayEnd.newBuilder()
                     .setDurationMs(emitter.durationMs(snapshot.getCaptureTime()))
                     .setEventCount((int) emitter.eventCount())
                     .setSectionCount((int) sections.sectionCount())
-                    .setKeyframeCount((int) emitter.keyframeCount())
-                    .setTruncated(snapshot.isTruncated())).build());
+                    .setKeyframeCount((int) emitter.keyframeCount()).build());
             return new ComposeResult(emitter.durationMs(snapshot.getCaptureTime()), emitter.eventCount(), sections.sectionCount());
         }
     }

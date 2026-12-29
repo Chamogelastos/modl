@@ -31,7 +31,7 @@ final class VelocityLoginListener {
         CompletableFuture<LoginVerdict> verdict;
         try {
             verdict = entrance.admit(new LoginAttempt(player.getUniqueId(), player.getUsername(),
-                    player.getRemoteAddress().getAddress().getHostAddress(), VelocityTextures.of(player)));
+                    VelocityAddresses.of(player), VelocityTextures.of(player)));
         } catch (RuntimeException failure) {
             apply(event, null, failure);
             return null;
@@ -47,10 +47,10 @@ final class VelocityLoginListener {
         LoginVerdict settled = verdict;
         if (failure != null || settled == null) {
             logger.error("The login check for {} failed", event.getPlayer().getUsername(), failure);
-            settled = LoginVerdict.refused(entrance.refusalAfterFailure());
+            settled = LoginVerdict.refused(entrance.refusalTextAfterFailure());
         }
         if (!settled.isAdmitted()) {
-            event.setResult(ResultedEvent.ComponentResult.denied(Colors.get(settled.refusal())));
+            event.setResult(ResultedEvent.ComponentResult.denied(VelocityChat.component(settled.refusalText())));
         }
     }
 }

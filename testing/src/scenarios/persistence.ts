@@ -1,30 +1,36 @@
-import { ConsoleCommands, punishmentIssued } from "../lib/contract";
+import { ConsoleCommands, PlayerNotices, punishmentIssued } from "../lib/contract";
 import { TOPOLOGY_NAMES } from "../lib/state";
-import { defineScenario, type ScenarioContext } from "./framework";
-import { awaitMembersOnHub, expectJoinRefused, memberNames, ownerSession } from "./support";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
+import { settings } from "../lib/settings";
+import { expectJoinRefused, linkedOwnerBot } from "./join-support";
+import { awaitMembersOnHub, memberNames } from "./network-support";
+import { isLinkedTo } from "./session-support";
 
 interface Seed {
   bannedPlayer: string;
   ownerEmail: string;
-  minecraftUuid: string;
+  ownerPlayer: string;
 }
 
 async function seedData(t: ScenarioContext, prefix: string): Promise<Seed> {
-  const session = await ownerSession(t);
+  const ownerPlayer = settings().ownerPlayer;
+  await linkedOwnerBot(t);
+  t.quitBot(ownerPlayer);
+  const owner = await t.instance.profile();
+  t.require(owner !== null, "the owner session has no profile before the restart");
   const bannedPlayer = t.playerName(prefix);
   await t.bot(bannedPlayer);
   t.quitBot(bannedPlayer);
   await t.consoleExpect(ConsoleCommands.ban(bannedPlayer, "harness persistence"), punishmentIssued("ban", bannedPlayer));
-  return { bannedPlayer, ownerEmail: session.profile.email, minecraftUuid: session.profile.minecraftUuid };
+  return { bannedPlayer, ownerEmail: owner.email, ownerPlayer };
 }
 
 async function verifyData(t: ScenarioContext, seed: Seed): Promise<void> {
   t.check("the instance is still claimed", await t.instance.isClaimed());
   const profile = await t.instance.profile();
   t.check("the panel session survived", profile?.email === seed.ownerEmail, profile);
-  t.check("the linked Minecraft account survived", (profile?.minecraftUuid ?? "") === seed.minecraftUuid, { before: seed.minecraftUuid, after: profile?.minecraftUuid });
-  const refusal = await expectJoinRefused(t, seed.bannedPlayer);
-  t.expectMatch("the ban is still enforced", refusal, /ban/i);
+  t.check("the linked Minecraft account survived", isLinkedTo(profile, seed.ownerPlayer), { player: seed.ownerPlayer, after: profile?.minecraftUuid });
+  await expectJoinRefused(t, seed.bannedPlayer, PlayerNotices.banned);
   const fresh = await t.bot(t.playerName("Back"));
   t.check("a new player can join", fresh.connected);
 }
@@ -37,8 +43,9 @@ async function awaitNetworkRecovered(t: ScenarioContext, server: string): Promis
 
 export const restartPersistence = defineScenario({
   name: "restart-persistence",
-  description: "a graceful restart of the server holding the data keeps the claim, sessions, links and punishments",
+  description: "a graceful restart of the server holding the data keeps the claim, sessions, links, and punishments",
   topologies: TOPOLOGY_NAMES,
+  coverage: COVERAGE.everywhere,
   async run(t: ScenarioContext) {
     const server = t.env.state.dataServer;
     const seed = await t.step("seed data", async () => seedData(t, "Keep"));
@@ -60,6 +67,7 @@ export const crashRecovery = defineScenario({
   name: "crash-recovery",
   description: "a SIGKILL of the server holding the data recovers on the next start with data intact",
   topologies: TOPOLOGY_NAMES,
+  coverage: COVERAGE.everywhere,
   async run(t: ScenarioContext) {
     const server = t.env.state.dataServer;
     const seed = await t.step("seed data", async () => seedData(t, "Crash"));

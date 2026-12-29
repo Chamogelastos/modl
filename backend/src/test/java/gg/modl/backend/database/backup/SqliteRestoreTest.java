@@ -1,6 +1,7 @@
 package gg.modl.backend.database.backup;
 
 import gg.modl.backend.support.sql.SqlTestDatabase;
+import static gg.modl.backend.database.jooq.Tables.INVITATIONS;
 import static gg.modl.backend.database.jooq.Tables.WEBAUTHN_CREDENTIALS;
 import static gg.modl.backend.database.jooq.Tables.STAFF;
 import static gg.modl.backend.database.jooq.Tables.PANEL_SESSIONS;
@@ -13,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import gg.modl.backend.database.DataDirectoryProperties;
 import gg.modl.backend.database.ExpiringRowsConfiguration;
+import gg.modl.backend.database.ShortLivedCredentials;
 import gg.modl.backend.database.sql.DataSourceConfiguration;
 import gg.modl.backend.database.sql.FlywayConfiguration;
 import gg.modl.backend.database.sql.JooqConfiguration;
@@ -20,6 +22,7 @@ import gg.modl.backend.database.sql.MaintenanceConfiguration;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
 import gg.modl.backend.database.sql.UnitOfWorkConfiguration;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import gg.modl.backend.infrastructure.scheduling.BulkWorkPause;
 import gg.modl.backend.infrastructure.scheduling.InstanceReadiness;
 import gg.modl.backend.infrastructure.scheduling.ScheduledDatabaseJobs;
 import gg.modl.backend.support.sql.TestDialects;
@@ -103,6 +106,7 @@ class SqliteRestoreTest {
                     .set(STAFF.ID, "staff-1")
                     .set(STAFF.EMAIL, "staff@example.com")
                     .set(STAFF.USERNAME, "staff")
+                    .set(STAFF.USERNAME_LOWER, "staff")
                     .set(STAFF.TWO_FACTOR_SESSION_IP, "203.0.113.7")
                     .set(STAFF.TWO_FACTOR_SESSION_EXPIRES_AT, SqlTestDatabase.START.plusSeconds(86_400))
                     .set(STAFF.CREATED_AT, SqlTestDatabase.START)
@@ -113,6 +117,14 @@ class SqliteRestoreTest {
                     .set(PASSWORD_RESET_TOKENS.TOKEN_HASH, "b".repeat(64))
                     .set(PASSWORD_RESET_TOKENS.CREATED_AT, SqlTestDatabase.START)
                     .set(PASSWORD_RESET_TOKENS.EXPIRES_AT, SqlTestDatabase.START.plusSeconds(3_600))
+                    .execute();
+                running.dsl().insertInto(INVITATIONS)
+                    .set(INVITATIONS.ID, "invitation-1")
+                    .set(INVITATIONS.EMAIL, "invited@example.com")
+                    .set(INVITATIONS.TOKEN_HASH, "d".repeat(64))
+                    .set(INVITATIONS.EXPIRES_AT, SqlTestDatabase.START.plusSeconds(86_400))
+                    .set(INVITATIONS.CREATED_AT, SqlTestDatabase.START)
+                    .set(INVITATIONS.UPDATED_AT, SqlTestDatabase.START)
                     .execute();
                 running.dsl().insertInto(TICKETS)
                     .set(TICKETS.ID, "ticket-1")
@@ -138,9 +150,7 @@ class SqliteRestoreTest {
         scenario.restore(archive);
 
         Map<String, List<String>> restored = scenario.contents();
-        assertThat(restored.get(PANEL_SESSIONS.getName())).isEmpty();
-        assertThat(restored.get(PASSWORD_RESET_TOKENS.getName())).isEmpty();
-        assertThat(restored.get(TICKET_VERIFICATIONS.getName())).isEmpty();
+        assertThat(ShortLivedCredentials.ROWS).allSatisfy(rows -> assertThat(restored.get(rows.table().getName())).isEmpty());
         assertThat(restored.get(TICKETS.getName())).hasSize(1);
         assertThat(restored.get(WEBAUTHN_CREDENTIALS.getName())).isEqualTo(saved.get(WEBAUTHN_CREDENTIALS.getName()));
         try (SqlTestDatabase running = scenario.start()) {
@@ -201,6 +211,7 @@ class SqliteRestoreTest {
         context.registerBean(OperatorNotice.class, OperatorNotice::new);
         context.registerBean(Clock.class, () -> BackupScenario.CLOCK);
         context.registerBean(InstanceReadiness.class, () -> SqlTestDatabase.COMMITTED);
+        context.registerBean(BulkWorkPause.class, () -> BulkWorkPause.NEVER);
         context.register(DataSourceConfiguration.class, FlywayConfiguration.class, JooqConfiguration.class,
             UnitOfWorkConfiguration.class, ExpiringRowsConfiguration.class, ScheduledDatabaseJobs.class, MaintenanceConfiguration.class,
             BackupConfiguration.class);

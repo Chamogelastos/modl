@@ -2,33 +2,7 @@ syntax = "proto3";
 package modl.v1;
 
 import "buf/validate/validate.proto";
-import "google/protobuf/timestamp.proto";
-import "modl/v1/common.proto";
-
-enum ServerCompatibility {
-  SERVER_COMPATIBILITY_UNSPECIFIED = 0;
-  SERVER_COMPATIBILITY_COMPATIBLE = 1;
-  SERVER_COMPATIBILITY_PLUGIN_OLDER = 2;
-  SERVER_COMPATIBILITY_SERVER_OLDER = 3;
-  SERVER_COMPATIBILITY_UNKNOWN = 4;
-}
-
-message ConnectedServer {
-  reserved 8, 9;
-  reserved "bridge_servers", "bridge_port";
-  string instance_id = 1 [json_name = "instanceId"];
-  string name = 2;
-  string platform = 3;
-  string plugin_version = 4 [json_name = "pluginVersion"];
-  string server_version = 5 [json_name = "serverVersion"];
-  int32 online_players = 6 [json_name = "onlinePlayers"];
-  google.protobuf.Timestamp last_seen = 7 [json_name = "lastSeen"];
-  ServerRole role = 10;
-  optional string key_name = 11 [json_name = "keyName"];
-  bool hub_connected = 12 [json_name = "hubConnected"];
-  ServerCompatibility compatibility = 13;
-  optional ServerFeatureStatus features = 14;
-}
+import "modl/v1/voice.proto";
 
 message ServerFeatureStatus {
   bool replays_supported = 1;
@@ -47,35 +21,9 @@ message ServerFeatureStatus {
     json_name = "replayMemoryBudgetMb",
     (buf.validate.field).uint32 = {lte: 1024}
   ];
-}
-
-message ConnectedServersResponse {
-  repeated ConnectedServer servers = 1;
-  string modl_version = 2 [json_name = "modlVersion"];
-}
-
-enum ServerKeyScope {
-  SERVER_KEY_SCOPE_UNSPECIFIED = 0;
-  SERVER_KEY_SCOPE_FULL = 1;
-  SERVER_KEY_SCOPE_BEHIND_PROXY = 2;
-}
-
-message ServerKey {
-  string id = 1;
-  string name = 2;
-  ServerKeyScope scope = 3;
-  string key_hint = 4 [json_name = "keyHint"];
-  google.protobuf.Timestamp created_at = 5 [json_name = "createdAt"];
-  optional google.protobuf.Timestamp last_seen_at = 6 [json_name = "lastSeenAt"];
-  optional string created_by = 7 [json_name = "createdBy"];
-  bool connected = 8;
-  bool allow_proxy_commands = 9 [json_name = "allowProxyCommands"];
-}
-
-message ServerKeysResponse {
-  repeated ServerKey keys = 1;
-  int32 limit = 2;
-  repeated ProxiedServerStatus proxied_servers = 3 [json_name = "proxiedServers"];
+  optional VoiceFeatureStatus voice = 6;
+  bool chat_logging_enabled = 7 [json_name = "chatLoggingEnabled"];
+  bool server_features_absent = 8 [json_name = "serverFeaturesAbsent"];
 }
 
 message ProxiedServer {
@@ -83,31 +31,60 @@ message ProxiedServer {
   string address = 2 [(buf.validate.field).string.max_bytes = 128];
 }
 
-enum ProxiedServerState {
-  PROXIED_SERVER_STATE_UNSPECIFIED = 0;
-  PROXIED_SERVER_STATE_NO_KEY = 1;
-  PROXIED_SERVER_STATE_NOT_CONNECTED = 2;
-  PROXIED_SERVER_STATE_CONNECTED = 3;
+enum ServerUpdateStatus {
+  SERVER_UPDATE_STATUS_UNSPECIFIED = 0;
+  SERVER_UPDATE_STATUS_CURRENT = 1;
+  SERVER_UPDATE_STATUS_DOWNLOADING = 2;
+  SERVER_UPDATE_STATUS_READY = 3;
+  SERVER_UPDATE_STATUS_RESTART = 4;
+  SERVER_UPDATE_STATUS_BLOCKED = 5;
+  SERVER_UPDATE_STATUS_FAILED = 6;
 }
 
-message ProxiedServerStatus {
-  ProxiedServer server = 1;
-  ProxiedServerState state = 2;
-  optional string key_id = 3 [json_name = "keyId"];
+enum ServerUpdateProblem {
+  SERVER_UPDATE_PROBLEM_UNSPECIFIED = 0;
+  SERVER_UPDATE_PROBLEM_TURNED_OFF = 1;
+  SERVER_UPDATE_PROBLEM_UNSIGNED_BUILD = 2;
+  SERVER_UPDATE_PROBLEM_DOWNLOAD_FAILED = 3;
+  SERVER_UPDATE_PROBLEM_RELEASE_REJECTED = 4;
+  SERVER_UPDATE_PROBLEM_UPGRADE_PATH = 5;
+  SERVER_UPDATE_PROBLEM_REQUIREMENT_UNMET = 6;
+  SERVER_UPDATE_PROBLEM_REQUIREMENT_UNKNOWN = 7;
+  SERVER_UPDATE_PROBLEM_SERVER_UNSUPPORTED = 8;
+  SERVER_UPDATE_PROBLEM_DISK_FULL = 9;
+  SERVER_UPDATE_PROBLEM_NOT_WRITABLE = 10;
+  SERVER_UPDATE_PROBLEM_JAR_NOT_FOUND = 11;
+  SERVER_UPDATE_PROBLEM_JAR_CHANGED = 12;
+  SERVER_UPDATE_PROBLEM_JAR_LINKED = 13;
+  SERVER_UPDATE_PROBLEM_JAR_DUPLICATED = 14;
+  SERVER_UPDATE_PROBLEM_JAR_LOCKED = 15;
+  SERVER_UPDATE_PROBLEM_UPDATE_FOLDER_OFF = 16;
+  SERVER_UPDATE_PROBLEM_JAR_PUT_BACK = 17;
+  SERVER_UPDATE_PROBLEM_START_FAILED = 18;
+  SERVER_UPDATE_PROBLEM_WITHDRAWN = 19;
 }
 
-message CreateServerKeyRequest {
-  string name = 1 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_.-]{1,64}$"];
-  ServerKeyScope scope = 2 [(buf.validate.field).enum = {defined_only: true, not_in: [0]}];
-  bool allow_proxy_commands = 3 [json_name = "allowProxyCommands"];
+message ServerUpdateRequirement {
+  string name = 1 [(buf.validate.field).string.max_len = 64];
+  string needed = 2 [(buf.validate.field).string.max_len = 64];
+  optional string installed = 3 [(buf.validate.field).string.max_len = 64];
 }
 
-message UpdateServerKeyRequest {
-  bool allow_proxy_commands = 1 [json_name = "allowProxyCommands"];
+message ServerUpdateReport {
+  ServerUpdateStatus status = 1;
+  string version = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  optional ServerUpdateProblem problem = 3;
+  optional ServerUpdateRequirement requirement = 4;
 }
 
-message CreateServerKeyResponse {
-  ServerKey key = 1;
-  string secret = 2;
-  string panel_url = 3 [json_name = "panelUrl"];
+message ServerUpdateTarget {
+  string version = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  bool install = 2;
+  uint64 attempt = 3;
 }

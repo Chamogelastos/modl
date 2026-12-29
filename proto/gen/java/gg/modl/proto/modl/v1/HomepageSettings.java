@@ -31,7 +31,6 @@ private static final long serialVersionUID = 0L;
     tagline_ = "";
     serverAddress_ = "";
     footerLinks_ = java.util.Collections.emptyList();
-    cards_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -52,6 +51,7 @@ private static final long serialVersionUID = 0L;
             gg.modl.proto.modl.v1.HomepageSettings.class, gg.modl.proto.modl.v1.HomepageSettings.Builder.class);
   }
 
+  private int bitField0_;
   public static final int TAGLINE_FIELD_NUMBER = 1;
   @SuppressWarnings("serial")
   private volatile java.lang.Object tagline_ = "";
@@ -182,45 +182,23 @@ private static final long serialVersionUID = 0L;
     return footerLinks_.get(index);
   }
 
-  public static final int CARDS_FIELD_NUMBER = 5;
-  @SuppressWarnings("serial")
-  private java.util.List<gg.modl.proto.modl.v1.HomepageCardDraft> cards_;
+  public static final int ENABLED_FIELD_NUMBER = 6;
+  private boolean enabled_ = false;
   /**
-   * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
+   * <code>optional bool enabled = 6 [json_name = "enabled"];</code>
+   * @return Whether the enabled field is set.
    */
   @java.lang.Override
-  public java.util.List<gg.modl.proto.modl.v1.HomepageCardDraft> getCardsList() {
-    return cards_;
+  public boolean hasEnabled() {
+    return ((bitField0_ & 0x00000001) != 0);
   }
   /**
-   * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
+   * <code>optional bool enabled = 6 [json_name = "enabled"];</code>
+   * @return The enabled.
    */
   @java.lang.Override
-  public java.util.List<? extends gg.modl.proto.modl.v1.HomepageCardDraftOrBuilder> 
-      getCardsOrBuilderList() {
-    return cards_;
-  }
-  /**
-   * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-   */
-  @java.lang.Override
-  public int getCardsCount() {
-    return cards_.size();
-  }
-  /**
-   * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-   */
-  @java.lang.Override
-  public gg.modl.proto.modl.v1.HomepageCardDraft getCards(int index) {
-    return cards_.get(index);
-  }
-  /**
-   * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-   */
-  @java.lang.Override
-  public gg.modl.proto.modl.v1.HomepageCardDraftOrBuilder getCardsOrBuilder(
-      int index) {
-    return cards_.get(index);
+  public boolean getEnabled() {
+    return enabled_;
   }
 
   private byte memoizedIsInitialized = -1;
@@ -249,8 +227,8 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < footerLinks_.size(); i++) {
       output.writeMessage(4, footerLinks_.get(i));
     }
-    for (int i = 0; i < cards_.size(); i++) {
-      output.writeMessage(5, cards_.get(i));
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeBool(6, enabled_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -275,15 +253,10 @@ private static final long serialVersionUID = 0L;
           }
           size += 1 * count;
         }
-
-        {
-          final int count = cards_.size();
-          for (int i = 0; i < count; i++) {
-            size += com.google.protobuf.CodedOutputStream
-              .computeMessageSizeNoTag(cards_.get(i));
-          }
-          size += 1 * count;
-        }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(6, enabled_);
+    }
     return size;
   }
   @java.lang.Override
@@ -316,8 +289,11 @@ private static final long serialVersionUID = 0L;
         != other.getShowPlayerCount()) return false;
     if (!getFooterLinksList()
         .equals(other.getFooterLinksList())) return false;
-    if (!getCardsList()
-        .equals(other.getCardsList())) return false;
+    if (hasEnabled() != other.hasEnabled()) return false;
+    if (hasEnabled()) {
+      if (getEnabled()
+          != other.getEnabled()) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -340,9 +316,10 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + FOOTER_LINKS_FIELD_NUMBER;
       hash = (53 * hash) + getFooterLinksList().hashCode();
     }
-    if (getCardsCount() > 0) {
-      hash = (37 * hash) + CARDS_FIELD_NUMBER;
-      hash = (53 * hash) + getCardsList().hashCode();
+    if (hasEnabled()) {
+      hash = (37 * hash) + ENABLED_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+          getEnabled());
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -485,13 +462,7 @@ private static final long serialVersionUID = 0L;
         footerLinksBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000008);
-      if (cardsBuilder_ == null) {
-        cards_ = java.util.Collections.emptyList();
-      } else {
-        cards_ = null;
-        cardsBuilder_.clear();
-      }
-      bitField0_ = (bitField0_ & ~0x00000010);
+      enabled_ = false;
       return this;
     }
 
@@ -534,15 +505,6 @@ private static final long serialVersionUID = 0L;
       } else {
         result.footerLinks_ = footerLinksBuilder_.build();
       }
-      if (cardsBuilder_ == null) {
-        if (((bitField0_ & 0x00000010) != 0)) {
-          cards_ = java.util.Collections.unmodifiableList(cards_);
-          bitField0_ = (bitField0_ & ~0x00000010);
-        }
-        result.cards_ = cards_;
-      } else {
-        result.cards_ = cardsBuilder_.build();
-      }
     }
 
     private void buildPartial0(gg.modl.proto.modl.v1.HomepageSettings result) {
@@ -556,6 +518,12 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000004) != 0)) {
         result.showPlayerCount_ = showPlayerCount_;
       }
+      int to_bitField0_ = 0;
+      if (((from_bitField0_ & 0x00000010) != 0)) {
+        result.enabled_ = enabled_;
+        to_bitField0_ |= 0x00000001;
+      }
+      result.bitField0_ |= to_bitField0_;
     }
 
     @java.lang.Override
@@ -609,31 +577,8 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
-      if (cardsBuilder_ == null) {
-        if (!other.cards_.isEmpty()) {
-          if (cards_.isEmpty()) {
-            cards_ = other.cards_;
-            bitField0_ = (bitField0_ & ~0x00000010);
-          } else {
-            ensureCardsIsMutable();
-            cards_.addAll(other.cards_);
-          }
-          onChanged();
-        }
-      } else {
-        if (!other.cards_.isEmpty()) {
-          if (cardsBuilder_.isEmpty()) {
-            cardsBuilder_.dispose();
-            cardsBuilder_ = null;
-            cards_ = other.cards_;
-            bitField0_ = (bitField0_ & ~0x00000010);
-            cardsBuilder_ = 
-              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
-                 internalGetCardsFieldBuilder() : null;
-          } else {
-            cardsBuilder_.addAllMessages(other.cards_);
-          }
-        }
+      if (other.hasEnabled()) {
+        setEnabled(other.getEnabled());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -687,19 +632,11 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 34
-            case 42: {
-              gg.modl.proto.modl.v1.HomepageCardDraft m =
-                  input.readMessage(
-                      gg.modl.proto.modl.v1.HomepageCardDraft.parser(),
-                      extensionRegistry);
-              if (cardsBuilder_ == null) {
-                ensureCardsIsMutable();
-                cards_.add(m);
-              } else {
-                cardsBuilder_.addMessage(m);
-              }
+            case 48: {
+              enabled_ = input.readBool();
+              bitField0_ |= 0x00000010;
               break;
-            } // case 42
+            } // case 48
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1127,238 +1064,44 @@ private static final long serialVersionUID = 0L;
       return footerLinksBuilder_;
     }
 
-    private java.util.List<gg.modl.proto.modl.v1.HomepageCardDraft> cards_ =
-      java.util.Collections.emptyList();
-    private void ensureCardsIsMutable() {
-      if (!((bitField0_ & 0x00000010) != 0)) {
-        cards_ = new java.util.ArrayList<gg.modl.proto.modl.v1.HomepageCardDraft>(cards_);
-        bitField0_ |= 0x00000010;
-       }
+    private boolean enabled_ ;
+    /**
+     * <code>optional bool enabled = 6 [json_name = "enabled"];</code>
+     * @return Whether the enabled field is set.
+     */
+    @java.lang.Override
+    public boolean hasEnabled() {
+      return ((bitField0_ & 0x00000010) != 0);
     }
+    /**
+     * <code>optional bool enabled = 6 [json_name = "enabled"];</code>
+     * @return The enabled.
+     */
+    @java.lang.Override
+    public boolean getEnabled() {
+      return enabled_;
+    }
+    /**
+     * <code>optional bool enabled = 6 [json_name = "enabled"];</code>
+     * @param value The enabled to set.
+     * @return This builder for chaining.
+     */
+    public Builder setEnabled(boolean value) {
 
-    private com.google.protobuf.RepeatedFieldBuilder<
-        gg.modl.proto.modl.v1.HomepageCardDraft, gg.modl.proto.modl.v1.HomepageCardDraft.Builder, gg.modl.proto.modl.v1.HomepageCardDraftOrBuilder> cardsBuilder_;
-
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public java.util.List<gg.modl.proto.modl.v1.HomepageCardDraft> getCardsList() {
-      if (cardsBuilder_ == null) {
-        return java.util.Collections.unmodifiableList(cards_);
-      } else {
-        return cardsBuilder_.getMessageList();
-      }
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public int getCardsCount() {
-      if (cardsBuilder_ == null) {
-        return cards_.size();
-      } else {
-        return cardsBuilder_.getCount();
-      }
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public gg.modl.proto.modl.v1.HomepageCardDraft getCards(int index) {
-      if (cardsBuilder_ == null) {
-        return cards_.get(index);
-      } else {
-        return cardsBuilder_.getMessage(index);
-      }
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public Builder setCards(
-        int index, gg.modl.proto.modl.v1.HomepageCardDraft value) {
-      if (cardsBuilder_ == null) {
-        java.util.Objects.requireNonNull(value);
-        ensureCardsIsMutable();
-        cards_.set(index, value);
-        onChanged();
-      } else {
-        cardsBuilder_.setMessage(index, value);
-      }
+      enabled_ = value;
+      bitField0_ |= 0x00000010;
+      onChanged();
       return this;
     }
     /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
+     * <code>optional bool enabled = 6 [json_name = "enabled"];</code>
+     * @return This builder for chaining.
      */
-    public Builder setCards(
-        int index, gg.modl.proto.modl.v1.HomepageCardDraft.Builder builderForValue) {
-      if (cardsBuilder_ == null) {
-        ensureCardsIsMutable();
-        cards_.set(index, builderForValue.build());
-        onChanged();
-      } else {
-        cardsBuilder_.setMessage(index, builderForValue.build());
-      }
+    public Builder clearEnabled() {
+      bitField0_ = (bitField0_ & ~0x00000010);
+      enabled_ = false;
+      onChanged();
       return this;
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public Builder addCards(gg.modl.proto.modl.v1.HomepageCardDraft value) {
-      if (cardsBuilder_ == null) {
-        java.util.Objects.requireNonNull(value);
-        ensureCardsIsMutable();
-        cards_.add(value);
-        onChanged();
-      } else {
-        cardsBuilder_.addMessage(value);
-      }
-      return this;
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public Builder addCards(
-        int index, gg.modl.proto.modl.v1.HomepageCardDraft value) {
-      if (cardsBuilder_ == null) {
-        java.util.Objects.requireNonNull(value);
-        ensureCardsIsMutable();
-        cards_.add(index, value);
-        onChanged();
-      } else {
-        cardsBuilder_.addMessage(index, value);
-      }
-      return this;
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public Builder addCards(
-        gg.modl.proto.modl.v1.HomepageCardDraft.Builder builderForValue) {
-      if (cardsBuilder_ == null) {
-        ensureCardsIsMutable();
-        cards_.add(builderForValue.build());
-        onChanged();
-      } else {
-        cardsBuilder_.addMessage(builderForValue.build());
-      }
-      return this;
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public Builder addCards(
-        int index, gg.modl.proto.modl.v1.HomepageCardDraft.Builder builderForValue) {
-      if (cardsBuilder_ == null) {
-        ensureCardsIsMutable();
-        cards_.add(index, builderForValue.build());
-        onChanged();
-      } else {
-        cardsBuilder_.addMessage(index, builderForValue.build());
-      }
-      return this;
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public Builder addAllCards(
-        java.lang.Iterable<? extends gg.modl.proto.modl.v1.HomepageCardDraft> values) {
-      if (cardsBuilder_ == null) {
-        ensureCardsIsMutable();
-        com.google.protobuf.AbstractMessageLite.Builder.addAll(
-            values, cards_);
-        onChanged();
-      } else {
-        cardsBuilder_.addAllMessages(values);
-      }
-      return this;
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public Builder clearCards() {
-      if (cardsBuilder_ == null) {
-        cards_ = java.util.Collections.emptyList();
-        bitField0_ = (bitField0_ & ~0x00000010);
-        onChanged();
-      } else {
-        cardsBuilder_.clear();
-      }
-      return this;
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public Builder removeCards(int index) {
-      if (cardsBuilder_ == null) {
-        ensureCardsIsMutable();
-        cards_.remove(index);
-        onChanged();
-      } else {
-        cardsBuilder_.remove(index);
-      }
-      return this;
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public gg.modl.proto.modl.v1.HomepageCardDraft.Builder getCardsBuilder(
-        int index) {
-      return internalGetCardsFieldBuilder().getBuilder(index);
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public gg.modl.proto.modl.v1.HomepageCardDraftOrBuilder getCardsOrBuilder(
-        int index) {
-      if (cardsBuilder_ == null) {
-        return cards_.get(index);  } else {
-        return cardsBuilder_.getMessageOrBuilder(index);
-      }
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public java.util.List<? extends gg.modl.proto.modl.v1.HomepageCardDraftOrBuilder> 
-         getCardsOrBuilderList() {
-      if (cardsBuilder_ != null) {
-        return cardsBuilder_.getMessageOrBuilderList();
-      } else {
-        return java.util.Collections.unmodifiableList(cards_);
-      }
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public gg.modl.proto.modl.v1.HomepageCardDraft.Builder addCardsBuilder() {
-      return internalGetCardsFieldBuilder().addBuilder(
-          gg.modl.proto.modl.v1.HomepageCardDraft.getDefaultInstance());
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public gg.modl.proto.modl.v1.HomepageCardDraft.Builder addCardsBuilder(
-        int index) {
-      return internalGetCardsFieldBuilder().addBuilder(
-          index, gg.modl.proto.modl.v1.HomepageCardDraft.getDefaultInstance());
-    }
-    /**
-     * <code>repeated .modl.v1.HomepageCardDraft cards = 5 [json_name = "cards", (.buf.validate.field) = { ... }</code>
-     */
-    public java.util.List<gg.modl.proto.modl.v1.HomepageCardDraft.Builder> 
-         getCardsBuilderList() {
-      return internalGetCardsFieldBuilder().getBuilderList();
-    }
-    private com.google.protobuf.RepeatedFieldBuilder<
-        gg.modl.proto.modl.v1.HomepageCardDraft, gg.modl.proto.modl.v1.HomepageCardDraft.Builder, gg.modl.proto.modl.v1.HomepageCardDraftOrBuilder> 
-        internalGetCardsFieldBuilder() {
-      if (cardsBuilder_ == null) {
-        cardsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
-            gg.modl.proto.modl.v1.HomepageCardDraft, gg.modl.proto.modl.v1.HomepageCardDraft.Builder, gg.modl.proto.modl.v1.HomepageCardDraftOrBuilder>(
-                cards_,
-                ((bitField0_ & 0x00000010) != 0),
-                getParentForChildren(),
-                isClean());
-        cards_ = null;
-      }
-      return cardsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:modl.v1.HomepageSettings)

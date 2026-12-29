@@ -7,15 +7,25 @@ import { ClickablePlayer } from '@/components/ui/clickable-player';
 import { LabelChip, LabelPicker } from '@/components/ui/label-chip';
 import { keyByContent } from '@/components/ui/stable-keys';
 import { getAvatarUrl } from '@/lib/avatars';
+import { sameStaffName } from '@/lib/staff-name-key';
 import { useAuth } from '@/hooks/use-auth';
 import { usePermissions } from '@/hooks/use-permissions';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from '@/hooks/use-toast';
 import { useEmailDelivery } from '@/hooks/use-public-settings';
-import { useTicketLabels } from '@/hooks/data/settings';
-import { useAddTicketTag, useRemoveTicketTag, useUpdateTicket, type PanelTicket } from '@/hooks/data/tickets';
+import { useTicketLabels } from '@/hooks/data/ticket-settings';
+import {
+  useAddTicketTag,
+  useAssignTicketToSelf,
+  useRemoveTicketTag,
+  useUnassignTicketFromSelf,
+  useUpdateTicket,
+  type PanelTicket,
+} from '@/hooks/data/tickets';
+import { toastFailure } from '@/lib/failure-toast';
 import { formatDate } from '@/utils/date-utils';
 import { ClaimTicketNotice } from './ClaimTicketNotice';
-import { isReportCategory, TICKET_CATEGORY_LABEL_KEYS, ticketOpenStateOf, type TicketCategory } from './ticket-view';
+import { isReportCategory, ticketCategoryLabelKey, type TicketCategory } from '@/lib/ticket-categories';
+import { ticketOpenStateOf } from './ticket-view';
 
 interface TicketSummaryCardProps {
   ticket: PanelTicket;
@@ -24,7 +34,6 @@ interface TicketSummaryCardProps {
 
 function TicketLabels({ ticket }: { ticket: PanelTicket }) {
   const { t } = useTranslation();
-  const { toast } = useToast();
   const { canTagTickets } = usePermissions();
   const { data } = useTicketLabels();
   const availableLabels = data?.value ?? [];
@@ -34,16 +43,16 @@ function TicketLabels({ ticket }: { ticket: PanelTicket }) {
 
   const add = (tag: string) => {
     addTag.mutate({ id: ticket.id, tag }, {
-      onError: () => {
-        toast({ title: t('toast.error'), description: t('tickets.addLabelFailed'), variant: 'destructive' });
+      onError: (error) => {
+        toastFailure(error, { title: t('toast.error'), description: t('tickets.addLabelFailed') });
       },
     });
   };
 
   const remove = (tag: string) => {
     removeTag.mutate({ id: ticket.id, tag }, {
-      onError: () => {
-        toast({ title: t('toast.error'), description: t('tickets.removeLabelFailed'), variant: 'destructive' });
+      onError: (error) => {
+        toastFailure(error, { title: t('toast.error'), description: t('tickets.removeLabelFailed') });
       },
     });
   };
@@ -65,37 +74,25 @@ function TicketLabels({ ticket }: { ticket: PanelTicket }) {
   );
 }
 
-function isAssignedTo(ticket: PanelTicket, username: string): boolean {
-  const normalized = username.toLowerCase();
-  return normalized !== '' && ticket.assignedTo.some((assignee) => assignee.toLowerCase() === normalized);
-}
-
 function AssignmentToggle({ ticket, username }: { ticket: PanelTicket; username: string }) {
   const { t } = useTranslation();
-  const { toast } = useToast();
-  const updateTicket = useUpdateTicket();
-  const isAssigned = isAssignedTo(ticket, username);
+  const assign = useAssignTicketToSelf();
+  const unassign = useUnassignTicketFromSelf();
+  const isAssigned = ticket.assignedTo.some((assignee) => sameStaffName(assignee, username));
 
   const toggleAssignment = () => {
-    const assignedTo = isAssigned
-      ? ticket.assignedTo.filter((assignee) => assignee.toLowerCase() !== username.toLowerCase())
-      : [...ticket.assignedTo, username];
-    updateTicket.mutate({ id: ticket.id, data: { assignedTo } }, {
-      onSuccess: (updated) => {
-        if (isAssignedTo(updated, username) === isAssigned) {
-          toast({ title: t('toast.error'), description: t('ticket.assignment.notChanged'), variant: 'destructive' });
-          return;
-        }
+    (isAssigned ? unassign : assign).mutate({ id: ticket.id }, {
+      onSuccess: () => {
         toast({ title: isAssigned ? t('ticket.assignment.unassigned') : t('ticket.assignment.assigned') });
       },
-      onError: () => {
-        toast({ title: t('toast.error'), description: t('ticket.assignment.failed'), variant: 'destructive' });
+      onError: (error) => {
+        toastFailure(error, { title: t('toast.error'), description: t('ticket.assignment.failed') });
       },
     });
   };
 
   return (
-    <Button variant="outline" size="sm" className="h-7 text-xs" disabled={updateTicket.isPending} onClick={toggleAssignment}>
+    <Button variant="outline" size="sm" className="h-7 text-xs" disabled={assign.isPending || unassign.isPending} onClick={toggleAssignment}>
       {isAssigned ? t('ticket.assignment.unassignMe') : t('ticket.assignment.assignMe')}
     </Button>
   );
@@ -118,14 +115,13 @@ function TicketAssignment({ ticket }: { ticket: PanelTicket }) {
 
 function TicketVisibilityToggle({ ticket }: { ticket: PanelTicket }) {
   const { t } = useTranslation();
-  const { toast } = useToast();
   const updateTicket = useUpdateTicket();
 
   const toggleHidden = () => {
     const hidden = !ticket.hidden;
     updateTicket.mutate({ id: ticket.id, data: { hidden } }, {
-      onError: () => {
-        toast({ title: t('toast.error'), description: t('ticket.visibility.failed'), variant: 'destructive' });
+      onError: (error) => {
+        toastFailure(error, { title: t('toast.error'), description: t('ticket.visibility.failed') });
       },
       onSuccess: () => {
         toast({ title: hidden ? t('ticket.visibility.hidden') : t('ticket.visibility.unhidden') });
@@ -154,7 +150,8 @@ export function TicketSummaryCard({ ticket, category }: TicketSummaryCardProps) 
   const reportedBy = ticket.reportedBy || t('common.unknown');
   const emailDelivery = useEmailDelivery();
   const requiresVerification = emailDelivery && ticket.emailAuthEnabled && ticket.creatorEmail !== undefined;
-  const isWebUser = !ticket.creatorUuid || ticket.creatorEmail !== undefined;
+  const isUnlinked = !ticket.automated && !ticket.creatorUuid;
+  const isWebUser = isUnlinked || ticket.creatorEmail !== undefined;
 
   return (
     <div className="flex flex-col gap-3">
@@ -162,7 +159,7 @@ export function TicketSummaryCard({ ticket, category }: TicketSummaryCardProps) 
           <h1 className="text-xl font-semibold">{ticket.subject || t('ticket.noSubject')}</h1>
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline">
-              {t(TICKET_CATEGORY_LABEL_KEYS[category])}
+              {t(ticketCategoryLabelKey(category))}
             </Badge>
             <TicketStatusBadge status={openState === 'Open' ? 'open' : 'closed'} />
             {ticket.hidden && (
@@ -220,7 +217,7 @@ export function TicketSummaryCard({ ticket, category }: TicketSummaryCardProps) 
 
         <TicketAssignment ticket={ticket} />
 
-        {!ticket.creatorUuid && (
+        {isUnlinked && (
           <ClaimTicketNotice
             title={t('ticketClaim.staffTitle')}
             commandIntro={t('ticketClaim.staffCommandIntro')}

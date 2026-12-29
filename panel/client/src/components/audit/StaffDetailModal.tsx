@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogPortal, DialogTitle } from '@/components/ui/dialog';
 import { PunishmentStatusBadge } from '@/components/ui/punishment-status-badge';
 import { TicketStatusBadge } from '@/components/ui/ticket-status-badge';
-import { Kpi, KpiStrip } from '@/components/report/KpiStrip';
+import { Figure, FigureList } from '@/components/report/FigureList';
 import { ReportColumns, ReportSection } from '@/components/report/ReportSection';
 import { ReportEmptyRow, ReportHeaderCell, ReportTable } from '@/components/report/ReportTable';
 import { ReportQueryGate } from '@/components/report/ReportQueryGate';
@@ -16,12 +16,13 @@ import { usePlayerWindow } from '@/contexts/PlayerWindowContext';
 import { useStaffDetails, type StaffDetailPunishment, type StaffDetailTicket, type StaffPerformance } from '@/hooks/data/audit';
 import { useNow } from '@/hooks/use-now';
 import { usePermissions } from '@/hooks/use-permissions';
+import { formatCompactDuration } from '@/lib/compact-duration';
 import { normalizeTicketStatus } from '@/lib/ticket-enums';
+import { ticketRoutePath } from '@/components/tickets/ticket-view';
 import { formatChartDateLabel, formatDateOnly } from '@/utils/date-utils';
 import type { PunishmentStatusKind } from '@/utils/punishment-status';
 import { AuditPeriodSelect } from './AuditPeriodSelect';
-import { formatCompactDuration } from '@/components/player/punishment-timeline';
-import { MINUTE_MS, PHASE_STATUS_KINDS, punishmentTypeBadgeVariant } from './audit-format';
+import { MINUTE_MS, PHASE_STATUS_KINDS, punishmentTypeBadgeVariant, staffPunishmentDuration } from './audit-format';
 import { CHART_AXIS_PROPS, CHART_GRID_PROPS, ChartEmpty, ChartTooltip, formatPieSliceLabel, withPaletteFill } from './chart-kit';
 import { RollbackPunishmentDialog, type RollbackTarget } from './RollbackPunishmentDialog';
 import { useModalBackground } from './use-modal-background';
@@ -75,7 +76,7 @@ function RecentPunishmentsTable({ punishments, onRollback }: {
             <td className="p-2">
               <Badge variant={punishmentTypeBadgeVariant(punishment.banLike)}>{punishment.type}</Badge>
             </td>
-            <td className="p-2">{punishment.durationMs === null ? t('audit.permanent') : formatCompactDuration(punishment.durationMs, t)}</td>
+            <td className="p-2">{staffPunishmentDuration(punishment, t)}</td>
             <td className="p-2">{punishment.issued ? formatDateOnly(punishment.issued) : '--'}</td>
             <td className="p-2">
               <div className="flex items-center gap-2">
@@ -127,7 +128,7 @@ function RecentTicketsTable({ tickets }: { tickets: readonly StaffDetailTicket[]
         <tr key={ticket.id} className="border-b">
           <td className="p-2 font-medium">
             <Button variant="link" className="h-auto p-0 text-left font-medium" asChild>
-              <a href={`/panel/tickets/${encodeURIComponent(ticket.id)}`} target="_blank" rel="noopener noreferrer">
+              <a href={ticketRoutePath(ticket.id)} target="_blank" rel="noopener noreferrer">
                 #{ticket.id}
               </a>
             </Button>
@@ -193,12 +194,12 @@ export function StaffDetailModal({ staff, onClose, initialPeriod }: StaffDetailM
 
           <ReportQueryGate queries={[staffDetailsQuery]}>
             {staffDetails !== undefined && (
-              <KpiStrip>
-                <Kpi label={t('audit.statPunishmentsIssued')} value={staffDetails.summary.totalPunishments} />
-                <Kpi label={t('audit.colTicketResponses')} value={staffDetails.summary.totalTickets} />
-                <Kpi label={t('audit.statEvidenceUploaded')} value={staffDetails.summary.evidenceUploads} />
-                <Kpi label={t('audit.statAvgResponseTime')} value={t('audit.minutesValue', { value: staffDetails.summary.avgResponseMinutes })} />
-              </KpiStrip>
+              <FigureList>
+                <Figure label={t('audit.statPunishmentsIssued')} value={staffDetails.summary.totalPunishments} />
+                <Figure label={t('audit.colTicketResponses')} value={staffDetails.summary.totalTickets} />
+                <Figure label={t('audit.statEvidenceUploaded')} value={staffDetails.summary.evidenceUploads} />
+                <Figure label={t('audit.statAvgResponseTime')} value={t('audit.minutesValue', { value: staffDetails.summary.avgResponseMinutes })} />
+              </FigureList>
             )}
 
             <ReportColumns>

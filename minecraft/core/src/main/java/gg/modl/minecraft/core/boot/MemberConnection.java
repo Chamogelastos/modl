@@ -6,35 +6,43 @@ import gg.modl.minecraft.core.connection.BackendClientIdentity;
 import gg.modl.minecraft.core.connection.PanelLocations;
 import gg.modl.minecraft.core.connection.RemoteSettings;
 import gg.modl.minecraft.core.member.MemberSessionListener;
+import gg.modl.minecraft.core.selfupdate.SelfUpdate;
 import gg.modl.minecraft.core.util.PluginLogger;
 import org.jspecify.annotations.Nullable;
+
+import java.util.Optional;
+import java.util.function.Supplier;
 
 public final class MemberConnection {
     private final String configPath;
     private final PluginLogger logger;
     private final LifecycleFactory lifecycles;
     private final MemberLifecycle.StatusTimer statusTimer;
+    private final SelfUpdate selfUpdate;
     private RemoteSettings settings;
-    private @Nullable MemberLifecycle lifecycle;
+    private volatile @Nullable MemberLifecycle lifecycle;
     private Runnable stopMissingKeyNotice = MemberConnection::nothingScheduled;
     private boolean started;
     private boolean stopped;
 
     MemberConnection(RemoteSettings settings, String configPath, PluginLogger logger, LifecycleFactory lifecycles,
-                     MemberLifecycle.StatusTimer statusTimer) {
+                     MemberLifecycle.StatusTimer statusTimer, SelfUpdate selfUpdate) {
         this.settings = settings;
         this.configPath = configPath;
         this.logger = logger;
         this.lifecycles = lifecycles;
         this.statusTimer = statusTimer;
+        this.selfUpdate = selfUpdate;
     }
 
-    public static MemberConnection create(RemoteSettings settings, String configPath, StartupRequest request,
-                                          BackendClientIdentity identity, boolean debugHttp, PluginLogger logger,
-                                          MemberSessionListener listener) {
+    public static MemberConnection create(RemoteSettings settings, String configPath,
+                                          Supplier<Optional<String>> apiKeyOnDisk, StartupRequest request,
+                                          BackendClientIdentity identity, SelfUpdate selfUpdate, boolean debugHttp,
+                                          PluginLogger logger, MemberSessionListener listener) {
         return new MemberConnection(settings, configPath, logger,
-                remote -> MemberLifecycle.create(remote, configPath, request, identity, debugHttp, logger, listener),
-                MemberLifecycle.StatusTimer.DAEMON);
+                remote -> MemberLifecycle.create(remote, configPath, apiKeyOnDisk, request, identity, selfUpdate, debugHttp,
+                        logger, listener),
+                MemberLifecycle.StatusTimer.daemon(logger), selfUpdate);
     }
 
     static String missingKeyNotice(String configPath) {
@@ -68,17 +76,15 @@ public final class MemberConnection {
         if (current != null) current.restart(reason);
     }
 
-    public ModlHttpClient httpClient() {
-        MemberLifecycle current;
-        synchronized (this) {
-            current = lifecycle;
-        }
-        if (current == null) throw new IllegalStateException("this server has no server key yet");
-        return current.httpClient();
+    public synchronized void refreshStartup() {
+        MemberLifecycle current = lifecycle;
+        if (current != null) current.refreshStartup();
     }
 
-    public synchronized boolean waitsForKey() {
-        return started && !stopped && lifecycle == null;
+    public ModlHttpClient httpClient() {
+        MemberLifecycle current = lifecycle;
+        if (current == null) throw new IllegalStateException("this server has no server key yet");
+        return current.httpClient();
     }
 
     public synchronized void shutdown() {
@@ -89,6 +95,7 @@ public final class MemberConnection {
 
     private void connectOrWait() {
         if (!settings.hasApiKey()) {
+            selfUpdate.unreachable();
             String notice = missingKeyNotice(configPath);
             logger.warning(notice);
             stopMissingKeyNotice = statusTimer.every(MemberLifecycle.STATUS_INTERVAL_MILLIS, () -> logger.warning(notice));

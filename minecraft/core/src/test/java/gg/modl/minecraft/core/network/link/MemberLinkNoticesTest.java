@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.network.link;
 
+import gg.modl.minecraft.core.support.ManualScheduledExecutor;
 import gg.modl.minecraft.core.support.RecordingPluginLogger;
 import org.junit.jupiter.api.Test;
 
@@ -184,6 +185,21 @@ class MemberLinkNoticesTest {
 
         assertTrue(logger.warnings().isEmpty());
         assertEquals(Collections.singletonList(MemberLinkNotices.connectedNotice(URL, "lobby")), logger.infos());
+        assertEquals(0, scheduler.queued());
+    }
+
+    @Test
+    void aStopWithBothNoticesPendingPrintsNeither() {
+        notices.connected();
+        notices.start();
+        notices.disconnected();
+        scheduler.runDue();
+        assertEquals(2, scheduler.queued());
+
+        notices.stop();
+        scheduler.advance(MemberLinkNotices.FIRST_CONNECT_NOTICE_DELAY_MILLIS * 2);
+
+        assertTrue(logger.warnings().isEmpty());
         assertEquals(0, scheduler.queued());
     }
 

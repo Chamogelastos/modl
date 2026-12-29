@@ -1,11 +1,18 @@
+import gg.modl.build.ModuleHost
+
 plugins {
     id("modl.java")
+}
+
+modlJava {
+    host = ModuleHost.SPIGOT
 }
 
 group = "gg.modl.minecraft.replay"
 
 dependencies {
     api(project(":libs:replay-format"))
+    api(project(":libs:evidence-budget"))
     compileOnly(project(":proto")) { isTransitive = false }
     compileOnly(libs.protobuf.java)
     compileOnly(libs.gson)

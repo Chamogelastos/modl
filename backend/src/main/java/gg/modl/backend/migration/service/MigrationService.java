@@ -2,13 +2,15 @@ package gg.modl.backend.migration.service;
 
 import gg.modl.backend.database.EntityIds;
 import gg.modl.backend.database.UnitOfWork;
-import gg.modl.backend.databasemove.DatabaseMoves;
 import gg.modl.backend.infrastructure.exception.ConflictException;
 import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.instance.setup.SetupPhase;
 import gg.modl.backend.log.service.AuditActor;
 import gg.modl.backend.log.service.LogService;
+import gg.modl.backend.maintenance.MaintenanceConflicts;
+import gg.modl.backend.maintenance.MaintenanceKind;
+import gg.modl.backend.maintenance.MaintenanceOperations;
 import gg.modl.backend.migration.config.MigrationConfiguration;
 import gg.modl.backend.migration.data.ExportCounts;
 import gg.modl.backend.migration.data.ImportEnd;
@@ -22,7 +24,6 @@ import gg.modl.backend.migration.data.ScopedPunishments;
 import gg.modl.backend.migration.repository.ImportJobRepository;
 import gg.modl.backend.player.config.IpHistoryPolicy;
 import gg.modl.backend.server.data.Server;
-import gg.modl.backend.storage.StorageMoves;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
@@ -35,11 +36,9 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class MigrationService {
-    public static final String IMPORT_ACTIVE = "IMPORT_ACTIVE";
+    public static final String IMPORT_ACTIVE = MaintenanceConflicts.IMPORT_ACTIVE;
     public static final String SETUP_REQUIRED = "SETUP_REQUIRED";
     public static final String IP_HISTORY_RELEASE_RUNNING = "IP_HISTORY_RELEASE_RUNNING";
-    public static final String STORAGE_MOVING = "IMPORT_STORAGE_MOVING";
-    public static final String DATABASE_MOVING = "IMPORT_DATABASE_MOVING";
 
     static final AuditActor AUDIT_SOURCE = AuditActor.named("Console");
     static final String TIMED_OUT_MESSAGE = "The import stopped reporting and timed out";
@@ -51,30 +50,16 @@ public class MigrationService {
     private final LogService logService;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
-    private final ImportExclusion importExclusion;
-    private final RunningImports runningImports;
-    private final StorageMoves storageMoves;
-    private final DatabaseMoves databaseMoves;
+    private final MaintenanceOperations maintenance;
 
     public MigrationStatus start(Server server, String type, ImportOrigin origin, ScopedPunishments scopedPunishments,
                                  IpHistoryRetention ipHistory) {
         ImportSource source = ImportSource.fromId(type)
             .orElseThrow(() -> new ValidationException("Unknown import type"));
-        return importExclusion.exclusively(() -> {
-            requireSettledStorage();
+        return maintenance.startDurable(MaintenanceKind.PLUGIN_IMPORT, () -> {
             requireNoPendingRelease();
             return unitOfWork.write(() -> startJob(server, source, origin, scopedPunishments, ipHistory));
         });
-    }
-
-    private void requireSettledStorage() {
-        if (databaseMoves.isMovingDatabase()) {
-            throw new ConflictException("modl is moving to another database. Try again when the move finishes.", DATABASE_MOVING);
-        }
-        if (storageMoves.isMovingFiles()) {
-            throw new ConflictException("Uploaded files are being moved to another storage. Try again when the move finishes.",
-                STORAGE_MOVING);
-        }
     }
 
     private void requireNoPendingRelease() {
@@ -91,7 +76,7 @@ public class MigrationService {
         if (SetupPhase.of(server) != SetupPhase.READY) {
             throw new ConflictException("Finish the modl setup before importing", SETUP_REQUIRED);
         }
-        if (importJobRepository.findActive().isPresent() || runningImports.anyBesides(ImportKind.PLUGIN)) {
+        if (importJobRepository.findActive().isPresent()) {
             throw new ConflictException("An import is already running", IMPORT_ACTIVE);
         }
         MigrationStatus job = MigrationStatus.builder()
@@ -107,7 +92,7 @@ public class MigrationService {
             .build();
         importJobRepository.insert(job);
         logService.recordStaffAction(server, AUDIT_SOURCE, source.displayName() + " import started from the console of "
-            + origin.serverName() + " (" + addressText(origin.address()) + "), IP-wide and server-scoped punishments: "
+            + origin.serverName() + ", IP-wide and server-scoped punishments: "
             + wordOf(scopedPunishments) + ", IP history: " + wordOf(ipHistory));
         return job;
     }
@@ -139,18 +124,16 @@ public class MigrationService {
         return requireJob(jobId);
     }
 
-    public MigrationStatus end(Server server, String jobId, ImportEnding ending, @Nullable String detail,
-                               @Nullable String address) {
+    public MigrationStatus end(Server server, String jobId, ImportEnding ending, @Nullable String detail) {
         if (!ending.mayBeReportedByPlugin()) {
             throw new ValidationException("The plugin cannot report this reason");
         }
         requireJob(jobId);
-        Set<ImportState> endable = ending.endsAcceptedImport() ? ImportState.ACTIVE : ImportState.BEFORE_ACCEPTANCE;
+        Set<ImportState> endable = ending == ImportEnding.CANCELLED ? ImportState.ACTIVE : ImportState.BEFORE_ACCEPTANCE;
         unitOfWork.write(() -> {
             boolean ended = importJobRepository.end(jobId, endable, new ImportEnd(ending, detail, clock.instant()));
             if (ended && ending == ImportEnding.CANCELLED) {
-                logService.recordStaffAction(server, AUDIT_SOURCE, sourceNameOf(jobId)
-                    + " import cancelled from the console at " + addressText(address));
+                logService.recordStaffAction(server, AUDIT_SOURCE, sourceNameOf(jobId) + " import cancelled from the console");
             }
         });
         return requireJob(jobId);
@@ -178,10 +161,6 @@ public class MigrationService {
         for (ImportState state : ImportState.ACTIVE) {
             importJobRepository.failStale(state, state.staleBefore(now), timedOut);
         }
-    }
-
-    private static String addressText(@Nullable String address) {
-        return address != null ? address : "unknown address";
     }
 
     private static String wordOf(Enum<?> choice) {

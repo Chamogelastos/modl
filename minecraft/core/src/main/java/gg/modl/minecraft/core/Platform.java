@@ -1,6 +1,7 @@
 package gg.modl.minecraft.core;
 
 import gg.modl.minecraft.core.network.ProxyBackend;
+import gg.modl.minecraft.core.text.ChatText;
 import gg.modl.minecraft.core.util.PluginLogger;
 
 import java.io.File;
@@ -10,7 +11,7 @@ import java.util.UUID;
 
 public interface Platform extends PlatformMessaging, PlatformPlayers, PlatformCommands, Scheduler {
     PluginLogger getLogger();
-    void log(String msg);
+    void log(ChatText message);
     String getServerVersion();
     String getPlatformType();
     String getServerName();
@@ -23,5 +24,4 @@ public interface Platform extends PlatformMessaging, PlatformPlayers, PlatformCo
     default boolean connectToServer(UUID player, String serverName) { return false; }
     default List<ProxyBackend> proxyBackends() { return Collections.emptyList(); }
     default boolean hostsNetworkMembers() { return false; }
-    default boolean hostsServerFeatures() { return false; }
 }

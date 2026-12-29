@@ -3,15 +3,13 @@ package gg.modl.minecraft.core.impl.http.proto;
 import gg.modl.minecraft.api.http.request.SyncRequest;
 import gg.modl.minecraft.api.http.response.SyncResponse;
 import gg.modl.proto.modl.v1.SyncActiveStaffMember;
-import gg.modl.proto.modl.v1.SyncChatLogEntry;
-import gg.modl.proto.modl.v1.SyncCommandLogEntry;
 import gg.modl.proto.modl.v1.SyncData;
+import gg.modl.proto.modl.v1.SyncInForce;
 import gg.modl.proto.modl.v1.SyncModifiedPunishment;
 import gg.modl.proto.modl.v1.SyncOnlinePlayer;
 import gg.modl.proto.modl.v1.SyncPendingPunishment;
-import gg.modl.proto.modl.v1.SyncPendingStatWipe;
-import gg.modl.proto.modl.v1.SyncPlayerNotification;
 import gg.modl.proto.modl.v1.SyncPunishmentModification;
+import gg.modl.proto.modl.v1.SyncPunishmentOutcome;
 import gg.modl.proto.modl.v1.SyncPunishmentWithModifications;
 import gg.modl.proto.modl.v1.SyncStaff2faVerification;
 import gg.modl.proto.modl.v1.SyncStaffNotification;
@@ -35,34 +33,13 @@ public final class SyncProtoMapper {
             request.getOnlinePlayers().forEach(player -> builder.addOnlinePlayers(toProto(player)));
         }
 
-        if (request.getChatLogs() != null) {
-            request.getChatLogs().forEach(log -> builder.addChatLogs(SyncChatLogEntry.newBuilder()
-                .setUuid(ProtoConversions.nullToEmpty(log.getUuid()))
-                .setUsername(ProtoConversions.nullToEmpty(log.getUsername()))
-                .setMessage(ProtoConversions.nullToEmpty(log.getMessage()))
-                .setServer(ProtoConversions.nullToEmpty(log.getServer()))
-                .setTimestamp(log.getTimestamp())
-                .build()));
-        }
-
-        if (request.getCommandLogs() != null) {
-            request.getCommandLogs().forEach(log -> builder.addCommandLogs(SyncCommandLogEntry.newBuilder()
-                .setUuid(ProtoConversions.nullToEmpty(log.getUuid()))
-                .setUsername(ProtoConversions.nullToEmpty(log.getUsername()))
-                .setCommand(ProtoConversions.nullToEmpty(log.getCommand()))
-                .setServer(ProtoConversions.nullToEmpty(log.getServer()))
-                .setTimestamp(log.getTimestamp())
-                .build()));
-        }
-
         return builder.build();
     }
 
     private static SyncOnlinePlayer toProto(SyncRequest.OnlinePlayer player) {
         SyncOnlinePlayer.Builder builder = SyncOnlinePlayer.newBuilder()
             .setUuid(player.getUuid())
-            .setUsername(player.getUsername())
-            .setSessionDurationMs(player.getSessionDurationMs());
+            .setUsername(player.getUsername());
         if (player.getIpAddress() != null) builder.setIpAddress(player.getIpAddress());
         return builder.build();
     }
@@ -75,14 +52,8 @@ public final class SyncProtoMapper {
         List<SyncResponse.PendingPunishment> pending = new ArrayList<>();
         proto.getPendingPunishmentsList().forEach(p -> pending.add(toPendingPunishment(p)));
 
-        List<SyncResponse.PendingPunishment> recentlyStarted = new ArrayList<>();
-        proto.getRecentlyStartedPunishmentsList().forEach(p -> recentlyStarted.add(toPendingPunishment(p)));
-
         List<SyncResponse.ModifiedPunishment> recentlyModified = new ArrayList<>();
         proto.getRecentlyModifiedPunishmentsList().forEach(p -> recentlyModified.add(toModifiedPunishment(p)));
-
-        List<SyncResponse.PlayerNotification> playerNotifications = new ArrayList<>();
-        proto.getPlayerNotificationsList().forEach(n -> playerNotifications.add(toPlayerNotification(n)));
 
         List<SyncResponse.ActiveStaffMember> activeStaff = new ArrayList<>();
         proto.getActiveStaffMembersList().forEach(s -> activeStaff.add(toActiveStaffMember(s)));
@@ -90,25 +61,31 @@ public final class SyncProtoMapper {
         List<SyncResponse.StaffNotification> staffNotifications = new ArrayList<>();
         proto.getStaffNotificationsList().forEach(n -> staffNotifications.add(toStaffNotification(n)));
 
-        List<SyncResponse.PendingStatWipe> statWipes = new ArrayList<>();
-        proto.getPendingStatWipesList().forEach(w -> statWipes.add(toPendingStatWipe(w)));
-
         List<SyncResponse.Staff2faVerification> verifications = new ArrayList<>();
         proto.getStaff2FaVerificationsList().forEach(v -> verifications.add(toStaff2faVerification(v)));
 
         return SyncResponse.SyncData.builder()
             .pendingPunishments(pending)
-            .recentlyStartedPunishments(recentlyStarted)
             .recentlyModifiedPunishments(recentlyModified)
-            .playerNotifications(playerNotifications)
+            .playerNotifications(PlayerNotificationProtoMapper.toPlayerNotifications(proto.getPlayerNotificationsList()))
             .activeStaffMembers(activeStaff)
             .staffNotifications(staffNotifications)
-            .pendingStatWipes(statWipes)
             .staff2faVerifications(verifications)
             .staffPermissionsUpdatedAt(proto.hasStaffPermissionsUpdatedAt() ? proto.getStaffPermissionsUpdatedAt() : null)
             .punishmentTypesUpdatedAt(proto.hasPunishmentTypesUpdatedAt() ? proto.getPunishmentTypesUpdatedAt() : null)
             .panelUrl(proto.hasPanelUrl() ? proto.getPanelUrl() : null)
+            .inForce(toInForce(proto.getInForceList()))
             .build();
+    }
+
+    private static List<SyncResponse.InForce> toInForce(List<SyncInForce> protos) {
+        List<SyncResponse.InForce> inForce = new ArrayList<>(protos.size());
+        for (SyncInForce proto : protos) {
+            inForce.add(new SyncResponse.InForce(proto.getMinecraftUuid(), proto.getUsername(),
+                proto.hasBan() ? PlayerProtoMapper.toSimplePunishment(proto.getBan()) : null,
+                PlayerProtoMapper.toSimplePunishments(proto.getMutesList())));
+        }
+        return inForce;
     }
 
     private static SyncResponse.PendingPunishment toPendingPunishment(SyncPendingPunishment proto) {
@@ -129,7 +106,12 @@ public final class SyncProtoMapper {
         SyncPunishmentWithModifications proto) {
         List<SyncResponse.PunishmentModification> modifications = new ArrayList<>();
         proto.getModificationsList().forEach(m -> modifications.add(toPunishmentModification(m)));
-        return new SyncResponse.PunishmentWithModifications(proto.getId(), modifications);
+        return new SyncResponse.PunishmentWithModifications(proto.getId(), modifications,
+            proto.hasOutcome() ? toPunishmentOutcome(proto.getOutcome()) : null);
+    }
+
+    private static SyncResponse.PunishmentOutcome toPunishmentOutcome(SyncPunishmentOutcome proto) {
+        return new SyncResponse.PunishmentOutcome(proto.getEnded(), proto.hasExpiration() ? proto.getExpiration() : null);
     }
 
     private static SyncResponse.PunishmentModification toPunishmentModification(SyncPunishmentModification proto) {
@@ -137,16 +119,6 @@ public final class SyncProtoMapper {
             proto.getType(),
             proto.hasTimestamp() ? proto.getTimestamp() : null,
             proto.hasEffectiveDuration() ? proto.getEffectiveDuration() : null);
-    }
-
-    private static SyncResponse.PlayerNotification toPlayerNotification(SyncPlayerNotification proto) {
-        return new SyncResponse.PlayerNotification(
-            proto.getId(),
-            proto.getMessage(),
-            proto.getType(),
-            proto.hasTargetPlayerUuid() ? proto.getTargetPlayerUuid() : null,
-            proto.hasData() ? ProtoConversions.structToMap(proto.getData()) : null,
-            proto.hasTimestamp() ? proto.getTimestamp() : null);
     }
 
     private static SyncResponse.ActiveStaffMember toActiveStaffMember(SyncActiveStaffMember proto) {
@@ -157,7 +129,8 @@ public final class SyncProtoMapper {
             proto.getStaffRole(),
             proto.getStaffId(),
             new ArrayList<>(proto.getPermissionsList()),
-            proto.hasTwoFactorSessionValid() ? proto.getTwoFactorSessionValid() : null);
+            proto.hasTwoFactorSessionValid() ? proto.getTwoFactorSessionValid() : null,
+            proto.hasSuperAdmin() ? proto.getSuperAdmin() : null);
     }
 
     private static SyncResponse.StaffNotification toStaffNotification(SyncStaffNotification proto) {
@@ -167,13 +140,6 @@ public final class SyncProtoMapper {
             proto.getMessage(),
             proto.hasData() ? ProtoConversions.structToMap(proto.getData()) : null,
             proto.hasTimestamp() ? proto.getTimestamp() : null);
-    }
-
-    private static SyncResponse.PendingStatWipe toPendingStatWipe(SyncPendingStatWipe proto) {
-        return new SyncResponse.PendingStatWipe(
-            proto.getMinecraftUuid(),
-            proto.getUsername(),
-            proto.getPunishmentId());
     }
 
     private static SyncResponse.Staff2faVerification toStaff2faVerification(SyncStaff2faVerification proto) {

@@ -18,11 +18,9 @@ import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.Nested
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
-import org.gradle.api.tasks.PathSensitive
-import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.newInstance
 import org.yaml.snakeyaml.Yaml
@@ -32,15 +30,11 @@ import javax.inject.Inject
 
 @CacheableTask
 abstract class VerifyPlatformLinkage @Inject constructor(private val objects: ObjectFactory) : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    @get:Classpath
     abstract val pluginJar: RegularFileProperty
 
     @get:Classpath
     abstract val runtimeLoadedLibraries: ConfigurableFileCollection
-
-    @get:Input
-    abstract val pluginPackages: SetProperty<String>
 
     @get:Input
     abstract val runtimeLoadedPackages: SetProperty<String>
@@ -62,10 +56,11 @@ abstract class VerifyPlatformLinkage @Inject constructor(private val objects: Ob
     @TaskAction
     fun verify() {
         val jar = pluginJar.get().asFile
-        val plugin = ClassIndex.read(listOf(jar) + runtimeLoadedLibraries.files.sortedBy(File::getName))
-        val packages = PackageSet(pluginPackages.get())
+        val packages = PackageSet(ModlPackages.SHIPPED)
         val runtimeLoaded = PackageSet(runtimeLoadedPackages.get())
-        val results = platforms.get().map { it.linkage(jar, plugin, packages, runtimeLoaded).verify() }
+        val results = ClassIndex.open(listOf(jar) + runtimeLoadedLibraries.files.sortedBy(File::getName)).use { plugin ->
+            platforms.get().map { it.verify(jar, plugin, packages, runtimeLoaded) }
+        }
         val problems = results.flatMap(LinkageResult::problems)
         if (problems.isNotEmpty()) {
             throw GradleException(
@@ -84,6 +79,13 @@ abstract class VerifyPlatformLinkage @Inject constructor(private val objects: Ob
         abstract val javaVersion: Property<Int>
 
         @get:Input
+        abstract val entrypointKey: Property<String>
+
+        @get:Input
+        @get:Optional
+        abstract val entryPoint: Property<String>
+
+        @get:Input
         abstract val runtimeGates: SetProperty<String>
 
         @get:Input
@@ -96,22 +98,36 @@ abstract class VerifyPlatformLinkage @Inject constructor(private val objects: Ob
         abstract val serverLibraries: ConfigurableFileCollection
 
         init {
+            entrypointKey.convention(SERVER_ENTRYPOINT_KEY)
             runtimeGates.convention(emptySet())
             serverLibraryPackages.convention(emptySet())
             unavailableServerPackages.convention(emptySet())
         }
 
-        internal fun linkage(jar: File, plugin: ClassIndex, pluginPackages: PackageSet, runtimeLoaded: PackageSet): PlatformLinkage {
+        internal fun verify(jar: File, plugin: ClassIndex, pluginPackages: PackageSet, runtimeLoaded: PackageSet): LinkageResult {
             val libraryFiles = serverLibraries.files.sortedBy { it.name }
+            return ClassIndex.open(libraryFiles).use { libraries ->
+                linkage(jar, plugin, libraries, libraryFiles, pluginPackages, runtimeLoaded).verify()
+            }
+        }
+
+        private fun linkage(
+            jar: File,
+            plugin: ClassIndex,
+            libraries: ClassIndex,
+            libraryFiles: List<File>,
+            pluginPackages: PackageSet,
+            runtimeLoaded: PackageSet,
+        ): PlatformLinkage {
             val unavailablePackages = unavailableServerPackages.get().sorted()
             return PlatformLinkage(
                 label = descriptor.get(),
                 plugin = plugin,
-                entryPoint = internalName(mainClassOf(jar)),
+                entryPoint = ClassPaths.internalName(entryPoint.orNull ?: mainClassOf(jar)),
                 javaVersion = javaVersion.get(),
-                runtimeGates = runtimeGates.get().map(::internalName).toSet(),
+                runtimeGates = runtimeGates.get().map(ClassPaths::internalName).toSet(),
                 serverLibraries = ServerLibraries(
-                    ClassIndex.read(libraryFiles).without(PackageSet(unavailablePackages)),
+                    libraries.without(PackageSet(unavailablePackages)),
                     PackageSet(serverLibraryPackages.get()),
                     describe(libraryFiles, unavailablePackages),
                 ),
@@ -127,11 +143,14 @@ abstract class VerifyPlatformLinkage @Inject constructor(private val objects: Ob
                 zip.getInputStream(entry).bufferedReader().readText()
             }
             val root = if (descriptorName.endsWith(JSON_SUFFIX)) JsonSlurper().parseText(content) else Yaml().load<Any?>(content)
-            return (root as? Map<*, *>)?.get(MAIN_CLASS_KEY) as? String
+            val descriptorRoot = root as? Map<*, *>
+            return descriptorRoot?.get(MAIN_CLASS_KEY) as? String
+                ?: serverEntrypointOf(descriptorRoot)
                 ?: throw GradleException("$descriptorName in ${jar.name} does not name a $MAIN_CLASS_KEY class")
         }
 
-        private fun internalName(binaryName: String): String = binaryName.replace('.', '/')
+        private fun serverEntrypointOf(root: Map<*, *>?): String? =
+            ((root?.get(ENTRYPOINTS_KEY) as? Map<*, *>)?.get(entrypointKey.get()) as? List<*>)?.singleOrNull() as? String
 
         private fun describe(libraryFiles: List<File>, unavailablePackages: List<String>): String {
             val libraries = libraryFiles.joinToString(", ") { it.name }.ifEmpty { NO_SERVER_LIBRARIES }
@@ -141,6 +160,8 @@ abstract class VerifyPlatformLinkage @Inject constructor(private val objects: Ob
 
         private companion object {
             const val MAIN_CLASS_KEY = "main"
+            const val ENTRYPOINTS_KEY = "entrypoints"
+            const val SERVER_ENTRYPOINT_KEY = "server"
             const val JSON_SUFFIX = ".json"
             const val NO_SERVER_LIBRARIES = "none declared"
         }

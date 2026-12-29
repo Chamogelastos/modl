@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.server.data.Server;
+import gg.modl.backend.storage.MediaCategory;
 import gg.modl.backend.storage.ObjectStorage;
 import gg.modl.backend.storage.StorageLimitExceededException;
 import gg.modl.backend.storage.StorageLimitPolicy;
@@ -80,7 +81,7 @@ class UploadOrchestrationServiceTest {
         allowMetadata("evidence");
         stubPresign();
 
-        PresignUploadResponse upload = uploadOrchestrationService.presign(server, request());
+        PresignUploadResponse upload = uploadOrchestrationService.presign(request());
 
         assertEquals("/v1/storage/objects/x?sig=1", upload.presignedUrl());
         assertEquals("PUT", upload.method());
@@ -91,11 +92,11 @@ class UploadOrchestrationServiceTest {
 
     @Test
     void presignRejectsWhenMetadataValidationFails() {
-        when(validationService.rejectionOf("file.png", "image/png", 42L, "evidence"))
+        when(validationService.rejectionOf("file.png", "image/png", 42L, "evidence", false))
             .thenReturn(Optional.of("File type not allowed"));
 
         ValidationException refused = assertThrows(ValidationException.class,
-            () -> uploadOrchestrationService.presign(server, request()));
+            () -> uploadOrchestrationService.presign(request()));
 
         assertEquals(UploadOrchestrationService.UPLOAD_INVALID_CODE, refused.getMachineCode());
         verify(objectStorage, never()).presignUpload(anyString(), anyString(), anyLong());
@@ -107,7 +108,7 @@ class UploadOrchestrationServiceTest {
         doThrow(new StorageLimitExceededException("full")).when(storageLimitPolicy).reserve(anyString(), eq(42L), eq(EXPIRES_AT));
 
         StorageLimitExceededException refused = assertThrows(StorageLimitExceededException.class,
-            () -> uploadOrchestrationService.presign(server, request()));
+            () -> uploadOrchestrationService.presign(request()));
 
         assertEquals("full", refused.getMessage());
         assertEquals(StorageLimitExceededException.CODE, refused.getMachineCode());
@@ -119,7 +120,7 @@ class UploadOrchestrationServiceTest {
         allowMetadata("evidence");
         when(objectStorage.presignUpload(anyString(), anyString(), anyLong())).thenThrow(new IllegalStateException("signer down"));
 
-        assertThrows(IllegalStateException.class, () -> uploadOrchestrationService.presign(server, request()));
+        assertThrows(IllegalStateException.class, () -> uploadOrchestrationService.presign(request()));
 
         ArgumentCaptor<String> reserved = ArgumentCaptor.forClass(String.class);
         verify(storageLimitPolicy).reserve(reserved.capture(), eq(42L), eq(EXPIRES_AT));
@@ -128,12 +129,12 @@ class UploadOrchestrationServiceTest {
 
     @Test
     void everyPublicPresignUsesThePublicBudgetOfItsRecordAndClient() {
-        allowMetadata("ticket");
+        when(validationService.rejectionOf("file.png", "image/png", 42L, "ticket", true)).thenReturn(Optional.empty());
         doThrow(new TemporaryUploadLimitExceededException()).when(storageLimitPolicy)
             .reservePublic(anyString(), eq(42L), eq(EXPIRES_AT), any(PublicUpload.class));
 
         TemporaryUploadLimitExceededException refused = assertThrows(TemporaryUploadLimitExceededException.class,
-            () -> uploadOrchestrationService.presign(server,
+            () -> uploadOrchestrationService.presign(
                 new UploadOrchestrationService.UploadPresignRequest("ticket", "file.png", "image/png", 42L, "SUPPORT-1", "203.0.113.7")));
 
         assertEquals(TemporaryUploadLimitExceededException.CODE, refused.getMachineCode());
@@ -143,6 +144,21 @@ class UploadOrchestrationServiceTest {
         verify(storageLimitPolicy).reservePublic(anyString(), eq(42L), eq(EXPIRES_AT), upload.capture());
         assertEquals("203.0.113.7", upload.getValue().clientNetwork());
         assertEquals("modl_instance/tickets/SUPPORT-1/", upload.getValue().recordPrefix());
+    }
+
+    @Test
+    void anAnonymousFileOverTheBudgetOfItsNetworkIsInvalidAndReservesNothing() {
+        when(storageLimitPolicy.maxPublicUploadBytes(MediaCategory.TICKET)).thenReturn(64L * 1024 * 1024);
+        UploadOrchestrationService service = new UploadOrchestrationService(new MediaValidationService(storageLimitPolicy),
+            objectStorage, storageMetadataService, storageLimitPolicy);
+        UploadOrchestrationService.UploadPresignRequest request = new UploadOrchestrationService.UploadPresignRequest(
+            "ticket", "clip.png", "image/png", 65L * 1024 * 1024, "SUPPORT-1", "203.0.113.7");
+
+        ValidationException refused = assertThrows(ValidationException.class, () -> service.presign(request));
+
+        assertEquals(UploadOrchestrationService.UPLOAD_INVALID_CODE, refused.getMachineCode());
+        assertEquals("File exceeds maximum size of 64 MB", refused.getMessage());
+        verify(storageLimitPolicy, never()).reservePublic(anyString(), anyLong(), any(), any());
     }
 
     @Test
@@ -206,7 +222,7 @@ class UploadOrchestrationServiceTest {
     }
 
     private void allowMetadata(String uploadType) {
-        when(validationService.rejectionOf("file.png", "image/png", 42L, uploadType))
+        when(validationService.rejectionOf("file.png", "image/png", 42L, uploadType, false))
             .thenReturn(Optional.empty());
     }
 

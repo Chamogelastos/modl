@@ -1,50 +1,53 @@
 import { useCallback } from 'react';
 import { keepPreviousData, queryOptions, useQuery, useMutation } from '@tanstack/react-query';
-import { create, type JsonObject } from '@bufbuild/protobuf';
+import { create } from '@bufbuild/protobuf';
 import { queryClient } from '../../lib/queryClient';
 import { useDebouncedValue } from '../use-debounced-value';
-import i18n from '@/lib/i18n';
 import { protoFetch, protoSend, protoFetchOrNull } from '@/lib/proto-fetch';
 import { SimpleResponseSchema } from '@proto/modl/v1/common_pb.ts';
+import {
+  ModifyPunishmentTicketsRequestSchema,
+  PunishmentResponseSchema,
+  PunishmentPreviewResponseSchema,
+} from '@proto/modl/v1/punishment_pb.ts';
 import {
   PanelCreatePunishmentRequestSchema,
   PanelAddModificationRequestSchema,
   PanelAddPunishmentNoteRequestSchema,
   PanelAddEvidenceRequestSchema,
-  ModifyPunishmentTicketsRequestSchema,
-  PunishmentResponseSchema,
-  PunishmentPreviewResponseSchema,
+  ConfirmAutomatedPunishmentRequestSchema,
   PunishmentSearchResultsResponseSchema,
-  type PanelCreatePunishmentRequest,
-} from '@proto/modl/v1/punishment_pb.ts';
+} from '@proto/modl/v1/punishment_panel_pb.ts';
 import { mapPunishment } from '@/lib/punishment-mapping';
-import { definedJsonFields } from '@/lib/proto-ui';
 import { isCustomPunishmentOrdinal } from '@/lib/manual-punishments';
-import type { OffenseLevel } from '@/lib/punishment-preview';
+import type { OffenseLevel } from '@/lib/punishment-durations';
+import type { PunishmentApplicationRequest } from '@/lib/punishment-request';
 import {
-  durationToMilliseconds,
-  type PunishmentApplicationData,
-  type PunishmentApplicationRequest,
-  type PunishmentFormDuration,
-} from '@/lib/punishment-request';
+  createPunishmentRequest,
+  modificationRequest,
+  type PunishmentModificationInput,
+  type ReportReplyInput,
+} from '@/lib/punishment-wire';
+import {
+  invalidateTargets,
+  punishmentInvalidationTargets,
+  TICKET_TARGETS,
+} from '@/lib/realtime-invalidation-targets';
 import {
   PanelLinkedBansResponseSchema,
-} from '@proto/modl/v1/player_pb.ts';
+} from '@proto/modl/v1/player_panel_pb.ts';
 import {
   PanelPunishmentTypesResponseSchema,
 } from '@proto/modl/v1/settings_pb.ts';
 import type { QueryGate } from './query-gate';
-import { PUNISHMENT_SUMMARY_QUERY_ROOTS } from './audit-query-keys';
 import {
   PANEL_PUNISHMENTS_PATH,
+  PUNISHMENT_TYPES_PATH,
   activePunishmentSearchQueryKey,
   linkedBansQueryKey,
   punishmentQueryKey,
 } from './punishment-query-keys';
-import { PANEL_TICKETS_QUERY_ROOT } from './ticket-query-keys';
-import { PANEL_PLAYERS_PATH, playerQueryKey, punishmentPreviewQueryKey } from './player-query-keys';
-import { invalidateQueryKeys } from './invalidating-mutation';
-import { toAddReplyRequest, type TicketReplyInput } from './tickets';
+import { PANEL_PLAYERS_PATH, punishmentPreviewQueryKey } from './player-query-keys';
 
 const ACTIVE_PUNISHMENT_SEARCH_MIN_LENGTH = 2;
 const ACTIVE_PUNISHMENT_SEARCH_DEBOUNCE_MS = 300;
@@ -65,16 +68,6 @@ export type ActivePunishmentSearch =
 const INACTIVE_ACTIVE_PUNISHMENT_SEARCH: ActivePunishmentSearch = { state: 'inactive' };
 const PENDING_ACTIVE_PUNISHMENT_SEARCH: ActivePunishmentSearch = { state: 'pending' };
 
-function invalidatePunishmentSummaries(): void {
-  void invalidateQueryKeys(queryClient, PUNISHMENT_SUMMARY_QUERY_ROOTS);
-}
-
-function invalidatePunishmentQueries(playerUuid: string, punishmentId: string): void {
-  void queryClient.invalidateQueries({ queryKey: playerQueryKey(playerUuid) });
-  void queryClient.invalidateQueries({ queryKey: punishmentQueryKey(punishmentId) });
-  invalidatePunishmentSummaries();
-}
-
 export function usePunishmentPreview(uuid: string | undefined, typeOrdinal: number | undefined, offenseLevel?: OffenseLevel) {
   return useQuery({
     queryKey: punishmentPreviewQueryKey(uuid, typeOrdinal, offenseLevel ?? null),
@@ -92,45 +85,21 @@ export function usePunishmentPreview(uuid: string | undefined, typeOrdinal: numb
   });
 }
 
-function punishmentDataJson(data: PunishmentApplicationData): JsonObject {
-  return definedJsonFields({
-    silent: data.silent,
-    altBlocking: data.altBlocking,
-    wipeAfterExpiry: data.wipeAfterExpiry,
-    linkedBanId: data.linkedBanId,
-  });
+interface PunishmentTarget {
+  readonly uuid: string;
+  readonly punishmentId: string;
 }
 
-export interface ReportReplyInput {
-  readonly ticketId: string;
-  readonly reply: TicketReplyInput;
+function punishmentPath({ uuid, punishmentId }: PunishmentTarget): string {
+  return `${PANEL_PLAYERS_PATH}/${encodeURIComponent(uuid)}/punishments/${encodeURIComponent(punishmentId)}`;
 }
 
-function createPunishmentRequest(
-  request: PunishmentApplicationRequest,
-  reportReply: ReportReplyInput | undefined,
-): PanelCreatePunishmentRequest {
-  return create(PanelCreatePunishmentRequestSchema, {
-    typeOrdinal: request.typeOrdinal,
-    reason: request.reason,
-    duration: request.duration === undefined ? undefined : BigInt(request.duration),
-    severity: request.severity,
-    status: request.status,
-    notes: request.notes.map((note) => ({ text: note.text })),
-    evidence: request.evidence.map((item) => ({
-      text: item.text,
-      type: item.type,
-      fileUrl: item.fileUrl,
-      fileName: item.fileName,
-      fileType: item.fileType,
-      fileSize: item.fileSize === undefined ? undefined : BigInt(item.fileSize),
-    })),
-    attachedTicketIds: [...request.attachedTicketIds],
-    data: punishmentDataJson(request.data),
-    reportReply: reportReply === undefined
-      ? undefined
-      : { ticketId: reportReply.ticketId, reply: toAddReplyRequest(reportReply.reply) },
-  });
+function refreshPunishment({ uuid, punishmentId }: PunishmentTarget): void {
+  void invalidateTargets(queryClient, punishmentInvalidationTargets(punishmentId, uuid));
+}
+
+function refreshTickets(): void {
+  void invalidateTargets(queryClient, TICKET_TARGETS);
 }
 
 export function useApplyPunishment() {
@@ -149,74 +118,43 @@ export function useApplyPunishment() {
       );
     },
     onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: playerQueryKey(variables.uuid) });
-      void queryClient.invalidateQueries({ queryKey: PANEL_TICKETS_QUERY_ROOT });
-      invalidatePunishmentSummaries();
+      void invalidateTargets(queryClient, punishmentInvalidationTargets(undefined, variables.uuid));
+      refreshTickets();
     }
   });
 }
 
-function finiteDurationMillis(duration: PunishmentFormDuration): bigint {
-  const millis = durationToMilliseconds(duration);
-  if (millis === null) {
-    throw new Error(i18n.t('punishment.invalidDurationDesc'));
-  }
-  return BigInt(Math.trunc(millis));
-}
-
 export function useModifyPunishment() {
   return useMutation({
-    mutationFn: async ({
-      uuid,
-      punishmentId,
-      modificationType,
-      reason,
-      newDuration,
-      appealTicketId,
-      appealReply
-    }: {
-      uuid: string,
-      punishmentId: string,
-      modificationType: string,
-      reason?: string | undefined,
-      newDuration?: { value: number; unit: string } | undefined,
-      appealTicketId?: string | undefined,
-      appealReply?: TicketReplyInput | undefined
-    }) => {
-      const request = create(PanelAddModificationRequestSchema, {
-        type: modificationType
-      });
-
-      if (reason !== undefined) {
-        request.reason = reason;
-      }
-
-      if (appealTicketId) {
-        request.appealTicketId = appealTicketId;
-      }
-
-      if (appealReply !== undefined) {
-        request.appealReply = toAddReplyRequest(appealReply);
-      }
-
-      if ((modificationType === 'MANUAL_DURATION_CHANGE' || modificationType === 'APPEAL_DURATION_CHANGE') && newDuration) {
-        request.effectiveDuration = finiteDurationMillis(newDuration);
-      }
-
-      return protoSend(
+    mutationFn: async ({ uuid, punishmentId, ...modification }: PunishmentTarget & PunishmentModificationInput) =>
+      protoSend(
         'POST',
-        `${PANEL_PLAYERS_PATH}/${encodeURIComponent(uuid)}/punishments/${encodeURIComponent(punishmentId)}/modifications`,
+        `${punishmentPath({ uuid, punishmentId })}/modifications`,
         PanelAddModificationRequestSchema,
-        request,
+        modificationRequest(modification),
         SimpleResponseSchema,
-      );
-    },
+      ),
     onSuccess: (_data, variables) => {
-      invalidatePunishmentQueries(variables.uuid, variables.punishmentId);
-      if (variables.appealTicketId !== undefined) {
-        void queryClient.invalidateQueries({ queryKey: PANEL_TICKETS_QUERY_ROOT });
-      }
+      refreshPunishment(variables);
+      if (variables.appealTicketId !== undefined) refreshTickets();
     }
+  });
+}
+
+export function useConfirmAutomatedPunishment() {
+  return useMutation({
+    mutationFn: async ({ uuid, punishmentId }: { uuid: string, punishmentId: string }) =>
+      protoSend(
+        'POST',
+        `${punishmentPath({ uuid, punishmentId })}/confirm`,
+        ConfirmAutomatedPunishmentRequestSchema,
+        create(ConfirmAutomatedPunishmentRequestSchema, {}),
+        SimpleResponseSchema,
+      ),
+    onSuccess: (_data, variables) => {
+      refreshPunishment(variables);
+      refreshTickets();
+    },
   });
 }
 
@@ -237,14 +175,14 @@ export function useAddPunishmentNote() {
 
       return protoSend(
         'POST',
-        `${PANEL_PLAYERS_PATH}/${encodeURIComponent(uuid)}/punishments/${encodeURIComponent(punishmentId)}/notes`,
+        `${punishmentPath({ uuid, punishmentId })}/notes`,
         PanelAddPunishmentNoteRequestSchema,
         request,
         SimpleResponseSchema,
       );
     },
     onSuccess: (_data, variables) => {
-      invalidatePunishmentQueries(variables.uuid, variables.punishmentId);
+      refreshPunishment(variables);
     }
   });
 }
@@ -280,14 +218,14 @@ export function useAddPunishmentEvidence() {
 
       return protoSend(
         'POST',
-        `${PANEL_PLAYERS_PATH}/${encodeURIComponent(uuid)}/punishments/${encodeURIComponent(punishmentId)}/evidence`,
+        `${punishmentPath({ uuid, punishmentId })}/evidence`,
         PanelAddEvidenceRequestSchema,
         request,
         SimpleResponseSchema,
       );
     },
     onSuccess: (_data, variables) => {
-      invalidatePunishmentQueries(variables.uuid, variables.punishmentId);
+      refreshPunishment(variables);
     }
   });
 }
@@ -316,15 +254,15 @@ export function useModifyPunishmentTickets() {
 
       return protoSend(
         'POST',
-        `${PANEL_PLAYERS_PATH}/${encodeURIComponent(uuid)}/punishments/${encodeURIComponent(punishmentId)}/tickets`,
+        `${punishmentPath({ uuid, punishmentId })}/tickets`,
         ModifyPunishmentTicketsRequestSchema,
         request,
         SimpleResponseSchema,
       );
     },
     onSuccess: (_data, variables) => {
-      invalidatePunishmentQueries(variables.uuid, variables.punishmentId);
-      void queryClient.invalidateQueries({ queryKey: PANEL_TICKETS_QUERY_ROOT });
+      refreshPunishment(variables);
+      refreshTickets();
     }
   });
 }
@@ -363,7 +301,7 @@ export function useActivePunishmentSearch(query: string): ActivePunishmentSearch
   return { state: 'settled', results: search.data };
 }
 
-export function usePunishmentById(punishmentId: string | null) {
+export function usePunishmentById(punishmentId: string | null, { enabled = true }: QueryGate = {}) {
   return useQuery({
     queryKey: punishmentQueryKey(punishmentId),
     queryFn: async () => {
@@ -374,7 +312,7 @@ export function usePunishmentById(punishmentId: string | null) {
       );
       return response ? mapPunishment(response) : null;
     },
-    enabled: !!punishmentId,
+    enabled: enabled && !!punishmentId,
     staleTime: 30000,
   });
 }
@@ -397,12 +335,9 @@ export function useLinkedBansForPunishment(punishmentId: string | null) {
 
 export function punishmentTypesQuery() {
   return queryOptions({
-    queryKey: ['/v1/panel/settings/punishment-types'],
+    queryKey: [PUNISHMENT_TYPES_PATH] as const,
     queryFn: async () => {
-      const response = await protoFetch(
-        PanelPunishmentTypesResponseSchema,
-        '/v1/panel/settings/punishment-types',
-      );
+      const response = await protoFetch(PanelPunishmentTypesResponseSchema, PUNISHMENT_TYPES_PATH);
       return response.punishmentTypes;
     },
     staleTime: 1000 * 60 * 5,

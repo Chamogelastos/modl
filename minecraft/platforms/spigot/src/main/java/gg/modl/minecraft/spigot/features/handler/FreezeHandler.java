@@ -15,6 +15,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -25,6 +26,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import gg.modl.minecraft.core.util.PluginLogger;
+import gg.modl.minecraft.spigot.SpigotChat;
 import gg.modl.minecraft.spigot.features.folia.AsyncTeleporter;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -43,16 +45,16 @@ public class FreezeHandler implements Listener {
     private volatile @Nullable FeatureTask anchorWatch;
 
     public FreezeHandler(JavaPlugin plugin, FeaturesLocaleManager localeManager, PluginLogger pluginLogger,
-                         FeatureScheduler scheduler) {
+                         FeatureScheduler scheduler, SpigotChat chat) {
         this.plugin = plugin;
         this.scheduler = scheduler;
-        this.ops = new SpigotFreezeOps(scheduler, new AsyncTeleporter(pluginLogger), pluginLogger, this::isFrozen);
+        this.ops = new SpigotFreezeOps(scheduler, new AsyncTeleporter(pluginLogger), pluginLogger, this::isFrozen, chat);
         this.freezeCore = new FreezeCore(localeManager, ops);
     }
 
     public void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        anchorWatch = scheduler.runTimerAsync(this::returnPlayersAwayFromTheirAnchor,
+        anchorWatch = scheduler.runTimerAsync(this::keepPlayersAtTheirAnchor,
                 ANCHOR_CHECK_MILLIS, ANCHOR_CHECK_MILLIS, TimeUnit.MILLISECONDS);
     }
 
@@ -63,9 +65,9 @@ public class FreezeHandler implements Listener {
         if (watch != null) scheduler.cancelTask(watch);
     }
 
-    private void returnPlayersAwayFromTheirAnchor() {
+    private void keepPlayersAtTheirAnchor() {
         for (UUID uuid : freezeCore.frozenPlayers()) {
-            ops.returnIfAway(uuid);
+            ops.keepAtAnchor(uuid);
         }
     }
 
@@ -92,7 +94,7 @@ public class FreezeHandler implements Listener {
 
         FreezeAnchor anchor = ops.anchor(uuid);
         if (anchor == null) {
-            ops.captureAnchor(uuid, event.getFrom());
+            if (!event.getPlayer().isDead()) ops.captureAnchor(uuid, event.getFrom());
             return;
         }
 
@@ -121,6 +123,11 @@ public class FreezeHandler implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPortal(PlayerPortalEvent event) {
         cancelIfFrozen(event, event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDeath(PlayerDeathEvent event) {
+        ops.forgetAnchor(event.getEntity().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

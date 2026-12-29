@@ -8,17 +8,14 @@ import gg.modl.backend.homepage.data.HomepageCard;
 import gg.modl.backend.homepage.data.HomepageCardAction;
 import gg.modl.backend.homepage.data.HomepageCardEdit;
 import gg.modl.backend.homepage.data.HomepageLayout;
+import gg.modl.backend.homepage.data.HomepageLayoutEdit;
 import gg.modl.backend.homepage.repository.JooqHomepageCardRepository;
 import gg.modl.backend.instance.InstanceTestKit;
+import gg.modl.backend.knowledgebase.KnowledgebaseHarness;
 import gg.modl.backend.knowledgebase.data.KnowledgebaseCategory;
-import gg.modl.backend.knowledgebase.repository.JooqKnowledgebaseArticleRepository;
-import gg.modl.backend.knowledgebase.repository.JooqKnowledgebaseCategoryRepository;
-import gg.modl.backend.knowledgebase.service.KnowledgebaseArticleService;
 import gg.modl.backend.knowledgebase.service.KnowledgebaseCategoryService;
 import gg.modl.backend.server.connection.OnlinePlayerCount;
 import gg.modl.backend.settings.service.VersionedSettings;
-import gg.modl.backend.storage.ObjectStorage;
-import gg.modl.backend.storage.service.StoredMediaLinks;
 import gg.modl.backend.support.CommittedAudits;
 import gg.modl.backend.support.sql.DialectTarget;
 import gg.modl.backend.support.sql.RetryInjection;
@@ -33,6 +30,8 @@ import org.junit.jupiter.api.io.TempDir;
 class KnowledgebaseCategoryDeletionContractTest {
     private static final String OWNER = "owner@example.com";
 
+    private static final HomepageLayoutEdit NO_TEXT = new HomepageLayoutEdit(null, "", "", false, List.of());
+
     @TempDir
     Path dataDirectory;
 
@@ -42,7 +41,7 @@ class KnowledgebaseCategoryDeletionContractTest {
             Services services = Services.on(kit);
             KnowledgebaseCategory deleted = services.category("Guides");
             KnowledgebaseCategory kept = services.category("Rules");
-            VersionedSettings<HomepageLayout> saved = services.homepage().change(kit.server(), OWNER, 0, HomepageLayout.DEFAULT, List.of(
+            VersionedSettings<HomepageLayout> saved = services.homepage().change(kit.server(), OWNER, 0, NO_TEXT, List.of(
                 category(null, "Guides", deleted.getId()),
                 link(null, "Appeal", "/appeal"),
                 category(null, "Rules", kept.getId()),
@@ -50,7 +49,7 @@ class KnowledgebaseCategoryDeletionContractTest {
 
             assertThat(services.categories().deleteCategory(kit.server(), deleted.getId())).isTrue();
 
-            List<HomepageCard> remaining = services.cards().getAllCards(kit.server());
+            List<HomepageCard> remaining = services.cardRows().findAllOrdered();
             assertThat(remaining).extracting(HomepageCard::getTitle, HomepageCard::getCategoryId)
                 .containsExactly(tuple("Appeal", null), tuple("Rules", kept.getId()));
             VersionedSettings<HomepageLayout> afterDelete = services.homepage().versioned();
@@ -59,7 +58,7 @@ class KnowledgebaseCategoryDeletionContractTest {
 
             List<HomepageCardEdit> unchanged = remaining.stream().map(KnowledgebaseCategoryDeletionContractTest::editOf).toList();
             VersionedSettings<HomepageLayout> resaved = services.homepage().change(kit.server(), OWNER, afterDelete.version(),
-                new HomepageLayout("Survival since 2012", "", false, List.of()), unchanged);
+                new HomepageLayoutEdit(null, "Survival since 2012", "", false, List.of()), unchanged);
             assertThat(resaved.data().tagline()).isEqualTo("Survival since 2012");
         }
     }
@@ -69,13 +68,13 @@ class KnowledgebaseCategoryDeletionContractTest {
         try (InstanceTestKit kit = InstanceTestKit.start(target, dataDirectory, new RetryInjection())) {
             Services services = Services.on(kit);
             KnowledgebaseCategory unused = services.category("News");
-            VersionedSettings<HomepageLayout> saved = services.homepage().change(kit.server(), OWNER, 0, HomepageLayout.DEFAULT,
+            VersionedSettings<HomepageLayout> saved = services.homepage().change(kit.server(), OWNER, 0, NO_TEXT,
                 List.of(link(null, "Appeal", "/appeal")));
 
             assertThat(services.categories().deleteCategory(kit.server(), unused.getId())).isTrue();
 
             assertThat(services.homepage().versioned().version()).isEqualTo(saved.version());
-            assertThat(services.cards().getAllCards(kit.server())).extracting(HomepageCard::getTitle).containsExactly("Appeal");
+            assertThat(services.cardRows().findAllOrdered()).extracting(HomepageCard::getTitle).containsExactly("Appeal");
         }
     }
 
@@ -93,22 +92,17 @@ class KnowledgebaseCategoryDeletionContractTest {
         return new HomepageCardEdit(id, title, "", "", HomepageCardAction.CATEGORY, "", categoryId, true);
     }
 
-    private record Services(KnowledgebaseCategoryService categories, HomepageCardService cards, HomepageSettingsService homepage,
-                            InstanceTestKit kit) {
+    private record Services(KnowledgebaseCategoryService categories, JooqHomepageCardRepository cardRows,
+                            HomepageSettingsService homepage, InstanceTestKit kit) {
         static Services on(InstanceTestKit kit) {
             SqlTestDatabase database = kit.database();
-            JooqKnowledgebaseCategoryRepository categoryRows =
-                new JooqKnowledgebaseCategoryRepository(database.dsl(), database.insertIfAbsent());
-            KnowledgebaseArticleService articles = new KnowledgebaseArticleService(
-                new JooqKnowledgebaseArticleRepository(database.dsl(), database.unitOfWork(), database.insertIfAbsent()),
-                categoryRows, database.unitOfWork(), database.clock(), new StoredMediaLinks(mock(ObjectStorage.class)));
-            HomepageCardService cards = new HomepageCardService(new JooqHomepageCardRepository(database.dsl()),
-                categoryRows, articles, database.unitOfWork(), database.clock());
+            KnowledgebaseHarness knowledgebase = KnowledgebaseHarness.on(database);
+            JooqHomepageCardRepository cardRows = new JooqHomepageCardRepository(database.dsl());
+            HomepageCardService cards = new HomepageCardService(cardRows, knowledgebase.categoryRows(), knowledgebase.articles(),
+                database.unitOfWork(), database.clock());
             HomepageSettingsService homepage = new HomepageSettingsService(kit.documents(), kit.unitOfWork(),
                 CommittedAudits.in(kit.unitOfWork()).auditor(), mock(OnlinePlayerCount.class), cards);
-            KnowledgebaseCategoryService categories =
-                new KnowledgebaseCategoryService(categoryRows, List.of(homepage), database.unitOfWork(), database.clock());
-            return new Services(categories, cards, homepage, kit);
+            return new Services(knowledgebase.categories(homepage), cardRows, homepage, kit);
         }
 
         KnowledgebaseCategory category(String name) {

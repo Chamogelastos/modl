@@ -1,5 +1,7 @@
 package gg.modl.backend.hostedimport.intake;
 
+import gg.modl.backend.infrastructure.net.GuardedHttpClients;
+import gg.modl.backend.infrastructure.net.GuardedHttpClients.Limits;
 import gg.modl.backend.infrastructure.net.PublicAddressResolver;
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -8,11 +10,7 @@ import java.net.URI;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
-import org.apache.hc.client5.http.config.ConnectionConfig;
-import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
@@ -24,31 +22,17 @@ public final class HttpArchiveTransport implements ArchiveTransport, AutoCloseab
     private static final Timeout READ_TIMEOUT = Timeout.ofSeconds(30);
     private static final Timeout POOL_WAIT = Timeout.ofSeconds(10);
     private static final int MAX_CONNECTIONS = 1;
+    private static final Limits LIMITS =
+        new Limits(CONNECT_TIMEOUT, READ_TIMEOUT, POOL_WAIT, null, MAX_CONNECTIONS, MAX_CONNECTIONS, false);
 
     private final CloseableHttpClient client;
 
     public HttpArchiveTransport(PublicAddressResolver resolver) {
-        this.client = HttpClients.custom()
-            .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
-                .setDnsResolver(resolver)
-                .setMaxConnTotal(MAX_CONNECTIONS)
-                .setMaxConnPerRoute(MAX_CONNECTIONS)
-                .setDefaultConnectionConfig(ConnectionConfig.custom()
-                    .setConnectTimeout(CONNECT_TIMEOUT)
-                    .setSocketTimeout(READ_TIMEOUT)
-                    .build())
-                .build())
-            .setDefaultRequestConfig(RequestConfig.custom()
-                .setConnectionRequestTimeout(POOL_WAIT)
-                .setResponseTimeout(READ_TIMEOUT)
-                .setRedirectsEnabled(false)
-                .build())
-            .disableRedirectHandling()
-            .disableAutomaticRetries()
-            .disableContentCompression()
-            .disableCookieManagement()
-            .disableAuthCaching()
-            .build();
+        this(GuardedHttpClients.create(resolver, LIMITS));
+    }
+
+    HttpArchiveTransport(CloseableHttpClient client) {
+        this.client = client;
     }
 
     @Override
@@ -70,7 +54,7 @@ public final class HttpArchiveTransport implements ArchiveTransport, AutoCloseab
         HttpEntity entity = response.getEntity();
         InputStream content = entity == null ? InputStream.nullInputStream() : entity.getContent();
         return new Response(response.getCode(), contentLength(response), header(response, "ETag"),
-            new ResponseBody(content, response));
+            new ResponseBody(content, request, response));
     }
 
     private static OptionalLong contentLength(ClassicHttpResponse response) {
@@ -92,15 +76,18 @@ public final class HttpArchiveTransport implements ArchiveTransport, AutoCloseab
     }
 
     private static final class ResponseBody extends FilterInputStream {
+        private final HttpGet request;
         private final ClassicHttpResponse response;
 
-        private ResponseBody(InputStream content, ClassicHttpResponse response) {
+        private ResponseBody(InputStream content, HttpGet request, ClassicHttpResponse response) {
             super(content);
+            this.request = request;
             this.response = response;
         }
 
         @Override
         public void close() throws IOException {
+            request.abort();
             response.close();
         }
     }

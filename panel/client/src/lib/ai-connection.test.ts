@@ -9,6 +9,7 @@ import {
   canSave,
   draftOf,
   draftRequest,
+  environmentMisconfigured,
   isTypedModelNew,
   limitsFrom,
   normalizedBaseUrl,
@@ -44,29 +45,23 @@ const SAVED_CUSTOM: AiConnectionInfo = {
   model: 'llama',
   outputMode: 'schema',
   verifiedAt: null,
+  liveModel: null,
+  livePrices: null,
+  resolvedScope: null,
 };
 
 function model(id: string, chatCapable = true, displayName: string | null = null): AiModelOption {
   return { id, displayName, chatCapable, deprecated: false, retiresOn: null, structuredOutputs: null };
 }
 
-const AI_PROTO = new URL('../../../../proto/proto/modl/v1/ai.proto', import.meta.url);
-const AI_LIMITS_MESSAGE = /message AiLimits \{([\s\S]*?)\n\}/;
-const AI_LIMIT_RULE = /json_name = "(\w+)",\s*\(buf\.validate\.field\)\.int32 = \{\s*gte: (\d+)\s*lte: (\d+)\s*\}/g;
-
-function protoLimitBounds(): Record<string, { min: number; max: number }> {
-  const message = AI_LIMITS_MESSAGE.exec(readFileSync(AI_PROTO, 'utf8'))?.[1];
-  assert.ok(message !== undefined);
-  const bounds: Record<string, { min: number; max: number }> = {};
-  for (const [, field, min, max] of message.matchAll(AI_LIMIT_RULE)) {
-    assert.ok(field !== undefined && min !== undefined && max !== undefined);
-    bounds[field] = { min: Number(min), max: Number(max) };
-  }
-  return bounds;
-}
-
 await test('the usage limit bounds are the bounds of the save request', () => {
-  assert.deepEqual(AI_LIMIT_BOUNDS, protoLimitBounds());
+  assert.deepEqual(AI_LIMIT_BOUNDS, {
+    callsPerHour: { min: 1, max: 10_000 },
+    callsPerDay: { min: 1, max: 100_000 },
+    reportsPerReporterPerHour: { min: 1, max: 1_000 },
+    concurrentCalls: { min: 1, max: 16 },
+    maxOutputTokens: { min: 256, max: 32_768 },
+  });
 });
 
 await test('an untouched provider starts at its first endpoint with no model chosen', () => {
@@ -151,4 +146,26 @@ await test('limits are whole numbers within their bounds', () => {
     concurrentCalls: '2',
     maxOutputTokens: '4096',
   }), { callsPerHour: 60, callsPerDay: 500, reportsPerReporterPerHour: 5, concurrentCalls: 2, maxOutputTokens: 4096 });
+});
+
+const CONNECTION_FORMS = [
+  '../components/settings/ai/AiProviderSettings.tsx',
+  '../components/settings/transcription/TranscriptionConnectionForm.tsx',
+  '../components/settings/screening/ScreeningConnectionSettings.tsx',
+];
+
+await test('an environment without a usable provider locks the connection, whichever value is set', () => {
+  assert.equal(environmentMisconfigured('configProviderMissing'), true);
+  assert.equal(environmentMisconfigured('configProviderUnknown'), true);
+  for (const readiness of ['ready', 'notConfigured', 'keyMissing', 'modelMissing', 'baseUrlInvalid'] as const) {
+    assert.equal(environmentMisconfigured(readiness), false);
+  }
+});
+
+await test('every connection form takes its locked state from the readiness the server sends', () => {
+  for (const form of CONNECTION_FORMS) {
+    const source = readFileSync(new URL(form, import.meta.url), 'utf8');
+    assert.match(source, /const misconfigured = environmentMisconfigured\(state\.readiness\);/u, form);
+    assert.doesNotMatch(source, /!managed\.(provider|kind)/u, form);
+  }
 });

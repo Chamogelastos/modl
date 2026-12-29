@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.impl.commands.player;
 
+import gg.modl.minecraft.core.command.ChatTextActor;
 import revxrsal.commands.annotation.Command;
 import revxrsal.commands.annotation.Description;
 import revxrsal.commands.command.CommandActor;
@@ -13,6 +14,7 @@ import gg.modl.minecraft.core.service.TicketService;
 import gg.modl.minecraft.core.config.GuiConfigSource;
 import gg.modl.minecraft.core.config.ReportGuiConfig;
 import gg.modl.minecraft.core.command.PlayerOnly;
+import gg.modl.minecraft.core.command.PlayerTargets;
 import gg.modl.minecraft.core.impl.menus.ReportMenu;
 import gg.modl.minecraft.core.locale.LocaleManager;
 import gg.modl.minecraft.core.player.PlayerName;
@@ -30,6 +32,7 @@ public class ReportCommand {
     private final ChatMessageCache chatMessageCache;
     private final TicketService ticketUtil;
     private final GuiConfigSource guiConfigs;
+    private final PlayerTargets targets;
 
     @Command("report")
     @Description("Report a player")
@@ -38,23 +41,21 @@ public class ReportCommand {
         if (ticketUtil.checkCooldown(actor, TicketKind.REPORT)) return;
 
         if (!platform.areMenusAvailable()) {
-            actor.reply(localeManager.getMessage("general.gui_unavailable"));
+            ChatTextActor.reply(actor, localeManager.text("general.gui_unavailable"));
             return;
         }
 
-        AbstractPlayer reporter = platform.getAbstractPlayer(actor.uniqueId(), false);
+        AbstractPlayer reporter = platform.getAbstractPlayer(actor.uniqueId());
 
         if (reporter == null) {
-            actor.reply(localeManager.getMessage("general.player_not_found"));
+            ChatTextActor.reply(actor, localeManager.text("general.player_not_found"));
             return;
         }
 
-        AbstractPlayer targetPlayer = platform.getAbstractPlayer(target.value(), false);
-        if (targetPlayer == null || !targetPlayer.isOnline()) {
-            actor.reply(localeManager.getMessage("messages.player_not_online"));
-            return;
-        }
+        targets.withVisibleOnlinePlayer(actor, target, targetPlayer -> openReportMenu(actor, reporter, targetPlayer));
+    }
 
+    private void openReportMenu(CommandActor actor, AbstractPlayer reporter, AbstractPlayer targetPlayer) {
         if (ticketUtil.denySelfReport(actor, reporter, targetPlayer)) return;
 
         commandExecutor.execute(() -> {
@@ -67,6 +68,6 @@ public class ReportCommand {
             );
             CirrusPlayerWrapper player = platform.getPlayerWrapper(senderUuid);
             menu.display(player);
-        }, () -> actor.reply(localeManager.getMessage("menus.common.action_failed")));
+        }, () -> ChatTextActor.reply(actor, localeManager.text("menus.common.action_failed")));
     }
 }

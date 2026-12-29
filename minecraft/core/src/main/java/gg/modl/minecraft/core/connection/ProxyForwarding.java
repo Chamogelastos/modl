@@ -1,25 +1,18 @@
 package gg.modl.minecraft.core.connection;
 
 public enum ProxyForwarding {
-    NONE(""),
-    BUNGEECORD("spigot.yml settings.bungeecord"),
-    VELOCITY("Paper proxies.velocity.enabled");
-
-    private final String source;
-
-    ProxyForwarding(String source) {
-        this.source = source;
-    }
+    NONE,
+    BUNGEECORD,
+    VELOCITY,
+    FABRIC_PROXY_LITE,
+    PROXY_COMPATIBLE_FORGE,
+    NEOVELOCITY;
 
     public boolean isEnabled() {
         return this != NONE;
     }
 
     public boolean forwardsIdentitiesVerifiedByASharedSecret() {
-        return this == VELOCITY;
-    }
-
-    public String source() {
-        return source;
+        return this == VELOCITY || this == FABRIC_PROXY_LITE || this == PROXY_COMPATIBLE_FORGE || this == NEOVELOCITY;
     }
 }

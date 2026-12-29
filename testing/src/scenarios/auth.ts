@@ -10,9 +10,10 @@ import {
 } from "../lib/sign-in";
 import { setupStepStatus } from "../lib/instance";
 import type { TotpDevice } from "../lib/totp";
-import { defineScenario, type ScenarioContext } from "./framework";
+import type { Awaitable } from "../lib/util";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
+import { fragmentToken, removeStaff, staffIdOf } from "./staff-support";
 
-const UNKNOWN_EMAIL = "nobody-here@modl.invalid";
 const TOO_SHORT_PASSWORD = "too short";
 const STAFF_PASSWORD = "modl harness staff password";
 const STAFF_RESET_PASSWORD = "modl harness staff password after reset";
@@ -51,23 +52,38 @@ async function removeOwnerPasskeys(t: ScenarioContext, owner: SignInClient): Pro
   }
 }
 
-async function restoreDefaults(t: ScenarioContext, device: TotpDevice | null): Promise<void> {
+type UnusedCode = () => Awaitable<string | undefined>;
+
+interface AuthenticatorCleanup {
+  unusedCode: UnusedCode | null;
+}
+
+async function restoreDefaults(t: ScenarioContext, unusedCode: UnusedCode | null): Promise<void> {
   const owner = ownerClient(t);
-  const restored = await owner.updateSettings(SignInMethods.emailCode, false);
-  t.evidence("restore sign-in settings", { status: restored.status, code: apiErrorCode(restored) });
-  if (device !== null) {
-    const disabled = await owner.disableTotp(await device.nextCode());
-    t.evidence("restore authenticator", { status: disabled.status, code: apiErrorCode(disabled) });
-  }
+  await t.step("the sign-in settings are restored", async () => {
+    try {
+      const restored = await owner.updateSettings(SignInMethods.emailCode, false);
+      t.check("email codes are the sign-in method and two-factor authentication is optional", restored.status === HttpStatus.ok, outcome(restored));
+    } finally {
+      if (unusedCode !== null) {
+        const code = await unusedCode();
+        t.require(code !== undefined, "no unused code is left to turn the owner's authenticator off");
+        const disabled = await owner.disableTotp(code);
+        t.check("the owner's authenticator is off", disabled.status === HttpStatus.ok, outcome(disabled));
+      }
+    }
+  }, { timeoutMs: RATE_LIMITED_STEP_TIMEOUT_MS, allowConsoleErrors: true });
 }
 
 export const passwordLogin = defineScenario({
   name: "password-login",
   description: "the owner sets a password and switches to password sign-in; failures look the same, codes are refused, changing the password ends other sessions",
   topologies: ["standalone", "network", "remote"],
+  coverage: COVERAGE.referenceLinePerBackend,
   async run(t: ScenarioContext) {
     await t.instance.ensureOwnerSession();
     const owner = ownerClient(t);
+    const unknownEmail = `nobody-${Date.now().toString(36)}@modl.invalid`;
     try {
       await t.step("the owner sets a password and switches the instance to password sign-in", async () => {
         await ensureOwnerPassword(t, owner);
@@ -86,7 +102,7 @@ export const passwordLogin = defineScenario({
       await t.step("a wrong password and an unknown account answer identically", async () => {
         const { client } = freshClient(t);
         const wrong = await client.passwordLogin(t.instance.ownerEmail, "definitely not the password");
-        const unknown = await client.passwordLogin(UNKNOWN_EMAIL, "definitely not the password");
+        const unknown = await client.passwordLogin(unknownEmail, "definitely not the password");
         t.check("both are 401 INVALID_CREDENTIALS", wrong.status === 401 && unknown.status === 401
           && apiErrorCode(wrong) === SignInErrors.invalidCredentials && apiErrorCode(unknown) === SignInErrors.invalidCredentials,
         { wrong: wrong.json, unknown: unknown.json });
@@ -112,9 +128,9 @@ export const passwordLogin = defineScenario({
 
       await t.step("an unknown account runs out of attempts with a retry hint", async () => {
         const { client } = freshClient(t);
-        let last = await client.passwordLogin(UNKNOWN_EMAIL, "attempt");
+        let last = await client.passwordLogin(unknownEmail, "attempt");
         for (let attempt = 0; attempt < 5 && apiErrorCode(last) !== SignInErrors.tooManyAttempts; attempt++) {
-          last = await client.passwordLogin(UNKNOWN_EMAIL, "attempt");
+          last = await client.passwordLogin(unknownEmail, "attempt");
         }
         t.check("the sixth attempt is 429 TOO_MANY_ATTEMPTS", last.status === HttpStatus.tooManyRequests
           && apiErrorCode(last) === SignInErrors.tooManyAttempts, { status: last.status, body: last.json });
@@ -128,16 +144,19 @@ export const passwordLogin = defineScenario({
 
 export const totpLogin = defineScenario({
   name: "totp-login",
-  description: "the owner enrols an authenticator; a replayed code is refused, a password sign-in is challenged, codes and recovery codes complete it once",
+  description: "the owner enrols an authenticator; a replayed code is refused, a password sign-in is challenged, and codes and recovery codes complete it once",
   topologies: ["standalone", "network", "remote"],
+  coverage: COVERAGE.referenceLinePerBackend,
   async run(t: ScenarioContext) {
     await t.instance.ensureOwnerSession();
     const owner = ownerClient(t);
     let device: TotpDevice | null = null;
+    const cleanup: AuthenticatorCleanup = { unusedCode: null };
     try {
       const recoveryCodes = await t.step("the owner enrols an authenticator app", async () => {
         await ensureOwnerPassword(t, owner);
         const enrolled = await owner.enrollTotp({ currentPassword: HARNESS_OWNER_PASSWORD });
+        cleanup.unusedCode = () => enrolled.recoveryCodes[1];
         device = enrolled.device;
         t.check("ten recovery codes are shown", enrolled.recoveryCodes.length === 10, enrolled.recoveryCodes.length);
         const switched = await owner.updateSettings(SignInMethods.password, false);
@@ -175,7 +194,7 @@ export const totpLogin = defineScenario({
         t.check("a reused recovery code is refused", apiErrorCode(reused) === SignInErrors.secondFactorInvalid, { status: reused.status });
       });
     } finally {
-      await restoreDefaults(t, device);
+      await restoreDefaults(t, cleanup.unusedCode);
     }
   },
 });
@@ -184,10 +203,12 @@ export const secondFactorRequired = defineScenario({
   name: "second-factor-required",
   description: "the owner cannot require 2FA without one; once required, the last factor cannot be removed",
   topologies: ["standalone", "remote"],
+  coverage: COVERAGE.referenceLinePerBackend,
   async run(t: ScenarioContext) {
     await t.instance.ensureOwnerSession();
     const owner = ownerClient(t);
     let device: TotpDevice | null = null;
+    const cleanup: AuthenticatorCleanup = { unusedCode: null };
     try {
       await t.step("the owner starts without a second factor", async () => {
         await removeOwnerPasskeys(t, owner);
@@ -206,7 +227,9 @@ export const secondFactorRequired = defineScenario({
 
       await t.step("after enrolling, the requirement can be turned on", async () => {
         await ensureOwnerPassword(t, owner);
-        device = (await owner.enrollTotp({ currentPassword: HARNESS_OWNER_PASSWORD })).device;
+        const enrolled = await owner.enrollTotp({ currentPassword: HARNESS_OWNER_PASSWORD });
+        cleanup.unusedCode = () => enrolled.recoveryCodes[0];
+        device = enrolled.device;
         const required = await owner.updateSettings(SignInMethods.emailCode, true);
         t.check("the requirement is saved", required.status === HttpStatus.ok, { status: required.status, body: required.json });
       });
@@ -226,7 +249,7 @@ export const secondFactorRequired = defineScenario({
           && jsonField(security.json, "totpEnabled") === true, outcome(security));
       });
     } finally {
-      await restoreDefaults(t, device);
+      await restoreDefaults(t, cleanup.unusedCode);
     }
   },
 });
@@ -235,24 +258,15 @@ function outcome(result: HttpResult): { status: number; code: string | null } {
   return { status: result.status, code: apiErrorCode(result) };
 }
 
-function queryToken(link: string | null): string | null {
-  return link === null ? null : new URL(link).searchParams.get("token");
-}
-
-function fragmentToken(link: string | null): string | null {
-  return link === null ? null : new URLSearchParams(new URL(link).hash.slice(1)).get("token");
-}
-
 async function announcedMethod(t: ScenarioContext): Promise<string | null> {
   const result = await t.instance.anonymousSession().request(Endpoints.publicSettings, { auth: "none" });
   return jsonString(result.json, "signInMethod");
 }
 
-async function staffIdOf(t: ScenarioContext, owner: SignInClient, email: string): Promise<string | null> {
-  const listed = await owner.request(Endpoints.staffSecurity);
-  t.require(listed.status === HttpStatus.ok, `the staff security list answered ${listed.status}`);
-  const entry = jsonArray(listed.json, "entries").find((candidate) => jsonString(candidate, "email")?.toLowerCase() === email.toLowerCase());
-  return jsonString(entry, "staffId");
+async function staffNameOf(t: ScenarioContext, email: string): Promise<string | null> {
+  const listed = await t.instance.api(Endpoints.panelStaff);
+  t.require(listed.status === HttpStatus.ok, `the staff list answered ${listed.status}`);
+  return jsonString(jsonArray(listed.json, "staff").find((candidate) => jsonString(candidate, "email")?.toLowerCase() === email.toLowerCase()), "username");
 }
 
 async function ownerStaffId(t: ScenarioContext, owner: SignInClient): Promise<string> {
@@ -265,10 +279,15 @@ async function ownerStaffId(t: ScenarioContext, owner: SignInClient): Promise<st
   return created;
 }
 
+async function removeStaffMember(t: ScenarioContext, owner: SignInClient, staffId: string): Promise<void> {
+  await t.step("the invited staff member is removed", async () => removeStaff(t, owner, staffId), { timeoutMs: RATE_LIMITED_STEP_TIMEOUT_MS, allowConsoleErrors: true });
+}
+
 export const setupPasswordClaim = defineScenario({
   name: "setup-password-claim",
-  description: "a fresh instance is claimed with the code and the email, then the sign-in step turns on password sign-in: password sign-in needs the owner's password, a bad length is refused, password login works and no login code is sent or printed",
+  description: "a fresh instance is claimed with the code and the email, then the sign-in step turns on password sign-in: password sign-in needs the owner's password, a bad length is refused, password login works, and no login code is sent or printed",
   topologies: ["standalone", "network", "remote"],
+  coverage: COVERAGE.referenceLine,
   setupPhase: SetupPhases.unclaimed,
   unsupportedBy: (options) => (options.presetAdminEmail === null ? null : "the owner email is preset (--admin-email), so nobody can claim the instance"),
   async run(t: ScenarioContext) {
@@ -336,10 +355,13 @@ export const passwordStaff = defineScenario({
   name: "password-staff",
   description: "an invited staff member joins with a password, cannot manage credentials, and gets a single-use reset link from the owner that ends old sessions",
   topologies: ["standalone", "remote"],
+  coverage: COVERAGE.referenceLinePerBackend,
   async run(t: ScenarioContext) {
     await t.instance.ensureOwnerSession();
     const owner = ownerClient(t);
-    const email = `staff-${Date.now().toString(36)}@modl.test`;
+    const suffix = Date.now().toString(36);
+    const email = `staff-${suffix}@modl.test`;
+    const displayName = `Invited${suffix}`;
     const { client: staff } = freshClient(t);
     const cleanup: { staffId: string | null } = { staffId: null };
     try {
@@ -352,16 +374,17 @@ export const passwordStaff = defineScenario({
       const staffId = await t.step("an invitation is inspected and accepted with a password", async () => {
         const invited = await t.instance.api(Endpoints.staffInvite, { method: "POST", json: { email, role: INVITED_ROLE } });
         t.require(invited.status === HttpStatus.created, `the invitation answered ${invited.status}`);
-        const token = queryToken(jsonString(jsonArray(invited.json, "inviteLinks")[0], "url"));
+        const token = fragmentToken(jsonString(jsonArray(invited.json, "inviteLinks")[0], "url"));
         t.require(token !== null, "the invitation has no link");
         const inspected = await staff.request(Endpoints.invitationInspect, "POST", { token });
         t.check("the invitation names the address and asks for a password", inspected.status === HttpStatus.ok
           && jsonString(inspected.json, "email") === email && jsonString(inspected.json, "method") === SignInMethods.password, outcome(inspected));
-        const accepted = await staff.request(Endpoints.invitationAccept, "POST", { token, password: STAFF_PASSWORD });
+        const accepted = await staff.request(Endpoints.invitationAccept, "POST", { token, password: STAFF_PASSWORD, username: displayName });
         t.check("accepting issues a session key", accepted.status === HttpStatus.ok && issuedSessionKey(accepted) !== null, outcome(accepted));
         const id = await staffIdOf(t, owner, email);
         cleanup.staffId = id;
         t.require(id !== null, "the new staff member is not listed");
+        t.check("the staff list shows the chosen display name", (await staffNameOf(t, email)) === displayName);
         return id;
       }, { timeoutMs: RATE_LIMITED_STEP_TIMEOUT_MS });
 
@@ -379,6 +402,12 @@ export const passwordStaff = defineScenario({
         t.check("403 OWNER_ACCOUNT_PROTECTED", refused.status === FORBIDDEN && apiErrorCode(refused) === SignInErrors.ownerAccountProtected, outcome(refused));
       });
 
+      await t.step("the password from the invitation signs in", async () => {
+        const { client } = freshClient(t);
+        const login = await client.passwordLogin(email, STAFF_PASSWORD);
+        t.check("password login issues a session key", login.status === HttpStatus.ok && issuedSessionKey(login) !== null, outcome(login));
+      }, { timeoutMs: RATE_LIMITED_STEP_TIMEOUT_MS });
+
       await t.step("a reset link works once and ends the old sessions", async () => {
         const created = await owner.request(Endpoints.staffPasswordReset(staffId), "POST");
         const token = fragmentToken(jsonString(created.json, "url"));
@@ -395,27 +424,31 @@ export const passwordStaff = defineScenario({
         t.check("the new password signs in", login.status === HttpStatus.ok && issuedSessionKey(login) !== null, outcome(login));
       }, { timeoutMs: RATE_LIMITED_STEP_TIMEOUT_MS });
     } finally {
-      if (cleanup.staffId !== null) {
-        const removed = await owner.request(Endpoints.staffMember(cleanup.staffId), "DELETE");
-        t.evidence("remove the invited staff member", outcome(removed));
+      try {
+        if (cleanup.staffId !== null) await removeStaffMember(t, owner, cleanup.staffId);
+      } finally {
+        await restoreDefaults(t, null);
       }
-      await restoreDefaults(t, null);
     }
   },
 });
 
 export const passwordRestart = defineScenario({
   name: "password-restart",
-  description: "the password, the sign-in method and the authenticator survive a restart of the server that holds the data",
+  description: "the password, the sign-in method, and the authenticator survive a restart of the server that holds the data",
   topologies: ["standalone"],
+  coverage: COVERAGE.referenceLinePerBackend,
   async run(t: ScenarioContext) {
     await t.instance.ensureOwnerSession();
     const owner = ownerClient(t);
     let device: TotpDevice | null = null;
+    const cleanup: AuthenticatorCleanup = { unusedCode: null };
     try {
       await t.step("the owner sets a password, enrols an authenticator and switches to password sign-in", async () => {
         await ensureOwnerPassword(t, owner);
-        device = (await owner.enrollTotp({ currentPassword: HARNESS_OWNER_PASSWORD })).device;
+        const enrolled = await owner.enrollTotp({ currentPassword: HARNESS_OWNER_PASSWORD });
+        cleanup.unusedCode = async () => enrolled.device.nextCode();
+        device = enrolled.device;
         const switched = await owner.updateSettings(SignInMethods.password, false);
         t.check("password sign-in is on", switched.status === HttpStatus.ok, outcome(switched));
       }, { timeoutMs: RATE_LIMITED_STEP_TIMEOUT_MS });
@@ -439,7 +472,7 @@ export const passwordRestart = defineScenario({
         t.check("the recovery codes are still there", jsonField(security.json, "recoveryCodesRemaining") === RECOVERY_CODE_COUNT, outcome(security));
       }, { timeoutMs: RATE_LIMITED_STEP_TIMEOUT_MS });
     } finally {
-      await restoreDefaults(t, device);
+      await restoreDefaults(t, cleanup.unusedCode);
     }
   },
 });

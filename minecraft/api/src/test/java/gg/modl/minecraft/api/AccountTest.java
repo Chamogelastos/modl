@@ -49,6 +49,21 @@ class AccountTest {
     }
 
     @Test
+    void theStandingFollowsTheCategoryAPunishmentWasGiven() {
+        Punishment storedMute = active(PunishmentTypeClassifier.ORDINAL_BAN).category(EnforcementCategory.MUTE).build();
+
+        Account account = withPunishments(Collections.singletonList(storedMute));
+
+        assertFalse(account.hasActiveBan());
+        assertTrue(account.hasActiveMute());
+    }
+
+    private static Punishment.PunishmentBuilder active(int ordinal) {
+        return Punishment.builder().id("P").typeOrdinal(ordinal).started(Instant.ofEpochMilli(1_000L))
+                .dataMap(Collections.singletonMap("active", (Object) true));
+    }
+
+    @Test
     void anAccountWithoutPunishmentsHasNoStanding() {
         Account account = withPunishments(null);
 
@@ -57,11 +72,11 @@ class AccountTest {
     }
 
     private static Account withUsernames(List<Account.Username> usernames) {
-        return new Account("id", UUID.randomUUID(), usernames, null, null, null, null, null);
+        return new Account("id", UUID.randomUUID(), usernames, null, null, null, null);
     }
 
     private static Account withPunishments(List<Punishment> punishments) {
-        return new Account("id", UUID.randomUUID(), null, null, null, punishments, null, null);
+        return new Account("id", UUID.randomUUID(), null, null, null, punishments, null);
     }
 
     private static Punishment punishment(String typeName, int ordinal, boolean active) {

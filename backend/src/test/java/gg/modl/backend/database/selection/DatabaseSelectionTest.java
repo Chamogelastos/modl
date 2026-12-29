@@ -12,6 +12,7 @@ import gg.modl.backend.database.sql.PendingTargetCheck;
 import gg.modl.backend.database.sql.PendingTargetCheck.Result;
 import gg.modl.backend.database.sql.SqlDatabaseProperties;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
+import gg.modl.backend.infrastructure.startup.AttemptProgress;
 import gg.modl.backend.infrastructure.startup.StartRefusedException;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -80,7 +81,7 @@ class DatabaseSelectionTest {
 
     @Test
     void aConfiguredDatabaseWinsAndLocksThePanel() throws IOException {
-        file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL));
+        file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL).adopted());
 
         DatabaseSelection selection = resolve(CONFIGURED, UNREACHABLE);
 
@@ -94,10 +95,42 @@ class DatabaseSelectionTest {
     }
 
     @Test
+    void aMoveThatWaitsForItsRestartIsKeptUntilTheConfiguredDatabaseIsOpen() throws IOException {
+        file.write(movedTo(PanelDatabaseChoice.initial(), MYSQL));
+
+        DatabaseSelection selection = resolve(CONFIGURED, UNREACHABLE);
+
+        assertThat(selection.managed()).isTrue();
+        assertThat(selection.adopting()).isFalse();
+        assertThat(selection.effective()).isSameAs(CONFIGURED);
+        assertThat(selection.choice().startedMove(TOKEN)).isTrue();
+        assertThat(selection.choice().selected()).isEqualTo(DatabaseConnection.builtIn());
+        assertThat(file.read()).isPresent();
+
+        selection.retireOverridden(new OperatorNotice());
+
+        assertThat(selection.choice()).isEqualTo(PanelDatabaseChoice.initial());
+        assertThat(file.read()).isEmpty();
+        assertThat(directory.resolve(DatabaseChoiceFile.SUPERSEDED_FILE_NAME)).exists();
+    }
+
+    @Test
+    void anUnfinishedWriteIsRemovedByTheServerAndLeftAloneByTheTools() throws IOException {
+        Path unfinished = Files.writeString(directory.resolve(DatabaseChoiceFile.FILE_NAME + ".tmp"), "secret");
+
+        DatabaseSelection.forTools(SqlDatabaseProperties.builtIn(), dataDirectory);
+        assertThat(unfinished).exists();
+
+        resolve(SqlDatabaseProperties.builtIn(), REACHABLE);
+        assertThat(unfinished).doesNotExist();
+    }
+
+    @Test
     void aConfiguredDatabaseIgnoresAnUnreadableChoice() throws IOException {
         Files.writeString(file.path(), "damaged");
 
         assertThat(resolve(CONFIGURED, REACHABLE).effective()).isSameAs(CONFIGURED);
+        assertThat(file.path()).doesNotExist();
     }
 
     @Test
@@ -150,7 +183,7 @@ class DatabaseSelectionTest {
         Thread.currentThread().interrupt();
         try {
             assertThatThrownBy(() -> DatabaseSelection.resolve(SqlDatabaseProperties.builtIn(), dataDirectory, UNREACHABLE,
-                ArrivalWait.atStart(StartupHeartbeat.NONE), new OperatorNotice()))
+                ArrivalWait.atStart(AttemptProgress.NONE), new OperatorNotice()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("MySQL at db:3306/modl");
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
@@ -408,7 +441,7 @@ class DatabaseSelectionTest {
         private final AtomicInteger heartbeats = new AtomicInteger();
 
         ArrivalWait waiting() {
-            return new ArrivalWait(nanos::get, pause -> nanos.addAndGet(pause.toNanos()), heartbeats::incrementAndGet);
+            return new ArrivalWait(nanos::get, pause -> nanos.addAndGet(pause.toNanos()), budget -> heartbeats.incrementAndGet());
         }
 
         Duration elapsed() {

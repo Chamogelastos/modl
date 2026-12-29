@@ -22,17 +22,22 @@ import gg.modl.proto.modl.v1.ErrorCode;
 import gg.modl.proto.modl.v1.RealtimeCloseCode;
 import gg.modl.proto.modl.v1.RealtimeEnvelope;
 import gg.modl.proto.modl.v1.Topic;
+import jakarta.websocket.Session;
 import java.nio.ByteBuffer;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.apache.tomcat.websocket.Constants;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.adapter.NativeWebSocketSession;
 import org.springframework.web.socket.handler.BinaryWebSocketHandler;
 
 @Component
@@ -59,6 +64,7 @@ public class RealtimeWebSocketHandler extends BinaryWebSocketHandler {
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+        limitBlockingSend(session);
         RealtimeConnectionState state = connectionRegistry.register(session);
         session.getAttributes().put(RealtimeSessionAttributes.CONNECTION_ID, state.getConnectionId());
         metrics.recordConnect();
@@ -188,15 +194,8 @@ public class RealtimeWebSocketHandler extends BinaryWebSocketHandler {
         }
 
         state.authenticate(principal);
-        connectionRegistry.onAuthenticated(session);
         releaseUnauthenticatedSlot(session);
-        for (Topic topic : hello.getSupportedTopicsList()) {
-            if (topicAuthorizer.canSubscribe(principal, topic)) {
-                state.subscribe(topic);
-            } else {
-                metrics.recordTopicRefused(state, topic, "handshake");
-            }
-        }
+        subscribe(state, hello.getSupportedTopicsList(), "handshake");
 
         sessionOperations.deliver(session, state, codec.serverHello(state.getConnectionId(), state.getSubscriptions()));
         if (principal.isMinecraft()) {
@@ -207,6 +206,7 @@ public class RealtimeWebSocketHandler extends BinaryWebSocketHandler {
     private boolean admittedToNetwork(WebSocketSession session, RealtimeConnectionState state, RealtimePrincipal principal) {
         return switch (networkHub.admit(session, state, principal)) {
             case ADMITTED -> true;
+            case CLOSED -> false;
             case NETWORK_FULL -> {
                 metrics.recordReject(state, RealtimeRejectReason.NETWORK_FULL);
                 closeWithError(session, state, ErrorCode.ERROR_CODE_INTERNAL, "The modl network already has its maximum of servers",
@@ -234,8 +234,12 @@ public class RealtimeWebSocketHandler extends BinaryWebSocketHandler {
         }
         return switch (pluginBudget.admit(state)) {
             case ADMIT -> true;
-            case DROP_SILENTLY -> false;
+            case DROP_SILENTLY -> {
+                networkHub.messageDropped(state);
+                yield false;
+            }
             case DROP_AND_WARN -> {
+                networkHub.messageDropped(state);
                 metrics.recordReject(state, RealtimeRejectReason.RATE_LIMITED);
                 sessionOperations.deliver(session, state, codec.error(ErrorCode.ERROR_CODE_RATE_LIMITED, RATE_LIMITED_MESSAGE));
                 yield false;
@@ -247,6 +251,15 @@ public class RealtimeWebSocketHandler extends BinaryWebSocketHandler {
                 yield false;
             }
         };
+    }
+
+    private void limitBlockingSend(WebSocketSession session) {
+        if (session instanceof NativeWebSocketSession nativeSession) {
+            Session socket = nativeSession.getNativeSession(Session.class);
+            if (socket != null) {
+                socket.getUserProperties().put(Constants.BLOCKING_SEND_TIMEOUT_PROPERTY, (long) properties.getSendTimeLimitMs());
+            }
+        }
     }
 
     @Nullable
@@ -287,8 +300,7 @@ public class RealtimeWebSocketHandler extends BinaryWebSocketHandler {
         switch (envelope.getPayloadCase()) {
             case HEARTBEAT -> state.recordHeartbeat();
             case ACK -> metrics.recordAck(state, envelope.getAck().getEventId());
-            case SUBSCRIBE -> subscribe(state, envelope.getSubscribe().getTopicsList());
-            case UNSUBSCRIBE -> unsubscribe(state, envelope.getUnsubscribe().getTopicsList());
+            case SUBSCRIBE -> subscribe(state, envelope.getSubscribe().getTopicsList(), "subscribe");
             case CLIENT_HELLO -> {
                 metrics.recordReject(state, RealtimeRejectReason.DUPLICATE_CLIENT_HELLO);
                 closeWithError(session, state, ErrorCode.ERROR_CODE_INVALID_MESSAGE, "ClientHello may only be sent once",
@@ -314,26 +326,26 @@ public class RealtimeWebSocketHandler extends BinaryWebSocketHandler {
         }
     }
 
-    private void subscribe(RealtimeConnectionState state, List<Topic> topics) {
-        for (Topic topic : topics) {
+    private void subscribe(RealtimeConnectionState state, List<Topic> named, String phase) {
+        Set<Topic> topics = EnumSet.noneOf(Topic.class);
+        int invalid = 0;
+        for (Topic topic : named) {
             if (topic == Topic.TOPIC_UNSPECIFIED || topic == Topic.UNRECOGNIZED) {
-                metrics.recordInvalidTopic(state, topic, "subscribe");
-                continue;
+                invalid++;
+            } else {
+                topics.add(topic);
             }
+        }
+        if (invalid > 0) {
+            metrics.recordInvalidTopics(state, invalid, phase);
+        }
+        state.request(topics);
+        for (Topic topic : topics) {
             if (topicAuthorizer.canSubscribe(state.getPrincipal(), topic)) {
                 state.subscribe(topic);
             } else {
-                metrics.recordTopicRefused(state, topic, "subscribe");
+                metrics.recordTopicRefused(state, topic, phase);
             }
-        }
-    }
-
-    private void unsubscribe(RealtimeConnectionState state, List<Topic> topics) {
-        for (Topic topic : topics) {
-            if (topic == Topic.TOPIC_UNSPECIFIED || topic == Topic.UNRECOGNIZED) {
-                continue;
-            }
-            state.unsubscribe(topic);
         }
     }
 
@@ -342,11 +354,10 @@ public class RealtimeWebSocketHandler extends BinaryWebSocketHandler {
         Optional<String> serverVersion = exception.serverVersion();
         if (serverVersion.isPresent()) {
             closeWithFrame(session, state, codec.versionMismatch(exception.userMessage(), serverVersion.get()),
-                RealtimeCloseStatuses.of(RealtimeCloseCode.REALTIME_CLOSE_CODE_VERSION_MISMATCH, exception.userMessage()));
+                RealtimeCloseStatuses.of(exception.closeCode(), exception.userMessage()));
             return;
         }
-        closeWithError(session, state, exception.getErrorCode(), exception.userMessage(),
-            RealtimeCloseCode.REALTIME_CLOSE_CODE_AUTHENTICATION_FAILED);
+        closeWithError(session, state, exception.getErrorCode(), exception.userMessage(), exception.closeCode());
     }
 
     private void closeWithError(WebSocketSession session, RealtimeConnectionState state, ErrorCode code, String message,

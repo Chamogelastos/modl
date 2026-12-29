@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Test;
 
 class RateLimitCredentialScopeTest {
     private static final String LOOPBACK = "127.0.0.1";
-    private static final MinecraftCredential LOBBY = new MinecraftCredential(ServerKeyScope.BEHIND_PROXY, "lobby-key", "lobby");
-    private static final MinecraftCredential SURVIVAL = new MinecraftCredential(ServerKeyScope.BEHIND_PROXY, "survival-key", "survival");
+    private static final MinecraftCredential LOBBY = MinecraftCredential.serverKey(ServerKeyScope.BEHIND_PROXY, "lobby-key", "lobby");
+    private static final MinecraftCredential SURVIVAL = MinecraftCredential.serverKey(ServerKeyScope.BEHIND_PROXY, "survival-key", "survival");
 
     private final RateLimitConfig config = new RateLimitConfig(new BucketPool());
 
@@ -27,6 +27,7 @@ class RateLimitCredentialScopeTest {
         assertTrue(RateLimitTier.MINECRAFT_LOGIN.isCredentialScoped());
         assertTrue(RateLimitTier.MINECRAFT_STANDARD.isCredentialScoped());
         assertTrue(RateLimitTier.MINECRAFT_PANEL_LINK.isCredentialScoped());
+        assertTrue(RateLimitTier.LIVE_SEGMENT.isCredentialScoped());
         assertFalse(RateLimitTier.MINECRAFT_STANDARD.isAccountScoped());
     }
 

@@ -7,9 +7,12 @@ import static org.mockito.Mockito.mock;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.instance.InstanceTestKit;
 import gg.modl.backend.log.service.PanelActionAuditor;
-import gg.modl.backend.settings.data.AIModerationSettings;
+import gg.modl.backend.player.service.MuteRuleChangePublisher;
+import gg.modl.backend.role.service.PermissionService;
 import gg.modl.backend.settings.data.AIModerationSettings.AIPunishmentConfig;
+import gg.modl.backend.settings.data.AIModerationSettings;
 import gg.modl.backend.settings.data.PunishmentType;
+import gg.modl.backend.settings.data.SettingsFieldGroup;
 import gg.modl.backend.settings.data.SettingsType;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -25,6 +28,7 @@ class AiPunishmentTypeReferencesTest {
     private static final int ANTI_SOCIAL = 7;
     private static final int TARGETING = 8;
     private static final int BAD_CONTENT = 9;
+    private static final int MISSING = 99;
 
     @TempDir
     Path dataDirectory;
@@ -39,8 +43,9 @@ class AiPunishmentTypeReferencesTest {
         kit = InstanceTestKit.startWithInjectedRetries(dataDirectory);
         catalog = kit.catalog();
         aiSettings = new AIModerationSettingsService(kit.documents(),
-            new AiPunishmentEligibility(new PunishmentTypeService(catalog)), mock(PanelActionAuditor.class));
-        editor = new PunishmentTypeEditor(catalog, kit.timestamps(), kit.unitOfWork(), aiSettings);
+            new AiPunishmentEligibility(new PunishmentTypeService(catalog)), mock(PanelActionAuditor.class), ReadyVoiceReports.INSTANCE);
+        editor = new PunishmentTypeEditor(catalog, kit.timestamps(), kit.unitOfWork(), aiSettings,
+            mock(MuteRuleChangePublisher.class), mock(PermissionService.class), mock(PanelActionAuditor.class));
         editor.seedDefaultTypes(kit.server());
     }
 
@@ -53,7 +58,7 @@ class AiPunishmentTypeReferencesTest {
     void deletingATypeTheAiUsesRemovesItsConfigAndLaterSavesSucceed() {
         long version = save(0, false, configs(ANTI_SOCIAL, true, TARGETING, true)).version();
 
-        assertThat(editor.deletePunishmentType(kit.server(), TARGETING)).isTrue();
+        assertThat(editor.deletePunishmentType(kit.server(), ACTOR, TARGETING)).isTrue();
 
         VersionedSettings<AIModerationSettings> afterDelete = aiSettings.getAIModerationSettingsState(kit.server());
         assertThat(afterDelete.version()).isEqualTo(version + 1);
@@ -68,37 +73,35 @@ class AiPunishmentTypeReferencesTest {
     void deletingATypeTheAiDoesNotUseLeavesTheAiSettingsUntouched() {
         long version = save(0, false, configs(ANTI_SOCIAL, true, TARGETING, true)).version();
 
-        editor.deletePunishmentType(kit.server(), BAD_CONTENT);
+        editor.deletePunishmentType(kit.server(), ACTOR, BAD_CONTENT);
 
         assertThat(kit.version(AI_SETTINGS)).isEqualTo(version);
     }
 
     @Test
     void deletingADefaultTypeBeforeTheAiSettingsWereSavedDropsItFromTheDefaults() {
-        editor.deletePunishmentType(kit.server(), ANTI_SOCIAL);
+        editor.deletePunishmentType(kit.server(), ACTOR, ANTI_SOCIAL);
 
         assertThat(aiSettings.getAIModerationSettings(kit.server()).getAiPunishmentConfigs()).containsOnlyKeys("6");
     }
 
     @Test
-    void resettingTheTypesForgetsTheConfigsOfRemovedCustomTypes() {
-        int custom = editor.createPunishmentType(kit.server(),
-            PunishmentType.builder().name("Griefing").category("Gameplay").build()).getOrdinal();
-        Map<String, AIPunishmentConfig> configs = configs(ANTI_SOCIAL, true, TARGETING, true);
-        configs.put(String.valueOf(custom), config(custom, true));
-        kit.store(AI_SETTINGS, SettingsCodec.toDocument(AIModerationSettings.builder().aiPunishmentConfigs(configs).build()));
+    void aRenamedTypeIsShownUnderItsNewNameAndAMissingOneKeepsTheStoredName() {
+        long version = save(0, false, configs(TARGETING, true, MISSING, false)).version();
+        editor.updatePunishmentType(kit.server(), ACTOR, TARGETING, PunishmentType.builder().name("Stalking").build());
 
-        editor.resetToDefaults(kit.server());
+        Map<String, AIPunishmentConfig> shown = aiSettings.getAIModerationSettings(kit.server()).getAiPunishmentConfigs();
 
-        assertThat(aiSettings.getAIModerationSettings(kit.server()).getAiPunishmentConfigs())
-            .containsOnlyKeys(String.valueOf(ANTI_SOCIAL), String.valueOf(TARGETING));
+        assertThat(kit.version(AI_SETTINGS)).isEqualTo(version);
+        assertThat(shown.get(String.valueOf(TARGETING)).getName()).isEqualTo("Stalking");
+        assertThat(shown.get(String.valueOf(MISSING)).getName()).isEqualTo("Type " + MISSING);
     }
 
     @Test
     void aTypeThatBecameIneligibleAfterItWasEnabledDoesNotBlockUnrelatedSaves() {
         long version = save(0, false, configs(ANTI_SOCIAL, true, TARGETING, true)).version();
         PunishmentType targeting = catalog.snapshot().find(TARGETING).orElseThrow();
-        editor.updatePunishmentType(kit.server(), TARGETING, targeting.toBuilder().permanentUntilUsernameChange(true).build());
+        editor.updatePunishmentType(kit.server(), ACTOR, TARGETING, targeting.toBuilder().permanentUntilUsernameChange(true).build());
 
         VersionedSettings<AIModerationSettings> toggled = save(version, true, configs(ANTI_SOCIAL, true, TARGETING, true));
         assertThat(toggled.data().isEnableAutomatedActions()).isTrue();
@@ -112,7 +115,7 @@ class AiPunishmentTypeReferencesTest {
     }
 
     private VersionedSettings<AIModerationSettings> save(long version, boolean automated, Map<String, AIPunishmentConfig> configs) {
-        return aiSettings.updateAIModerationSettings(kit.server(), ACTOR, version, AIModerationSettings.builder()
+        return aiSettings.update(kit.server(), ACTOR, version, SettingsFieldGroup.POLICY, AiModerationSettingsChange.builder()
             .enableAIReview(true)
             .enableAutomatedActions(automated)
             .aiPunishmentConfigs(configs)

@@ -1,10 +1,14 @@
 package gg.modl.minecraft.replay.recording;
 
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import gg.modl.minecraft.replay.format.ReplayFileFormat;
+import gg.modl.proto.modl.v1.ReplayFrame;
+import gg.modl.proto.modl.v1.ReplayHeader;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -25,6 +29,7 @@ class ColumnHistoryTest {
     private static final int LEGACY_DIRT = 3 << 4;
     private static final long WINDOW_MS = 60_000L;
     private static final int RADIUS_BLOCKS = 64;
+    private static final DeflaterPool DEFLATERS = new DeflaterPool(1);
 
     @Test
     void onlyTheSectionsThatPartialChunksTouchAreKeptForTheWholeCompose() throws IOException {
@@ -47,23 +52,62 @@ class ColumnHistoryTest {
         assertSame(ReplayTooLargeException.Overflow.SIZE, tooLarge.overflow());
     }
 
+    @Test
+    void theBlocksAChunkSentAgainChangesCountAgainstTheEvents() throws IOException {
+        Composition composition = composition((recording, time) -> {
+            storeChunk(recording, 0, LEGACY_STONE, time);
+            storeChunk(recording, 0, LEGACY_DIRT, time + 1_000);
+        });
+        long changedBlocks = Integer.bitCount(FULL_COLUMN_MASK);
+
+        assertEquals(changedBlocks, composition.writeSections());
+
+        ColumnHistory history = composition.history;
+        assertDoesNotThrow(() -> history.requireWithin(ReplayBounds.UPLOAD.toBuilder().events(changedBlocks).build()));
+        ReplayTooLargeException tooLarge = assertThrows(ReplayTooLargeException.class,
+                () -> history.requireWithin(ReplayBounds.UPLOAD.toBuilder().events(changedBlocks - 1).build()));
+        assertSame(ReplayTooLargeException.Overflow.HISTORY, tooLarge.overflow());
+    }
+
+    @Test
+    void aChunkSentAgainThatCannotBeDecodedLeavesTheEarlierTerrain() throws IOException {
+        Composition composition = composition((recording, time) -> {
+            storeChunk(recording, 0, LEGACY_STONE, time);
+            byte[] cutOff = Arrays.copyOf(legacyChunk(0, true, FULL_COLUMN_MASK, LEGACY_DIRT), 100);
+            recording.storeChunk(0, 0, RawPacket.compress(RawPacket.LEGACY_CHUNK, cutOff, DEFLATERS), -1, 0, time + 1_000);
+        });
+
+        assertEquals(Integer.bitCount(FULL_COLUMN_MASK), composition.writeSections());
+
+        assertDoesNotThrow(() -> composition.history.requireWithin(ReplayBounds.UPLOAD.toBuilder().events(0).build()));
+    }
+
     private static Composition composition() {
+        return composition((recording, time) -> {
+            for (int chunkX = 0; chunkX < CHUNKS; chunkX++) {
+                storeChunk(recording, chunkX, LEGACY_STONE, time);
+                recording.storePartial(chunkX, 0, RawPacket.compress(RawPacket.LEGACY_CHUNK,
+                        legacyChunk(chunkX, false, TOUCHED_SECTION_MASK, LEGACY_DIRT), DEFLATERS), 0, time + 1_000);
+            }
+        });
+    }
+
+    private static void storeChunk(Recording recording, int chunkX, int state, long time) {
+        recording.storeChunk(chunkX, 0, RawPacket.compress(RawPacket.LEGACY_CHUNK, legacyChunk(chunkX, true, FULL_COLUMN_MASK, state), DEFLATERS),
+                -1, 0, time);
+    }
+
+    private static Composition composition(Terrain terrain) {
         TestPacketEvents.install(VERSION);
         NameTable names = new NameTable();
         TranslationContext context = new TranslationContext(VERSION, names);
         Recording recording = new Recording(TARGET, "Target", RecordingCause.AUTO_RECORD, context.getPlayerType(),
-                new MemoryBudget(64L * 1024 * 1024), Runnable::run, () -> RadiusChunks.of(RADIUS_BLOCKS), e -> { throw e; });
-        DeflaterPool deflaters = new DeflaterPool(1);
+                TestBudgets.share(64L * 1024 * 1024), Runnable::run, () -> RadiusChunks.of(RADIUS_BLOCKS), e -> { throw e; });
         recording.enterWorld(WorldPackets.OVERWORLD, "world", 0, 256, true, null, 42);
         long time = recording.now();
         recording.append(RecordEncoder.targetMove(time, Records.MOVE_POSITION | Records.MOVE_ROTATION, Fixed.of(0.5), Fixed.of(65),
                 Fixed.of(0.5), 0F, 0F, true), time);
-        for (int chunkX = 0; chunkX < CHUNKS; chunkX++) {
-            recording.storeChunk(chunkX, 0, RawPacket.compress(RawPacket.LEGACY_CHUNK,
-                    legacyChunk(chunkX, true, FULL_COLUMN_MASK, LEGACY_STONE), deflaters), -1, 0, time);
-            recording.storePartial(chunkX, 0, RawPacket.compress(RawPacket.LEGACY_CHUNK,
-                    legacyChunk(chunkX, false, TOUCHED_SECTION_MASK, LEGACY_DIRT), deflaters), 0, time + 1_000);
-        }
+        terrain.store(recording, time);
         return new Composition(recording.snapshot(time + 2_000), names);
     }
 
@@ -103,6 +147,10 @@ class ColumnHistoryTest {
         out.write(value);
     }
 
+    private interface Terrain {
+        void store(Recording recording, long time);
+    }
+
     private static final class Composition {
         private final NameTable names;
         private final ColumnHistory history;
@@ -111,18 +159,20 @@ class ColumnHistoryTest {
         private Composition(RecordingSnapshot snapshot, NameTable names) {
             this.names = names;
             long windowStart = Math.max(0L, snapshot.getCaptureTime() - WINDOW_MS);
-            PathTracker path = new PathTracker(snapshot.getBaseline().copy(), windowStart);
+            PathTracker path = new PathTracker(snapshot.getBaseline().copy(), windowStart,
+                    ColumnHistory.resendTimes(snapshot.getChunks(), windowStart));
             for (JournalBlock block : snapshot.getBlocks()) block.replay(path);
             Map<Integer, WorldSegment> segments = new HashMap<>();
             for (WorldSegment segment : snapshot.getSegments()) segments.put(segment.getId(), segment);
             Logger logger = Logger.getAnonymousLogger();
-            this.history = new ColumnHistory(new StoredPacketDecoder(VERSION), path, windowStart, logger);
+            this.history = new ColumnHistory(new StoredPacketDecoder(VERSION, new InflaterPool(1)), path, windowStart, logger);
             this.sections = new SectionWriter(snapshot.getChunks(), segments, path, history,
                     new BiomeNames(VERSION.toClientVersion(), snapshot.getRegistries()), RADIUS_BLOCKS, logger);
         }
 
         private long writeSections() throws IOException {
             try (BoundedReplayWriter writer = new BoundedReplayWriter(new ByteArrayOutputStream(), ReplayBounds.UPLOAD)) {
+                writer.write(ReplayFrame.newBuilder().setHeader(ReplayHeader.newBuilder().setFormatVersion(ReplayFileFormat.FORMAT_VERSION)).build());
                 sections.write(writer, new FileTables(names, new BlockStateNames(VERSION.toClientVersion())));
             }
             return sections.sectionCount();

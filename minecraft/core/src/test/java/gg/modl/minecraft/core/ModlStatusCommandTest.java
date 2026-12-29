@@ -35,8 +35,7 @@ class ModlStatusCommandTest {
 
     @Test
     void theConsoleGetsAReportEvenWhileModlIsNotConnected() {
-        FakeCommandActor console = new FakeCommandActor(null, "CONSOLE");
-        platform.addConsoleSender(console);
+        FakeCommandActor console = FakeCommandActor.console();
 
         platform.lamp().dispatch(console, "modl status");
 
@@ -62,6 +61,6 @@ class ModlStatusCommandTest {
     }
 
     private String message(String key) {
-        return loader.getLocaleManager().getMessage(key);
+        return loader.getLocaleManager().text(key).legacyText();
     }
 }

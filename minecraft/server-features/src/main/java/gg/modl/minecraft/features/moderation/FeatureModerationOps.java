@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @RequiredArgsConstructor
 public final class FeatureModerationOps implements LocalModerationOps {
@@ -27,8 +28,8 @@ public final class FeatureModerationOps implements LocalModerationOps {
     }
 
     @Override
-    public void freeze(UUID target, UUID staff) {
-        freezeCore.freeze(target, staff);
+    public void freeze(UUID target) {
+        freezeCore.freeze(target);
     }
 
     @Override
@@ -74,6 +75,16 @@ public final class FeatureModerationOps implements LocalModerationOps {
     @Override
     public @Nullable UUID targetOf(UUID staff) {
         return staffModeCore.targetOf(staff);
+    }
+
+    @Override
+    public boolean isTargeted(UUID player) {
+        return staffModeCore.isTargeted(player);
+    }
+
+    @Override
+    public void listenToTargets(Consumer<UUID> targetChanged) {
+        staffModeCore.listenToTargets(targetChanged);
     }
 
     @Override

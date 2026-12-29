@@ -11,9 +11,9 @@ import gg.modl.backend.player.PunishmentStore;
 import gg.modl.backend.player.data.punishment.Punishment;
 import gg.modl.backend.player.data.punishment.PunishmentData;
 import gg.modl.backend.player.data.punishment.PunishmentIssuerKind;
+import gg.modl.backend.player.data.punishment.PunishmentOperationResult;
+import gg.modl.backend.player.data.punishment.PunishmentOperationStatus;
 import gg.modl.backend.player.data.punishment.ResolvedCategory;
-import gg.modl.backend.player.service.PunishmentQueryService.PunishmentOperationResult;
-import gg.modl.backend.player.service.PunishmentQueryService.PunishmentOperationStatus;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.serverkey.ServerKeyScope;
 import gg.modl.backend.support.TestServers;
@@ -54,7 +54,7 @@ class StatWipeAcknowledgementRetryContractTest {
             PunishmentOperationResult survival = acknowledge(acknowledgements, "survival");
 
             assertThat(survival.status()).isEqualTo(PunishmentOperationStatus.NO_OP);
-            assertThat(survival.message()).isEqualTo(PunishmentMutationService.STAT_WIPE_AWAITING_OTHER_SERVERS);
+            assertThat(survival.message()).isEqualTo(StatWipeAcknowledgements.AWAITING_OTHER_SERVERS);
             assertThat(store.punishment(WIPE).data().statWipeCompleted()).isFalse();
 
             assertThat(acknowledge(acknowledgements, "lobby").status()).isEqualTo(PunishmentOperationStatus.SUCCESS);
@@ -65,7 +65,7 @@ class StatWipeAcknowledgementRetryContractTest {
 
     private PunishmentOperationResult acknowledge(StatWipeAcknowledgements acknowledgements, String serverName) {
         return acknowledgements.acknowledge(server, WIPE,
-            new MinecraftCredential(ServerKeyScope.BEHIND_PROXY, serverName + "-key", serverName), null);
+            MinecraftCredential.serverKey(ServerKeyScope.BEHIND_PROXY, serverName + "-key", serverName), null, true);
     }
 
     private static Punishment wipingBan() {

@@ -1,14 +1,19 @@
-import { ConsoleCommands, ConsolePatterns, Endpoints, HotbarItems, ImportMessages, PlayerCommands, presenceAnnouncement, ProxyCommandMessages, punishmentIssued, StaffMessages } from "../lib/contract";
+import { ConsoleCommands, ConsolePatterns, Endpoints, HotbarItems, ImportMessages, PlayerCommands, presenceAnnouncement, ProxyCommandMessages, punishmentIssued, StaffMessages, UNSTARTED_PUNISHMENT_STATUS } from "../lib/contract";
 import { SETUP_REPLAY_CHOICE } from "../lib/setup-choices";
 import { z } from "zod";
 import { HttpStatus } from "../lib/http";
+import { isModLine, lineOf } from "../lib/lines";
 import type { TestBot } from "../lib/bots/bot";
 import { listServerKeys, ProxiedServerStates } from "../lib/server-keys";
 import { CONTAINER_PORTS } from "../lib/topologies/compose";
 import { BEHIND_PROXY_MODE } from "../lib/topologies/modl-config";
 import { offlineUuid } from "../lib/util";
-import { defineScenario, type ScenarioContext } from "./framework";
-import { awaitHotbarSlot, awaitMembersOnHub, awaitProxiedServer, awaitVisibility, captureReplay, linkedOwnerBot, memberNames, proxyLocation, recordEveryPlayer } from "./support";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
+import { linkedOwnerBot } from "./join-support";
+import { awaitMembersOnHub, awaitProxiedServer, memberNames, proxyLocation } from "./network-support";
+import { punishmentsOf, type PlayerPunishment } from "./punishment-support";
+import { captureReplay, recordEveryPlayer } from "./replay-support";
+import { awaitHotbarSlot, awaitStaffListVanished, awaitVisibility, staffListShowsVanished } from "./staff-mode-support";
 
 const STAFF_MODE_ENABLED = StaffMessages.staffModeEnabled;
 const STAFF_MODE_DISABLED = StaffMessages.staffModeDisabled;
@@ -16,25 +21,13 @@ const TARGETING = StaffMessages.targeting;
 const FROZEN = StaffMessages.frozen;
 const UNFROZEN = StaffMessages.unfrozen;
 const FREEZE_DEADLINE_MS = 5000;
-const STAT_WIPE_BAN_SECONDS = 15;
-const STAT_WIPE_BAN = `${String(STAT_WIPE_BAN_SECONDS)}s`;
-const BAN_EXPIRY_MARGIN_MS = 5000;
+const STAT_WIPE_BAN = "5s";
+const BAN_KICK_TIMEOUT_MS = 30_000;
+const BAN_END_TIMEOUT_MS = 30_000;
+const BAN_POLL_MS = 500;
 const STAT_WIPE_TIMEOUT_MS = 180_000;
 const STAT_WIPE_ACK_TIMEOUT_MS = 60_000;
 const ANNOUNCEMENT_SETTLE_MS = 2000;
-
-async function staffListShowsVanished(t: ScenarioContext, player: string): Promise<boolean | null> {
-  const result = await t.consoleRun(ConsoleCommands.staffList, { server: t.coreServer, settleMs: 1200, timeoutMs: 6000 });
-  const entry = result.lines.find((line) => line.includes(player));
-  return entry === undefined ? null : StaffMessages.staffListVanishTag.test(entry);
-}
-
-async function awaitStaffListVanished(t: ScenarioContext, player: string, vanished: boolean, timeoutMs = 10_000): Promise<boolean | null> {
-  const deadline = Date.now() + timeoutMs;
-  let shown = await staffListShowsVanished(t, player);
-  while (shown !== vanished && Date.now() < deadline) shown = await staffListShowsVanished(t, player);
-  return shown;
-}
 
 async function moveTo(t: ScenarioContext, bot: TestBot, server: string): Promise<void> {
   const switches = bot.serverSwitches;
@@ -65,6 +58,16 @@ async function awaitStatWipeCompleted(t: ScenarioContext, player: string, punish
   return false;
 }
 
+async function awaitBanRunOut(t: ScenarioContext, player: string, earlier: ReadonlySet<string>): Promise<PlayerPunishment> {
+  const deadline = Date.now() + BAN_END_TIMEOUT_MS;
+  for (;;) {
+    const ban = (await punishmentsOf(t, player)).find((entry) => !earlier.has(entry.id));
+    if (ban !== undefined && ban.data.status !== UNSTARTED_PUNISHMENT_STATUS && !ban.data.active) return ban;
+    t.require(Date.now() < deadline, `the ban of ${player} did not start and run out within ${String(BAN_END_TIMEOUT_MS)}ms of the kick: ${JSON.stringify(ban ?? null)}`);
+    await t.sleep(BAN_POLL_MS);
+  }
+}
+
 async function freezeLatencyMs(owner: TestBot, target: TestBot, expect: RegExp): Promise<number> {
   const since = target.lastSeq;
   const sentAt = Date.now();
@@ -77,6 +80,7 @@ export const networkMembers = defineScenario({
   name: "network-members",
   description: "behind-proxy auto-detection, server keys on the network hub, cross-server staff target, hotbar vanish as a staff action, freeze latency, a replay captured on a member and uploaded directly, and a stat wipe run and acknowledged by the members",
   topologies: ["network", "network-bungee"],
+  coverage: COVERAGE.everywhere,
   async run(t: ScenarioContext) {
     const members = memberNames(t);
 
@@ -136,8 +140,7 @@ export const networkMembers = defineScenario({
     });
 
     await t.step("staff mode turns on", async () => {
-      const replies = await owner.runCommand(PlayerCommands.staffMode, { expect: STAFF_MODE_ENABLED, timeoutMs: 8000 });
-      t.expectMatch("staff mode enabled", replies.map((message) => message.text), STAFF_MODE_ENABLED);
+      await owner.commandReply(PlayerCommands.staffMode, STAFF_MODE_ENABLED);
     });
 
     const targetSeenBeforeArrival = await t.step("/target follows the target to the other server", async () => {
@@ -197,29 +200,32 @@ export const networkMembers = defineScenario({
       t.check(`the unfreeze reached the target within ${FREEZE_DEADLINE_MS} ms`, releasedMs <= FREEZE_DEADLINE_MS, releasedMs);
     });
 
-    await t.step("a replay recorded on survival is captured through the hub and uploaded by survival itself", async () => {
-      await recordEveryPlayer(t, "survival");
-      try {
-        await captureReplay(t, target);
-      } finally {
-        await t.instance.updateReplaySettings(SETUP_REPLAY_CHOICE);
-      }
-    }, { timeoutMs: 180_000 });
+    if (isModLine(lineOf(t.env.state.options))) {
+      t.note("no replay capture: the mods have no replay recorder (mod-replays-unavailable covers it)");
+    } else {
+      await t.step("a replay recorded on survival is captured through the hub and uploaded by survival itself", async () => {
+        await recordEveryPlayer(t, "survival");
+        try {
+          await captureReplay(t, target);
+        } finally {
+          await t.instance.updateReplaySettings(SETUP_REPLAY_CHOICE);
+        }
+      }, { timeoutMs: 180_000 });
+    }
 
     await t.step("staff mode turns off", async () => {
-      const replies = await owner.runCommand(PlayerCommands.staffMode, { expect: STAFF_MODE_DISABLED, timeoutMs: 8000 });
-      t.expectMatch("staff mode disabled", replies.map((message) => message.text), STAFF_MODE_DISABLED);
+      await owner.commandReply(PlayerCommands.staffMode, STAFF_MODE_DISABLED);
     });
 
     await t.step(
       "a stat wipe after a ban runs on the members and is acknowledged",
       async () => {
         const player = target.username;
-        await t.consoleExpect(ConsoleCommands.statWipeBan(player, STAT_WIPE_BAN, "harness stat wipe"), punishmentIssued("ban", player));
-        const banEnds = Date.now() + STAT_WIPE_BAN_SECONDS * 1000 + BAN_EXPIRY_MARGIN_MS;
-        t.quitBot(player);
+        const earlier = new Set((await punishmentsOf(t, player)).map((punishment) => punishment.id));
         const marks = await Promise.all(members.map(async (member) => ({ member, since: await t.env.log(member).mark() })));
-        await t.sleep(Math.max(0, banEnds - Date.now()));
+        await t.consoleExpect(ConsoleCommands.statWipeBan(player, STAT_WIPE_BAN, "harness stat wipe"), punishmentIssued("ban", player));
+        t.evidence("kick by the ban", await target.awaitDisconnect(BAN_KICK_TIMEOUT_MS));
+        t.evidence("the ban once it ran out", await awaitBanRunOut(t, player, earlier));
         const relog = await t.bot(player).then(() => null, (error: unknown) => (error instanceof Error ? error.message : String(error)));
         t.evidence("first join after the ban ended", relog ?? "joined");
         t.check("the first join after the ban is refused with the stat-wipe re-log message",
@@ -237,7 +243,7 @@ export const networkMembers = defineScenario({
         const rejoined = await t.bot(player);
         t.check(`${player} joins again once the stat wipe is acknowledged`, rejoined.connected);
       },
-      { timeoutMs: STAT_WIPE_BAN_SECONDS * 1000 + BAN_EXPIRY_MARGIN_MS + STAT_WIPE_TIMEOUT_MS + STAT_WIPE_ACK_TIMEOUT_MS + 30_000 },
+      { timeoutMs: BAN_KICK_TIMEOUT_MS + BAN_END_TIMEOUT_MS + STAT_WIPE_TIMEOUT_MS + STAT_WIPE_ACK_TIMEOUT_MS + 60_000 },
     );
   },
 });

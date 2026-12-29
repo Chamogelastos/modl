@@ -3,6 +3,7 @@ package gg.modl.minecraft.spigot.features;
 import gg.modl.minecraft.core.connection.BackendConnections;
 import gg.modl.minecraft.core.network.MemberActionSender;
 import gg.modl.minecraft.core.util.PluginLogger;
+import gg.modl.evidence.budget.EvidenceKind;
 import gg.modl.minecraft.features.AbstractServerFeatures;
 import gg.modl.minecraft.features.FeatureTask;
 import gg.modl.minecraft.features.FeaturesReloadPresenter;
@@ -11,11 +12,18 @@ import gg.modl.minecraft.features.config.ServerFeaturesConfig;
 import gg.modl.minecraft.features.config.StaffModeConfig;
 import gg.modl.minecraft.features.link.CoreLink;
 import gg.modl.minecraft.features.locale.FeaturesLocaleManager;
+import gg.modl.minecraft.features.media.LocalMediaFiles;
 import gg.modl.minecraft.features.moderation.FeatureModerationOps;
 import gg.modl.minecraft.features.moderation.LocalModerationOps;
 import gg.modl.minecraft.features.reporter.ModlBackendReplayUploader;
 import gg.modl.minecraft.features.reporter.hook.AnticheatIntegration;
 import gg.modl.minecraft.features.reporter.hook.AnticheatRegistry;
+import gg.modl.minecraft.features.voice.VoicePlatform;
+import gg.modl.minecraft.spigot.voice.SpigotVoice;
+import gg.modl.minecraft.spigot.command.CommandBlockExecutors;
+import gg.modl.minecraft.spigot.command.SignCommands;
+import gg.modl.minecraft.spigot.command.SpigotCommandOrigins;
+import gg.modl.minecraft.spigot.SpigotChat;
 import gg.modl.minecraft.spigot.features.command.ModlServerCommand;
 import gg.modl.minecraft.spigot.features.command.ProxyCmdCommand;
 import gg.modl.minecraft.spigot.features.handler.FreezeHandler;
@@ -54,12 +62,14 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     private @Nullable FreezeHandler freezeHandler;
     private @Nullable MemberFreezeChatGuard memberFreezeChatGuard;
     private final List<PluginCommand> configuredCommands = new ArrayList<>();
+    private final SpigotCommandOrigins commandOrigins;
 
     private static final String PACKET_EVENTS_MISSING =
             "[replay] PacketEvents is not installed or not initialized, so this server records no replays";
     private static final long UPLOAD_SHUTDOWN_GRACE_SECONDS = 5L;
 
     private final LocalReplayFiles replayFiles;
+    private final SpigotChat chat;
     private volatile @Nullable SpigotReplays recorder;
     private volatile @Nullable FeatureTask cleanupTask;
     private final Set<SpigotReplays> stoppingRecorders = ConcurrentHashMap.newKeySet();
@@ -67,17 +77,21 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     private volatile @Nullable ModlBackendReplayUploader replayUploader;
 
     public ServerFeaturesComponent(JavaPlugin plugin, ServerFeaturesConfig featuresConfig, PluginLogger logger,
-                                   AnticheatRegistry anticheats) {
+                                   AnticheatRegistry anticheats, SpigotChat chat, SignCommands signCommands) {
         super(new SpigotFeaturesContext(plugin), featuresConfig, logger, anticheats);
         this.plugin = plugin;
+        this.chat = chat;
+        this.commandOrigins = new SpigotCommandOrigins(CommandBlockExecutors.withoutExecuteAs(), signCommands, Bukkit::getPlayer);
         this.replayFiles = LocalReplayFiles.of(plugin);
     }
 
-    public void uploadReplaysTo(BackendConnections connections) {
+    @Override
+    protected void uploadReplaysTo(BackendConnections connections) {
         replaceReplayUploader(ModlBackendReplayUploader.direct(connections));
     }
 
-    public void stopReplayUploads() {
+    @Override
+    protected void stopReplayUploads() {
         replaceReplayUploader(null);
     }
 
@@ -85,13 +99,13 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     protected LocalModerationOps startModerationHandlers(FeaturesLocaleManager localeManager,
                                                          StaffModeConfig staffModeConfig, MemberActionSender actions,
                                                          Supplier<String> serverName, boolean coreOnAnotherServer) {
-        FreezeHandler freeze = new FreezeHandler(plugin, localeManager, pluginLogger, context.getScheduler());
+        FreezeHandler freeze = new FreezeHandler(plugin, localeManager, pluginLogger, context.getScheduler(), chat);
         StaffModeHandler staffMode = new StaffModeHandler(plugin, freeze, localeManager, pluginLogger,
-                staffModeConfig, context.getScheduler(), actions, serverName);
+                staffModeConfig, context.getScheduler(), actions, serverName, chat);
         freezeHandler = freeze;
         freeze.register();
         if (coreOnAnotherServer) {
-            MemberFreezeChatGuard guard = new MemberFreezeChatGuard(plugin, localeManager, freeze.getFreezeCore());
+            MemberFreezeChatGuard guard = new MemberFreezeChatGuard(plugin, localeManager, freeze.getFreezeCore(), chat);
             memberFreezeChatGuard = guard;
             guard.register();
         }
@@ -113,13 +127,25 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void anticheatEnabled(PluginEnableEvent event) {
-        if (event.getPlugin() != plugin) refreshAnticheats();
+    public void pluginEnabled(PluginEnableEvent event) {
+        if (event.getPlugin() == plugin) return;
+        refreshAnticheats();
+        if (SpigotVoice.isVoicePlugin(event.getPlugin())) {
+            SpigotVoice.registerBridge(plugin, pluginLogger);
+            refreshVoiceIntegrations();
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void anticheatDisabled(PluginDisableEvent event) {
-        if (event.getPlugin() != plugin) context.getScheduler().runLater(this::refreshAnticheats, 1L);
+    public void pluginDisabled(PluginDisableEvent event) {
+        if (event.getPlugin() == plugin) return;
+        context.getScheduler().runLater(this::refreshAnticheats, 1L);
+        if (SpigotVoice.isVoicePlugin(event.getPlugin())) context.getScheduler().runLater(this::refreshVoiceIntegrations, 1L);
+    }
+
+    @Override
+    protected VoicePlatform voicePlatform() {
+        return new SpigotVoice(plugin, context.getScheduler(), chat);
     }
 
     @Override
@@ -139,7 +165,7 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
             return;
         }
         SpigotReplays started = SpigotReplays.start(plugin, next, context.getScheduler(), pluginLogger, () -> replayUploader,
-                context.getMinecraftVersion(), replayFiles);
+                context.getMinecraftVersion(), replayFiles, evidenceBudget.share(EvidenceKind.REPLAY, next.memoryBudgetBytes()));
         recorder = started;
         replays.use(started);
     }
@@ -147,6 +173,12 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
     @Override
     protected boolean supportsReplays() {
         return SpigotReplays.packetEventsReady();
+    }
+
+    @Override
+    protected long replayMemoryLimitBytes() {
+        SpigotReplays running = recorder;
+        return running == null ? 0L : running.memoryLimitBytes();
     }
 
     private void stopRecorder() {
@@ -177,13 +209,14 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
         recorder = null;
         replays.use(null);
         if (running != null) running.detach();
+        evidenceBudget.share(EvidenceKind.REPLAY, 0L);
         return running;
     }
 
     @Override
     protected void registerPlatformEvents() {
         cleanupTask = context.getScheduler().runTimerAsync(() -> replayFiles.sweep(System.currentTimeMillis()),
-                LocalReplayFiles.SWEEP_DELAY_SECONDS, LocalReplayFiles.SWEEP_PERIOD_SECONDS, TimeUnit.SECONDS);
+                LocalMediaFiles.SWEEP_DELAY_SECONDS, LocalMediaFiles.SWEEP_PERIOD_SECONDS, TimeUnit.SECONDS);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         for (Player online : Bukkit.getOnlinePlayers()) {
             playerJoined(online.getUniqueId());
@@ -198,7 +231,7 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
             return;
         }
         ModlServerCommand executor = new ModlServerCommand(
-                new FeaturesReloadPresenter(localeManager, this::reload));
+                new FeaturesReloadPresenter(localeManager, this::reload), commandOrigins, chat);
         command.setExecutor(executor);
         command.setTabCompleter(executor);
         configuredCommands.add(command);
@@ -212,7 +245,7 @@ public class ServerFeaturesComponent extends AbstractServerFeatures implements L
             return;
         }
         command.setExecutor(new ProxyCmdCommand(localeManager, pluginLogger, context.getScheduler(), coreLink,
-                Bukkit::getConsoleSender));
+                commandOrigins, Bukkit::getConsoleSender, chat));
         configuredCommands.add(command);
     }
 

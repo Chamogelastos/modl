@@ -1,13 +1,12 @@
 package gg.modl.backend.update.api;
 
 import gg.modl.backend.database.UnitOfWork;
-import gg.modl.backend.databasemove.DatabaseMoves;
 import gg.modl.backend.infrastructure.exception.ConflictException;
 import gg.modl.backend.instance.InstanceContext;
+import gg.modl.backend.instance.ProjectLinks;
 import gg.modl.backend.log.service.PanelActionAuditor;
-import gg.modl.backend.migration.service.ImportExclusion;
+import gg.modl.backend.server.connection.KnownServers;
 import gg.modl.backend.server.data.Server;
-import gg.modl.backend.update.DeploymentDetector;
 import gg.modl.backend.update.ReleaseBuild;
 import gg.modl.backend.update.UpdateErrors;
 import gg.modl.backend.update.UpdateProperties;
@@ -17,10 +16,10 @@ import gg.modl.backend.update.check.CheckPolicy;
 import gg.modl.backend.update.check.DockerCommands;
 import gg.modl.backend.update.check.OfferedRelease;
 import gg.modl.backend.update.check.ReleaseChecker;
-import gg.modl.backend.update.compat.CompatibilityOverview;
-import gg.modl.backend.update.install.InstallCommand;
-import gg.modl.backend.update.install.Installability;
-import gg.modl.backend.update.install.UpdateInstaller;
+import gg.modl.backend.update.compat.RefusedServers;
+import gg.modl.backend.update.deployment.DeploymentProfile;
+import gg.modl.backend.update.install.UpdatePlanner;
+import gg.modl.backend.update.rollout.ServerRollouts;
 import gg.modl.backend.update.state.InstanceState;
 import gg.modl.backend.update.state.InstanceStateRepository;
 import gg.modl.update.FailedUpdate;
@@ -43,16 +42,16 @@ public class UpdateStatusService {
     private final ReleaseChecker checker;
     private final CheckPolicy policy;
     private final OfferedRelease offered;
-    private final UpdateInstaller installer;
+    private final ServerRollouts rollouts;
+    private final KnownServers servers;
     private final UpdateFiles files;
     private final UpdateProperties properties;
-    private final DeploymentDetector deployment;
+    private final DeploymentProfile deployment;
+    private final UpdatePlanner planner;
     private final ReleaseBuild build;
     private final InstanceContext instance;
-    private final CompatibilityOverview compatibility;
+    private final RefusedServers refusedServers;
     private final PanelActionAuditor auditor;
-    private final DatabaseMoves databaseMoves;
-    private final ImportExclusion exclusions;
 
     public UpdateStatus status() {
         InstanceState state = currentState();
@@ -60,19 +59,23 @@ public class UpdateStatusService {
         boolean dismissed = release.isPresent() && state.dismissed(release.get().version().toString(), ownerEmail());
         return new UpdateStatus(
             build.version(),
-            deployment.deployment(),
+            deployment,
             release.map(this::describe).orElse(null),
             dismissed,
             policy.effectiveChecksEnabled(state) && policy.checksAvailable(),
             policy.settingsManagedByConfig() || !policy.checksAvailable(),
             state.includePrereleases(),
+            state.automaticPatches(),
+            planner.installsUpdates(),
             state.lastCheckAt(),
             policy.automaticChecks(state) ? state.nextCheckAt() : null,
             state.lastCheckOutcome() == null ? null : CheckOutcome.fromStored(state.lastCheckOutcome()),
-            installer.state(),
+            rollouts.installState(),
             lastFailure(),
-            compatibility.refusedServers(),
-            properties.backsUpBeforeUpdating());
+            refusedServers.current().size(),
+            properties.backsUpBeforeUpdating(),
+            servers.current(),
+            rollouts.progress().orElse(null));
     }
 
     public UpdateStatus checkNow() {
@@ -86,44 +89,49 @@ public class UpdateStatusService {
         return status();
     }
 
-    public UpdateStatus saveSettings(boolean checksEnabled, boolean includePrereleases, String email) {
+    public UpdateStatus saveSettings(boolean checksEnabled, boolean includePrereleases, boolean automaticPatches, String email) {
         boolean checksFixed = policy.settingsManagedByConfig() || !policy.checksAvailable();
         unitOfWork.write(() -> {
             InstanceState before = repository.find().orElseThrow(UpdateStatusService::missingState);
             boolean storedChecks = checksFixed ? before.checksEnabled() : checksEnabled;
-            if (storedChecks == before.checksEnabled() && includePrereleases == before.includePrereleases()) {
+            boolean storedPatches = planner.installsUpdates() ? automaticPatches : before.automaticPatches();
+            if (storedChecks == before.checksEnabled() && includePrereleases == before.includePrereleases()
+                && storedPatches == before.automaticPatches()) {
                 return;
             }
-            repository.updateSettings(storedChecks, includePrereleases);
+            repository.updateSettings(storedChecks, includePrereleases, storedPatches);
             auditor.recordStaffAction(instance.instance(), email, "Changed update settings: automatic checks "
                 + onOff(before.checksEnabled()) + " to " + onOff(storedChecks) + ", pre-releases "
-                + onOff(before.includePrereleases()) + " to " + onOff(includePrereleases));
+                + onOff(before.includePrereleases()) + " to " + onOff(includePrereleases) + ", automatic patch releases "
+                + onOff(before.automaticPatches()) + " to " + onOff(storedPatches));
         });
         return status();
     }
 
-    public UpdateStatus install(String version, boolean acknowledgePluginUpdate, String email) {
+    public UpdateStatus install(String version, String email) {
         SignedRelease release = requireOffered(version);
-        exclusions.runExclusively(() -> startInstall(release, acknowledgePluginUpdate, email));
+        switch (planner.route(release)) {
+            case PANEL -> rollouts.installPanelOnly(release, email);
+            case WITH_SERVERS -> rollouts.start(release, email);
+            case NOT_HERE -> throw new ConflictException("modl " + version + " cannot be installed from the panel here. "
+                + planner.howToUpdate(release), UpdateErrors.NOT_INSTALLABLE);
+        }
         return status();
     }
 
-    private void startInstall(SignedRelease release, boolean acknowledgePluginUpdate, String email) {
-        String version = release.version().toString();
-        if (databaseMoves.isMovingDatabase()) {
-            throw new ConflictException("Wait until the database is moved before updating modl", UpdateErrors.DATABASE_MOVING);
-        }
-        if (installer.state().busy()) {
-            throw new ConflictException("An update is already being installed", UpdateErrors.IN_PROGRESS);
-        }
-        if (installer.availability(release) != Installability.AVAILABLE) {
-            throw new ConflictException("modl " + version + " cannot be installed from the panel here", UpdateErrors.NOT_INSTALLABLE);
-        }
-        if (!release.version().compatibleWith(build.version()) && !acknowledgePluginUpdate) {
-            throw new ConflictException("modl " + version + " needs the plugin on every server updated; confirm it first",
-                UpdateErrors.PLUGIN_ACK_REQUIRED);
-        }
-        installer.install(new InstallCommand(release, email));
+    public UpdateStatus cancelRollout(String email) {
+        rollouts.cancel(email);
+        return status();
+    }
+
+    public UpdateStatus continueRollout(String email) {
+        rollouts.continueWithoutWaiting(email);
+        return status();
+    }
+
+    public UpdateStatus retryServers(String email) {
+        rollouts.retry(email);
+        return status();
     }
 
     private SignedRelease requireOffered(String version) {
@@ -134,8 +142,8 @@ public class UpdateStatusService {
 
     private OfferedUpdate describe(SignedRelease release) {
         ReleaseVersion version = release.version();
-        return new OfferedUpdate(release, properties.releasePage(version.toString()), installer.availability(release),
-            !version.compatibleWith(build.version()), DockerCommands.imageReference(release));
+        return new OfferedUpdate(release, ProjectLinks.releasePage(version.toString()), planner.installability(release),
+            planner.route(release), DockerCommands.imageReference(release).orElse(null));
     }
 
     private InstanceState currentState() {

@@ -17,8 +17,8 @@ interface CountableQuery<T> {
 }
 
 function countOf<T>(query: CountableQuery<T>, count: (data: T) => number): number | null | undefined {
-  if (query.isError) return null;
-  return query.data === undefined ? undefined : count(query.data);
+  if (query.data !== undefined) return count(query.data);
+  return query.isError ? null : undefined;
 }
 
 type TicketFormsEnvelope = NonNullable<ReturnType<typeof useTicketFormSettings>['data']>;
@@ -55,6 +55,8 @@ export function ContentStep() {
   const categories = useKnowledgebaseCategories();
   const homepageSettings = useHomepageSettings();
 
+  const homepageShown = homepageSettings.data?.value.enabled ?? true;
+
   const summaries: ContentSummary[] = [
     {
       labelKey: 'pages.setup.content.punishmentTypes',
@@ -68,10 +70,10 @@ export function ContentStep() {
       labelKey: 'pages.setup.content.knowledgebaseCategories',
       count: countOf(categories, (list) => list.length),
     },
-    {
+    ...(homepageShown ? [{
       labelKey: 'pages.setup.content.homepageCards',
       count: countOf(homepageSettings, (settings) => settings.value.cards.length),
-    },
+    }] : []),
   ];
 
   return (

@@ -2,20 +2,20 @@ package gg.modl.backend.ticket.service;
 
 import gg.modl.backend.database.EntityIds;
 import gg.modl.backend.database.UnitOfWork;
-import gg.modl.backend.email.EmailAddressUtil;
 import gg.modl.backend.email.EmailHTMLTemplate;
 import gg.modl.backend.email.EmailService;
 import gg.modl.backend.player.data.Player;
-import gg.modl.backend.player.repository.PlayerNotification;
+import gg.modl.backend.player.data.PlayerNotification;
+import gg.modl.backend.player.data.PlayerNotificationType;
 import gg.modl.backend.player.repository.PlayerRepository;
 import gg.modl.backend.player.service.PlayerNotificationLinks;
 import gg.modl.backend.player.service.SyncProtoFactory;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.server.data.Server;
+import gg.modl.backend.settings.data.TicketFormSettings;
+import gg.modl.backend.settings.service.TicketFormSettingsService;
 import gg.modl.backend.ticket.data.Ticket;
-import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.infrastructure.util.UuidUtils;
-import gg.modl.backend.instance.PublicUrls;
 import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.proto.modl.v1.SyncPlayerNotification;
 import java.time.Clock;
@@ -26,51 +26,41 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 @Slf4j
 public class TicketNotificationService {
+    static final String TICKET_REPLY_TYPE = PlayerNotificationType.TICKET_REPLY.name();
+    static final String TICKET_CLOSED_TYPE = PlayerNotificationType.TICKET_CLOSED.name();
     private static final DateTimeFormatter TRANSCRIPT_TIME_FORMAT =
         DateTimeFormatter.ofPattern("EEE MMM dd HH:mm:ss zzz yyyy", Locale.US).withZone(ZoneId.systemDefault());
     private final PlayerRepository playerRepository;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
     private final EmailService emailService;
-    private final PublicUrls publicUrls;
+    private final PlayerTicketVisibility visibility;
+    private final TicketFormSettingsService forms;
     private final TicketPublicLinks ticketPublicLinks;
     private final RealtimeEventPublisher realtimeEventPublisher;
     private final SyncProtoFactory syncProtoFactory;
     private final PlayerNotificationLinks playerNotificationLinks;
 
-    public TicketNotificationService(PlayerRepository playerRepository, UnitOfWork unitOfWork, Clock clock,
-                                     EmailService emailService, PublicUrls publicUrls, TicketPublicLinks ticketPublicLinks,
-                                     RealtimeEventPublisher realtimeEventPublisher, SyncProtoFactory syncProtoFactory,
-                                     PlayerNotificationLinks playerNotificationLinks) {
-        this.playerRepository = playerRepository;
-        this.unitOfWork = unitOfWork;
-        this.clock = clock;
-        this.emailService = emailService;
-        this.publicUrls = publicUrls;
-        this.ticketPublicLinks = ticketPublicLinks;
-        this.realtimeEventPublisher = realtimeEventPublisher;
-        this.syncProtoFactory = syncProtoFactory;
-        this.playerNotificationLinks = playerNotificationLinks;
-    }
-
     @Async
     public void notifyTicketReply(Server server, Ticket ticket, TicketReply reply) {
-        if (!reply.isStaff()) {
+        if (!reply.isStaff() || !visibility.visibleToPlayer(ticket)) {
             return;
         }
 
-        String creatorEmail = getCreatorEmail(ticket);
+        String creatorEmail = recipientOf(server, ticket);
         String creatorUuid = ticket.getCreatorUuid();
 
-        if (creatorEmail != null && !creatorEmail.isBlank()) {
+        if (creatorEmail != null) {
             sendEmailNotification(server, ticket, reply, creatorEmail);
         }
 
@@ -103,15 +93,6 @@ public class TicketNotificationService {
         }
     }
 
-    private String buildTicketUrl(Ticket ticket) {
-        return Objects.requireNonNullElseGet(ticketPublicLinks.of(ticket), publicUrls::panel);
-    }
-
-    private String resolveTicketLabel(Ticket ticket) {
-        TicketCategory category = ticket.getType();
-        return category != null ? category.getDisplayName() : TicketCategory.SUPPORT.getDisplayName();
-    }
-
     private void createInGameNotification(Server server, Ticket ticket, TicketReply reply, String playerUuid) {
         try {
             Player player = findPlayer(playerUuid);
@@ -122,7 +103,7 @@ public class TicketNotificationService {
 
             Map<String, Object> notificationData = buildNotificationData(ticket);
             notificationData.put("replyAuthor", reply.getName());
-            Map<String, Object> notification = buildNotification("TICKET_REPLY", buildNotificationMessage(ticket, reply), notificationData);
+            PlayerNotification notification = buildNotification(TICKET_REPLY_TYPE, buildNotificationMessage(ticket, reply), notificationData);
 
             appendNotification(server, player, notification);
         } catch (Exception exception) {
@@ -136,19 +117,10 @@ public class TicketNotificationService {
         return playerRepository.findByMinecraftUuid(UuidUtils.normalize(playerUuid)).orElse(null);
     }
 
-    private void appendNotification(Server server, Player player, Map<String, Object> notification) {
-        if (player.getMinecraftUuid() != null) {
-            notification.putIfAbsent("targetPlayerUuid", player.getMinecraftUuid().toString());
-            PlayerNotification pending = new PlayerNotification(
-                String.valueOf(notification.get("id")), notification, clock.instant());
-            unitOfWork.write(() -> playerRepository.addNotification(player.getId(), pending));
-        }
-
-        pushPlayerNotification(server, notification);
-    }
-
-    private void pushPlayerNotification(Server server, Map<String, Object> notification) {
-        SyncPlayerNotification payload = syncProtoFactory.toPlayerNotification(playerNotificationLinks.forDelivery(notification));
+    private void appendNotification(Server server, Player player, PlayerNotification notification) {
+        unitOfWork.write(() -> playerRepository.addNotification(player.getId(), notification));
+        SyncPlayerNotification payload = syncProtoFactory.toPlayerNotification(
+            playerNotificationLinks.forDelivery(notification, player.getMinecraftUuid().toString()));
         realtimeEventPublisher.pushPlayerNotifications(server, List.of(payload));
     }
 
@@ -158,30 +130,36 @@ public class TicketNotificationService {
     }
 
     @Nullable
-    private String getCreatorEmail(Ticket ticket) {
-        if (ticket.getData() == null) {
+    private String recipientOf(Server server, Ticket ticket) {
+        if (!allowsEmail(server, ticket)) {
             return null;
         }
-        Object email = ticket.getData().get(TicketDataKeys.CREATOR_EMAIL);
-        if (email == null) {
+        String stored = TicketContactEmail.stored(ticket);
+        if (stored == null) {
             return null;
         }
+        String deliverable = TicketContactEmail.deliverable(ticket);
+        if (deliverable == null) {
+            log.warn("Skipping ticket email notification for {} due to an invalid contact email", ticket.getId());
+        }
+        return deliverable;
+    }
 
-        String normalizedEmail = EmailAddressUtil.normalizeIfValid(email.toString());
-        if (normalizedEmail == null) {
-            log.warn("Skipping ticket email notification for {} due to an invalid creator email", ticket.getId());
-            return null;
-        }
-
-        return normalizedEmail;
+    private boolean allowsEmail(Server server, Ticket ticket) {
+        TicketFormSettings.TicketForm form = forms.getFormByType(server, ticket.getType().getId());
+        return form == null || !Boolean.FALSE.equals(form.getAllowEmailNotifications());
     }
 
     @Async
     public void notifyTicketClosed(Server server, Ticket ticket) {
-        String creatorEmail = getCreatorEmail(ticket);
+        if (!visibility.visibleToPlayer(ticket)) {
+            return;
+        }
+
+        String creatorEmail = recipientOf(server, ticket);
         String creatorUuid = ticket.getCreatorUuid();
 
-        if (creatorEmail != null && !creatorEmail.isBlank()) {
+        if (creatorEmail != null) {
             sendTranscriptEmail(server, ticket, creatorEmail);
         }
 
@@ -214,8 +192,8 @@ public class TicketNotificationService {
                 return;
             }
 
-            Map<String, Object> notification = buildNotification(
-                "TICKET_CLOSED",
+            PlayerNotification notification = buildNotification(
+                TICKET_CLOSED_TYPE,
                 String.format("Your ticket #%s has been closed", ticket.getId()),
                 buildNotificationData(ticket));
 
@@ -237,23 +215,18 @@ public class TicketNotificationService {
         String serverName = server.getServerName() != null ? server.getServerName() : "Server";
         String playerName = ticket.getCreatorName() != null ? ticket.getCreatorName() : "Player";
         String ticketSubject = ticket.getSubject() != null ? ticket.getSubject() : "No Subject";
-        return new TicketHeader(serverName, playerName, resolveTicketLabel(ticket), ticket.getId(), ticketSubject, buildTicketUrl(ticket));
+        return new TicketHeader(serverName, playerName, ticket.getType().getDisplayName(), ticket.getId(), ticketSubject,
+            Objects.requireNonNull(ticketPublicLinks.of(ticket)));
     }
 
-    private Map<String, Object> buildNotification(String type, String message, Map<String, Object> data) {
-        Map<String, Object> notification = new LinkedHashMap<>();
-        notification.put("id", EntityIds.next());
-        notification.put("type", type);
-        notification.put("message", message);
-        notification.put("timestamp", clock.millis());
-        notification.put("data", data);
-        return notification;
+    private PlayerNotification buildNotification(String type, String message, Map<String, Object> data) {
+        return new PlayerNotification(EntityIds.next(), type, message, data, clock.instant());
     }
 
     private Map<String, Object> buildNotificationData(Ticket ticket) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ticketId", ticket.getId());
-        data.put(PlayerNotificationLinks.TICKET_PATH, Objects.requireNonNullElse(ticketPublicLinks.path(ticket), "/"));
+        data.put(PlayerNotificationLinks.TICKET_PATH, Objects.requireNonNull(ticketPublicLinks.path(ticket)));
         return data;
     }
 

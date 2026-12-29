@@ -2,14 +2,16 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { artifactPath, ensureArtifacts } from "./artifacts";
 import { botDaemonRunning, stopBotDaemon } from "./bots/daemon-client";
+import { foreignPorts } from "./busy-ports";
 import type { ConsoleProblem } from "./console-policy";
-import { compose, containerState, dockerAvailability, forceRemoveProject, harnessOneShotContainers, projectResources } from "./docker";
+import { compose, containerState, dockerAvailability, forceRemoveProject, harnessRunContainers, portHolders, projectResources, type PortHolder } from "./docker";
 import { Environment, secondsSince, type StopReport } from "./environment";
 import { lineOf } from "./lines";
 import type { Logger } from "./log";
-import { busyPorts } from "./ports";
-import { activeReleaseDir, HARNESS_LANE, MARKS_FILE, RELEASE_MIRROR_DIR, RUNTIME_DIR, serverDataDir, topologyRuntimeDir } from "./paths";
-import { requirePluginJar, requireServerJar } from "./product";
+import { forgetLogStreams } from "./log-stream";
+import { busyPorts, hostPortText, type HostPort } from "./ports";
+import { activeReleaseDir, HARNESS_LANE, HARNESS_ROOT, MARKS_FILE, RELEASE_MIRROR_DIR, RUNTIME_DIR, serverDataDir, topologyRuntimeDir } from "./paths";
+import { requireModJar, requirePluginJar, requireServerJar } from "./product";
 import { activateBaseRelease, prepareReleaseFixtures } from "./release-fixtures";
 import { settings } from "./settings";
 import {
@@ -29,34 +31,34 @@ import {
   type TopologyName,
   type UpOptions,
 } from "./state";
-import { containerName, projectName } from "./topologies/compose";
+import { containerName, projectName, writeContainerIdentity } from "./topologies/compose";
+import { budgetedContainers, containerCpus, helperContainers } from "./topologies/cpu-budget";
 import { publishedPorts, TOPOLOGIES } from "./topologies/index";
-import { RELEASE_MIRROR_SERVICE, ReleaseMirror } from "./topologies/release-mirror";
-import { loadPluginResources } from "./topologies/server-files";
+import { BOT_GATEWAY_SERVICE, botGatewayVersion, waitForBotGateway } from "./topologies/bot-gateway";
+import { ReleaseMirror } from "./topologies/release-mirror";
+import { runsVoiceRelay, VOICE_RELAY_SERVICE, waitForVoiceRelay } from "./topologies/voice-relay";
+import { loadPluginResources, removeInstalledJars } from "./topologies/server-files";
 import type { BootStep, PrepareContext, TopologyDefinition } from "./topologies/types";
 import { errorMessage, randomSecret, removePath, sleep, writeText } from "./util";
 
-async function portsNotHeldByThisEnvironment(definition: TopologyDefinition, options: UpOptions): Promise<number[]> {
-  const ports = await Promise.all(
-    definition.servers(options).map(async (spec) => {
-      const running = (await containerState(containerName(definition.name, spec.name))).status === "running";
-      return running ? [] : [spec.ports.game, spec.ports.rcon, spec.ports.http].filter((port): port is number => port !== undefined);
-    }),
-  );
-  return ports.flat();
+interface ProductJars {
+  plugin: string;
+  mod: string | null;
+  server: string | null;
 }
 
 function buildState(
   definition: TopologyDefinition,
   options: UpOptions,
-  pluginJar: string,
-  serverJar: string | null,
+  jars: ProductJars,
   reuse: EnvironmentState | null,
   credentials: InstanceCredentials,
 ): EnvironmentState {
   const topology = definition.name;
+  const specs = definition.servers(options);
+  const cpus = containerCpus(budgetedContainers(specs, options), settings().cpuBudget);
   const servers = Object.fromEntries(
-    definition.servers(options).map((spec) => [
+    specs.map((spec) => [
       spec.name,
       {
         name: spec.name,
@@ -69,7 +71,9 @@ function buildState(
         gamePort: spec.ports.game ?? null,
         rconPort: spec.ports.rcon ?? null,
         httpPort: spec.ports.http ?? null,
+        voicePort: spec.ports.voice ?? null,
         hasConsole: isMinecraftKind(spec.kind),
+        cpus: cpus.get(spec.name) ?? null,
       } satisfies ServerState,
     ]),
   );
@@ -85,8 +89,9 @@ function buildState(
     dataServer: definition.roles.data,
     rconPassword: reuse?.rconPassword ?? randomSecret(12),
     forwardingSecret: reuse?.forwardingSecret ?? randomSecret(24),
-    pluginJar,
-    serverJar,
+    pluginJar: jars.plugin,
+    modJar: jars.mod,
+    serverJar: jars.server,
     servers,
     instance: {
       baseUrl: `http://127.0.0.1:${definition.panelPort}`,
@@ -97,6 +102,11 @@ function buildState(
     },
     memberDetection: reuse?.memberDetection ?? [],
     connectPending: true,
+    restartOwed: {},
+    helperCpus: Object.fromEntries(helperContainers(options).flatMap(({ name }) => {
+      const share = cpus.get(name);
+      return share === undefined ? [] : [[name, share] as const];
+    })),
   };
 }
 
@@ -105,18 +115,14 @@ async function bootSteps(definition: TopologyDefinition, environment: Environmen
   return options.deferSetup ? booted : [...booted, ...(await environment.connectServers())];
 }
 
-interface ProductJars {
-  plugin: string;
-  server: string | null;
-}
-
 async function productJars(definition: TopologyDefinition, options: UpOptions, logger: Logger): Promise<ProductJars> {
+  const { loader } = lineOf(options);
   if (!options.updateFixture) {
-    return { plugin: requirePluginJar(), server: definition.needsServerJar(options) ? requireServerJar() : null };
+    return { plugin: requirePluginJar(), mod: loader === null ? null : requireModJar(loader), server: definition.needsServerJar(options) ? requireServerJar() : null };
   }
   await prepareReleaseFixtures(logger);
   mkdirSync(RELEASE_MIRROR_DIR, { recursive: true });
-  return activateBaseRelease(activeReleaseDir(options.topology, options.line));
+  return activateBaseRelease(activeReleaseDir(options.topology, options.line), loader);
 }
 
 export interface UpReport {
@@ -130,7 +136,30 @@ export interface UpReport {
   problems: ConsoleProblem[];
 }
 
+function holderText(holder: PortHolder): string {
+  const origin = holder.origin;
+  switch (origin.kind) {
+    case "foreign":
+      return `container ${holder.container}, not started by this harness`;
+    case "harness-before-checkout-ids":
+      return `container ${holder.container}, started by a harness from before checkout ids; remove it with ${origin.project === "" ? `docker rm -f ${holder.container}` : `docker compose -p ${origin.project} down`}`;
+    case "checkout":
+      return origin.path === HARNESS_ROOT
+        ? `container ${holder.container} of this checkout's ${origin.lane} lane`
+        : `container ${holder.container} of the harness checkout ${origin.path} (lane ${origin.lane}); run down there`;
+  }
+}
+
+function busyPortsProblem(busy: readonly HostPort[], holders: readonly PortHolder[]): string {
+  const ports = busy.map((port) => {
+    const held = holders.filter((holder) => holder.port === port);
+    return held.length === 0 ? `${hostPortText(port)} (not a Docker container)` : `${hostPortText(port)} (${held.map(holderText).join("; ")})`;
+  });
+  return `host ports already in use: ${ports.join(", ")}; run down, or free them`;
+}
+
 export async function up(options: UpOptions, logger: Logger): Promise<UpReport> {
+  forgetLogStreams();
   const definition = TOPOLOGIES[options.topology];
   const existing = readState();
   if (existing && existing.topology !== options.topology) {
@@ -147,26 +176,31 @@ export async function up(options: UpOptions, logger: Logger): Promise<UpReport> 
   const credentials = reuse?.instance ?? (options.fresh ? null : keptInstanceCredentials(options.topology, options.line)) ?? NO_INSTANCE_CREDENTIALS;
   const docker = await dockerAvailability();
   if (!docker.ok) throw new Error(`Docker is not reachable: ${docker.error}`);
-  const busy = await busyPorts(await portsNotHeldByThisEnvironment(definition, options));
-  if (busy.length > 0) throw new Error(`host ports already in use: ${busy.join(", ")} (run down, or free them)`);
+  const busy = await busyPorts(publishedPorts(definition, options));
+  const holders = await portHolders(busy);
+  const foreign = foreignPorts(busy, holders, projectName(definition.name));
+  if (foreign.length > 0) throw new Error(busyPortsProblem(foreign, holders));
   await ensureArtifacts(definition.artifacts(options), logger);
   await lineOf(options).paper.prepare(logger);
-  const { plugin: pluginJar, server: serverJar } = await productJars(definition, options, logger);
-  const state = buildState(definition, options, pluginJar, serverJar, reuse, credentials);
-  const context: PrepareContext = { state, resources: await loadPluginResources(pluginJar), artifactPath, logger };
+  const jars = await productJars(definition, options, logger);
+  const state = buildState(definition, options, jars, reuse, credentials);
+  const context: PrepareContext = { state, resources: await loadPluginResources(jars.plugin), artifactPath, logger };
+  for (const server of Object.values(state.servers)) removeInstalledJars(server.dataDir);
   await definition.prepare(context);
+  writeContainerIdentity(state);
   writeText(state.composeFile, definition.compose(context));
   saveState(state);
   const environment = new Environment(state, logger);
   const started = Date.now();
   logger.info(`starting ${definition.name}: ${Object.keys(state.servers).join(", ")}`);
-  if (options.updateFixture) {
-    await new ReleaseMirror(state.project).publishFiles("base");
-    await environment.composeUp([RELEASE_MIRROR_SERVICE]);
-  }
+  if (options.updateFixture) await new ReleaseMirror(state.project).publishFiles("base");
+  const helpers = helperContainers(options).map(({ name }) => name);
+  if (helpers.length > 0) await environment.composeUp(helpers);
   const steps = await bootSteps(definition, environment, options).catch((error: unknown) => {
     throw new Error(`${definition.name} did not come up: ${errorMessage(error)}\nInspect with "logs <server>" or "errors"; tear down with "down".`);
   });
+  if (botGatewayVersion(options) !== null) await waitForBotGateway(containerName(options.topology, BOT_GATEWAY_SERVICE));
+  if (runsVoiceRelay(options)) await waitForVoiceRelay(containerName(options.topology, VOICE_RELAY_SERVICE));
   state.bootedAt = new Date().toISOString();
   environment.save();
   return {
@@ -192,7 +226,7 @@ export interface Leftovers {
   volumes: string[];
   botDaemon: boolean;
   state: boolean;
-  busyPorts: number[];
+  busyPorts: HostPort[];
 }
 
 function topologiesInScope(state: EnvironmentState | null): readonly TopologyName[] {
@@ -200,11 +234,11 @@ function topologiesInScope(state: EnvironmentState | null): readonly TopologyNam
   return state ? [state.topology] : [];
 }
 
-export async function leftovers(ports: readonly number[] = [], scope: readonly TopologyName[] = topologiesInScope(readState())): Promise<Leftovers> {
+export async function leftovers(ports: readonly HostPort[] = [], scope: readonly TopologyName[] = topologiesInScope(readState())): Promise<Leftovers> {
   const resources = await Promise.all(scope.map(async (topology) => projectResources(projectName(topology))));
-  const oneShots = await harnessOneShotContainers();
+  const runContainers = await harnessRunContainers();
   return {
-    containers: [...resources.flatMap((entry) => entry.containers), ...oneShots],
+    containers: [...resources.flatMap((entry) => entry.containers), ...runContainers],
     networks: resources.flatMap((entry) => entry.networks),
     volumes: resources.flatMap((entry) => entry.volumes),
     botDaemon: await botDaemonRunning(),
@@ -237,6 +271,7 @@ export async function down(options: { keepData: boolean }, logger: Logger): Prom
     const environment = new Environment(state, logger);
     stopped = await environment.stopAll();
     archivedLogs = await environment.archiveLogs();
+    forgetLogStreams(Object.values(state.servers).map((server) => server.container));
     if (existsSync(state.composeFile)) {
       const volumes = options.keepData ? [] : ["--volumes"];
       await compose(state.project, state.composeFile, ["down", ...volumes, "--remove-orphans", "--timeout", "30"], {

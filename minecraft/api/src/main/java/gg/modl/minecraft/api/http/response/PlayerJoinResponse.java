@@ -4,13 +4,13 @@ import lombok.Value;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
 
 @Value
 public class PlayerJoinResponse {
     ActivePunishments activePunishments;
-    List<Map<String, Object>> pendingNotifications;
+    List<SyncResponse.PlayerNotification> pendingNotifications;
     @Nullable Long sessionStartedAt;
+    @Nullable Long firstSeenAt;
 
     public boolean isRefused() {
         return sessionStartedAt == null;

@@ -92,6 +92,7 @@ class MinecraftStaffV3ControllerTest {
                 "staff-1",
                 "Moderator",
                 "Admin",
+                false,
                 "11111111-2222-3333-4444-555555555555",
                 "ModMc",
                 Instant.ofEpochMilli(1_700_000_000_000L),
@@ -105,6 +106,7 @@ class MinecraftStaffV3ControllerTest {
                 "staff-2",
                 "Helper",
                 "Helper",
+                false,
                 "22222222-3333-4444-5555-666666666666",
                 "HelperMc",
                 null,
@@ -129,6 +131,8 @@ class MinecraftStaffV3ControllerTest {
         assertEquals("Moderator", response.getStaff(0).getUsername());
         assertNull(response.getStaff(0).getDescriptorForType().findFieldByName("email"));
         assertEquals("Admin", response.getStaff(0).getRole());
+        assertTrue(response.getStaff(0).hasSuperAdmin());
+        assertFalse(response.getStaff(0).getSuperAdmin());
         assertEquals("11111111-2222-3333-4444-555555555555", response.getStaff(0).getMinecraftUuid());
         assertEquals("ModMc", response.getStaff(0).getMinecraftUsername());
         assertNull(response.getStaff(0).getDescriptorForType().findFieldByName("permissions"));
@@ -152,6 +156,7 @@ class MinecraftStaffV3ControllerTest {
                 "Moderator",
                 "staff-1",
                 "Admin",
+                true,
                 List.of("first", "second")
             )
         ));
@@ -170,6 +175,7 @@ class MinecraftStaffV3ControllerTest {
         assertEquals("Moderator", response.getData().getStaff(0).getStaffUsername());
         assertEquals("staff-1", response.getData().getStaff(0).getStaffId());
         assertEquals("Admin", response.getData().getStaff(0).getStaffRole());
+        assertTrue(response.getData().getStaff(0).getSuperAdmin());
         assertEquals(List.of("first", "second"), response.getData().getStaff(0).getPermissionsList());
         assertNull(response.getData().getStaff(0).getDescriptorForType().findFieldByName("email"));
         verify(staffService).getMinecraftStaffPermissions(same(server));
@@ -216,7 +222,7 @@ class MinecraftStaffV3ControllerTest {
 
         ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
         assertEquals(404, error.getStatusCode());
-        assertEquals("NOT_FOUND", error.getCode());
+        assertEquals("STAFF_NOT_FOUND", error.getCode());
         assertEquals("Staff member not found", error.getMessage());
         verify(staffService).updateMinecraftStaffRole(same(server), eq("missing-staff"), eq("Admin"), any());
     }
@@ -308,7 +314,7 @@ class MinecraftStaffV3ControllerTest {
 
         ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
         assertEquals(404, error.getStatusCode());
-        assertEquals("NOT_FOUND", error.getCode());
+        assertEquals("STAFF_NOT_FOUND", error.getCode());
         assertEquals("Staff member not found", error.getMessage());
     }
 
@@ -399,34 +405,6 @@ class MinecraftStaffV3ControllerTest {
     }
 
     @Test
-    void v3UpdateStaffRoleRejectsJsonContentTypeWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(put(RESTMappingV3.PREFIX_MINECRAFT + "/staff/staff-1/role")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(ProtobufMediaTypes.APPLICATION_X_PROTOBUF)
-                .content("{\"role\":\"Admin\"}"))
-            .andExpect(status().isUnsupportedMediaType())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(415, error.getStatusCode());
-        assertEquals("UNSUPPORTED_MEDIA_TYPE", error.getCode());
-    }
-
-    @Test
-    void v3StaffListRejectsJsonAcceptWithBinaryApiError() throws Exception {
-        MvcResult result = v3MockMvc.perform(get(RESTMappingV3.PREFIX_MINECRAFT + "/staff")
-                .accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isNotAcceptable())
-            .andExpect(content().contentTypeCompatibleWith(ProtobufMediaTypes.APPLICATION_X_PROTOBUF))
-            .andReturn();
-
-        ApiError error = ApiError.parseFrom(result.getResponse().getContentAsByteArray());
-        assertEquals(406, error.getStatusCode());
-        assertEquals("NOT_ACCEPTABLE", error.getCode());
-    }
-
-    @Test
     void v1UpdateStaffRoleStillReturnsJsonEnvelope() throws Exception {
         when(staffService.updateMinecraftStaffRole(eq(server), eq("staff-1"), eq("Admin"), any())).thenReturn(true);
 
@@ -454,6 +432,7 @@ class MinecraftStaffV3ControllerTest {
                 "staff-1",
                 "Moderator",
                 "Admin",
+                false,
                 "11111111-2222-3333-4444-555555555555",
                 "ModMc",
                 Instant.ofEpochMilli(1_700_000_000_000L),

@@ -1,3 +1,5 @@
+import gg.modl.build.ModuleHost
+import gg.modl.build.VendoredComponent
 import gg.modl.build.VerifyVersionLine
 
 plugins {
@@ -6,6 +8,8 @@ plugins {
 }
 
 modlJava {
+    vendored.add(VendoredComponent.SIGNED_VELOCITY)
+    host = ModuleHost.SPIGOT
     release = 17
 }
 

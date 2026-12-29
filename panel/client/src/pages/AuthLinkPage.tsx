@@ -10,20 +10,12 @@ import { SecondFactorChallenge } from '@/components/auth/SecondFactorChallenge';
 import { useAuth } from '@/hooks/use-auth';
 import { toSignInChallenge } from '@/hooks/data/sign-in';
 import { useConsumeLoginLink } from '@/hooks/data/account';
-import { useCapturedSearchParam } from '@/hooks/use-search-param';
-import { ApiHttpError } from '@/lib/http-error';
+import { useCapturedLinkToken } from '@/hooks/use-search-param';
+import { apiErrorCode } from '@/lib/http-error';
+import { loginLinkFailureOf, type LoginLinkFailure } from '@/lib/auth-errors';
+import { FRAGMENT_LINK } from '@/lib/token-link';
 
-type LoginLinkState = 'confirm' | 'signing-in' | 'second-factor' | 'expired' | 'rate-limited' | 'unavailable' | 'session-lost';
-
-const REJECTED_LINK_STATUSES = new Set([400, 401, 404]);
-
-function classifyLoginLinkFailure(error: unknown): LoginLinkState {
-  if (error instanceof ApiHttpError) {
-    if (REJECTED_LINK_STATUSES.has(error.status)) return 'expired';
-    if (error.status === 429) return 'rate-limited';
-  }
-  return 'unavailable';
-}
+type LoginLinkState = 'confirm' | 'signing-in' | 'second-factor' | LoginLinkFailure | 'session-lost';
 
 const FAILURE_COPY: Record<Exclude<LoginLinkState, 'confirm' | 'signing-in' | 'second-factor'>, { title: string; description: string }> = {
   expired: { title: 'pages.authLink.expiredTitle', description: 'pages.authLink.expiredDesc' },
@@ -32,12 +24,11 @@ const FAILURE_COPY: Record<Exclude<LoginLinkState, 'confirm' | 'signing-in' | 's
   'session-lost': { title: 'pages.authLink.sessionLostTitle', description: 'pages.authLink.sessionLostDesc' },
 };
 
-const AuthLinkPage = () => {
+function LoginLink({ token }: { token: string }) {
   const { t } = useTranslation();
   const [, navigate] = useLocation();
   const { refreshUser, challenge, receiveSignInResponse } = useAuth();
   const { mutateAsync: consumeLoginLink, isPending: isConsumingLink } = useConsumeLoginLink();
-  const token = useCapturedSearchParam('token');
   const [state, setState] = useState<LoginLinkState>(token ? 'confirm' : 'expired');
 
   const signIn = async (loginToken: string) => {
@@ -50,7 +41,7 @@ const AuthLinkPage = () => {
         return;
       }
     } catch (error) {
-      setState(classifyLoginLinkFailure(error));
+      setState(loginLinkFailureOf(apiErrorCode(error)));
       return;
     }
     const signedInUser = await refreshUser().catch(() => null);
@@ -110,6 +101,11 @@ const AuthLinkPage = () => {
       </div>
     </div>
   );
+}
+
+const AuthLinkPage = () => {
+  const token = useCapturedLinkToken(FRAGMENT_LINK);
+  return <LoginLink key={token} token={token} />;
 };
 
 export default AuthLinkPage;

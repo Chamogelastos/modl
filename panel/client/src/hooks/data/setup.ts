@@ -15,6 +15,7 @@ import {
   type SetupWizardState,
 } from '@proto/modl/v1/setup_pb.ts';
 import { protoFetch, protoSend } from '@/lib/proto-fetch';
+import { GATES_ITS_OBSERVERS } from '@/lib/query-retry';
 import {
   orderedStepProgress,
   type SetupStepId,
@@ -79,7 +80,6 @@ const STEP_STATUSES: ReadonlyMap<SetupStepStatus, SetupStepStatusId> = new Map<S
   [SetupStepStatus.UNSPECIFIED, 'pending'],
   [SetupStepStatus.PENDING, 'pending'],
   [SetupStepStatus.DONE, 'done'],
-  [SetupStepStatus.SKIPPED, 'pending'],
 ]);
 
 const REACHABILITY: ReadonlyMap<PublicUrlVerdict, PublicUrlReachability> = new Map<PublicUrlVerdict, PublicUrlReachability>([
@@ -130,6 +130,7 @@ export function useSetupWizard({ enabled = true }: QueryGate = {}) {
     queryFn: async () => toSetupWizard(await protoFetch(SetupWizardStateSchema, SETUP_WIZARD_PATH)),
     staleTime: 60_000,
     retry: 1,
+    ...GATES_ITS_OBSERVERS,
   });
 }
 

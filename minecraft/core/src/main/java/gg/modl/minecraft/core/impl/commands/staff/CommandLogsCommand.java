@@ -39,15 +39,15 @@ public class CommandLogsCommand extends AbstractLogCommand<CommandLogEntry> {
 
     @Override
     protected CompletableFuture<List<CommandLogEntry>> fetchEntries(String uuid) {
-        return logService.getCommandLogs(httpClientHolder, uuid, 200);
+        return logService.getCommandLogs(httpClientHolder, uuid, MAX_ENTRIES);
     }
 
     @Override protected long getTimestamp(CommandLogEntry entry) { return entry.getTimestamp(); }
     @Override protected String getServer(CommandLogEntry entry) { return entry.getServer(); }
 
     @Override
-    protected Map<String, String> entryPlaceholders(CommandLogEntry entry,
-                                                    String playerName, String timestamp, String server) {
+    protected Map<String, Object> entryPlaceholders(CommandLogEntry entry,
+                                                    String playerName, Object timestamp, Object server) {
         return mapOf("timestamp", timestamp, "player", playerName, "server", server);
     }
 

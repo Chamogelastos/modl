@@ -1,9 +1,12 @@
 package gg.modl.minecraft.spigot.features.handler;
 
+import gg.modl.minecraft.core.text.ChatText;
 import gg.modl.minecraft.features.FeatureScheduler;
 import gg.modl.minecraft.features.FeatureTask;
 import gg.modl.minecraft.features.locale.FeaturesLocaleManager;
 import gg.modl.minecraft.core.util.PluginLogger;
+import gg.modl.minecraft.spigot.TestChats;
+import gg.modl.minecraft.spigot.ReceivedChat;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -12,6 +15,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -33,11 +37,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.mockito.invocation.InvocationOnMock;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_SMART_NULLS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -52,17 +58,23 @@ class FreezeHandlerTest {
     private final UUID frozenUuid = UUID.randomUUID();
     private final Player frozenPlayer = mock(Player.class);
     private final FreezeHandler freezeHandler =
-            new FreezeHandler(mock(JavaPlugin.class), mock(FeaturesLocaleManager.class),
-                    mock(PluginLogger.class), scheduler);
+            new FreezeHandler(mock(JavaPlugin.class), mock(FeaturesLocaleManager.class, FreezeHandlerTest::emptyText),
+                    mock(PluginLogger.class), scheduler, TestChats.chat());
+
+    private static Object emptyText(InvocationOnMock invocation) throws Throwable {
+        if (invocation.getMethod().getReturnType() == ChatText.class) return ChatText.literal("");
+        return RETURNS_SMART_NULLS.answer(invocation);
+    }
 
     FreezeHandlerTest() {
         when(world.getUID()).thenReturn(worldId);
         when(frozenPlayer.getUniqueId()).thenReturn(frozenUuid);
+        ReceivedChat.of(frozenPlayer);
     }
 
     private void freezeAndAnchorAt(double x, double y, double z) {
         scheduler.running = false;
-        freezeHandler.getFreezeCore().freeze(frozenUuid, UUID.randomUUID());
+        freezeHandler.getFreezeCore().freeze(frozenUuid);
         scheduler.running = true;
         PlayerMoveEvent anchoring = moveEvent(new Location(world, x, y, z), new Location(world, x, y, z));
         freezeHandler.onMove(anchoring);
@@ -132,7 +144,7 @@ class FreezeHandlerTest {
 
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(() -> Bukkit.getPlayer(frozenUuid)).thenReturn(frozenPlayer);
-            freezeHandler.getFreezeCore().freeze(frozenUuid, UUID.randomUUID());
+            freezeHandler.getFreezeCore().freeze(frozenUuid);
         }
 
         verify(frozenPlayer).leaveVehicle();
@@ -264,6 +276,61 @@ class FreezeHandlerTest {
     }
 
     @Test
+    void aDeathWithoutARespawnEventMovesTheAnchorToWhereThePlayerRespawned() {
+        freezeAndAnchorAt(10, 64, 10);
+        die();
+
+        runAnchorWatch();
+        freezeHandler.onMove(moveEvent(new Location(world, 10, 64, 10), new Location(world, 10, 64, 10)));
+        respawnAt(0, 70, 0);
+        runAnchorWatch();
+
+        verify(frozenPlayer, never()).teleport(any(Location.class));
+        assertPinnedAt(0, 70, 0);
+    }
+
+    @Test
+    void aPlayerFrozenOnTheDeathScreenIsAnchoredWhereTheyRespawn() {
+        when(frozenPlayer.isDead()).thenReturn(true);
+        when(frozenPlayer.getLocation()).thenReturn(new Location(world, 10, 64, 10));
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getPlayer(frozenUuid)).thenReturn(frozenPlayer);
+            freezeHandler.getFreezeCore().freeze(frozenUuid);
+        }
+        verify(frozenPlayer, never()).leaveVehicle();
+
+        respawnAt(0, 70, 0);
+        runAnchorWatch();
+
+        verify(frozenPlayer, never()).teleport(any(Location.class));
+        assertPinnedAt(0, 70, 0);
+    }
+
+    private void die() {
+        when(frozenPlayer.isDead()).thenReturn(true);
+        when(frozenPlayer.getLocation()).thenReturn(new Location(world, 10, 64, 10));
+        PlayerDeathEvent death = mock(PlayerDeathEvent.class);
+        when(death.getEntity()).thenReturn(frozenPlayer);
+        freezeHandler.onDeath(death);
+    }
+
+    private void respawnAt(double x, double y, double z) {
+        when(frozenPlayer.isDead()).thenReturn(false);
+        when(frozenPlayer.getLocation()).thenReturn(new Location(world, x, y, z));
+    }
+
+    private void assertPinnedAt(double x, double y, double z) {
+        PlayerMoveEvent running = moveEvent(new Location(world, x, y, z), new Location(world, x + 5, y, z));
+        freezeHandler.onMove(running);
+
+        ArgumentCaptor<Location> pinned = ArgumentCaptor.forClass(Location.class);
+        verify(running).setTo(pinned.capture());
+        assertEquals(x, pinned.getValue().getX());
+        assertEquals(y, pinned.getValue().getY());
+        assertEquals(z, pinned.getValue().getZ());
+    }
+
+    @Test
     void frozenPlayerCannotBoardAVehicle() {
         freezeAndAnchorAt(10, 64, 10);
 
@@ -373,7 +440,7 @@ class FreezeHandlerTest {
     @Test
     void quitReleasesTheLocalFreeze() {
         scheduler.running = false;
-        freezeHandler.getFreezeCore().freeze(frozenUuid, UUID.randomUUID());
+        freezeHandler.getFreezeCore().freeze(frozenUuid);
         PlayerQuitEvent quit = mock(PlayerQuitEvent.class);
         when(quit.getPlayer()).thenReturn(frozenPlayer);
 
@@ -386,7 +453,7 @@ class FreezeHandlerTest {
     void anAnchorCapturedAfterAQuickUnfreezeIsNotKept() {
         when(frozenPlayer.getLocation()).thenReturn(new Location(world, 3, 65, 7));
         scheduler.deferring = true;
-        freezeHandler.getFreezeCore().freeze(frozenUuid, UUID.randomUUID());
+        freezeHandler.getFreezeCore().freeze(frozenUuid);
         freezeHandler.getFreezeCore().unfreeze(frozenUuid);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(() -> Bukkit.getPlayer(frozenUuid)).thenReturn(frozenPlayer);
@@ -395,7 +462,7 @@ class FreezeHandlerTest {
 
         verify(frozenPlayer, never()).leaveVehicle();
 
-        freezeHandler.getFreezeCore().freeze(frozenUuid, UUID.randomUUID());
+        freezeHandler.getFreezeCore().freeze(frozenUuid);
         PlayerMoveEvent elsewhere = moveEvent(new Location(world, 40, 70, 40), new Location(world, 41, 70, 40));
         freezeHandler.onMove(elsewhere);
 

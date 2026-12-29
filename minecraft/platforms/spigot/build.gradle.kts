@@ -1,9 +1,14 @@
+import gg.modl.build.ModuleHost
 import gg.modl.build.expandPluginDescriptor
 import gg.modl.build.pluginDescriptorProperties
 
 plugins {
     id("modl.minecraft-module")
     id("modl.mockito-agent")
+}
+
+modlJava {
+    host = ModuleHost.SPIGOT
 }
 
 val grimApiJavaVersion = 17
@@ -23,8 +28,15 @@ dependencies {
     compileOnly(libs.adventure.api)
 
     implementation(project(":minecraft:core"))
+    implementation(project(":minecraft:platforms:bungee-chat"))
+    implementation(project(":minecraft:platforms:adventure-chat"))
     implementation(project(":minecraft:api"))
     implementation(project(":minecraft:server-features"))
+    implementation(project(":minecraft:platforms:voice-svc"))
+    compileOnly(libs.svc.api) {
+        isTransitive = false
+    }
+    implementation(project(":minecraft:platforms:voice-plasmo"))
 
     compileOnly(libs.lamp.common)
     compileOnly(libs.lamp.bukkit)

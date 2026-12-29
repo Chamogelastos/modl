@@ -42,6 +42,26 @@ class StorageLimitPolicyTest {
     }
 
     @SqlContractTest
+    void aReplacementReusesItsUploadReservationEvenWhenTheStorageLimitIsReached(DialectTarget target) {
+        try (StorageContractFixture storage = StorageContractFixture.start(target, directory, new RetryInjection())) {
+            StorageLimitPolicy policy = policy(storage, 1L);
+            policy.reserve(KEY, 2048L, UPLOAD_DEADLINE);
+            storage.file("modl_instance/replays/a", GIBIBYTE - 2048L);
+            String replacement = "modl_instance/evidence/PUN-1/replacement.mp4";
+
+            assertThat(policy.reserveReplacement(KEY, replacement, 3000L)).isFalse();
+            assertThat(policy.reserveReplacement("modl_instance/evidence/PUN-1/missing.mp4", replacement, 10L)).isFalse();
+            assertThat(storage.hasReservation(replacement)).isFalse();
+
+            assertThat(policy.reserveReplacement(KEY, replacement, 1024L)).isTrue();
+
+            assertThat(storage.reservations().claim(replacement)).contains(new StorageReservation(
+                replacement, 1024L, false, UPLOAD_DEADLINE.plus(StorageLimitPolicy.CONFIRMATION_GRACE), NOW, UploadOrigin.AUTHENTICATED));
+            assertThat(storage.hasReservation(KEY)).isTrue();
+        }
+    }
+
+    @SqlContractTest
     void confirmedAndOutstandingBytesCountAgainstTheTotalStorageLimit(DialectTarget target) {
         try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
             storage.file("modl_instance/replays/a", GIBIBYTE / 2);
@@ -54,6 +74,35 @@ class StorageLimitPolicyTest {
             policy.reserve(KEY, 100L, UPLOAD_DEADLINE);
 
             assertThat(storage.hasReservation(KEY)).isTrue();
+        }
+    }
+
+    @SqlContractTest
+    void aRewriteCountsOnlyItsGrowthAgainstTheTotalStorageLimit(DialectTarget target) {
+        try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
+            storage.file("modl_instance/replays/a", GIBIBYTE + 500);
+            StorageLimitPolicy full = policy(storage, 1L);
+
+            full.reserveRewrite("modl_instance/voice/smaller", 1024L, 2048L, UPLOAD_DEADLINE);
+            full.reserveRewrite("modl_instance/voice/equal", 2048L, 2048L, UPLOAD_DEADLINE);
+            assertThatThrownBy(() -> full.reserveRewrite("modl_instance/voice/larger", 2049L, 2048L, UPLOAD_DEADLINE))
+                .isInstanceOf(StorageLimitExceededException.class);
+
+            assertThat(storage.hasReservation("modl_instance/voice/smaller")).isTrue();
+            assertThat(storage.hasReservation("modl_instance/voice/equal")).isTrue();
+            assertThat(storage.hasReservation("modl_instance/voice/larger")).isFalse();
+        }
+    }
+
+    @SqlContractTest
+    void aSmallerRewriteStillNeedsDiskCapacityForItsWholeFile(DialectTarget target) {
+        try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
+            when(storage.objectStorage().hasCapacityFor(1024L)).thenReturn(false);
+
+            assertThatThrownBy(() -> policy(storage, 0L).reserveRewrite(KEY, 1024L, 2048L, UPLOAD_DEADLINE))
+                .isInstanceOf(StorageLimitExceededException.class);
+
+            assertThat(storage.hasReservation(KEY)).isFalse();
         }
     }
 
@@ -136,6 +185,18 @@ class StorageLimitPolicyTest {
     }
 
     @SqlContractTest
+    void oneAnonymousFileIsAtMostTheBudgetOfItsNetworkOrTheSmallerGeneralLimit(DialectTarget target) {
+        try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
+            StorageLimitPolicy hundred = policy(storage, 0L);
+
+            assertThat(hundred.maxUploadBytes(MediaCategory.TICKET)).isEqualTo(100L * 1024 * 1024);
+            assertThat(hundred.maxPublicUploadBytes(MediaCategory.TICKET)).isEqualTo(64L * 1024 * 1024);
+            assertThat(policy(storage, storage.total(), UploadLimits.of(10, 0)).maxPublicUploadBytes(MediaCategory.TICKET))
+                .isEqualTo(10L * 1024 * 1024);
+        }
+    }
+
+    @SqlContractTest
     void aPublicRecordAcceptsOnlyABoundedNumberOfFiles(DialectTarget target) {
         try (StorageContractFixture storage = StorageContractFixture.start(target, directory)) {
             for (int file = 0; file < StorageLimitPolicy.MAX_PUBLIC_FILES_PER_RECORD; file++) {
@@ -144,7 +205,7 @@ class StorageLimitPolicyTest {
             StorageLimitPolicy policy = largePolicy(storage);
 
             assertThatThrownBy(() -> policy.reservePublic("modl_instance/tickets/T-1/one-more", 1L, UPLOAD_DEADLINE,
-                PublicUpload.forRecord(CLIENT, "modl_instance/tickets/T-1/"))).isInstanceOf(TemporaryUploadLimitExceededException.class);
+                PublicUpload.forRecord(CLIENT, "modl_instance/tickets/T-1/"))).isInstanceOf(RecordUploadLimitExceededException.class);
             policy.reservePublic("modl_instance/tickets/T-10/first", 1L, UPLOAD_DEADLINE,
                 PublicUpload.forRecord(CLIENT, "modl_instance/tickets/T-10/"));
 
@@ -207,8 +268,11 @@ class StorageLimitPolicyTest {
     }
 
     private static StorageLimitPolicy policy(StorageContractFixture storage, ConfirmedStorageTotal total, long maxStorageGb) {
-        return new StorageLimitPolicy(UploadLimits.of(MAX_UPLOAD_MB, maxStorageGb), total, storage.files(), storage.reservations(),
-            storage.objectStorage(),
+        return policy(storage, total, UploadLimits.of(MAX_UPLOAD_MB, maxStorageGb));
+    }
+
+    private static StorageLimitPolicy policy(StorageContractFixture storage, ConfirmedStorageTotal total, UploadLimits limits) {
+        return new StorageLimitPolicy(limits, total, storage.files(), storage.reservations(), storage.objectStorage(),
             storage.database().unitOfWork(), storage.database().clock(), new BucketPool(), DataSize.ofBytes(100), Duration.ofHours(6));
     }
 

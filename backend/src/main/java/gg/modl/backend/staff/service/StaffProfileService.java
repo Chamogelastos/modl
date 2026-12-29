@@ -1,15 +1,12 @@
 package gg.modl.backend.staff.service;
 
 import gg.modl.backend.database.UnitOfWork;
-import gg.modl.backend.infrastructure.exception.ConflictException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
-import gg.modl.backend.infrastructure.validation.RequiredText;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.settings.data.SupportedLanguages;
 import gg.modl.backend.staff.data.Staff;
 import gg.modl.backend.staff.repository.StaffRepository;
 import java.time.Clock;
-import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -18,24 +15,34 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class StaffProfileService {
-    private static final List<String> DATE_FORMATS = List.of(Staff.DEFAULT_DATE_FORMAT, "MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD");
+    static final String LANGUAGE_UNSUPPORTED = "PROFILE_LANGUAGE_UNSUPPORTED";
+    static final String DATE_FORMAT_UNSUPPORTED = "PROFILE_DATE_FORMAT_UNSUPPORTED";
 
     private final StaffRepository staffRepository;
     private final OwnerStaffRecords ownerStaffRecords;
+    private final AssignedTickets assignedTickets;
     private final StaffChanges staffChanges;
     private final UnitOfWork unitOfWork;
     private final Clock clock;
 
     public Optional<Staff> updateProfile(Server server, String email, @Nullable String newUsername,
                                          @Nullable String newLanguage, @Nullable String newDateFormat) {
-        RequiredText.notBlankIfPresent(newUsername, "A username");
-        String language = newLanguage != null && SupportedLanguages.isSupported(newLanguage) ? newLanguage : null;
-        String dateFormat = newDateFormat != null && DATE_FORMATS.contains(newDateFormat) ? newDateFormat : null;
-        boolean changeRequested = newUsername != null || language != null || dateFormat != null;
+        String username = newUsername == null ? null : StaffUsernames.normalized(newUsername);
+        requireSupported(newLanguage, newDateFormat);
+        boolean changeRequested = username != null || newLanguage != null || newDateFormat != null;
         return unitOfWork.write(() -> (changeRequested
                 ? ownerStaffRecords.findOrCreate(server, email)
                 : staffRepository.findByEmail(email))
-            .flatMap(staff -> storeProfile(server, staff, newUsername, language, dateFormat)));
+            .flatMap(staff -> storeProfile(server, staff, username, newLanguage, newDateFormat)));
+    }
+
+    private static void requireSupported(@Nullable String language, @Nullable String dateFormat) {
+        if (language != null && !SupportedLanguages.isSupported(language)) {
+            throw new ValidationException("This language is not supported", LANGUAGE_UNSUPPORTED);
+        }
+        if (dateFormat != null && !Staff.isSupportedDateFormat(dateFormat)) {
+            throw new ValidationException("This date format is not supported", DATE_FORMAT_UNSUPPORTED);
+        }
     }
 
     private Optional<Staff> storeProfile(Server server, Staff staff, @Nullable String newUsername, @Nullable String language,
@@ -45,11 +52,25 @@ public class StaffProfileService {
             return Optional.of(staff);
         }
         String staffId = staff.requireId();
+        if (username != null) {
+            assignedTickets.rename(server, staff, username);
+            Optional<Staff> locked = staffRepository.findByIdForUpdate(staffId);
+            if (locked.isEmpty()) {
+                return locked;
+            }
+            assignedTickets.requireRenamed(staff, locked.get(), username);
+        }
         if (!staffRepository.updateProfile(staffId, username, language, dateFormat, clock.instant())) {
             return Optional.empty();
         }
         Optional<Staff> stored = staffRepository.findById(staffId);
-        stored.ifPresent(changed -> staffChanges.profileChanged(server, changed.getEmail()));
+        stored.ifPresent(changed -> {
+            if (username != null) {
+                staffChanges.accessChanged(server, changed.getEmail());
+            } else {
+                staffChanges.profileChanged(server, changed.getEmail());
+            }
+        });
         return stored;
     }
 
@@ -58,11 +79,9 @@ public class StaffProfileService {
         if (newUsername == null || newUsername.equals(staff.getUsername())) {
             return null;
         }
-        if (ReservedStaffNames.isReservedFor(newUsername, UsernameHolder.of(server, staff.getEmail()))) {
-            throw new ValidationException(ReservedStaffNames.RESERVED_MESSAGE);
-        }
+        StaffUsernames.requireUnreserved(newUsername, UsernameHolder.of(server, staff.getEmail()));
         if (staffRepository.existsByUsernameExcludingId(newUsername, staff.requireId())) {
-            throw new ConflictException("Username already in use");
+            throw StaffUsernames.taken();
         }
         return newUsername;
     }

@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.service;
 
+import gg.modl.minecraft.core.evidence.EvidenceCapture;
 import gg.modl.minecraft.api.AbstractPlayer;
 import gg.modl.minecraft.api.http.request.CreateTicketRequest;
 import gg.modl.minecraft.api.http.request.TicketLimits;
@@ -57,6 +58,19 @@ class ReportTicketTest {
     }
 
     @Test
+    void anOwnSubjectAndFurtherTagsAreKept() {
+        CreateTicketRequest request = ReportTicket.builder()
+                .reporter(REPORTER).target(TARGET).subject("Hack report: Target").tag("cheating").details("fly")
+                .build().toRequest();
+
+        assertEquals("player", request.getType());
+        assertEquals("Hack report: Target", request.getSubject());
+        assertEquals(Arrays.asList("report", "cheating"), request.getTags());
+        assertEquals("Details: fly", request.getDescription());
+        assertEquals("normal", request.getPriority());
+    }
+
+    @Test
     void aLongServerNameFitsTheTicketWireContract() {
         StringBuilder serverName = new StringBuilder();
         for (int i = 0; i < 70; i++) serverName.append('s');
@@ -81,7 +95,7 @@ class ReportTicketTest {
     @Test
     void aGameplayReportIsAPlayerReportWithoutChatMessages() {
         CreateTicketRequest request = ReportTicket.builder()
-                .reporter(REPORTER).target(TARGET).reason("Cheating").replayUrl("replay://abc")
+                .reporter(REPORTER).target(TARGET).reason("Cheating").evidence(new EvidenceCapture("replay://abc", Collections.singletonList("clip-1")))
                 .chatLog(ReportChatLog.empty())
                 .build().toRequest();
 
@@ -91,6 +105,7 @@ class ReportTicketTest {
         assertNull(request.getChatMessages());
         assertEquals(Collections.singletonList("report"), request.getTags());
         assertEquals("replay://abc", request.getReplayUrl());
+        assertEquals(Collections.singletonList("clip-1"), request.getVoiceClipIds());
         assertEquals(REPORTER.getUuid().toString(), request.getCreatorUuid());
         assertEquals(TARGET.getUuid().toString(), request.getReportedPlayerUuid());
     }

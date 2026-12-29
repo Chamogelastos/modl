@@ -3,23 +3,39 @@ package gg.modl.minecraft.velocity;
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.proxy.ConsoleCommandSource;
 import com.velocitypowered.api.proxy.Player;
-import gg.modl.minecraft.core.util.CommandUtil;
+import gg.modl.minecraft.core.command.ChatTextActor;
+import gg.modl.minecraft.core.command.CommandOrigin;
+import gg.modl.minecraft.core.command.CommandOriginActor;
+import gg.modl.minecraft.core.command.ConnectedPlayers;
+import gg.modl.minecraft.core.command.ConsoleDispatch;
+import gg.modl.minecraft.core.text.ChatText;
 import net.kyori.adventure.text.ComponentLike;
 import revxrsal.commands.Lamp;
 import revxrsal.commands.velocity.actor.VelocityCommandActor;
 
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.function.Supplier;
 
-class SectionCodeVelocityActor implements VelocityCommandActor {
-    private static final String ERROR_COLOR = "&c";
-
+class SectionCodeVelocityActor implements VelocityCommandActor, CommandOriginActor, ChatTextActor {
     private final CommandSource source;
+    private final CommandOrigin origin;
     private final Lamp<VelocityCommandActor> lamp;
 
-    SectionCodeVelocityActor(CommandSource source, Lamp<VelocityCommandActor> lamp) {
+    SectionCodeVelocityActor(CommandSource source, CommandOrigin origin, Lamp<VelocityCommandActor> lamp) {
         this.source = source;
+        this.origin = origin;
         this.lamp = lamp;
+    }
+
+    static CommandOrigin originOf(CommandSource source, ConnectedPlayers<Player> players, Supplier<ConsoleDispatch> consoleDispatch) {
+        if (source instanceof Player player) return players.originOf(player, player.getUniqueId());
+        if (source instanceof ConsoleCommandSource) return consoleDispatch.get().origin();
+        return CommandOrigin.unrecognized();
+    }
+
+    @Override
+    public final CommandOrigin origin() {
+        return origin;
     }
 
     @Override
@@ -29,9 +45,7 @@ class SectionCodeVelocityActor implements VelocityCommandActor {
 
     @Override
     public final UUID uniqueId() {
-        if (source instanceof Player player) return player.getUniqueId();
-        if (source instanceof ConsoleCommandSource) return CommandUtil.CONSOLE_UUID;
-        return UUID.nameUUIDFromBytes(name().getBytes(StandardCharsets.UTF_8));
+        return origin.actorId();
     }
 
     @Override
@@ -46,12 +60,17 @@ class SectionCodeVelocityActor implements VelocityCommandActor {
 
     @Override
     public final void sendRawMessage(String message) {
-        sendRawMessage(Colors.get(message));
+        sendRawMessage(VelocityChat.component(ChatText.fromLegacy(message)));
+    }
+
+    @Override
+    public final void reply(ChatText text) {
+        sendRawMessage(VelocityChat.component(text));
     }
 
     @Override
     public final void sendRawError(String message) {
-        sendRawMessage(Colors.get(ERROR_COLOR + message));
+        sendRawMessage(VelocityChat.component(ChatText.error(message)));
     }
 
     @Override

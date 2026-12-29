@@ -1,7 +1,15 @@
 import { z } from "zod";
-import { containerLogs, removeSidecar, startSidecar } from "./docker";
+import { containerLogs, removeSidecar, startSidecar, waitForListening } from "./docker";
 import { CONTAINER_ASSETS_DIR } from "./paths";
-import { randomSecret, sleep } from "./util";
+import { randomSecret } from "./util";
+
+export const TRANSCRIPTION_ROUTE = "/v1/audio/transcriptions";
+export const PROBE_TRANSCRIPTION_MODEL = "stub-whisper-probe";
+export const PROBE_TRANSCRIPT = "modl voice test banana seven";
+
+export const AI_STUB_PROVIDER = "custom";
+export const TRANSCRIPTION_STUB_PROVIDER = "speaches";
+export const AI_STUB_KEY_PREFIX = "sk-modl-testing-";
 
 const IMAGE = "node:24-alpine";
 const ALIAS = "ai-stub";
@@ -14,6 +22,8 @@ const STUB_REQUEST = z.object({
   stub: z.literal("ai"),
   path: z.string(),
   model: z.string().nullable(),
+  contentType: z.string().nullable(),
+  audioBytes: z.number(),
   authPresent: z.boolean(),
   authMatches: z.boolean(),
   responseFormat: z.string().nullable(),
@@ -21,6 +31,11 @@ const STUB_REQUEST = z.object({
   maxTokens: z.number().nullable(),
   samplingFields: z.array(z.string()),
 });
+
+export interface StubModels {
+  readonly model: string;
+  readonly liveModel?: string;
+}
 
 export type StubRequest = z.infer<typeof STUB_REQUEST>;
 
@@ -47,7 +62,7 @@ export class AiStub {
   }
 
   static async start(project: string): Promise<AiStub> {
-    const stub = new AiStub(`sk-modl-testing-${randomSecret()}`, stubContainer(project));
+    const stub = new AiStub(`${AI_STUB_KEY_PREFIX}${randomSecret()}`, stubContainer(project));
     await startSidecar({
       name: stub.container,
       image: IMAGE,
@@ -58,7 +73,7 @@ export class AiStub {
       environment: { AI_STUB_KEY: stub.key },
       command: ["node", `${ASSETS_MOUNT}/ai-stub.mjs`],
     });
-    await stub.awaitReady();
+    await waitForListening({ container: stub.container, line: READY_LINE, what: stub.container, timeoutMs: READY_TIMEOUT_MS });
     return stub;
   }
 
@@ -66,16 +81,15 @@ export class AiStub {
     await removeSidecar(stubContainer(project));
   }
 
+  connection(models: StubModels): object {
+    return { baseUrl: this.baseUrl, apiKey: this.key, ...models, activate: true };
+  }
+
   async requests(): Promise<StubRequest[]> {
     return (await containerLogs(this.container)).split("\n").flatMap(parseRequest);
   }
 
-  private async awaitReady(): Promise<void> {
-    const deadline = Date.now() + READY_TIMEOUT_MS;
-    while (Date.now() < deadline) {
-      if ((await containerLogs(this.container)).includes(READY_LINE)) return;
-      await sleep(500);
-    }
-    throw new Error(`${this.container} did not start listening within ${READY_TIMEOUT_MS}ms`);
+  async transcriptions(): Promise<StubRequest[]> {
+    return (await this.requests()).filter((request) => request.path === TRANSCRIPTION_ROUTE);
   }
 }

@@ -22,6 +22,7 @@ import gg.modl.backend.player.repository.PunishmentRepository;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.settings.service.OffenderThresholdSettingsService;
 import gg.modl.backend.settings.service.PunishmentTypeService;
+import gg.modl.backend.support.ImmediateUnitOfWork;
 import gg.modl.backend.support.TestServers;
 import java.time.Clock;
 import java.time.Duration;
@@ -42,7 +43,7 @@ class ImportedPunishmentEnforcementTest {
     private static final String OFFLINE = "66666666-7777-8888-9999-000000000000";
 
     private final Server server = TestServers.server("server", "admin@example.com");
-    private final DirectUnitOfWork unitOfWork = new DirectUnitOfWork();
+    private final ImmediateUnitOfWork unitOfWork = new ImmediateUnitOfWork();
     private final PlayerRepository players = mock(PlayerRepository.class);
     private final PunishmentRepository punishments = mock(PunishmentRepository.class);
     private final PunishmentRealtimePublisher realtime = mock(PunishmentRealtimePublisher.class);
@@ -53,7 +54,7 @@ class ImportedPunishmentEnforcementTest {
 
     @Test
     void theImportedBansAndMutesInForceOfOnlinePlayersArePushedOnceTheUnitCommits() {
-        when(players.findOnlineUuids(null)).thenReturn(Set.of(ONLINE));
+        when(players.findAllOnlineUuids()).thenReturn(Set.of(ONLINE));
         PunishmentRecord ban = record("ban", 2, ResolvedCategory.BAN, null, NOW.minus(Duration.ofDays(30)));
         PunishmentRecord mute = record("mute", 1, ResolvedCategory.MUTE, Duration.ofDays(1).toMillis(), NOW.minusSeconds(60));
         PunishmentRecord expired = record("expired", 2, ResolvedCategory.BAN, Duration.ofDays(1).toMillis(),
@@ -74,7 +75,7 @@ class ImportedPunishmentEnforcementTest {
 
     @Test
     void nothingIsReadOrPushedWhenNoImportedPlayerIsOnline() {
-        when(players.findOnlineUuids(null)).thenReturn(Set.of(ONLINE));
+        when(players.findAllOnlineUuids()).thenReturn(Set.of(ONLINE));
 
         unitOfWork.write(() -> enforcement.enforceAfterCommit(server, List.of(imported(OFFLINE, "offline-ban"))));
 

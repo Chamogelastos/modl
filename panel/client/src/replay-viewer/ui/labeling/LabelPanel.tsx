@@ -6,8 +6,9 @@ import { IconAction } from '@/components/ui/icon-action';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Textarea } from '@/components/ui/textarea';
-import { isReplayAlreadyLabeledError, useSubmitReplayLabels } from '@/hooks/data/replays';
-import { useToast } from '@/hooks/use-toast';
+import { useSubmitReplayLabels } from '@/hooks/data/replays';
+import { toast } from '@/hooks/use-toast';
+import { REPLAY_LABEL_LIMITS } from '@/lib/limits';
 import { cn } from '@/lib/utils';
 import type { ReplayPlayer } from '../../engine/ReplayPlayer';
 import { formatClock } from '../hud/game-text';
@@ -25,8 +26,6 @@ import {
   type PlayerDraft,
   type Verdict,
 } from './label-drafts';
-
-const NOTES_MAX_LENGTH = 1000;
 
 const VERDICT_LABELS: Readonly<Record<Verdict, string>> = {
   legit: 'replayViewer.labels.verdict.legit',
@@ -56,7 +55,6 @@ interface LabelPanelProps {
 
 export function LabelPanel({ hidden, replayId, player, store, onClose }: LabelPanelProps) {
   const { t } = useTranslation();
-  const { toast } = useToast();
   const drafts = useSyncExternalStore(store.subscribe, store.snapshot);
   const dispatch = store.dispatch;
   const submit = useSubmitReplayLabels(replayId);
@@ -64,23 +62,18 @@ export function LabelPanel({ hidden, replayId, player, store, onClose }: LabelPa
     .sort((left, right) => Number(right.isTarget) - Number(left.isTarget) || left.name.localeCompare(right.name))
     .map((info) => ({ uuid: info.uuid, name: info.name })), [player]);
   const currentTime = useCallback(() => player.state().timeMs, [player]);
-  const labels = labelsToSubmit(drafts, subjects);
+  const drafted = labelsToSubmit(drafts, subjects);
+  const labels = drafted !== null && drafted.length <= REPLAY_LABEL_LIMITS.players ? drafted : null;
 
   const handleSubmit = () => {
     if (labels === null) return;
     submit.mutate(labels, {
       onSuccess: () => {
         toast({ title: t('replayViewer.labels.submitted') });
-        dispatch({ kind: 'reset' });
+        store.markSaved(drafts);
         onClose();
       },
-      onError: (error) => {
-        if (isReplayAlreadyLabeledError(error)) {
-          toast({ title: t('replayViewer.labels.alreadyLabeled') });
-          dispatch({ kind: 'reset' });
-          onClose();
-          return;
-        }
+      onError: () => {
         toast({ title: t('toast.error'), description: t('replayViewer.labels.submitFailed'), variant: 'destructive' });
       },
     });
@@ -139,22 +132,20 @@ function SubjectLabel({ subject, draft, currentTime, dispatch }: SubjectLabelPro
         ))}
       </div>
       {draft.verdict === 'cheating' && (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1" role="group" aria-label={t(VERDICT_LABELS.cheating)}>
           {CHEAT_TYPES.map((cheat) => {
             const selected = draft.cheats.some((entry) => entry.type === cheat);
             return (
-              <button
+              <Button
                 key={cheat}
                 type="button"
+                size="sm"
+                variant={selected ? 'default' : 'outline'}
                 aria-pressed={selected}
-                className={cn(
-                  'rounded-full border px-2.5 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground',
-                )}
                 onClick={() => { dispatch({ kind: 'toggle-cheat', uuid, cheat }); }}
               >
                 {t(CHEAT_LABELS[cheat])}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -180,7 +171,7 @@ function CheatRanges({ uuid, cheat, currentTime, dispatch }: CheatRangesProps) {
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
         <p className="text-xs font-medium text-muted-foreground">{t(CHEAT_LABELS[cheat.type])}</p>
-        <IconAction icon={Plus} label={t('replayViewer.labels.addRange')} className="h-7 w-7" onClick={() => { dispatch({ kind: 'add-range', uuid, cheat: cheat.type }); }} />
+        <IconAction icon={Plus} label={t('replayViewer.labels.addRange')} className="h-7 w-7" disabled={cheat.ranges.length >= REPLAY_LABEL_LIMITS.rangesPerCheat} onClick={() => { dispatch({ kind: 'add-range', uuid, cheat: cheat.type }); }} />
       </div>
       {cheat.ranges.map((range) => (
         <div key={range.id} className="flex items-center gap-1" role="group" aria-label={t('replayViewer.labels.range', { start: range.startMs === null ? '' : formatClock(range.startMs), end: range.endMs === null ? '' : formatClock(range.endMs) })}>
@@ -215,8 +206,8 @@ function LabelDetails({ uuid, draft, dispatch }: { readonly uuid: string; readon
         <Slider
           labelledBy={confidenceId}
           valueText={confidenceText}
-          min={0}
-          max={100}
+          min={REPLAY_LABEL_LIMITS.confidence.min}
+          max={REPLAY_LABEL_LIMITS.confidence.max}
           step={5}
           value={[draft.confidence]}
           onValueChange={(values) => { dispatch({ kind: 'confidence', uuid, value: values[0] ?? draft.confidence }); }}
@@ -227,7 +218,7 @@ function LabelDetails({ uuid, draft, dispatch }: { readonly uuid: string; readon
         <Textarea
           id={notesId}
           rows={2}
-          maxLength={NOTES_MAX_LENGTH}
+          maxLength={REPLAY_LABEL_LIMITS.notesLength}
           value={draft.notes}
           onChange={(event) => { dispatch({ kind: 'notes', uuid, value: event.target.value }); }}
         />

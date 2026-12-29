@@ -1,5 +1,7 @@
 package gg.modl.minecraft.core;
 
+import gg.modl.minecraft.core.chat.live.ChatScreeningNotice;
+import gg.modl.minecraft.core.chat.live.LiveRulesFetcher;
 import gg.modl.minecraft.api.http.response.StartupResponse;
 import gg.modl.minecraft.core.boot.BackendSession;
 import gg.modl.minecraft.core.connection.BackendLinkWatch;
@@ -7,12 +9,14 @@ import gg.modl.minecraft.core.feature.FeatureSettingsChannel;
 import gg.modl.minecraft.core.login.InvalidNameNotice;
 import gg.modl.minecraft.core.login.LoginCheck;
 import gg.modl.minecraft.core.login.LoginMessages;
-import gg.modl.minecraft.core.login.PlayerNotificationMapper;
+import gg.modl.minecraft.core.network.VoiceCaptureHandler;
 import gg.modl.minecraft.core.network.link.NetworkCoreLink;
+import gg.modl.minecraft.core.network.link.StandaloneCoreLink;
 import gg.modl.minecraft.core.realtime.RealtimeConnection;
 import gg.modl.minecraft.core.realtime.RealtimeEndNotice;
 import gg.modl.minecraft.core.realtime.RealtimeTopics;
 import gg.modl.minecraft.core.realtime.SyncPushHandler;
+import gg.modl.minecraft.core.selfupdate.SelfUpdateChannel;
 import gg.modl.minecraft.core.service.sync.SyncService;
 import gg.modl.minecraft.core.service.sync.SyncServiceContext;
 import gg.modl.minecraft.core.session.PlayerSessionService;
@@ -28,10 +32,14 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 @Getter
 public final class BackendServices {
+    private static final String SESSION_RECORDER_THREAD = "modl-session-recorder";
+
     private final @Nullable String serverInstanceId;
     private final SyncService syncService;
     private final LoginCheck loginCheck;
@@ -44,6 +52,8 @@ public final class BackendServices {
     private final @Nullable RealtimeConnection realtimeConnection;
     @Getter(AccessLevel.NONE)
     private final @Nullable NetworkCoreLink networkCoreLink;
+    @Getter(AccessLevel.NONE)
+    private final @Nullable StandaloneCoreLink standaloneCoreLink;
     @Getter(AccessLevel.NONE)
     private final TeardownStack teardown;
     @Getter(AccessLevel.NONE)
@@ -95,22 +105,29 @@ public final class BackendServices {
                 .punishmentMessageService(core.getPunishmentMessageService())
                 .staffPermissionService(core.getStaffPermissionService())
                 .staffAudiences(core.getStaffAudiences())
+                .chatInputManager(core.getPluginServices().getChatInputManager())
                 .reachability(linkWatch)
+                .targetCommand(core.targetCommand())
                 .build());
         teardown.push("stop the sync service", syncService::stop);
 
         Set<Topic> syncTopics = grantedSyncTopics(session.getStartup());
         Set<Topic> networkTopics = platform.hostsNetworkMembers()
                 ? RealtimeTopics.coreNetworkTopicsGrantedBy(session.getStartup())
-                : Collections.<Topic>emptySet();
-        Set<Topic> featureTopics = platform.hostsServerFeatures()
-                ? RealtimeTopics.featureTopicsGrantedBy(session.getStartup())
-                : Collections.<Topic>emptySet();
-        this.featureSettings = new FeatureSettingsChannel(logger);
+                : RealtimeTopics.hostedCaptureTopicsGrantedBy(session.getStartup());
+        Set<Topic> featureTopics = RealtimeTopics.featureTopicsGrantedBy(session.getStartup());
+        this.featureSettings = new FeatureSettingsChannel(logger, core.getChatCommandLogService()::logsChat);
         this.realtimeConnection = createRealtimeConnection(httpManager, session.getStartup(), syncTopics,
-                RealtimeTopics.union(networkTopics, featureTopics));
+                RealtimeTopics.union(RealtimeTopics.union(networkTopics, featureTopics),
+                        RealtimeTopics.serverUpdateTopicsGrantedBy(session.getStartup())));
         if (realtimeConnection != null) realtimeConnection.addListener(linkWatch);
         if (realtimeConnection != null && !featureTopics.isEmpty()) featureSettings.attachTo(realtimeConnection);
+        if (realtimeConnection != null) {
+            teardown.push("stop reporting the update state",
+                    SelfUpdateChannel.attach(session.getConnections().updates(), realtimeConnection));
+        }
+        teardown.push("stop reporting chat logging changes",
+                core.getChatCommandLogService().onChatLoggingChanged(featureSettings::statusChanged));
         if (realtimeConnection != null) teardown.push("stop the realtime client", realtimeConnection::stop);
         if (realtimeConnection != null) {
             teardown.push("stop resuming realtime with a renewed API key",
@@ -119,18 +136,34 @@ public final class BackendServices {
         teardown.push("stop treating version refusals as answers",
                 session.getConnections().onVersionRefused(linkWatch::refused));
         teardown.push("silence the backend link notices", linkWatch::stop);
-        this.networkCoreLink = realtimeConnection != null && !networkTopics.isEmpty()
+        this.networkCoreLink = realtimeConnection != null && platform.hostsNetworkMembers() && !networkTopics.isEmpty()
                 ? NetworkCoreLink.builder()
                         .connection(realtimeConnection)
                         .executor(core.getMemberActionExecutor())
                         .publisher(core.getModerationPublisher())
                         .availability(core.getNetworkAvailability())
                         .platform(platform)
+                        .featureSettings(featureSettings)
+                        .voiceMutes(core.getVoiceMuteRoster())
+                        .voiceEvidence(featureSettings::voiceEvidenceEnabled)
+                        .voiceWindowMillis(featureSettings::voiceWindowMillis)
+                        .replaysEnabled(featureSettings::replaysEnabled)
                         .logger(logger)
                         .build()
                 : null;
 
         core.loadServerState(syncService);
+
+        this.standaloneCoreLink = realtimeConnection != null && !platform.hostsNetworkMembers() && !networkTopics.isEmpty()
+                ? new StandaloneCoreLink(realtimeConnection, platform, featureSettings, logger)
+                : null;
+
+        LiveRulesFetcher liveRules = new LiveRulesFetcher(httpManager.getLiveModerationClient(), core.getLiveChatRules(), logger);
+        teardown.push("stop applying the live chat rules", featureSettings.onLiveSettings(liveRules::apply));
+        teardown.push("forget the live chat rules", liveRules::stop);
+        ChatScreeningNotice screeningNotice = new ChatScreeningNotice(platform, core.getLocaleManager(),
+                core.getPanelUrl());
+        teardown.push("stop showing the chat screening notice", featureSettings.onLiveSettings(screeningNotice::apply));
 
         LoginMessages loginMessages = new LoginMessages(core.getLocaleManager());
         this.loginCheck = LoginCheck.builder()
@@ -152,7 +185,8 @@ public final class BackendServices {
                 .syncService(syncService)
                 .messages(loginMessages)
                 .punishmentMessages(core.getPunishmentMessageService())
-                .notificationMapper(new PlayerNotificationMapper(logger))
+                .liveRules(core.getLiveChatRules())
+                .retries(newSessionRecorderThread())
                 .logger(logger)
                 .build();
         teardown.push("stop recording player sessions", sessionRecorder::shutdown);
@@ -170,9 +204,21 @@ public final class BackendServices {
                 .loginSkins(core.getLoginSkins())
                 .messages(loginMessages)
                 .recorder(sessionRecorder)
+                .chatInput(core.getPluginServices().getChatInputManager())
+                .replays(core.getPluginServices()::getReplayService)
+                .screeningNotice(screeningNotice)
+                .liveRules(core.getLiveChatRules())
                 .build();
         this.serverSwitchService = new ServerSwitchService(httpClientHolder, core.getCache(), core.getLocaleManager(),
-                platform);
+                platform, core.getPluginServices());
+    }
+
+    private static ScheduledExecutorService newSessionRecorderThread() {
+        return Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, SESSION_RECORDER_THREAD);
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     public synchronized void onShutdown(String description, Runnable undo) {
@@ -184,8 +230,15 @@ public final class BackendServices {
         syncService.start();
         NetworkCoreLink link = networkCoreLink;
         if (link != null) onShutdown("stop the network link", link.install(syncService, core.getPluginServices()));
+        StandaloneCoreLink standalone = standaloneCoreLink;
+        if (standalone != null) onShutdown("stop the standalone link", standalone.install());
         startRealtimeConnection();
         playerSessionService.adoptConnectedPlayers();
+    }
+
+    public void answerVoiceCapturesWith(VoiceCaptureHandler handler) {
+        StandaloneCoreLink standalone = standaloneCoreLink;
+        if (standalone != null) onShutdown("stop answering the panel's voice captures", standalone.answerCapturesWith(handler));
     }
 
     void shutdown() {

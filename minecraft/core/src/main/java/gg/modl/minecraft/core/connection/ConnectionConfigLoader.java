@@ -5,10 +5,8 @@ import gg.modl.minecraft.core.config.yaml.CoreConfigBootstrap;
 import gg.modl.minecraft.core.config.yaml.CoreManagedConfigs;
 import gg.modl.minecraft.core.util.OwnerOnlyFiles;
 import gg.modl.minecraft.core.util.PluginLogger;
-import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,10 +20,10 @@ import java.util.Optional;
 public final class ConnectionConfigLoader {
     private final Path dataFolder;
     private final PlatformType platform;
-    private final ProxyForwarding forwarding;
+    private final DetectedForwarding forwarding;
     private final PluginLogger logger;
 
-    public ConnectionConfigLoader(Path dataFolder, PlatformType platform, ProxyForwarding forwarding, PluginLogger logger) {
+    public ConnectionConfigLoader(Path dataFolder, PlatformType platform, DetectedForwarding forwarding, PluginLogger logger) {
         this.dataFolder = dataFolder;
         this.platform = platform;
         this.forwarding = forwarding;
@@ -124,15 +122,19 @@ public final class ConnectionConfigLoader {
 
     private Map<?, ?> readYaml(Path file, boolean required) {
         Object root;
-        try (InputStream input = Files.newInputStream(file)) {
-            root = new Yaml().load(input);
-        } catch (IOException | RuntimeException e) {
-            if (required) throw new ConnectionConfigException(file.getFileName() + " could not be read: " + e.getMessage(), e);
-            logger.warning("Ignoring unreadable " + file.getFileName() + ": " + e.getMessage());
-            return Collections.emptyMap();
+        try {
+            root = ConnectionYamlFile.read(file);
+        } catch (ConnectionConfigException problem) {
+            return unusable(required, problem);
         }
         if (root instanceof Map) return (Map<?, ?>) root;
         if (required) throw new ConnectionConfigException(file.getFileName() + " must contain YAML keys and values.");
+        return Collections.emptyMap();
+    }
+
+    private Map<?, ?> unusable(boolean required, ConnectionConfigException problem) {
+        if (required) throw problem;
+        logger.warning("Ignoring an unusable file: " + problem.getMessage());
         return Collections.emptyMap();
     }
 }

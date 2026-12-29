@@ -1,20 +1,25 @@
 import { cpSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { AuthErrors, ConsoleCommands, Endpoints, punishmentIssued, UpdateEnums } from "../lib/contract";
+import { AuthErrors, ConsoleCommands, Endpoints, PlayerNotices, punishmentIssued, UpdateEnums } from "../lib/contract";
 import { apiErrorCode, HttpStatus, jsonField, jsonString, type HttpResult } from "../lib/http";
+import { lineOf } from "../lib/lines";
 import { activeReleaseDir, snapshotDir } from "../lib/paths";
-import { activeRelease, releaseFixture, releaseVersion, type ReleaseName } from "../lib/release-fixtures";
-import type { UpOptions } from "../lib/state";
+import { activeServerJar, releaseFixture, releaseVersion, type ReleaseName } from "../lib/release-fixtures";
+import { gameServerJar, type UpOptions } from "../lib/state";
 import { ReleaseMirror } from "../lib/topologies/release-mirror";
-import { modlDir } from "../lib/topologies/server-files";
-import { errorMessage, readTextFile, removePath, sleep } from "../lib/util";
+import { isModServer, modlDir, modlJarFile } from "../lib/topologies/server-files";
+import { errorMessage, readTextFile, removePath, sleep, type Awaitable } from "../lib/util";
 import { awaitVisibleToContainers, contentFilesUnder, replaceSharedFile } from "../lib/shared-files";
 import type { ScenarioContext } from "./framework";
-import { expectJoinRefused, ownerSession } from "./support";
+import { expectJoinRefused } from "./join-support";
+import { ownerSession } from "./session-support";
 
 export const UPDATE_TIMEOUT_MS = 600_000;
 export const RESTART_TIMEOUT_MS = 600_000;
+export const UPDATE_STEP = { timeoutMs: UPDATE_TIMEOUT_MS + RESTART_TIMEOUT_MS, allowConsoleErrors: true } as const;
 const POLL_MS = 1000;
+
+export const RUNS_BY_HAND = "it needs the test releases, whose build rewrites build/; run it by hand before a release with --update-fixture";
 
 export function needsUpdateFixture(options: UpOptions): string | null {
   return options.updateFixture ? null : "needs the test releases (boot with up --update-fixture)";
@@ -38,11 +43,22 @@ export function upgradeBackups(t: ScenarioContext): string[] {
 }
 
 export async function replaceServerJar(t: ScenarioContext, name: ReleaseName): Promise<void> {
-  await replaceSharedFile(releaseFixture(name).server, activeRelease(activeReleaseDir(t.topology, t.env.state.options.line)).server);
+  await replaceSharedFile(releaseFixture(name).server, activeServerJar(activeReleaseDir(t.topology, t.env.state.options.line)));
 }
 
-export async function replacePluginJar(t: ScenarioContext, server: string, name: ReleaseName): Promise<void> {
-  await replaceSharedFile(releaseFixture(name).plugin, join(t.env.server(server).dataDir, "plugins", "modl.jar"));
+export function installedModlFile(t: ScenarioContext, server: string): string {
+  const { dataDir } = t.env.server(server);
+  return modlJarFile(dataDir, isModServer(dataDir) ? gameServerJar(t.env.state) : t.env.state.pluginJar);
+}
+
+export function releasedModlFile(t: ScenarioContext, server: string, name: ReleaseName): string {
+  const { plugin, mods } = releaseFixture(name);
+  const { loader } = lineOf(t.env.state.options);
+  return loader !== null && isModServer(t.env.server(server).dataDir) ? mods[loader] : plugin;
+}
+
+export async function replaceModlFile(t: ScenarioContext, server: string, name: ReleaseName): Promise<void> {
+  await replaceSharedFile(releasedModlFile(t, server, name), installedModlFile(t, server));
 }
 
 export class UpdateLab {
@@ -50,6 +66,7 @@ export class UpdateLab {
   private readonly t: ScenarioContext;
   private readonly startOrder: readonly string[];
   private readonly directory: string;
+  private readonly saved = new Set<string>();
 
   constructor(t: ScenarioContext, startOrder: readonly string[]) {
     this.t = t;
@@ -69,7 +86,10 @@ export class UpdateLab {
 
   save(): void {
     removePath(this.directory);
-    for (const name of this.startOrder) cpSync(this.t.env.server(name).dataDir, join(this.directory, name), { recursive: true });
+    for (const name of this.startOrder) {
+      cpSync(this.t.env.server(name).dataDir, join(this.directory, name), { recursive: true });
+      this.saved.add(name);
+    }
   }
 
   keepUpgradeBase(name: string): void {
@@ -97,38 +117,52 @@ export class UpdateLab {
   }
 
   async restoreAll(): Promise<void> {
-    for (const name of this.startOrder) await this.restoreData(name);
-    await replaceServerJar(this.t, "base");
-    removePath(this.directory);
+    const failures: string[] = [];
+    const attempt = async (work: () => Awaitable<void>): Promise<void> => {
+      try {
+        await work();
+      } catch (error) {
+        failures.push(errorMessage(error));
+      }
+    };
+    this.t.quitAllBots();
+    for (const name of [...this.startOrder].reverse()) {
+      await attempt(async () => {
+        await this.t.env.stopGracefully(name);
+        if (this.saved.has(name)) await this.restoreData(name);
+      });
+    }
+    await attempt(async () => replaceServerJar(this.t, "base"));
+    await attempt(() => {
+      removePath(this.directory);
+      this.mirror.clear();
+    });
+    for (const name of this.startOrder) {
+      await attempt(async () => {
+        if (!(await this.t.env.isRunning(name))) await this.t.start(name);
+      });
+    }
+    if (failures.length > 0) throw new Error(failures.join("; "));
   }
 }
 
 export async function withUpdateLab(t: ScenarioContext, startOrder: readonly string[], body: (lab: UpdateLab) => Promise<void>): Promise<void> {
   const lab = new UpdateLab(t, startOrder);
   await t.step("the owner has a panel session", async () => ownerSession(t));
-  await t.step(
-    "the data is saved and the servers start again with fresh rate limits",
-    async () => {
-      lab.mirror.clear();
-      await lab.stopAll();
-      lab.save();
-      await lab.startAll();
-    },
-    { timeoutMs: RESTART_TIMEOUT_MS, allowConsoleErrors: true },
-  );
   try {
-    await body(lab);
-  } finally {
     await t.step(
-      "the saved data and the base release are restored",
+      "the data is saved and the servers start again with fresh rate limits",
       async () => {
-        await lab.stopAll();
-        await lab.restoreAll();
         lab.mirror.clear();
+        await lab.stopAll();
+        lab.save();
         await lab.startAll();
       },
       { timeoutMs: RESTART_TIMEOUT_MS, allowConsoleErrors: true },
     );
+    await body(lab);
+  } finally {
+    await t.step("the saved data and the base release are restored", async () => lab.restoreAll(), { timeoutMs: RESTART_TIMEOUT_MS, allowConsoleErrors: true });
   }
 }
 
@@ -162,15 +196,23 @@ export async function offer(t: ScenarioContext, mirror: ReleaseMirror, name: Rel
 export async function install(t: ScenarioContext, name: ReleaseName): Promise<HttpResult> {
   const result = await t.instance.api(Endpoints.updatesInstall, {
     method: "POST",
-    json: { version: releaseVersion(name), acknowledgePluginUpdate: false },
+    json: { version: releaseVersion(name) },
   });
   t.evidence("install", { status: result.status, code: apiErrorCode(result) });
   return result;
 }
 
 export async function installOffered(t: ScenarioContext, mirror: ReleaseMirror, name: ReleaseName): Promise<void> {
+  await installWhen(t, mirror, name, UpdateEnums.available);
+}
+
+export async function installWithServers(t: ScenarioContext, mirror: ReleaseMirror, name: ReleaseName): Promise<void> {
+  await installWhen(t, mirror, name, UpdateEnums.withServers);
+}
+
+async function installWhen(t: ScenarioContext, mirror: ReleaseMirror, name: ReleaseName, availability: string): Promise<void> {
   const release = await offer(t, mirror, name);
-  t.check("the update can be installed", jsonString(release, "installAvailability") === UpdateEnums.available, release);
+  t.check("the update can be installed", jsonString(release, "installAvailability") === availability, release);
   const started = await install(t, name);
   t.require(started.status === HttpStatus.accepted, `the install was refused with ${started.status}: ${started.text}`);
 }
@@ -285,8 +327,8 @@ export async function expectSessionKept(t: ScenarioContext): Promise<void> {
   t.check("the panel session survived", (await t.instance.profile()) !== null);
 }
 
-export async function expectDataIntact(t: ScenarioContext, banned: string, writtenBefore = "the update"): Promise<void> {
-  t.expectMatch(`the ban written before ${writtenBefore} is enforced`, await expectJoinRefused(t, banned), /ban/i);
+export async function expectDataIntact(t: ScenarioContext, banned: string): Promise<void> {
+  await expectJoinRefused(t, banned, PlayerNotices.banned);
   const player = await t.bot(t.playerName("Back"));
   t.check("players can join again", player.connected);
 }

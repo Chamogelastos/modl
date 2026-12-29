@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.impl.menus.util;
 
+import gg.modl.minecraft.api.MuteSlot;
 import dev.simplix.cirrus.menu.DisplayedMenu;
 import dev.simplix.cirrus.model.CirrusClickType;
 import dev.simplix.cirrus.model.Click;
@@ -19,6 +20,7 @@ import gg.modl.minecraft.core.cache.CachedProfile;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.cache.PlayerConnection;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.support.FakeModlHttpClient;
 import gg.modl.minecraft.core.support.FakePlatform;
 import gg.modl.minecraft.core.support.TestPluginServices;
@@ -40,6 +42,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PunishmentModificationActionsTest {
@@ -50,7 +53,7 @@ class PunishmentModificationActionsTest {
     private final UUID staff = UUID.randomUUID();
     private final UUID target = UUID.randomUUID();
     private final FakePlatform platform = new FakePlatform();
-    private final CachedProfileRegistry registry = new CachedProfileRegistry();
+    private final CachedProfileRegistry registry = new CachedProfileRegistry(MuteLedgers.unscheduled());
     private final Cache cache = new Cache(registry);
     private final CachedProfile profile = registry.createProfile(target, PlayerConnection.of(new Object()));
     private final RecordingClient client = new RecordingClient();
@@ -61,7 +64,7 @@ class PunishmentModificationActionsTest {
         LocaleManager locale = new LocaleManager();
         services = TestPluginServices.install(cache, locale, TestPluginServices.runningGate(cache, locale),
                 new ChatInputManager(platform, locale));
-        profile.setActiveMute(new SimplePunishment("MUTE", "MUTE", null, "Spam", MUTE_ID, null, null, null, true, 1, false));
+        profile.mutes().apply(new SimplePunishment("MUTE", "MUTE", null, "Spam", MUTE_ID, null, null, null, true, 1, false, true, false));
     }
 
     @AfterEach
@@ -75,7 +78,7 @@ class PunishmentModificationActionsTest {
 
         actions(MUTE_ID).handlePardon(click());
 
-        assertFalse(profile.isMuted());
+        assertFalse(profile.mutes().isChatMuted());
     }
 
     @Test
@@ -84,28 +87,18 @@ class PunishmentModificationActionsTest {
 
         actions(OTHER_ID).handlePardon(click());
 
-        assertTrue(profile.isMuted());
+        assertTrue(profile.mutes().isChatMuted());
     }
 
     @Test
-    void changingTheDurationOfTheCachedMuteMovesItsExpiryWithoutReleasingIt() {
+    void aChangedDurationReachesTheMuteOnlyThroughThePushOfTheAcceptedChange() {
         grant(Permissions.PUNISHMENT_MODIFY, Permissions.PUNISHMENT_MODIFY_DURATION, Permissions.PUNISHMENT_MODIFY_PARDON);
-        long before = System.currentTimeMillis();
 
         changeDuration(MUTE_ID);
 
-        assertTrue(profile.isMuted());
-        assertTrue(profile.getActiveMute().getExpiration() >= before + ONE_HOUR);
-    }
-
-    @Test
-    void changingTheDurationOfAnotherPunishmentKeepsTheMuteUnchanged() {
-        grant(Permissions.PUNISHMENT_MODIFY, Permissions.PUNISHMENT_MODIFY_DURATION, Permissions.PUNISHMENT_MODIFY_PARDON);
-
-        changeDuration(OTHER_ID);
-
-        assertTrue(profile.isMuted());
-        assertTrue(profile.getActiveMute().isPermanent());
+        assertEquals(1, client.durationChanges.size());
+        assertTrue(profile.mutes().isChatMuted());
+        assertTrue(profile.mutes().held(MuteSlot.CHAT).isPermanent());
     }
 
     @Test
@@ -115,7 +108,7 @@ class PunishmentModificationActionsTest {
         actions(MUTE_ID).handlePardon(click());
 
         assertTrue(client.pardons.isEmpty());
-        assertTrue(profile.isMuted());
+        assertTrue(profile.mutes().isChatMuted());
     }
 
     @Test
@@ -133,15 +126,39 @@ class PunishmentModificationActionsTest {
     }
 
     @Test
+    void theVoiceToggleFlipsTheStaffVoiceChoiceOfTheMute() {
+        grant(Permissions.PUNISHMENT_MODIFY_OPTIONS);
+        Punishment voiceMuted = Punishment.builder().id(MUTE_ID)
+                .channels(Collections.singletonList(MuteSlot.CHAT)).voiceChoice(true).build();
+
+        actionsFor(voiceMuted, new ArrayList<>()).handleToggleVoiceMute(click());
+        actions(MUTE_ID).handleToggleVoiceMute(click());
+
+        assertEquals(2, client.toggles.size());
+        assertEquals("VOICE", client.toggles.get(0).getOption());
+        assertFalse(client.toggles.get(0).isEnabled());
+        assertTrue(client.toggles.get(1).isEnabled());
+    }
+
+    @Test
+    void theVoiceToggleNeedsTheOptionsPermission() {
+        grant(Permissions.PUNISHMENT_MODIFY_PARDON);
+
+        actions(MUTE_ID).handleToggleVoiceMute(click());
+
+        assertTrue(client.toggles.isEmpty());
+    }
+
+    @Test
     void aDurationTypedAfterTheStaffMemberWasDemotedIsNotApplied() {
         grant(Permissions.PUNISHMENT_MODIFY_DURATION);
         actions(MUTE_ID).handleChangeDuration(click());
 
-        cache.removeStaffPermissions(staff);
+        cache.retainStaff(Collections.<UUID>emptySet());
         PluginServices.chatInput().handleChat(staff, "1h");
 
         assertTrue(client.durationChanges.isEmpty());
-        assertTrue(profile.getActiveMute().isPermanent());
+        assertTrue(profile.mutes().held(MuteSlot.CHAT).isPermanent());
     }
 
     @Test
@@ -149,7 +166,7 @@ class PunishmentModificationActionsTest {
         grant(Permissions.PUNISHMENT_MODIFY_NOTE);
         actions(MUTE_ID).handleAddNote(click());
 
-        cache.removeStaffPermissions(staff);
+        cache.retainStaff(Collections.<UUID>emptySet());
         PluginServices.chatInput().handleChat(staff, "note text");
 
         assertTrue(client.notes.isEmpty());
@@ -160,7 +177,7 @@ class PunishmentModificationActionsTest {
         grant(Permissions.PUNISHMENT_MODIFY_TICKETS);
         PunishmentModificationActions actions = actions(MUTE_ID);
 
-        cache.removeStaffPermissions(staff);
+        cache.retainStaff(Collections.<UUID>emptySet());
         actions.saveLinkedTickets(click(), Collections.singleton("TICKET01"), player -> { });
 
         assertTrue(client.ticketChanges.isEmpty());
@@ -190,10 +207,10 @@ class PunishmentModificationActionsTest {
         };
 
         new PunishmentModificationActions(platform, refusing, staff, "Staff", target,
-                Punishment.builder().id(MUTE_ID).build(), messages::add, refreshed -> { }, player -> { })
+                Punishment.builder().id(MUTE_ID).build(), text -> messages.add(text.legacyText()), refreshed -> { }, player -> { })
                 .handleToggleStatWipe(click());
 
-        assertEquals(Collections.singletonList(PluginServices.locale().getMessage("general.no_permission")), messages);
+        assertEquals(Collections.singletonList(PluginServices.locale().text("general.no_permission").legacyText()), messages);
     }
 
     @Test
@@ -205,7 +222,7 @@ class PunishmentModificationActionsTest {
         PluginServices.chatInput().handleChat(staff, "1h");
 
         assertTrue(client.durationChanges.isEmpty());
-        assertTrue(messages.contains(PluginServices.locale().getMessage(ApiFailures.SHORTENING_NEEDS_PARDON_KEY)));
+        assertTrue(messages.contains(PluginServices.locale().text(ApiFailures.SHORTENING_NEEDS_PARDON_KEY).legacyText()));
     }
 
     @Test
@@ -234,6 +251,19 @@ class PunishmentModificationActionsTest {
     }
 
     @Test
+    void thePermanentKeywordMayHaveSpacesAroundIt() {
+        grant(Permissions.PUNISHMENT_MODIFY_DURATION);
+        Punishment oneHour = Punishment.builder().id(MUTE_ID).typeOrdinal(1).started(Instant.now())
+                .dataMap(Collections.singletonMap("duration", (Object) ONE_HOUR)).build();
+
+        actionsFor(oneHour, new ArrayList<>()).handleChangeDuration(click());
+        PluginServices.chatInput().handleChat(staff, " perm ");
+
+        assertEquals(1, client.durationChanges.size());
+        assertNull(client.durationChanges.get(0).getNewDuration());
+    }
+
+    @Test
     void anUnreadableDurationIsRefusedWithoutARequest() {
         grant(Permissions.PUNISHMENT_MODIFY_DURATION, Permissions.PUNISHMENT_MODIFY_PARDON);
         List<String> messages = new ArrayList<>();
@@ -243,7 +273,7 @@ class PunishmentModificationActionsTest {
         PluginServices.chatInput().handleChat(staff, "99999999999999999999d");
 
         assertTrue(client.durationChanges.isEmpty());
-        assertTrue(messages.contains(PluginServices.locale().getMessage("menus.modify_punishment.duration.invalid")));
+        assertTrue(messages.contains(PluginServices.locale().text("menus.modify_punishment.duration.invalid").legacyText()));
     }
 
     @Test
@@ -270,20 +300,20 @@ class PunishmentModificationActionsTest {
         };
 
         new PunishmentModificationActions(platform, refusing, staff, "Staff", target,
-                Punishment.builder().id(MUTE_ID).build(), messages::add, refreshed -> { }, player -> { })
+                Punishment.builder().id(MUTE_ID).build(), text -> messages.add(text.legacyText()), refreshed -> { }, player -> { })
                 .handleToggleAltBlock(click());
 
-        assertEquals(Collections.singletonList(PluginServices.locale().getMessage(ApiFailures.SHORTENING_NEEDS_PARDON_KEY)),
+        assertEquals(Collections.singletonList(PluginServices.locale().text(ApiFailures.SHORTENING_NEEDS_PARDON_KEY).legacyText()),
                 messages);
     }
 
     private PunishmentModificationActions actionsFor(Punishment punishment, List<String> messages) {
         return new PunishmentModificationActions(platform, client, staff, "Staff", target,
-                punishment, messages::add, refreshed -> { }, player -> { });
+                punishment, text -> messages.add(text.legacyText()), refreshed -> { }, player -> { });
     }
 
     private void grant(String... permissions) {
-        cache.cacheStaffPermissions(staff, "Staff", "staff-1", "Helper", Arrays.asList(permissions));
+        cache.cacheStaffPermissions(staff, "Staff", "staff-1", "Helper", null, Arrays.asList(permissions));
     }
 
     private void changeDuration(String punishmentId) {

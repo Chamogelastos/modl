@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import i18next from 'i18next';
+import { repositoryFile } from '../../../test-support/repository-files.ts';
 import { platformLabel, platformLabelKey } from './platform-labels.ts';
 import { z } from './zod.ts';
 
-const PLATFORM_TYPE = new URL('../../../../minecraft/core/src/main/java/gg/modl/minecraft/core/boot/PlatformType.java', import.meta.url);
+const PLATFORM_TYPE = repositoryFile('minecraft/core/src/main/java/gg/modl/minecraft/core/boot/PlatformType.java');
 
 function locale(code: string): Record<string, unknown> {
   return z.record(z.string(), z.unknown()).parse(JSON.parse(readFileSync(new URL(`../locales/${code}.json`, import.meta.url), 'utf8')));
@@ -28,7 +29,7 @@ const t = i18n.t.bind(i18n);
 
 await test('every platform the plugin reports has a label key', () => {
   const platforms = pluginPlatforms();
-  assert.deepEqual(new Set(platforms), new Set(['BUNGEECORD', 'SPIGOT', 'VELOCITY']));
+  assert.deepEqual(new Set(platforms), new Set(['BUNGEECORD', 'FABRIC', 'FORGE', 'NEOFORGE', 'SPIGOT', 'VELOCITY']));
   for (const platform of platforms) {
     const key = platformLabelKey(platform);
     assert.ok(key !== undefined, platform);
@@ -41,6 +42,9 @@ await test('platforms are shown by their product names', () => {
   assert.equal(platformLabel('spigot', t), 'Paper');
   assert.equal(platformLabel('VELOCITY', t), 'Velocity');
   assert.equal(platformLabel('BUNGEECORD', t), 'BungeeCord');
+  assert.equal(platformLabel('FABRIC', t), 'Fabric');
+  assert.equal(platformLabel('NEOFORGE', t), 'NeoForge');
+  assert.equal(platformLabel('FORGE', t), 'Forge');
 });
 
 await test('an unknown platform is shown as reported', () => {

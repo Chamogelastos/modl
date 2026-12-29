@@ -5,8 +5,10 @@ import gg.modl.backend.hostedimport.archive.ArchiveDocument;
 import gg.modl.backend.hostedimport.model.IssueCode;
 import gg.modl.backend.hostedimport.model.IssueLog;
 import gg.modl.backend.hostedimport.storage.ImportedUrls;
+import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.instance.ServerNames;
 import gg.modl.backend.settings.data.AIModerationSettings;
+import gg.modl.backend.settings.data.ReportTranscriptionMode;
 import gg.modl.backend.settings.data.CustomPunishmentCategory;
 import gg.modl.backend.settings.data.DefaultPunishmentTypes;
 import gg.modl.backend.settings.data.DeletedPunishmentType;
@@ -23,6 +25,8 @@ import gg.modl.backend.settings.data.TicketLabelSettings;
 import gg.modl.backend.settings.data.WebhookSettings;
 import gg.modl.backend.settings.service.SettingsCodec;
 import gg.modl.backend.infrastructure.validation.RequestValidationLimits;
+import gg.modl.backend.settings.service.TicketFormRepair;
+import gg.modl.backend.settings.service.TicketFormRules;
 import gg.modl.backend.webhook.DiscordWebhookUrls;
 import jakarta.validation.Validator;
 import java.util.ArrayList;
@@ -37,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -90,7 +95,8 @@ public final class SettingsImport {
                  AI_MODERATION, REPLAY_RETENTION -> true;
             case DELETED_PUNISHMENT_TYPES, DATA_RETENTION, SIGN_IN, MAIL, AI_PROVIDER, AI_USAGE, PLAYER_ADDRESSES,
                  ADDRESS_FORWARDING, OPERATOR_LIMITS, STORAGE_BACKEND, PUBLIC_THEME, PUBLIC_CUSTOM_CSS, PUBLIC_HOMEPAGE,
-                 HOSTED_IMPORT, HOSTED_IMPORT_CHOICES, HOSTED_IMPORT_ALIASES, REPLAYS -> false;
+                 HOSTED_IMPORT, HOSTED_IMPORT_CHOICES, HOSTED_IMPORT_ALIASES, REPLAYS, VOICE_CHAT, TRANSCRIPTION_PROVIDER,
+                 TRANSCRIPTION_USAGE, SCREENING_PROVIDER, LIVE_MODERATION, LIVE_USAGE -> false;
         };
     }
 
@@ -107,8 +113,7 @@ public final class SettingsImport {
         general.ifPresent(document -> documents.put(GENERAL, general(document)));
         decoded(STATUS_THRESHOLDS, OffenderThresholdSettings.class, OffenderThresholdSettings::defaults)
             .ifPresent(settings -> documents.put(STATUS_THRESHOLDS, SettingsCodec.toDocument(settings)));
-        decoded(TICKET_FORMS, TicketFormSettings.class, TicketFormSettings::new)
-            .ifPresent(settings -> documents.put(TICKET_FORMS, SettingsCodec.toDocument(settings)));
+        ticketForms().ifPresent(settings -> documents.put(TICKET_FORMS, SettingsCodec.toDocument(settings)));
         decoded(QUICK_RESPONSES, QuickResponseSettings.class, QuickResponseSettings::new)
             .ifPresent(settings -> documents.put(QUICK_RESPONSES, SettingsCodec.toDocument(settings)));
         decoded(TICKET_LABELS, TicketLabelSettings.class, TicketLabelSettings::new)
@@ -163,6 +168,42 @@ public final class SettingsImport {
         return Optional.of(settings);
     }
 
+    private Optional<TicketFormSettings> ticketForms() {
+        Optional<TicketFormSettings> decoded = decoded(TICKET_FORMS, TicketFormSettings.class, TicketFormSettings::new);
+        if (decoded.isEmpty()) {
+            return decoded;
+        }
+        TicketFormSettings settings = decoded.get();
+        Map<String, TicketFormRepair.Repaired> repaired = new LinkedHashMap<>();
+        repaired("bug", settings.getBug(), settings::setBug, repaired);
+        repaired("support", settings.getSupport(), settings::setSupport, repaired);
+        repaired("application", settings.getApplication(), settings::setApplication, repaired);
+        repaired("player", settings.getPlayer(), settings::setPlayer, repaired);
+        repaired("chat", settings.getChat(), settings::setChat, repaired);
+        try {
+            TicketFormRules.require(repaired.values().stream().map(TicketFormRepair.Repaired::form).toList());
+        } catch (ValidationException stillInvalid) {
+            unreadable(TICKET_FORMS);
+            return Optional.empty();
+        }
+        repaired.forEach((name, form) -> {
+            for (int change = 0; change < form.changes(); change++) {
+                issues.report(IssueCode.VALUE_DEFAULTED, TICKET_FORMS + "." + name);
+            }
+        });
+        return decoded;
+    }
+
+    private static void repaired(String name, TicketFormSettings.@Nullable TicketForm form, Consumer<TicketFormSettings.TicketForm> store,
+                                 Map<String, TicketFormRepair.Repaired> repaired) {
+        if (form == null) {
+            return;
+        }
+        TicketFormRepair.Repaired result = TicketFormRepair.repaired(form);
+        repaired.put(name, result);
+        store.accept(result.form());
+    }
+
     private Optional<AIModerationSettings> aiModeration() {
         Optional<AIModerationSettings> decoded = decoded(AI_MODERATION, AIModerationSettings.class, AIModerationSettings::new);
         decoded.ifPresent(settings -> {
@@ -171,6 +212,9 @@ public final class SettingsImport {
             }
             settings.setEnableAIReview(false);
             settings.setEnableAutomatedActions(false);
+            settings.setReportTranscription(ReportTranscriptionMode.OFF);
+            settings.setAnalyzeVoiceReports(false);
+            settings.setAllowAutomatedActionsFromVoice(false);
             Map<String, AIModerationSettings.AIPunishmentConfig> configs = new TreeMap<>();
             Objects.requireNonNullElse(settings.getAiPunishmentConfigs(), Map.<String, AIModerationSettings.AIPunishmentConfig>of())
                 .forEach((ordinal, config) -> {
@@ -251,12 +295,12 @@ public final class SettingsImport {
         alias(plain, "isCustomizable", "customizable");
         alias(plain, "isAppealable", "appealable");
         try {
-            PunishmentType type = SettingsCodec.of(PunishmentType.class, PunishmentType::new).decodeStrict(plain);
+            PunishmentType type = SettingsCodec.withoutDefaults(PunishmentType.class, PunishmentType::new).decodeStrict(plain);
             if (type.getOrdinal() == null || type.getOrdinal() < 0 || type.getOrdinal() > MAX_ORDINAL
                 || type.getName() == null || type.getName().isBlank()) {
                 return Optional.empty();
             }
-            PunishmentType clamped = clampPoints(type.toBuilder().name(fit.cut(type.getName().trim(), 128))
+            PunishmentType clamped = clampPoints(withPointsInOnePlace(type).toBuilder().name(fit.cut(type.getName().trim(), 128))
                 .category(category(type)).build());
             return validator.validate(clamped).isEmpty() ? Optional.of(clamped) : Optional.empty();
         } catch (JacksonException | IllegalArgumentException e) {
@@ -271,12 +315,22 @@ public final class SettingsImport {
         return CustomPunishmentCategory.of(type.getCategory()).orElse(CustomPunishmentCategory.GAMEPLAY).storedName();
     }
 
+    private static PunishmentType withPointsInOnePlace(PunishmentType type) {
+        Integer customPoints = type.getCustomPoints();
+        if (customPoints == null) {
+            return type;
+        }
+        PunishmentType.PunishmentTypeBuilder moved = type.toBuilder().customPoints(null);
+        return type.isSingleSeverityPunishment()
+            ? moved.singleSeverityPoints(customPoints).build()
+            : moved.points(new PunishmentPoints(customPoints, customPoints, customPoints)).build();
+    }
+
     private static PunishmentType clampPoints(PunishmentType type) {
         PunishmentPoints points = type.getPoints();
         return type.toBuilder()
             .points(points == null ? null : new PunishmentPoints(points(points.low()), points(points.regular()), points(points.severe())))
             .singleSeverityPoints(type.getSingleSeverityPoints() == null ? null : points(type.getSingleSeverityPoints()))
-            .customPoints(type.getCustomPoints() == null ? null : points(type.getCustomPoints()))
             .build();
     }
 
@@ -312,7 +366,7 @@ public final class SettingsImport {
             return Optional.empty();
         }
         try {
-            T settings = SettingsCodec.of(target, defaults).decodeStrict(SettingsTrees.withIds(data.get().fields()));
+            T settings = SettingsCodec.withoutDefaults(target, defaults).decodeStrict(SettingsTrees.withIds(data.get().fields()));
             if (SIZES.write(settings).length() > MAX_SETTING_CHARACTERS) {
                 unreadable(type);
                 return Optional.empty();

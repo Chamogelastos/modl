@@ -4,12 +4,11 @@ import gg.modl.minecraft.core.PluginServices;
 import dev.simplix.cirrus.item.CirrusItem;
 import dev.simplix.cirrus.item.CirrusItemType;
 import dev.simplix.cirrus.model.Click;
-import dev.simplix.cirrus.text.CirrusChatElement;
 import gg.modl.minecraft.api.http.ModlHttpClient;
 import gg.modl.minecraft.api.http.response.TicketsResponse;
 import gg.modl.minecraft.core.Platform;
 import gg.modl.minecraft.core.locale.LocaleManager;
-import gg.modl.minecraft.core.util.StringUtil;
+import gg.modl.minecraft.core.text.ChatText;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,72 +25,48 @@ public final class LinkedTicketItems {
     public static CompletableFuture<List<TicketsResponse.Ticket>> loadTickets(ModlHttpClient httpClient, List<String> ticketIds) {
         if (ticketIds == null || ticketIds.isEmpty()) return CompletableFuture.completedFuture(new ArrayList<>());
 
-        return httpClient.getTicketsByIds(ticketIds).thenApply(response -> {
-            List<TicketsResponse.Ticket> tickets = new ArrayList<>();
-            if (response != null && response.isSuccess() && response.getTickets() != null) {
-                tickets.addAll(response.getTickets());
-            }
-            return tickets;
-        }).exceptionally(e -> new ArrayList<>());
+        return httpClient.getTicketsByIds(ticketIds).thenApply(LinkedTicketItems::loadedTickets);
     }
 
-    public static CirrusItem mapTicket(TicketsResponse.Ticket ticket, Platform platform) {
+    public static List<TicketsResponse.Ticket> loadedTickets(TicketsResponse response) {
+        if (!response.isSuccess() || response.getTickets() == null) {
+            throw new IllegalStateException("The tickets could not be loaded: status " + response.getStatus());
+        }
+        return response.getTickets();
+    }
+
+    public static CirrusItem mapTicket(TicketsResponse.Ticket ticket) {
         LocaleManager locale = PluginServices.locale();
 
-        String unknown = locale.getUnknownWord();
-        String ticketType = ticket.getCategory() != null ? ticket.getCategory() : (ticket.getType() != null ? ticket.getType() : unknown);
-        if ("player".equalsIgnoreCase(ticketType)) ticketType = "gameplay";
-        String subject = ticket.getSubject() != null ? ticket.getSubject() : locale.getMessage("menus.linked_ticket_item.no_subject");
-        String formattedDate = ticket.getCreatedAt() != null ? MenuItems.formatDate(ticket.getCreatedAt()) : unknown;
-        String playerName = ticket.getPlayerName() != null ? ticket.getPlayerName() : unknown;
+        String ticketType = ticket.getCategory() != null ? ticket.getCategory() : ticket.getType();
+        if ("player".equalsIgnoreCase(ticketType)) ticketType = ReportRenderUtil.GAMEPLAY_REPORT_TYPE;
+        ChatText unknown = locale.text("general.unknown");
+        Object subject = ticket.getSubject() != null ? ticket.getSubject() : locale.text("menus.linked_ticket_item.no_subject");
+        Object formattedDate = ticket.getCreatedAt() != null ? MenuItems.formatDate(ticket.getCreatedAt()) : unknown;
+        Object playerName = ticket.getPlayerName() != null ? ticket.getPlayerName() : unknown;
 
-        String rawContent = ticket.getFirstReplyContent() != null ? ticket.getFirstReplyContent() : "";
-        rawContent = StringUtil.unescapeNewlines(rawContent);
-        rawContent = rawContent
-                .replace("```", "")
-                .replace("**", "")
-                .replace("__", "")
-                .replace("~~", "")
-                .replaceAll("`([^`]*)`", "$1")
-                .replaceAll("\\[([^\\]]*)]\\([^)]*\\)", "$1")
-                .replaceAll("(?m)^#{1,6}\\s+", "")
-                .replaceAll("(?m)^>\\s?", "");
-        List<String> wrappedContent = new ArrayList<>();
-        for (String paragraph : rawContent.split("\n"))
-            if (paragraph.trim().isEmpty())
-                wrappedContent.add("");
-            else
-                wrappedContent.addAll(MenuItems.wrapText(paragraph.trim(), 7));
-
-        Map<String, String> vars = new HashMap<>();
-        Map<String, String> playerText = new HashMap<>();
+        Map<String, Object> vars = new HashMap<>();
         vars.put("id", ticket.getId());
-        vars.put("type", ticketType);
-        if (ticket.getSubject() != null) {
-            playerText.put("title", subject);
-            playerText.put("subject", subject);
-        } else {
-            vars.put("title", subject);
-            vars.put("subject", subject);
-        }
+        vars.put("type", ReportRenderUtil.reportTypeLabel(locale, ticketType));
+        vars.put("title", subject);
+        vars.put("subject", subject);
         vars.put("status", TicketStatusLabel.of(locale, ticket.getStatus()));
         vars.put("date", formattedDate);
-        if (ticket.getPlayerName() != null) playerText.put("player", playerName);
-        else vars.put("player", playerName);
+        vars.put("player", playerName);
 
-        String title = locale.getMessageWithPlayerText("menus.linked_ticket_item.title", vars, playerText);
-        List<String> lore = new ArrayList<>(ReportRenderUtil.withMultiLinePlayerText(
-                locale.getMessageList("menus.linked_ticket_item.lore", vars), playerText,
-                ReportRenderUtil.CONTENT, wrappedContent));
+        ChatText title = locale.text("menus.linked_ticket_item.title", vars);
+        List<ChatText> lore = ReportRenderUtil.withLinePerValue(
+                locale.textLines("menus.linked_ticket_item.lore", vars), ReportRenderUtil.CONTENT,
+                ContentLore.of(ticket.getFirstReplyContent(), locale));
 
         CirrusItemType itemType = getTicketItemType(ticketType);
 
-        lore.add("");
-        lore.add(locale.getMessage("menus.linked_ticket_item.click_to_view"));
+        lore.add(ChatText.empty());
+        lore.add(locale.text("menus.linked_ticket_item.click_to_view"));
 
         return CirrusItem.of(
                 itemType,
-                CirrusChatElement.ofLegacyText(title),
+                CirrusText.element(title),
                 MenuItems.lore(lore)
         );
     }
@@ -100,7 +75,7 @@ public final class LinkedTicketItems {
         click.clickedMenu().close();
 
         String ticketUrl = PluginServices.get().getPanelUrl().staffTicket(ticket.getId());
-        platform.sendJsonMessage(viewerUuid, BrowserLink.ticketJson(ticket.getId(), ticketUrl));
+        platform.sendMessage(viewerUuid, BrowserLink.ticket(ticket.getId(), ticketUrl));
     }
 
     public static CirrusItemType getTicketItemType(String type) {

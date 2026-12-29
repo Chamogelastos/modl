@@ -41,25 +41,25 @@ class ReplayCommandDispatchTest {
     @ValueSource(strings = {"replay record Steve", "replay stop Steve", "replay status Steve"})
     void staffWithoutModActionsAreDenied(String input) {
         UUID uuid = UUID.randomUUID();
-        loader.getCache().cacheStaffPermissions(uuid, "Helper", "helper", "Helper",
+        loader.getCache().cacheStaffPermissions(uuid, "Helper", "helper", "Helper", null,
                 Collections.singletonList(Permissions.TICKET_VIEW_ALL));
         FakeCommandActor helper = new FakeCommandActor(uuid, "Helper");
 
         platform.lamp().dispatch(helper, input);
 
-        assertEquals(Collections.singletonList(loader.getLocaleManager().getMessage("general.no_permission")), helper.messages());
+        assertEquals(Collections.singletonList(loader.getLocaleManager().text("general.no_permission").legacyText()), helper.messages());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"replay record Steve", "replay stop Steve", "replay status Steve"})
     void staffWithModActionsPassTheGate(String input) {
         UUID uuid = UUID.randomUUID();
-        loader.getCache().cacheStaffPermissions(uuid, "Mod", "mod", "Moderator",
+        loader.getCache().cacheStaffPermissions(uuid, "Mod", "mod", "Moderator", null,
                 Collections.singletonList(Permissions.MOD_ACTIONS));
         FakeCommandActor moderator = new FakeCommandActor(uuid, "Mod");
 
         platform.lamp().dispatch(moderator, input);
 
-        assertEquals(Collections.singletonList(loader.getLocaleManager().getMessage("replay.not_available")), moderator.messages());
+        assertEquals(Collections.singletonList(loader.getLocaleManager().text("replay.not_available").legacyText()), moderator.messages());
     }
 }

@@ -16,10 +16,12 @@ import gg.modl.backend.instance.InstanceProperties;
 import gg.modl.backend.instance.InstanceService;
 import gg.modl.backend.instance.InstanceTestKit;
 import gg.modl.backend.instance.PublicUrlChangedEvent;
+import gg.modl.backend.instance.ServerNames;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.settings.data.GeneralSettings;
 import gg.modl.backend.storage.ObjectStorage;
 import gg.modl.backend.storage.service.StoredMediaLinks;
+import gg.modl.backend.support.CommittedAudits;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class GeneralSettingsServiceTest {
+    private static final String ACTOR = "owner@example.com";
     private static final String SETTINGS_TYPE = "general";
     private static final String PANEL = "https://panel.example.com";
     private static final String ICON_KEY = "modl_instance/icons_panel/panel.png";
@@ -39,11 +42,13 @@ class GeneralSettingsServiceTest {
     private final ObjectStorage objectStorage = mock(ObjectStorage.class);
     private InstanceTestKit kit;
     private GeneralSettingsService service;
+    private CommittedAudits audits;
 
     @BeforeEach
     void setUp() {
         kit = InstanceTestKit.startWithInjectedRetries(dataDirectory);
         service = service(null, null);
+        audits = CommittedAudits.in(kit.unitOfWork());
         kit.store(SETTINGS_TYPE, Map.of("panelIconUrl", "https://cdn.example/panel.png"));
     }
 
@@ -129,7 +134,7 @@ class GeneralSettingsServiceTest {
     void aStaleVersionChangesNeitherTheSettingsNorTheIdentity() {
         GeneralSettings patch = GeneralSettings.builder().serverDisplayName("Renamed").publicUrl(PANEL).build();
 
-        assertThatThrownBy(() -> service.patchGeneralSettings(kit.server(), 0, patch))
+        assertThatThrownBy(() -> updater(service).patchGeneralSettings(kit.server(), ACTOR, 0, patch))
             .isInstanceOf(StaleClientVersionException.class);
         assertNothingSaved();
     }
@@ -144,6 +149,7 @@ class GeneralSettingsServiceTest {
 
         assertThatThrownBy(() -> patch(failingService, patch)).isInstanceOf(IllegalStateException.class);
         assertNothingSaved();
+        assertThat(audits.entries()).isEmpty();
     }
 
     @Test
@@ -166,6 +172,35 @@ class GeneralSettingsServiceTest {
         patch(service(null, "Server"), GeneralSettings.builder().serverDisplayName(" Server ").defaultLanguage("de").build());
 
         assertThat(kit.stored(SETTINGS_TYPE)).containsEntry("defaultLanguage", "de");
+    }
+
+    @Test
+    void aNameOverTheLimitIsRefusedInsteadOfCut() {
+        String name = "🎮".repeat(ServerNames.MAX_LENGTH + 1);
+
+        assertThatThrownBy(() -> patch(service, GeneralSettings.builder().serverDisplayName(name).build()))
+            .isInstanceOfSatisfying(ValidationException.class,
+                refusal -> assertThat(refusal.getMachineCode()).isEqualTo("INVALID_ARGUMENT"));
+        assertNothingSaved();
+    }
+
+    @Test
+    void aNameIsMeasuredBeforeItIsTrimmedLikeTheRequestRule() {
+        String name = " " + "🎮".repeat(ServerNames.MAX_LENGTH) + " ";
+
+        assertThatThrownBy(() -> patch(service, GeneralSettings.builder().serverDisplayName(name).build()))
+            .isInstanceOfSatisfying(ValidationException.class,
+                refusal -> assertThat(refusal.getMachineCode()).isEqualTo("INVALID_ARGUMENT"));
+        assertNothingSaved();
+    }
+
+    @Test
+    void aNameAtTheLimitIsStoredTrimmed() {
+        String name = "🎮".repeat(ServerNames.MAX_LENGTH - 2);
+
+        patch(service, GeneralSettings.builder().serverDisplayName(" " + name + " ").build());
+
+        assertThat(storedInstance().getServerName()).isEqualTo(name);
     }
 
     @Test
@@ -251,9 +286,26 @@ class GeneralSettingsServiceTest {
         patch(service, GeneralSettings.builder().publicUrl(PANEL).build());
 
         VersionedSettings<GeneralSettings> resubmitted =
-            service.patchGeneralSettings(kit.server(), 2, GeneralSettings.builder().publicUrl(PANEL + "/").build());
+            updater(service).patchGeneralSettings(kit.server(), ACTOR, 2, GeneralSettings.builder().publicUrl(PANEL + "/").build());
 
         assertThat(resubmitted.version()).isEqualTo(2);
+    }
+
+    @Test
+    void aSaveRecordsTheNamesOfTheChangedFields() {
+        patch(service, GeneralSettings.builder()
+            .serverDisplayName("Block Party").publicUrl(PANEL).panelIconUrl("https://cdn.example/panel.png").defaultLanguage("de").build());
+
+        assertThat(audits.entries()).containsExactly(
+            new CommittedAudits.Entry(ACTOR, "Changed the general settings: server name, panel URL, default language"));
+    }
+
+    @Test
+    void aSaveThatChangesNothingRecordsNothing() {
+        patch(service, GeneralSettings.builder()
+            .serverDisplayName(InstanceTestKit.SERVER_NAME).panelIconUrl("https://cdn.example/panel.png").build());
+
+        assertThat(audits.entries()).isEmpty();
     }
 
     private void assertNothingSaved() {
@@ -269,7 +321,11 @@ class GeneralSettingsServiceTest {
     }
 
     private VersionedSettings<GeneralSettings> patch(GeneralSettingsService target, GeneralSettings patch) {
-        return target.patchGeneralSettings(kit.server(), 1, patch);
+        return updater(target).patchGeneralSettings(kit.server(), ACTOR, 1, patch);
+    }
+
+    private GeneralSettingsUpdater updater(GeneralSettingsService target) {
+        return new GeneralSettingsUpdater(target, audits.auditor());
     }
 
     private GeneralSettingsService service(String configuredUrl, String configuredName) {

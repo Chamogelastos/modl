@@ -4,6 +4,7 @@ import gg.modl.minecraft.core.PluginServices;
 import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.support.TestPluginServices;
 import gg.modl.minecraft.core.util.Permissions;
 import org.junit.jupiter.api.AfterEach;
@@ -25,7 +26,7 @@ class RoleEditorTest {
     private static final List<RoleListMenu.Role> ROLES = Arrays.asList(HEAD_ADMIN, ADMIN, MODERATOR);
 
     private final UUID viewer = UUID.randomUUID();
-    private final Cache cache = new Cache(new CachedProfileRegistry());
+    private final Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
     private final PluginServices services = TestPluginServices.install(cache, new LocaleManager());
 
     @AfterEach
@@ -74,6 +75,23 @@ class RoleEditorTest {
     }
 
     @Test
+    void aLowerRoleWithAPermissionTheViewerLacksIsNotAssignable() {
+        RoleListMenu.Role caretaker = new RoleListMenu.Role("caretaker", "Caretaker", "",
+                Arrays.asList(Permissions.PUNISHMENT_VIEW, Permissions.SETTINGS_MODIFY), 4, false);
+        List<RoleListMenu.Role> roles = Arrays.asList(ADMIN, MODERATOR, caretaker);
+        List<String> names = Arrays.asList("Moderator", "Caretaker");
+
+        staff("Admin", Permissions.STAFF_MANAGE_MEMBERS, Permissions.PUNISHMENT_VIEW);
+        assertEquals(Collections.singletonList("Moderator"), RoleEditor.of(viewer, roles).assignable(names));
+
+        staff("Admin", Permissions.STAFF_MANAGE_MEMBERS, Permissions.PUNISHMENT_VIEW, Permissions.SETTINGS_MODIFY);
+        assertEquals(names, RoleEditor.of(viewer, roles).assignable(names));
+
+        staff("Super Admin", Permissions.ADMIN);
+        assertEquals(names, RoleEditor.of(viewer, roles).assignable(names));
+    }
+
+    @Test
     void theRoleNamedByTheCallerDecidesTheRank() {
         staff("Admin", Permissions.STAFF_MANAGE_MEMBERS);
         RoleEditor editor = RoleEditor.of(viewer, "Moderator", ROLES);
@@ -111,10 +129,10 @@ class RoleEditorTest {
     }
 
     private void staff(String role, String... permissions) {
-        cache.cacheStaffPermissions(viewer, "Viewer", "staff-1", role, Arrays.asList(permissions));
+        cache.cacheStaffPermissions(viewer, "Viewer", "staff-1", role, null, Arrays.asList(permissions));
     }
 
     private static RoleListMenu.Role role(String id, String name, int order) {
-        return new RoleListMenu.Role(id, name, "", Collections.<String>emptyList(), order);
+        return new RoleListMenu.Role(id, name, "", Collections.<String>emptyList(), order, false);
     }
 }

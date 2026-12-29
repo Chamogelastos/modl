@@ -9,16 +9,26 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import gg.modl.backend.auth.session.AuthSessionData;
 import gg.modl.backend.infrastructure.exception.ForbiddenException;
+import gg.modl.backend.infrastructure.exception.GlobalExceptionHandler;
+import gg.modl.backend.infrastructure.exception.ValidationException;
+import gg.modl.backend.infrastructure.web.CanonicalUuidBinding;
+import gg.modl.backend.infrastructure.proto.ProtobufErrorResponseWriter;
+import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestAttribute;
-import gg.modl.backend.player.PlayerService;
+import gg.modl.backend.player.data.punishment.PunishmentModificationType;
 import gg.modl.backend.player.dto.request.AddEvidenceRequest;
 import gg.modl.backend.player.dto.request.AddModificationRequest;
+import gg.modl.backend.player.dto.request.CreatePunishmentRequest;
 import gg.modl.backend.player.dto.request.ReportReplyRequest;
 import gg.modl.backend.player.service.AccountLinkingService;
 import gg.modl.backend.player.service.IssuerNameResolver;
+import gg.modl.backend.player.service.PlayerService;
 import gg.modl.backend.player.service.PunishmentEvidenceService;
 import gg.modl.backend.player.service.PunishmentIssuer;
 import gg.modl.backend.player.service.PunishmentLifecycleService;
@@ -46,6 +56,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class PanelPlayerControllerTest {
     private static final String OWNER_EMAIL = "owner@example.com";
@@ -72,23 +84,27 @@ class PanelPlayerControllerTest {
 
     @Test
     void creationTakesTheIssuerFromTheSession() {
-        controller.createPunishment(PLAYER.toString(), PanelCreatePunishmentRequest.newBuilder()
+        controller.createPunishment(PLAYER, PanelCreatePunishmentRequest.newBuilder()
             .setTypeOrdinal(2).build(), sessionOf(STAFF_EMAIL));
 
-        verify(lifecycle).createPanelPunishment(eq(server), eq(PLAYER), eq(SESSION_STAFF), any(), isNull());
+        verify(lifecycle).createPanelPunishment(eq(server), eq(PLAYER), eq(STAFF_EMAIL), eq(SESSION_STAFF), any(), isNull());
     }
 
     @Test
-    void creationChecksTheLinkedTicketsWithTheApplyPermission() {
-        controller.createPunishment(PLAYER.toString(), PanelCreatePunishmentRequest.newBuilder()
+    void creationCarriesTheLinkedTickets() {
+        controller.createPunishment(PLAYER, PanelCreatePunishmentRequest.newBuilder()
             .setTypeOrdinal(2).addAttachedTicketIds("T-1").build(), sessionOf(STAFF_EMAIL));
 
-        verify(lifecycle).validatePunishmentPermission(server, STAFF_EMAIL, 2, List.of("T-1"), null);
+        ArgumentCaptor<CreatePunishmentRequest> sent = ArgumentCaptor.forClass(CreatePunishmentRequest.class);
+        verify(lifecycle).createPanelPunishment(
+            eq(server), eq(PLAYER), eq(STAFF_EMAIL), eq(SESSION_STAFF), sent.capture(), isNull());
+        assertThat(sent.getValue().typeOrdinal()).isEqualTo(2);
+        assertThat(sent.getValue().attachedTicketIds()).containsExactly("T-1");
     }
 
     @Test
-    void aReportReplyIsCheckedAndCarriedUnderTheSessionStaffName() {
-        controller.createPunishment(PLAYER.toString(), PanelCreatePunishmentRequest.newBuilder()
+    void aReportReplyIsCarriedUnderTheSessionStaffName() {
+        controller.createPunishment(PLAYER, PanelCreatePunishmentRequest.newBuilder()
             .setTypeOrdinal(2)
             .addAttachedTicketIds("CHAT-1")
             .setReportReply(PanelReportReply.newBuilder()
@@ -99,8 +115,8 @@ class PanelPlayerControllerTest {
             .build(), sessionOf(STAFF_EMAIL));
 
         ArgumentCaptor<ReportReplyRequest> sent = ArgumentCaptor.forClass(ReportReplyRequest.class);
-        verify(lifecycle).validatePunishmentPermission(eq(server), eq(STAFF_EMAIL), eq(2), eq(List.of("CHAT-1")), sent.capture());
-        verify(lifecycle).createPanelPunishment(eq(server), eq(PLAYER), eq(SESSION_STAFF), any(), eq(sent.getValue()));
+        verify(lifecycle).createPanelPunishment(
+            eq(server), eq(PLAYER), eq(STAFF_EMAIL), eq(SESSION_STAFF), any(), sent.capture());
         assertThat(sent.getValue().ticketId()).isEqualTo("CHAT-1");
         assertThat(sent.getValue().reply().name()).isEqualTo("RealMod");
         assertThat(sent.getValue().reply().content()).isEqualTo("We accepted your report.");
@@ -109,18 +125,30 @@ class PanelPlayerControllerTest {
 
     @Test
     void modificationsTakeTheIssuerFromTheSession() {
-        controller.addModification(PLAYER.toString(), PUNISHMENT, PanelAddModificationRequest.newBuilder()
+        controller.addModification(PLAYER, PUNISHMENT, PanelAddModificationRequest.newBuilder()
             .setType("MANUAL_PARDON").build(), sessionOf(STAFF_EMAIL));
 
         ArgumentCaptor<AddModificationRequest> sent = ArgumentCaptor.forClass(AddModificationRequest.class);
         verify(mutations).addModification(eq(server), eq(PLAYER), eq(PUNISHMENT), sent.capture(), any());
+        assertThat(sent.getValue().type()).isEqualTo(PunishmentModificationType.MANUAL_PARDON);
         assertThat(sent.getValue().issuerName()).isEqualTo("RealMod");
         assertThat(sent.getValue().issuerId()).isEqualTo("staff-real");
     }
 
     @Test
+    void anUnknownModificationTypeIsRefusedBeforeAnyService() {
+        PanelAddModificationRequest unknown = PanelAddModificationRequest.newBuilder().setType("MANUAL_PARDN").build();
+        HttpServletRequest request = sessionOf(STAFF_EMAIL);
+
+        assertThatThrownBy(() -> controller.addModification(PLAYER, PUNISHMENT, unknown, request))
+            .isInstanceOfSatisfying(ValidationException.class,
+                refused -> assertThat(refused.getMachineCode()).isEqualTo("INVALID_ARGUMENT"));
+        verifyNoInteractions(mutations);
+    }
+
+    @Test
     void anAppealDecisionCarriesItsReplyUnderTheSessionStaffName() {
-        controller.addModification(PLAYER.toString(), PUNISHMENT, PanelAddModificationRequest.newBuilder()
+        controller.addModification(PLAYER, PUNISHMENT, PanelAddModificationRequest.newBuilder()
             .setType("APPEAL_ACCEPT")
             .setAppealTicketId("APPEAL-1")
             .setAppealReply(AddReplyRequest.newBuilder()
@@ -139,7 +167,7 @@ class PanelPlayerControllerTest {
 
     @Test
     void aModificationWithoutAReplyCarriesNone() {
-        controller.addModification(PLAYER.toString(), PUNISHMENT, PanelAddModificationRequest.newBuilder()
+        controller.addModification(PLAYER, PUNISHMENT, PanelAddModificationRequest.newBuilder()
             .setType("APPEAL_REJECT").setAppealTicketId("APPEAL-1").build(), sessionOf(STAFF_EMAIL));
 
         ArgumentCaptor<AddModificationRequest> sent = ArgumentCaptor.forClass(AddModificationRequest.class);
@@ -149,7 +177,7 @@ class PanelPlayerControllerTest {
 
     @Test
     void punishmentNotesTakeTheIssuerFromTheSession() {
-        controller.addPunishmentNote(PLAYER.toString(), PUNISHMENT, PanelAddPunishmentNoteRequest.newBuilder()
+        controller.addPunishmentNote(PLAYER, PUNISHMENT, PanelAddPunishmentNoteRequest.newBuilder()
             .setText("note").build(), sessionOf(STAFF_EMAIL));
 
         verify(evidence).addPunishmentNote(server, PLAYER, PUNISHMENT, "note", "RealMod", "staff-real");
@@ -157,7 +185,7 @@ class PanelPlayerControllerTest {
 
     @Test
     void evidenceTakesTheIssuerFromTheSession() {
-        controller.addEvidence(PLAYER.toString(), PUNISHMENT, PanelAddEvidenceRequest.newBuilder()
+        controller.addEvidence(PLAYER, PUNISHMENT, PanelAddEvidenceRequest.newBuilder()
             .setType("text").setText("proof").build(), sessionOf(STAFF_EMAIL));
 
         ArgumentCaptor<AddEvidenceRequest> sent = ArgumentCaptor.forClass(AddEvidenceRequest.class);
@@ -168,7 +196,7 @@ class PanelPlayerControllerTest {
 
     @Test
     void ticketChangesTakeTheIssuerFromTheSession() {
-        controller.modifyPunishmentTickets(PLAYER.toString(), PUNISHMENT, ModifyPunishmentTicketsRequest.newBuilder()
+        controller.modifyPunishmentTickets(PLAYER, PUNISHMENT, ModifyPunishmentTicketsRequest.newBuilder()
             .addAddTicketIds("T-1").setIssuerName("Owner").setIssuerId("staff-victim").build(), sessionOf(STAFF_EMAIL));
 
         verify(mutations).modifyPunishmentTickets(server, PLAYER, PUNISHMENT,
@@ -179,7 +207,7 @@ class PanelPlayerControllerTest {
 
     @Test
     void playerNotesTakeTheIssuerFromTheSession() {
-        controller.addNote(PLAYER.toString(), CreatePlayerNoteRequest.newBuilder()
+        controller.addNote(PLAYER, CreatePlayerNoteRequest.newBuilder()
             .setText("note").setIssuerName("Owner").setIssuerId("staff-victim").build(), sessionOf(STAFF_EMAIL));
 
         verify(players).addNote(server, PLAYER, "note", "RealMod", "staff-real");
@@ -187,7 +215,7 @@ class PanelPlayerControllerTest {
 
     @Test
     void theOwnerWithoutAStaffRecordIssuesAsAdmin() {
-        controller.addPunishmentNote(PLAYER.toString(), PUNISHMENT, PanelAddPunishmentNoteRequest.newBuilder()
+        controller.addPunishmentNote(PLAYER, PUNISHMENT, PanelAddPunishmentNoteRequest.newBuilder()
             .setText("note").build(), sessionOf(OWNER_EMAIL));
 
         verify(evidence).addPunishmentNote(server, PLAYER, PUNISHMENT, "note", "Admin", null);
@@ -197,10 +225,27 @@ class PanelPlayerControllerTest {
     void aSessionThatIsNeitherStaffNorOwnerIssuesNothing() {
         HttpServletRequest request = sessionOf("former@example.com");
 
-        assertThatThrownBy(() -> controller.addPunishmentNote(PLAYER.toString(), PUNISHMENT,
+        assertThatThrownBy(() -> controller.addPunishmentNote(PLAYER, PUNISHMENT,
             PanelAddPunishmentNoteRequest.newBuilder().setText("note").build(), request))
             .isInstanceOf(ForbiddenException.class);
         verifyNoInteractions(evidence);
+    }
+
+    @Test
+    void aMalformedOrNonCanonicalPlayerUuidInThePathIsABadRequestThatReachesNoService() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+            .setControllerAdvice(new GlobalExceptionHandler(new ProtobufErrorResponseWriter()), new CanonicalUuidBinding())
+            .defaultRequest(get("/").requestAttr(RequestAttribute.SERVER, server))
+            .build();
+
+        for (String uuid : List.of("not-a-uuid", "1-1-1-1-1")) {
+            mvc.perform(get(RESTMappingV1.PANEL_PLAYERS + "/" + uuid))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"))
+                .andExpect(jsonPath("$.message").value("A valid player UUID is required"));
+        }
+
+        verifyNoInteractions(players);
     }
 
     private HttpServletRequest sessionOf(String email) {

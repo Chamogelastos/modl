@@ -11,6 +11,7 @@ const patch: InstructionRelease = {
   minUpgradeFrom: '3.0.0',
   minJava: 21,
   releaseUrl: 'https://github.com/modl-gg/modl/releases/tag/v3.0.1',
+  requiredVersion: null,
 };
 
 await test('docker always pins the signed image digest before pulling', () => {
@@ -35,12 +36,29 @@ await test('an unsupported upgrade path wins over the docker and unmanaged instr
   assert.deepEqual(unmanaged.map((step) => step.key), ['upgradePath']);
 });
 
-await test('the plugin needs its jar replaced for another line', () => {
-  const steps = updateInstructions('embedded', { ...patch, version: '3.1.0', availability: 'pluginJarRequired' });
-  assert.deepEqual(steps.map((step) => step.key), ['plugin']);
+await test('a plugin below the release floor names the version it needs', () => {
+  const steps = updateInstructions('embedded', { ...patch, version: '3.0.4', availability: 'hostTooOld', requiredVersion: '3.0.2' });
+  assert.deepEqual(steps.map((step) => step.key), ['hostTooOld']);
+  assert.equal(steps[0]?.values['requiredVersion'], '3.0.2');
+  assert.equal(canUpdateNow({ ...patch, availability: 'hostTooOld' }), false);
 });
 
-await test('an installable embedded update needs no plugin jar, only a jar install keeps the manual alternative', () => {
+await test('a release this installation cannot install points at the download', () => {
+  for (const availability of ['artifactMissing', 'signingKey', 'requirement'] as const) {
+    const steps = updateInstructions('jar', { ...patch, availability });
+    assert.deepEqual(steps.map((step) => step.key), [availability]);
+    assert.equal(steps[0]?.values['url'], patch.releaseUrl);
+  }
+});
+
+await test('an update that waits for the servers has the button and no file to replace by hand', () => {
+  const release: InstructionRelease = { ...patch, version: '3.1.0', availability: 'withServers' };
+  assert.equal(canUpdateNow(release), true);
+  assert.deepEqual(updateInstructions('embedded', release), []);
+  assert.deepEqual(updateInstructions('jar', release), []);
+});
+
+await test('an installable embedded update needs no instructions, only a jar install keeps the manual alternative', () => {
   assert.equal(canUpdateNow(patch), true);
   assert.equal(updateInstructions('jar', patch)[0]?.key, 'jar');
   assert.deepEqual(updateInstructions('embedded', patch), []);

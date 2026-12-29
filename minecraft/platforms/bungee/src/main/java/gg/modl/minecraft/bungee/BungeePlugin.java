@@ -5,7 +5,7 @@ import gg.modl.minecraft.api.http.request.StartupRequest;
 import gg.modl.minecraft.core.boot.PlatformType;
 import gg.modl.minecraft.core.boot.PluginLifecycle;
 import gg.modl.minecraft.core.boot.RuntimeLibraryLoader;
-import gg.modl.minecraft.core.connection.ProxyForwarding;
+import gg.modl.minecraft.core.connection.DetectedForwarding;
 import gg.modl.minecraft.core.imports.sql.LoadedDriverLibraries;
 import gg.modl.minecraft.core.plugin.PluginInfo;
 import gg.modl.minecraft.core.util.PluginLogger;
@@ -20,13 +20,16 @@ public class BungeePlugin extends Plugin {
     @Override
     public synchronized void onEnable() {
         PluginLogger pluginLogger = PluginLogger.fromJul(getLogger());
-        PluginLifecycle started = new PluginLifecycle(new BungeePluginHost(this, pluginLogger), ProxyForwarding.NONE);
+        BungeeConsoleInput.probe(getProxy().getClass().getClassLoader(), Thread.currentThread().getStackTrace(), pluginLogger);
+        PluginLifecycle started = new PluginLifecycle(new BungeePluginHost(this, pluginLogger), DetectedForwarding.none());
         lifecycle = started;
         started.load(this::loadLibraries);
         BungeeSkinResolver skins = new BungeeSkinResolver(pluginLogger);
-        getProxy().getPluginManager().registerListener(this, new BungeeLoginListener(this, started.entrance(), pluginLogger, skins));
+        BungeeChat chat = BungeeChat.detect(pluginLogger);
+        getProxy().getPluginManager().registerListener(this,
+                new BungeeLoginListener(this, started.entrance(), pluginLogger, skins, chat));
         started.enable(new StartupRequest(PluginInfo.VERSION, "BUNGEECORD", getProxy().getVersion(),
-                getProxy().getConfig().getPlayerLimit()), new BungeeCore(this, pluginLogger, driverLibraries, skins));
+                getProxy().getConfig().getPlayerLimit()), new BungeeCore(this, pluginLogger, driverLibraries, skins, chat));
     }
 
     @Override

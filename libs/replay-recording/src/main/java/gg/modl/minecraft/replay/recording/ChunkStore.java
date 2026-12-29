@@ -1,5 +1,6 @@
 package gg.modl.minecraft.replay.recording;
 
+import gg.modl.evidence.budget.MemoryLeases;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -15,11 +16,56 @@ final class ChunkStore {
 
     private final Map<Long, StoredChunk> chunks = new HashMap<>();
     private final Map<Long, TimedPacket> orphanLight = new HashMap<>();
-    private final RecordingMemory memory;
+    private final ExpiryQueue unloads = new ExpiryQueue();
+    private final ExpiryQueue resends = new ExpiryQueue();
+    private final ExpiryQueue orphanExpiries = new ExpiryQueue();
+    private final MemoryLeases memory;
     private final AtomicLong retainedBytes = new AtomicLong();
-    private boolean truncated;
+    private int lowestSegment = Integer.MAX_VALUE;
 
-    ChunkStore(RecordingMemory memory) {
+    private final ExpiryQueue.Expiring unloadedChunks = new ExpiryQueue.Expiring() {
+        @Override
+        public long expiresAt(long key) {
+            StoredChunk chunk = chunks.get(key);
+            return chunk == null || chunk.unloadedAt() < 0 ? ExpiryQueue.NOT_EXPIRING : chunk.unloadedAt();
+        }
+
+        @Override
+        public void expire(long key) {
+            StoredChunk chunk = chunks.remove(key);
+            if (chunk != null) forget(chunk);
+        }
+    };
+
+    private final ExpiryQueue.Expiring earlierCopies = new ExpiryQueue.Expiring() {
+        @Override
+        public long expiresAt(long key) {
+            StoredChunk chunk = chunks.get(key);
+            return chunk == null || chunk.earlier() == null ? ExpiryQueue.NOT_EXPIRING : chunk.earlierUntil();
+        }
+
+        @Override
+        public void expire(long key) {
+            StoredChunk chunk = chunks.get(key);
+            if (chunk != null) forgetEarlier(chunk);
+        }
+    };
+
+    private final ExpiryQueue.Expiring orphans = new ExpiryQueue.Expiring() {
+        @Override
+        public long expiresAt(long key) {
+            TimedPacket light = orphanLight.get(key);
+            return light == null ? ExpiryQueue.NOT_EXPIRING : light.getTime();
+        }
+
+        @Override
+        public void expire(long key) {
+            TimedPacket light = orphanLight.remove(key);
+            if (light != null) free(light.getPacket().retainedBytes());
+        }
+    };
+
+    ChunkStore(MemoryLeases memory) {
         this.memory = memory;
     }
 
@@ -29,10 +75,12 @@ final class ChunkStore {
         if (packet.retain()) charge(packet.retainedBytes());
         StoredChunk chunk = new StoredChunk(packet, bulkIndex, time);
         chunks.put(key, chunk);
+        lowestSegment = Math.min(lowestSegment, segment);
         charge(chunk.retainedBytes());
         if (previous != null) {
             for (TimedPacket light : previous.lightSince(time - LIGHT_CARRY_MS)) attachLight(chunk, new TimedPacket(light.getPacket(), light.getTime()));
-            forget(previous);
+            keepAsEarlier(chunk, previous);
+            resends.add(key, time);
         }
         TimedPacket orphan = orphanLight.remove(key);
         if (orphan != null) {
@@ -41,16 +89,21 @@ final class ChunkStore {
         }
     }
 
-    boolean storePartial(int segment, int chunkX, int chunkZ, RawPacket packet, long time) {
-        StoredChunk chunk = chunks.get(BlockPositions.chunkKey(segment, chunkX, chunkZ));
-        if (chunk == null) return false;
-        long before = chunk.retainedBytes();
-        if (!chunk.addPartial(new TimedPacket(packet, time))) {
-            truncated = true;
-            return false;
+    private void keepAsEarlier(StoredChunk chunk, StoredChunk previous) {
+        StoredChunk oldest = previous.dropEarlier();
+        if (oldest == null) {
+            chunk.keepEarlier(previous, chunk.receivedAt());
+            return;
         }
-        adjust(chunk.retainedBytes() - before);
-        return true;
+        chunk.keepEarlier(oldest, previous.earlierUntil());
+        forget(previous);
+    }
+
+    void storePartial(int segment, int chunkX, int chunkZ, RawPacket packet, long time) {
+        StoredChunk chunk = chunks.get(BlockPositions.chunkKey(segment, chunkX, chunkZ));
+        if (chunk == null) return;
+        long before = chunk.retainedBytes();
+        if (chunk.addPartial(new TimedPacket(packet, time))) adjust(chunk.retainedBytes() - before);
     }
 
     void storeLight(int segment, int chunkX, int chunkZ, RawPacket update, long time) {
@@ -63,6 +116,7 @@ final class ChunkStore {
         }
         if (orphanLight.size() >= MAX_ORPHAN_LIGHT) return;
         TimedPacket replaced = orphanLight.put(key, light);
+        orphanExpiries.add(key, time);
         charge(update.retainedBytes());
         if (replaced != null) free(replaced.getPacket().retainedBytes());
     }
@@ -74,8 +128,21 @@ final class ChunkStore {
     }
 
     void unload(int segment, int chunkX, int chunkZ, long time) {
-        StoredChunk chunk = chunks.get(BlockPositions.chunkKey(segment, chunkX, chunkZ));
-        if (chunk != null) chunk.unload(time);
+        long key = BlockPositions.chunkKey(segment, chunkX, chunkZ);
+        StoredChunk chunk = chunks.get(key);
+        if (chunk == null) return;
+        chunk.unload(time);
+        unloads.add(key, time);
+    }
+
+    void unloadAll(int segment, long time) {
+        for (Map.Entry<Long, StoredChunk> entry : chunks.entrySet()) {
+            long key = entry.getKey();
+            StoredChunk chunk = entry.getValue();
+            if (BlockPositions.chunkSegment(key) != segment || chunk.unloadedAt() >= 0) continue;
+            chunk.unload(time);
+            unloads.add(key, time);
+        }
     }
 
     void fold(int segment, long time, int x, int y, int z, int state) {
@@ -83,35 +150,43 @@ final class ChunkStore {
         long key = BlockPositions.chunkKey(segment, x >> 4, z >> 4);
         StoredChunk chunk = chunks.get(key);
         if (chunk == null) return;
-        long before = chunk.retainedBytes();
-        if (!chunk.overlay(time, x, y, z, state)) {
+        StoredChunk copy = chunk.copyAt(time);
+        long before = copy.retainedBytes();
+        if (copy.overlay(time, x, y, z, state)) {
+            adjust(copy.retainedBytes() - before);
+        } else if (copy == chunk) {
             chunks.remove(key);
             forget(chunk);
-            truncated = true;
-            return;
+        } else {
+            forgetEarlier(chunk);
         }
-        adjust(chunk.retainedBytes() - before);
     }
 
     void evict(long unloadedBefore, int oldestSegment, long now) {
+        unloads.expireBefore(unloadedBefore, unloadedChunks);
+        resends.expireBefore(unloadedBefore, earlierCopies);
+        if (oldestSegment > lowestSegment) evictSegmentsBefore(oldestSegment);
+        orphanExpiries.expireBefore(now - ORPHAN_LIGHT_MS, orphans);
+    }
+
+    private void evictSegmentsBefore(int oldestSegment) {
+        int lowest = Integer.MAX_VALUE;
         Iterator<Map.Entry<Long, StoredChunk>> iterator = chunks.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<Long, StoredChunk> entry = iterator.next();
-            StoredChunk chunk = entry.getValue();
-            boolean unloadedLongAgo = chunk.unloadedAt() >= 0 && chunk.unloadedAt() < unloadedBefore;
-            if (unloadedLongAgo || BlockPositions.chunkSegment(entry.getKey()) < oldestSegment) {
+            int segment = BlockPositions.chunkSegment(entry.getKey());
+            if (segment < oldestSegment) {
                 iterator.remove();
-                forget(chunk);
+                forget(entry.getValue());
+            } else {
+                lowest = Math.min(lowest, segment);
             }
         }
-        Iterator<TimedPacket> orphans = orphanLight.values().iterator();
-        while (orphans.hasNext()) {
-            TimedPacket light = orphans.next();
-            if (light.getTime() < now - ORPHAN_LIGHT_MS) {
-                orphans.remove();
-                free(light.getPacket().retainedBytes());
-            }
-        }
+        lowestSegment = lowest;
+    }
+
+    int pendingExpiries() {
+        return unloads.size() + resends.size() + orphanExpiries.size();
     }
 
     long shedFarthest(int segment, int chunkX, int chunkZ, int keepRadiusChunks, long bytesToFree) {
@@ -125,9 +200,13 @@ final class ChunkStore {
         long before = retainedBytes.get();
         for (Long key : candidates) {
             if (before - retainedBytes.get() >= bytesToFree) break;
+            StoredChunk chunk = chunks.get(key);
+            if (chunk != null) forgetEarlier(chunk);
+        }
+        for (Long key : candidates) {
+            if (before - retainedBytes.get() >= bytesToFree) break;
             StoredChunk chunk = chunks.remove(key);
             if (chunk != null) forget(chunk);
-            truncated = true;
         }
         return before - retainedBytes.get();
     }
@@ -147,10 +226,6 @@ final class ChunkStore {
         return copy;
     }
 
-    boolean truncated() {
-        return truncated;
-    }
-
     long retainedBytes() {
         return retainedBytes.get();
     }
@@ -162,16 +237,27 @@ final class ChunkStore {
     void clear() {
         for (TimedPacket light : orphanLight.values()) free(light.getPacket().retainedBytes());
         orphanLight.clear();
+        orphanExpiries.clear();
+        unloads.clear();
+        resends.clear();
+        lowestSegment = Integer.MAX_VALUE;
         List<StoredChunk> all = new ArrayList<>(chunks.values());
         chunks.clear();
         for (StoredChunk chunk : all) forget(chunk);
     }
 
     private void forget(StoredChunk chunk) {
-        free(chunk.ownBytes());
-        for (TimedPacket partial : chunk.partials()) freeShared(partial.getPacket());
-        for (TimedPacket light : chunk.lightUpdates()) freeShared(light.getPacket());
-        if (chunk.packet().release()) freeShared(chunk.packet());
+        for (StoredChunk copy : chunk.copies()) {
+            free(copy.ownBytes());
+            for (TimedPacket partial : copy.partials()) freeShared(partial.getPacket());
+            for (TimedPacket light : copy.lightUpdates()) freeShared(light.getPacket());
+            if (copy.packet().release()) freeShared(copy.packet());
+        }
+    }
+
+    private void forgetEarlier(StoredChunk chunk) {
+        StoredChunk earlier = chunk.dropEarlier();
+        if (earlier != null) forget(earlier);
     }
 
     private void charge(long bytes) {

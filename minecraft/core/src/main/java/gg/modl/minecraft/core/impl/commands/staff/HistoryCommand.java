@@ -5,13 +5,17 @@ import gg.modl.minecraft.api.Punishment;
 import gg.modl.minecraft.core.HttpClientHolder;
 import gg.modl.minecraft.core.Platform;
 import gg.modl.minecraft.core.cache.Cache;
+import gg.modl.minecraft.core.command.ChatTextActor;
 import gg.modl.minecraft.core.command.RequiresPlayerView;
 import gg.modl.minecraft.core.command.StaffOnly;
 import gg.modl.minecraft.core.impl.menus.inspect.HistoryMenu;
 import gg.modl.minecraft.core.impl.menus.util.MenuAsync;
 import gg.modl.minecraft.core.impl.menus.util.MenuItems;
 import gg.modl.minecraft.core.locale.LocaleManager;
+import gg.modl.minecraft.core.text.ChatText;
+import gg.modl.minecraft.core.text.Placeholders;
 import gg.modl.minecraft.core.util.CommandUtil;
+import gg.modl.minecraft.core.util.NewestFirst;
 import gg.modl.minecraft.core.util.Pagination;
 import gg.modl.minecraft.core.punishment.PunishmentTypeCacheManager;
 import lombok.RequiredArgsConstructor;
@@ -66,7 +70,7 @@ public class HistoryCommand {
             if (profileResponse.getStatus() == 200) {
                 Account profile = profileResponse.getProfile();
                 displayHistory(actor, profile.currentUsernameOr(playerQuery), profile, page);
-            } else actor.reply(localeManager.getMessage("general.player_not_found"));
+            } else ChatTextActor.reply(actor, localeManager.text("general.player_not_found"));
         }).exceptionally(throwable -> {
             CommandUtil.handleException(actor, throwable, localeManager);
             return null;
@@ -76,27 +80,27 @@ public class HistoryCommand {
     private static final int ENTRIES_PER_PAGE = 8;
 
     private void displayHistory(CommandActor actor, String playerName, Account profile, int page) {
-        List<Punishment> punishments = profile.getPunishments();
-        actor.reply(localeManager.getMessage("print.history.header", mapOf("player", playerName)));
+        List<Punishment> punishments = NewestFirst.of(profile.getPunishments(), Punishment::getIssued);
+        ChatTextActor.reply(actor, localeManager.text("print.history.header", mapOf("player", playerName)));
 
-        if (punishments.isEmpty()) actor.reply(localeManager.getMessage("print.history.empty"));
+        if (punishments.isEmpty()) ChatTextActor.reply(actor, localeManager.text("print.history.empty"));
         else PaginatedChatPrinter.printPageWithTotal(actor, localeManager, punishments, ENTRIES_PER_PAGE, page,
                 "print.history.total", (index, ordinal) -> replyHistoryEntry(actor, punishments.get(index), ordinal));
 
-        actor.reply(localeManager.getMessage("print.history.footer"));
+        ChatTextActor.reply(actor, localeManager.text("print.history.footer"));
     }
 
     private void replyHistoryEntry(CommandActor actor, Punishment punishment, int ordinal) {
-        String type = punishmentTypeCache.getNameByOrdinal(punishment.getTypeOrdinal());
+        ChatText type = punishmentTypeCache.getNameByOrdinal(punishment.getTypeOrdinal(), localeManager);
         boolean isKick = punishment.isKickType();
 
         Long effectiveDuration = punishment.getEffectiveDuration();
-        String duration;
+        Object duration;
         if (isKick) duration = "";
-        else if (effectiveDuration == null || effectiveDuration <= 0) duration = localeManager.getPermanentDurationWord();
+        else if (effectiveDuration == null || effectiveDuration <= 0) duration = localeManager.permanentDurationWord();
         else duration = MenuItems.formatDuration(effectiveDuration);
 
-        Map<String, String> vars = new HashMap<>();
+        Map<String, Object> vars = new HashMap<>();
         vars.put("ordinal", String.valueOf(ordinal));
         vars.put("type", type);
         vars.put("id", punishment.getId());
@@ -105,11 +109,10 @@ public class HistoryCommand {
         vars.put("duration", duration);
 
         String entryKey = isKick ? "print.history.entry_kick" : stateEntryKey(punishment, effectiveDuration, vars);
-        actor.reply(localeManager.getMessageWithRawValues(entryKey, vars,
-                mapOf("reason", localeManager.renderedReason(punishment.getIssuedReason()))));
+        ChatTextActor.reply(actor, localeManager.text(entryKey, Placeholders.merged(vars, mapOf("reason", localeManager.renderedReason(punishment.getIssuedReason())))));
     }
 
-    private static String stateEntryKey(Punishment punishment, @Nullable Long effectiveDuration, Map<String, String> vars) {
+    private String stateEntryKey(Punishment punishment, @Nullable Long effectiveDuration, Map<String, Object> vars) {
         Instant pardonDate = punishment.getPardonDate();
         Instant rollbackDate = punishment.getRollbackDate();
         if (pardonDate != null) {
@@ -132,7 +135,7 @@ public class HistoryCommand {
         if (effectiveExpiry != null) {
             long expiredAgo = System.currentTimeMillis() - effectiveExpiry.toEpochMilli();
             vars.put("expired_ago", MenuItems.formatDuration(expiredAgo > 0 ? expiredAgo : 0));
-        } else vars.put("expired_ago", "N/A");
+        } else vars.put("expired_ago", localeManager.unknownWord());
         return "print.history.entry_expired";
     }
 

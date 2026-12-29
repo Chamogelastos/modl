@@ -12,6 +12,10 @@ import static org.mockito.Mockito.when;
 
 import com.google.protobuf.ByteString;
 import com.google.protobuf.UnknownFieldSet;
+import gg.modl.update.PluginUpdateStatus;
+import gg.modl.update.PluginUpdateReport;
+import gg.modl.backend.update.compat.PluginTargets;
+import gg.modl.backend.update.compat.PluginReports;
 import gg.modl.backend.auth.AuthConfiguration;
 import gg.modl.backend.auth.session.AuthMethod;
 import gg.modl.backend.auth.session.AuthSessionData;
@@ -28,20 +32,26 @@ import gg.modl.backend.support.TestServers;
 import gg.modl.proto.modl.v1.ClientHello;
 import gg.modl.proto.modl.v1.ClientKind;
 import gg.modl.proto.modl.v1.ErrorCode;
+import gg.modl.proto.modl.v1.RealtimeCloseCode;
 import gg.modl.proto.modl.v1.ServerRole;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import gg.modl.backend.update.ReleaseBuild;
 import gg.modl.backend.update.compat.PluginCompatibilityPolicy;
 import gg.modl.backend.update.compat.RefusedServers;
+import gg.modl.update.CompatibilityHeaders;
 import gg.modl.update.ReleaseVersion;
+import gg.modl.update.VersionCompatibility;
 import gg.modl.backend.infrastructure.logging.OperatorNotice;
 
 class RealtimeAuthenticatorTest {
     private static final HttpOrigin REQUEST_ORIGIN = new HttpOrigin("https", "panel.example.com", -1);
     private static final String PANEL_ORIGIN = "https://panel.example.com";
+    private static final String BOOT_ID = "11111111-2222-3333-4444-555555555555";
 
     private final MinecraftCredentialVerifier apiKeyVerifier = mock(MinecraftCredentialVerifier.class);
     private final InstanceContext instanceContext = instanceContext();
@@ -51,15 +61,14 @@ class RealtimeAuthenticatorTest {
     private final RealtimeOriginValidator originValidator = mock(RealtimeOriginValidator.class);
     private final PluginCompatibilityPolicy compatibility = new PluginCompatibilityPolicy(
         ReleaseBuild.of(ReleaseVersion.parse("3.0.2"), ReleaseVersion.parse("3.0.0")), mock(RefusedServers.class),
-        mock(OperatorNotice.class));
+        mock(PluginReports.class), targets(), mock(OperatorNotice.class));
     private final RealtimeAuthenticator authenticator = new RealtimeAuthenticator(
         apiKeyVerifier, instanceContext, sessionService, new CookieUtil(authConfiguration), originValidator, compatibility);
 
     @Test
     void minecraftAuthenticationTreatsServerNameAsAdvisoryMetadata() {
         when(apiKeyVerifier.verify("api-key")).thenReturn(Optional.of(MinecraftCredential.instanceKey()));
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(RequestHeader.API_KEY, "api-key");
+        HttpHeaders headers = keyed("api-key");
         ClientHello hello = ClientHello.newBuilder()
             .setClientKind(ClientKind.CLIENT_KIND_MINECRAFT_PLUGIN)
             .setServerName("Server 1")
@@ -74,8 +83,7 @@ class RealtimeAuthenticatorTest {
     @Test
     void aHelloCarryingTheRetiredScopeFieldsStillAuthenticatesTheInstance() {
         when(apiKeyVerifier.verify("api-key")).thenReturn(Optional.of(MinecraftCredential.instanceKey()));
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(RequestHeader.API_KEY, "api-key");
+        HttpHeaders headers = keyed("api-key");
         ClientHello hello = ClientHello.newBuilder()
             .setClientKind(ClientKind.CLIENT_KIND_MINECRAFT_PLUGIN)
             .setUnknownFields(UnknownFieldSet.newBuilder()
@@ -143,23 +151,87 @@ class RealtimeAuthenticatorTest {
     @Test
     void anIncompatiblePluginIsRefusedWithAVersionMismatch() {
         when(apiKeyVerifier.verify("api-key")).thenReturn(Optional.of(MinecraftCredential.instanceKey()));
-        ClientHello older = minecraftHello(ServerRole.SERVER_ROLE_CORE, "Proxy").toBuilder().setPluginVersion("2.9.0").build();
-        ClientHello sameLine = minecraftHello(ServerRole.SERVER_ROLE_CORE, "Proxy").toBuilder().setPluginVersion("3.0.7").build();
+        ClientHello hello = minecraftHello(ServerRole.SERVER_ROLE_CORE, "Proxy");
 
         RealtimeAuthenticationException refused = assertThrows(RealtimeAuthenticationException.class,
-            () -> authenticator.authenticate(keyed("api-key"), null, older));
+            () -> authenticator.authenticate(keyed("api-key", "2.9.0"), null, hello));
         assertEquals(ErrorCode.ERROR_CODE_VERSION_MISMATCH, refused.getErrorCode());
+        assertEquals(RealtimeCloseCode.REALTIME_CLOSE_CODE_VERSION_MISMATCH, refused.closeCode());
         assertEquals(Optional.of("3.0.2"), refused.serverVersion());
-        assertDoesNotThrow(() -> authenticator.authenticate(keyed("api-key"), null, sameLine));
+        RealtimePrincipal sameLine = assertDoesNotThrow(() -> authenticator.authenticate(keyed("api-key", "3.0.7"), null, hello));
+        assertEquals("3.0.7", sameLine.pluginVersion());
+    }
+
+    @Test
+    void aRefusedHandshakeIsRecordedLikeARefusedRequestAndAnAcceptedOneClearsIt() {
+        when(apiKeyVerifier.verify("api-key")).thenReturn(Optional.of(MinecraftCredential.instanceKey()));
+        RefusedServers refusedServers = new RefusedServers(Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC));
+        OperatorNotice notice = mock(OperatorNotice.class);
+        RealtimeAuthenticator recording = new RealtimeAuthenticator(apiKeyVerifier, instanceContext, sessionService,
+            new CookieUtil(authConfiguration), originValidator, new PluginCompatibilityPolicy(
+                ReleaseBuild.of(ReleaseVersion.parse("3.0.2"), ReleaseVersion.parse("3.0.0")), refusedServers, mock(PluginReports.class),
+                targets(), notice));
+        ClientHello hello = minecraftHello(ServerRole.SERVER_ROLE_CORE, "Proxy");
+        HttpHeaders older = keyed("api-key", "2.9.0");
+        older.set(CompatibilityHeaders.BOOT_ID, BOOT_ID);
+        older.set(CompatibilityHeaders.PLATFORM, "velocity");
+        older.set(CompatibilityHeaders.PLUGIN_UPDATE, "status=READY;version=3.0.2");
+
+        assertThrows(RealtimeAuthenticationException.class, () -> recording.authenticate(older, null, hello));
+
+        assertEquals(1, refusedServers.current().size());
+        RefusedServers.RefusedServer refused = refusedServers.current().get(0);
+        assertEquals(BOOT_ID, refused.bootId());
+        assertEquals("VELOCITY", refused.platform());
+        assertEquals(ServerRole.SERVER_ROLE_CORE, refused.role());
+        assertEquals(PluginUpdateReport.of(PluginUpdateStatus.READY, ReleaseVersion.parse("3.0.2")), refused.update());
+        assertEquals(VersionCompatibility.PLUGIN_OLDER, refused.compatibility());
+        verify(notice).publish(anyString(), any(Object[].class));
+
+        HttpHeaders updated = keyed("api-key", "3.0.7");
+        updated.set(CompatibilityHeaders.BOOT_ID, BOOT_ID);
+        assertDoesNotThrow(() -> recording.authenticate(updated, null, hello));
+        assertEquals(0, refusedServers.current().size());
+    }
+
+    @Test
+    void theHandshakeVersionDecidesNotTheHello() {
+        when(apiKeyVerifier.verify("api-key")).thenReturn(Optional.of(MinecraftCredential.instanceKey()));
+        ClientHello claimsSameLine = minecraftHello(ServerRole.SERVER_ROLE_CORE, "Proxy").toBuilder().setPluginVersion("3.0.7").build();
+
+        RealtimeAuthenticationException refused = assertThrows(RealtimeAuthenticationException.class,
+            () -> authenticator.authenticate(keyed("api-key", "2.9.0"), null, claimsSameLine));
+        assertEquals(ErrorCode.ERROR_CODE_VERSION_MISMATCH, refused.getErrorCode());
+    }
+
+    @Test
+    void aPluginWithoutTheVersionHeaderIsRefusedAsAnUnsupportedProtocol() {
+        when(apiKeyVerifier.verify("api-key")).thenReturn(Optional.of(MinecraftCredential.instanceKey()));
+        ClientHello hello = minecraftHello(ServerRole.SERVER_ROLE_CORE, "Proxy").toBuilder().setPluginVersion("3.0.2").build();
+        HttpHeaders withoutVersion = new HttpHeaders();
+        withoutVersion.set(RequestHeader.API_KEY, "api-key");
+
+        RealtimeAuthenticationException refused = assertThrows(RealtimeAuthenticationException.class,
+            () -> authenticator.authenticate(withoutVersion, null, hello));
+        assertEquals(ErrorCode.ERROR_CODE_UNSUPPORTED_PROTOCOL, refused.getErrorCode());
+        assertEquals(RealtimeCloseCode.REALTIME_CLOSE_CODE_UNSUPPORTED_PROTOCOL, refused.closeCode());
+        assertEquals(Optional.empty(), refused.serverVersion());
+        assertThrows(RealtimeAuthenticationException.class,
+            () -> authenticator.authenticate(keyed("api-key", " "), null, hello));
     }
 
     private static MinecraftCredential memberCredential() {
-        return new MinecraftCredential(ServerKeyScope.BEHIND_PROXY, "key-1", "lobby");
+        return MinecraftCredential.serverKey(ServerKeyScope.BEHIND_PROXY, "key-1", "lobby");
     }
 
     private static HttpHeaders keyed(String key) {
+        return keyed(key, "3.0.2");
+    }
+
+    private static HttpHeaders keyed(String key, String pluginVersion) {
         HttpHeaders headers = new HttpHeaders();
         headers.set(RequestHeader.API_KEY, key);
+        headers.set(CompatibilityHeaders.PLUGIN_VERSION, pluginVersion);
         return headers;
     }
 
@@ -268,7 +340,12 @@ class RealtimeAuthenticatorTest {
     }
 
     private static AuthSessionData session(String id) {
-        return new AuthSessionData(id, "staff@example.com", Instant.now(), Instant.ofEpochMilli(System.currentTimeMillis() + 1000), null, null, "digest",
+        return new AuthSessionData(id, "staff@example.com", Instant.now(), Instant.ofEpochMilli(System.currentTimeMillis() + 1000),
             AuthMethod.EMAIL_CODE, true);
+    }
+
+    private static PluginTargets targets() {
+        return new PluginTargets(ReleaseBuild.of(ReleaseVersion.parse("3.0.2"), ReleaseVersion.parse("3.0.0")), event -> {
+        });
     }
 }

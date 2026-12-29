@@ -4,8 +4,11 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.player.User;
+import gg.modl.evidence.budget.EvidenceShare;
 import gg.modl.minecraft.replay.format.ReplayFileFormat;
+import gg.modl.minecraft.replay.format.ReplayFormatException;
 import org.jspecify.annotations.Nullable;
 
 import java.io.BufferedOutputStream;
@@ -37,7 +40,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public final class ReplayRecorder implements AutoCloseable {
+    static final long MIN_RECORDING_BYTES = 2L * 1024 * 1024;
     static final int MAX_PENDING_CAPTURES = 2;
+    private static final int WRITER_THREADS = 1;
     private static final long MAINTENANCE_PERIOD_MS = 1_000L;
     private static final long SHUTDOWN_DEADLINE_MS = 2_000L;
     private static final String PARTIAL_EXTENSION = ".partial";
@@ -48,12 +53,13 @@ public final class ReplayRecorder implements AutoCloseable {
     private final Map<UUID, Recording> recordings = new ConcurrentHashMap<>();
     private final Object admission = new Object();
     private boolean budgetFullNoticed;
-    private final MemoryBudget budget;
+    private final EvidenceShare budget;
     private final NameTable names = new NameTable();
     private final TranslationContext context;
     private final ReplayComposer composer;
     private final DecodeFailures failures;
     private final DeflaterPool deflaters;
+    private final InflaterPool inflaters = new InflaterPool(WRITER_THREADS);
     private final ThreadPoolExecutor ingest;
     private final ThreadPoolExecutor writer;
     private final ScheduledExecutorService maintenance;
@@ -64,21 +70,21 @@ public final class ReplayRecorder implements AutoCloseable {
     private volatile boolean closed;
     private volatile boolean recordsEveryPlayer;
 
-    public ReplayRecorder(RecorderSettings settings, ReplayOutput output, Logger logger) {
+    public ReplayRecorder(RecorderSettings settings, EvidenceShare budget, ReplayOutput output, Logger logger) {
         this.settings = settings;
         this.output = output;
         this.logger = logger;
-        this.budget = new MemoryBudget(settings.getMemoryBudgetBytes());
+        this.budget = budget;
         ServerVersion serverVersion = PacketEvents.getAPI().getServerManager().getVersion();
         this.context = new TranslationContext(serverVersion, names);
         this.failures = new DecodeFailures(logger);
-        this.composer = new ReplayComposer(settings, serverVersion, names, context.typeName(EntityTypes.FALLING_BLOCK), logger);
+        this.composer = new ReplayComposer(settings, serverVersion, names, context.typeName(EntityTypes.FALLING_BLOCK), inflaters, logger);
         int ingestThreads = Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() / 4));
         this.deflaters = new DeflaterPool(ingestThreads);
         this.ingest = new ThreadPoolExecutor(ingestThreads, ingestThreads, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
                 threads("modl-replay-ingest"));
         this.ingest.allowCoreThreadTimeOut(true);
-        this.writer = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(MAX_PENDING_CAPTURES),
+        this.writer = new ThreadPoolExecutor(WRITER_THREADS, WRITER_THREADS, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(MAX_PENDING_CAPTURES),
                 threads("modl-replay-writer"));
         this.writer.allowCoreThreadTimeOut(true);
         this.maintenance = Executors.newSingleThreadScheduledExecutor(threads("modl-replay-maintenance"));
@@ -106,9 +112,8 @@ public final class ReplayRecorder implements AutoCloseable {
         settings = settings.toBuilder()
                 .windowSeconds(windowSeconds)
                 .radiusBlocks(radiusBlocks)
-                .memoryBudgetBytes(memoryBudgetBytes)
                 .build();
-        budget.limit(memoryBudgetBytes);
+        budget.request(memoryBudgetBytes);
     }
 
     public void recordEveryPlayer(boolean enabled) {
@@ -149,6 +154,11 @@ public final class ReplayRecorder implements AutoCloseable {
         return recording == null ? null : new RecordingSeed(recording, context);
     }
 
+    public void inventory(UUID target, Map<Integer, ItemStack> menuSlots) {
+        Recording recording = recordings.get(target);
+        if (recording != null) recording.inventoryRead(context.inventory(menuSlots));
+    }
+
     public boolean keepForFlag(UUID target) {
         Recording recording = recordings.get(target);
         return recording != null && recording.hold(RecordingCause.ANTICHEAT_FLAG);
@@ -181,7 +191,7 @@ public final class ReplayRecorder implements AutoCloseable {
                 existing.hold(cause);
                 return null;
             }
-            if (!budget.admits(recordings.size() + 1) && !makeRoomFor(cause)) {
+            if (!budget.admits(recordings.size() + 1, MIN_RECORDING_BYTES) && !makeRoomFor(cause)) {
                 noticeBudgetFull();
                 return null;
             }
@@ -195,7 +205,7 @@ public final class ReplayRecorder implements AutoCloseable {
     }
 
     private boolean makeRoomFor(RecordingCause cause) {
-        if (!budget.admits(recordings.size())) return false;
+        if (!budget.admits(recordings.size(), MIN_RECORDING_BYTES)) return false;
         Recording yielding = null;
         for (Recording recording : recordings.values()) {
             RecordingCause held = recording.rank();
@@ -238,11 +248,7 @@ public final class ReplayRecorder implements AutoCloseable {
             finish(id, result, ReplayCapture.refused(ReplayCapture.Refusal.STOPPED), null);
             return result;
         }
-        try {
-            recording.serial().execute(() -> snapshotAndQueue(recording, reason, id, result));
-        } catch (RejectedExecutionException e) {
-            finish(id, result, ReplayCapture.refused(ReplayCapture.Refusal.STOPPED), null);
-        }
+        recording.serial().execute(() -> snapshotAndQueue(recording, reason, id, result));
         return result;
     }
 
@@ -300,6 +306,10 @@ public final class ReplayRecorder implements AutoCloseable {
             logger.warning("[replay] Could not write the replay of " + snapshot.getTargetName() + ": " + e.getMessage());
             discard(partial);
             finish(id, result, ReplayCapture.refused(ReplayCapture.Refusal.TOO_LARGE), leased);
+        } catch (ReplayFormatException e) {
+            logger.warning("[replay] Could not write the replay of " + snapshot.getTargetName() + ": " + e.getMessage());
+            discard(partial);
+            finish(id, result, ReplayCapture.refused(ReplayCapture.Refusal.UNUPLOADABLE), leased);
         } catch (IOException | RuntimeException e) {
             logger.log(Level.WARNING, "[replay] Could not write the replay of " + snapshot.getTargetName(), e);
             discard(partial);
@@ -370,6 +380,7 @@ public final class ReplayRecorder implements AutoCloseable {
             ingest.shutdown();
             writer.shutdown();
             deflaters.close();
+            inflaters.close();
         }
     }
 
@@ -381,11 +392,11 @@ public final class ReplayRecorder implements AutoCloseable {
 
     private void awaitQuietly(ThreadPoolExecutor executor) {
         try {
-            if (!executor.awaitTermination(SHUTDOWN_DEADLINE_MS, TimeUnit.MILLISECONDS)) executor.shutdownNow();
+            if (executor.awaitTermination(SHUTDOWN_DEADLINE_MS, TimeUnit.MILLISECONDS)) return;
         } catch (InterruptedException e) {
-            executor.shutdownNow();
             Thread.currentThread().interrupt();
         }
+        for (Runnable abandoned : executor.shutdownNow()) abandoned.run();
     }
 
     private static ThreadFactory threads(String prefix) {

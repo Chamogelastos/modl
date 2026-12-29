@@ -1,10 +1,10 @@
 package gg.modl.minecraft.core.embedded;
 
-import gg.modl.update.EmbeddedUpdateContract;
-import gg.modl.update.UpdatePhase;
+import gg.modl.update.AttemptClock;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,58 +13,96 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StartupProgressTest {
     private final AtomicLong now = new AtomicLong();
-    private final StartupProgress progress = new StartupProgress(now::get);
+    private final StartupProgress progress = new StartupProgress(now::get, () -> { });
 
     @Test
-    void aRestoreGetsTheSameBudgetAsABackup() {
-        progress.beginStart();
+    void aReportWidensTheWindowToItsBudget() {
+        progress.report(900);
 
-        progress.reportPhase(EmbeddedUpdateContract.PHASE_RESTORE_HEARTBEAT);
-
-        assertTrue(progress.updating());
-        assertEquals(StartupProgress.BACKUP_STALL_TIMEOUT_SECONDS, progress.stallTimeoutSeconds());
+        assertEquals(900, window());
     }
 
     @Test
-    void backupPhasesGetTheLongBudgetAndMigrationTheUpdateBudget() {
-        progress.reportPhase(UpdatePhase.BACKING_UP.name());
-        assertEquals(StartupProgress.BACKUP_STALL_TIMEOUT_SECONDS, progress.stallTimeoutSeconds());
+    void aReportNeverShortensTheDefaultWindow() {
+        progress.report(5);
 
-        progress.reportPhase(EmbeddedUpdateContract.PHASE_BACKUP_HEARTBEAT);
-        assertEquals(StartupProgress.BACKUP_STALL_TIMEOUT_SECONDS, progress.stallTimeoutSeconds());
-
-        progress.reportPhase(UpdatePhase.MIGRATING.name());
-        assertEquals(StartupProgress.UPDATE_STALL_TIMEOUT_SECONDS, progress.stallTimeoutSeconds());
+        assertEquals(AttemptClock.EMBEDDED_IDLE_SECONDS, window());
     }
 
     @Test
-    void aStartupHeartbeatAdvancesWithoutSwitchingToTheUpdateBudget() {
-        progress.beginStart();
+    void aReportCountsAsProgress() {
+        long start = progress.nowNanos();
         now.addAndGet(TimeUnit.SECONDS.toNanos(170));
 
-        progress.reportPhase(EmbeddedUpdateContract.PHASE_STARTUP_HEARTBEAT);
+        progress.report(0);
+        now.addAndGet(TimeUnit.SECONDS.toNanos(170));
 
-        assertEquals(0, progress.idleNanos());
-        assertFalse(progress.updating());
-        assertEquals(StartupProgress.STALL_TIMEOUT_SECONDS, progress.stallTimeoutSeconds());
+        assertFalse(progress.since(start).stalled());
     }
 
     @Test
-    void aStartupHeartbeatDuringAnUpdateKeepsTheUpdateBudget() {
-        progress.reportPhase(UpdatePhase.MIGRATING.name());
+    void onlyHostStepsRestartThePanelStartTime() {
+        long start = progress.nowNanos();
+        now.addAndGet(TimeUnit.SECONDS.toNanos(170));
 
-        progress.reportPhase(EmbeddedUpdateContract.PHASE_STARTUP_HEARTBEAT);
+        progress.report(0);
+        assertEquals(170, progress.since(start).panelStartSeconds());
 
-        assertTrue(progress.updating());
-        assertEquals(StartupProgress.UPDATE_STALL_TIMEOUT_SECONDS, progress.stallTimeoutSeconds());
+        progress.advance();
+        assertEquals(0, progress.since(start).panelStartSeconds());
     }
 
     @Test
-    void aNewStartReturnsToTheStartupBudget() {
-        progress.reportPhase(EmbeddedUpdateContract.PHASE_RESTORE_HEARTBEAT);
+    void theWindowIsTheSharedAttemptPolicy() {
+        long start = progress.nowNanos();
+        progress.report(600);
+
+        now.addAndGet(TimeUnit.SECONDS.toNanos(599));
+        assertFalse(progress.since(start).stalled());
+        now.addAndGet(TimeUnit.SECONDS.toNanos(1));
+        assertTrue(progress.since(start).stalled());
+        assertEquals(AttemptClock.EMBEDDED.windowSeconds(600), progress.since(start).windowSeconds());
+    }
+
+    @Test
+    void aNewStartReturnsToTheDefaultWindow() {
+        progress.waitingForPreviousStart(true);
+        progress.report(900);
 
         progress.beginStart();
+        long start = progress.nowNanos();
+        now.addAndGet(TimeUnit.SECONDS.toNanos(AttemptClock.EMBEDDED_IDLE_SECONDS));
 
-        assertEquals(StartupProgress.STALL_TIMEOUT_SECONDS, progress.stallTimeoutSeconds());
+        StartupProgress.Reading reading = progress.since(start);
+        assertEquals(AttemptClock.EMBEDDED_IDLE_SECONDS, window());
+        assertTrue(reading.stalled());
+    }
+
+    @Test
+    void waitingForThePreviousStartIsNeverAStall() {
+        long start = progress.nowNanos();
+        progress.waitingForPreviousStart(true);
+        now.addAndGet(TimeUnit.SECONDS.toNanos(AttemptClock.EMBEDDED_IDLE_SECONDS * 10));
+
+        assertFalse(progress.since(start).stalled());
+        progress.waitingForPreviousStart(false);
+        now.addAndGet(TimeUnit.SECONDS.toNanos(AttemptClock.EMBEDDED_IDLE_SECONDS));
+        assertTrue(progress.since(start).stalled());
+    }
+
+    @Test
+    void everyProgressIsPassedOn() {
+        AtomicInteger forwarded = new AtomicInteger();
+        StartupProgress passingOn = new StartupProgress(now::get, forwarded::incrementAndGet);
+
+        passingOn.advance();
+        passingOn.report(10);
+        passingOn.waitingForPreviousStart(true);
+
+        assertEquals(3, forwarded.get());
+    }
+
+    private long window() {
+        return progress.since(progress.nowNanos()).windowSeconds();
     }
 }

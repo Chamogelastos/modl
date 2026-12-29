@@ -1,0 +1,176 @@
+package gg.modl.backend.network;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import gg.modl.update.ReleaseVersion;
+import gg.modl.backend.update.ReleaseBuild;
+import gg.modl.backend.update.compat.PluginTargets;
+import gg.modl.backend.instance.MinecraftCredential;
+import gg.modl.backend.realtime.auth.RealtimePrincipal;
+import gg.modl.backend.realtime.config.RealtimeProperties;
+import gg.modl.backend.realtime.lifecycle.RealtimeConnectionClosedEvent;
+import gg.modl.backend.realtime.state.RealtimeConnectionState;
+import gg.modl.backend.realtime.support.RealtimeTestGraph;
+import gg.modl.backend.realtime.transport.RealtimeCodec;
+import gg.modl.backend.realtime.transport.RealtimeOutboundExecutor;
+import gg.modl.backend.serverkey.ServerKey;
+import gg.modl.backend.serverkey.ServerKeyScope;
+import gg.modl.backend.serverkey.service.ServerKeyCache;
+import gg.modl.backend.support.MutableClock;
+import gg.modl.backend.support.TestServers;
+import gg.modl.proto.modl.v1.FeatureSettingsEvent;
+import gg.modl.proto.modl.v1.HostedPlayersEvent;
+import gg.modl.proto.modl.v1.PlayerPlacement;
+import gg.modl.proto.modl.v1.RealtimeEnvelope;
+import gg.modl.proto.modl.v1.ServerRole;
+import gg.modl.proto.modl.v1.Topic;
+import gg.modl.proto.modl.v1.VoiceMuteEntry;
+import gg.modl.proto.modl.v1.VoiceMuteRosterEvent;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.WebSocketSession;
+
+class NetworkHubOverloadTest {
+    private static final String TARGET = "1f8fad5b-d9cb-469f-a165-70867728950e";
+    private static final long WAIT_SECONDS = 5;
+
+    private final MutableClock clock = new MutableClock(Instant.parse("2026-11-22T12:00:00Z"));
+    private final RealtimeProperties properties = new RealtimeProperties();
+    private final RealtimeTestGraph graph = RealtimeTestGraph.create(properties, clock,
+        new RealtimeOutboundExecutor(this::runUnlessRejecting, close -> daemon(close).start()), this::closed);
+    private final AtomicBoolean rejecting = new AtomicBoolean();
+    private final CountDownLatch listenerStarted = new CountDownLatch(1);
+    private final CountDownLatch listenerReleased = new CountDownLatch(1);
+    private final CountDownLatch listenerFinished = new CountDownLatch(1);
+    private final AtomicBoolean pauseNextClose = new AtomicBoolean();
+    private final AtomicReference<Thread> listenerThread = new AtomicReference<>();
+    private final NetworkSessionRegistry registry = new NetworkSessionRegistry();
+    private final ServerKeyCache serverKeys = mock(ServerKeyCache.class);
+    private final NetworkHub hub;
+
+    NetworkHubOverloadTest() {
+        NetworkOutbound outbound = new NetworkOutbound(new RealtimeCodec(properties, clock), graph.operations());
+        HostedPlayerIndex hostedPlayers = new HostedPlayerIndex();
+        NetworkVoiceRoster voiceRoster = new NetworkVoiceRoster(registry, outbound, clock);
+        hub = new NetworkHub(registry, outbound, new ModerationStateCache(clock), hostedPlayers,
+            new CaptureRequests(clock), new StatWipeDeliveries(clock), serverKeys,
+            FeatureSettingsEvent::getDefaultInstance, voiceRoster,
+            new NetworkWatchLists(registry, outbound, voiceRoster, hostedPlayers), new PluginTargets(ReleaseBuild.of(ReleaseVersion.parse("3.0.0"),
+                ReleaseVersion.parse("3.0.0")), event -> {
+            }), clock);
+    }
+
+    @Test
+    void aRosterSendThatClosesAMemberNeverWaitsForTheCloseListeners() throws InterruptedException, IOException {
+        RealtimeConnectionState core = join(ServerRole.SERVER_ROLE_CORE, MinecraftCredential.instanceKey(), "proxy-instance",
+            "Proxy");
+        when(serverKeys.findById("lobby-key")).thenReturn(Optional.of(new ServerKey("lobby-key", "lobby",
+            ServerKeyScope.BEHIND_PROXY, false, "l".repeat(64), "abcdefgh", null, Instant.EPOCH, null)));
+        RealtimeConnectionState lobby = join(ServerRole.SERVER_ROLE_MEMBER,
+            MinecraftCredential.serverKey(ServerKeyScope.BEHIND_PROXY, "lobby-key", "lobby"), "lobby-instance", "lobby");
+        hub.accept(core, placements());
+        hub.accept(core, RealtimeEnvelope.newBuilder().setVoiceMuteRoster(VoiceMuteRosterEvent.newBuilder()
+            .setEpoch("e1").setRevision(1).setPage(0).setPageCount(1)
+            .addEntries(VoiceMuteEntry.newBuilder().setMinecraftUuid(TARGET))).build());
+
+        rejecting.set(true);
+        pauseNextClose.set(true);
+        Thread publisher = daemon(hub::publishVoiceRosters);
+        publisher.start();
+        assertThat(listenerStarted.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        Thread placements = daemon(() -> hub.accept(core, placements()));
+        placements.start();
+
+        publisher.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
+        placements.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
+
+        assertThat(publisher.isAlive()).isFalse();
+        assertThat(placements.isAlive()).isFalse();
+        assertThat(listenerFinished.getCount()).isOne();
+        assertThat(listenerThread.get()).isNotIn(publisher, placements, Thread.currentThread());
+        assertThat(registry.get(lobby.getConnectionId())).hasValueSatisfying(session -> assertThat(session.isOpen()).isFalse());
+
+        listenerReleased.countDown();
+
+        assertThat(listenerFinished.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(registry.get(lobby.getConnectionId())).isEmpty();
+    }
+
+    private void runUnlessRejecting(Runnable task) {
+        if (rejecting.get()) {
+            throw new RejectedExecutionException("outbound queue is full");
+        }
+        task.run();
+    }
+
+    private void closed(RealtimeConnectionClosedEvent closed) {
+        listenerThread.set(Thread.currentThread());
+        if (pauseNextClose.getAndSet(false)) {
+            listenerStarted.countDown();
+            awaitQuietly(listenerReleased);
+        }
+        hub.onClosed(closed);
+        listenerFinished.countDown();
+    }
+
+    private RealtimeConnectionState join(ServerRole role, MinecraftCredential credential, String instanceId, String name)
+        throws IOException {
+        WebSocketSession socket = socket();
+        RealtimeConnectionState state = graph.registry().register(socket);
+        RealtimePrincipal principal = RealtimePrincipal.minecraft(TestServers.server("Server", "owner@example.com"),
+            instanceId, credential, role, name, "3.0.0");
+        assertThat(hub.admit(socket, state, principal)).isEqualTo(NetworkHub.Admission.ADMITTED);
+        state.authenticate(principal);
+        state.subscribe(Topic.TOPIC_NETWORK_VOICE);
+        state.subscribe(Topic.TOPIC_NETWORK_MEMBER_ACTIONS);
+        hub.welcome(state);
+        return state;
+    }
+
+    private static WebSocketSession socket() throws IOException {
+        AtomicBoolean open = new AtomicBoolean(true);
+        WebSocketSession socket = mock(WebSocketSession.class);
+        when(socket.getId()).thenReturn(UUID.randomUUID().toString());
+        when(socket.getAttributes()).thenReturn(new ConcurrentHashMap<>());
+        when(socket.isOpen()).thenAnswer(invocation -> open.get());
+        doAnswer(invocation -> {
+            open.set(false);
+            return null;
+        }).when(socket).close(any(CloseStatus.class));
+        return socket;
+    }
+
+    private static RealtimeEnvelope placements() {
+        return RealtimeEnvelope.newBuilder().setHostedPlayers(HostedPlayersEvent.newBuilder()
+            .setReplace(true).setSnapshotComplete(true).setOnlineCount(1)
+            .addPlacements(PlayerPlacement.newBuilder().setMinecraftUuid(TARGET).setServerName("lobby"))).build();
+    }
+
+    private static Thread daemon(Runnable work) {
+        Thread thread = new Thread(work);
+        thread.setDaemon(true);
+        return thread;
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await(WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

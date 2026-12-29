@@ -5,16 +5,17 @@ import { replaceServerKey } from "../lib/server-keys";
 import { CONTAINER_PORTS } from "../lib/topologies/compose";
 import { patchConnection } from "../lib/topologies/server-files";
 import { sleep } from "../lib/util";
-import { defineScenario, type ScenarioContext } from "./framework";
-import { expectJoinRefused } from "./support";
+import { COVERAGE, defineScenario, type ScenarioContext } from "./framework";
+import { expectJoinRefused } from "./join-support";
+import { awaitCoreStarted, restartWithInstalls } from "./server-update-support";
 import {
   awaitConsole,
   needsFixtureAndJarBackend,
   needsUpdateFixture,
-  replacePluginJar,
+  replaceModlFile,
   replaceServerJar,
-  RESTART_TIMEOUT_MS,
-  UPDATE_TIMEOUT_MS,
+  RUNS_BY_HAND,
+  UPDATE_STEP,
   withUpdateLab,
 } from "./update-support";
 
@@ -22,13 +23,12 @@ const BACKEND = "backend";
 const PAPER = "paper";
 const PROXY = "proxy";
 const MEMBER = "survival";
-const STEP_OPTIONS = { timeoutMs: UPDATE_TIMEOUT_MS + RESTART_TIMEOUT_MS, allowConsoleErrors: true } as const;
 const REFUSED_BACKGROUND_WINDOW_MS = 75_000;
 
 async function startWithPlugin(t: ScenarioContext, server: string, plugin: "base" | "minor"): Promise<string> {
   t.quitAllBots();
   await t.env.stopGracefully(server);
-  await replacePluginJar(t, server, plugin);
+  await replaceModlFile(t, server, plugin);
   const since = await t.env.log(server).mark();
   await t.env.startExisting(server);
   await t.env.waitForMinecraft(server, since, "none");
@@ -39,9 +39,16 @@ export const versionMismatch = defineScenario({
   name: "version-mismatch",
   description: "older and newer plugins are denied with the remedy, a refused running plugin stays quiet, and a backend rollback heals it without a restart",
   topologies: ["remote"],
+  coverage: COVERAGE.everywhere,
+  outsideTiers: RUNS_BY_HAND,
   unsupportedBy: needsFixtureAndJarBackend,
   async run(t: ScenarioContext) {
     await withUpdateLab(t, [BACKEND, PAPER], async (lab) => {
+      await t.step(
+        "the plugin leaves its updates to the owner",
+        async () => awaitCoreStarted(t, await restartWithInstalls(t, PAPER, false)),
+        UPDATE_STEP,
+      );
       const since = await t.env.log(PAPER).mark();
       const stay = t.playerName("Stay");
 
@@ -55,9 +62,9 @@ export const versionMismatch = defineScenario({
           await t.env.waitForPanel();
           await awaitConsole(t, PAPER, CompatibilityMessages.mismatch, since);
           await awaitConsole(t, PAPER, CompatibilityMessages.pluginOlder, since);
-          t.expectMatch("players get the update message", await expectJoinRefused(t, t.playerName("Old")), CompatibilityMessages.playerRefusal);
+          await expectJoinRefused(t, t.playerName("Old"), CompatibilityMessages.playerRefusal);
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
 
       await t.step(
@@ -73,7 +80,7 @@ export const versionMismatch = defineScenario({
             .filter((text) => !EXPECTED_MODL_LINES.some((rule) => rule.pattern.test(text)));
           t.check("no unexpected modl lines while refused", unexpected.length === 0, unexpected);
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
 
       await t.step(
@@ -90,7 +97,7 @@ export const versionMismatch = defineScenario({
           const player = await t.bot(t.playerName("Heal"));
           t.check("players can join again", player.connected);
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
 
       await t.step(
@@ -98,9 +105,9 @@ export const versionMismatch = defineScenario({
         async () => {
           const startedAt = await startWithPlugin(t, PAPER, "minor");
           await awaitConsole(t, PAPER, CompatibilityMessages.serverOlder, startedAt);
-          t.expectMatch("players get the update message", await expectJoinRefused(t, t.playerName("New")), CompatibilityMessages.playerRefusal);
+          await expectJoinRefused(t, t.playerName("New"), CompatibilityMessages.playerRefusal);
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
     });
   },
@@ -124,6 +131,8 @@ export const memberVersionMismatch = defineScenario({
   name: "member-version-mismatch",
   description: "a server behind the proxy with another line degrades while players still join, and recovers after the jar fix",
   topologies: ["network"],
+  coverage: COVERAGE.everywhere,
+  outsideTiers: RUNS_BY_HAND,
   unsupportedBy: needsUpdateFixture,
   async run(t: ScenarioContext) {
     await withUpdateLab(t, [PROXY, "lobby", MEMBER], async () => {
@@ -143,7 +152,7 @@ export const memberVersionMismatch = defineScenario({
           await t.env.waitForMinecraft(MEMBER, since, "none");
           await awaitConsole(t, MEMBER, ConsolePatterns.memberNetworkConnected, since);
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
 
       await t.step(
@@ -154,7 +163,7 @@ export const memberVersionMismatch = defineScenario({
           await awaitConsole(t, MEMBER, CompatibilityMessages.serverOlder, since);
           await joinMember(t);
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
 
       await t.step(
@@ -164,7 +173,7 @@ export const memberVersionMismatch = defineScenario({
           await awaitConsole(t, MEMBER, ConsolePatterns.memberNetworkConnected, since);
           await joinMember(t);
         },
-        STEP_OPTIONS,
+        UPDATE_STEP,
       );
     });
   },

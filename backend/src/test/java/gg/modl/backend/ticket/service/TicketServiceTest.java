@@ -2,6 +2,7 @@ package gg.modl.backend.ticket.service;
 
 import static gg.modl.backend.ticket.TicketHarness.UPLOAD_KEY;
 import static gg.modl.backend.ticket.TicketHarness.UPLOAD_URL;
+import static gg.modl.backend.ticket.TicketHarness.reply;
 import static gg.modl.backend.ticket.TicketHarness.ticket;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,15 +16,20 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import gg.modl.backend.infrastructure.exception.ConflictException;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.infrastructure.validation.RequestValidationLimits;
+import gg.modl.backend.player.service.PunishmentIssuer;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.settings.data.TicketFormSettings;
+import gg.modl.backend.staff.repository.StaffPorts;
+import gg.modl.backend.staff.repository.StaffRepository;
 import gg.modl.backend.storage.StorageNamespace;
 import gg.modl.backend.support.TestServers;
 import gg.modl.backend.support.sql.DialectTarget;
@@ -34,6 +40,7 @@ import gg.modl.backend.ticket.data.AppealWorkflowStatus;
 import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.data.TicketPriority;
+import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.data.TicketStatus;
 import gg.modl.backend.ticket.dto.request.AddNoteRequest;
 import gg.modl.backend.ticket.dto.request.AddReplyRequest;
@@ -41,15 +48,18 @@ import gg.modl.backend.ticket.dto.request.BulkTicketUpdateRequest;
 import gg.modl.backend.ticket.dto.request.CreateTicketRequest;
 import gg.modl.backend.ticket.dto.request.SubmitTicketFormRequest;
 import gg.modl.backend.ticket.dto.request.UpdateTicketRequest;
+import gg.modl.backend.ticket.repository.JooqTicketRepository;
 import gg.modl.backend.ticket.repository.TicketAttachmentLimits;
 import gg.modl.backend.ticket.util.TicketAssigneeUtil;
 import gg.modl.backend.webhook.WebhookEvent;
 import gg.modl.proto.modl.v1.PanelResource;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -107,7 +117,7 @@ class TicketServiceTest {
     void createTicketAcceptsLegacyTypeSpacingAndPriorityAliases(DialectTarget target) {
         try (TicketHarness harness = start(target)) {
             String id = harness.ticketService().createTicket(server, new CreateTicketRequest("staff application", "",
-                "Legacy alias submit", null, "Applicant", null, null, null, null, null, null, List.of("legacy"), "medium",
+                "Legacy alias submit", null, "Applicant", null, null, null, null, null, List.of("legacy"), "medium",
                 null, null, null)).id();
 
             Ticket stored = harness.stored(id);
@@ -174,8 +184,8 @@ class TicketServiceTest {
             Ticket stored = harness.stored("SUPPORT-3");
             assertEquals(Map.of("creatorIdentifier", "creator-1"), stored.getData());
             assertEquals("victim-ban", stored.getFormData().get("punishmentId"));
-            assertTrue(stored.appealSubject().isEmpty());
-            assertEquals(List.of(), harness.tickets().findAppealsByPunishmentId("victim-ban"));
+            assertTrue(stored.appealedPunishmentId().isEmpty());
+            assertEquals(List.of(), harness.tickets().findAppealSummariesByPunishmentId("victim-ban"));
         }
     }
 
@@ -203,12 +213,13 @@ class TicketServiceTest {
             assertEquals(TicketStatus.OPEN, stored.getStatus());
             assertEquals("Updated subject", stored.getSubject());
             assertTrue(stored.isEmailAuthEnabled());
-            assertEquals(true, stored.getData().get("emailAuthEnabled"));
+            assertFalse(stored.getData().containsKey("emailAuthEnabled"));
             assertEquals(true, stored.getFormData().get("emailAuthEnabled"));
             assertEquals("player@example.com", stored.getData().get("creatorEmail"));
             assertEquals("creator-1", stored.getData().get("creatorIdentifier"));
             assertEquals(1, stored.getReplies().size());
             assertTrue(stored.getReplies().getFirst().getContent().contains("Issue Type"));
+            assertFalse(stored.getReplies().getFirst().getContent().contains("mail"));
         }
     }
 
@@ -300,6 +311,8 @@ class TicketServiceTest {
                 "creatorIdentifier", "creator-1",
                 "emailAuthEnabled", true,
                 "resolution", "Reduced",
+                "createdServer", "survival",
+                "linkedPunishmentId", "BANBBBBB",
                 "punishmentId", "BANAAAAA",
                 "playerUuid", "0f8fad5b-d9cb-469f-a165-70867728950e");
             harness.insert(ticket("APPEAL-1").type(TicketCategory.APPEAL).data(system), ticket("SUPPORT-1"));
@@ -314,7 +327,7 @@ class TicketServiceTest {
             }
 
             assertEquals(system, harness.stored("APPEAL-1").getData());
-            assertEquals(1, harness.tickets().findAppealsByPunishmentId("BANAAAAA").size());
+            assertEquals(1, harness.tickets().findAppealSummariesByPunishmentId("BANAAAAA").size());
             assertNull(harness.stored("SUPPORT-1").getData());
         }
     }
@@ -366,8 +379,6 @@ class TicketServiceTest {
                 assertThrows(ValidationException.class,
                     () -> service.createTicket(server, create("support", "Help", null, form, null)));
                 assertThrows(ValidationException.class,
-                    () -> service.createUnfinishedTicket(server, create("support", "Help", null, form, null)));
-                assertThrows(ValidationException.class,
                     () -> service.submitTicketForm(server, "SUPPORT-1", submission("Help", form), false));
             }
             assertThrows(ValidationException.class,
@@ -375,6 +386,72 @@ class TicketServiceTest {
             assertThrows(ValidationException.class,
                 () -> service.submitTicketForm(server, "SUPPORT-1", submission(longSubject, null), false));
             assertEquals(TicketStatus.UNFINISHED, harness.stored("SUPPORT-1").getStatus());
+        }
+    }
+
+    @SqlContractTest
+    void fieldLabelsAreBounded(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            harness.insert(ticket("SUPPORT-1").status(TicketStatus.UNFINISHED));
+            Map<String, String> tooManyBytes = Map.of("field", "x".repeat(TicketInputLimits.MAX_LABEL_BYTES));
+            Map<String, String> tooManyLabels = IntStream.rangeClosed(0, TicketInputLimits.MAX_FORM_ENTRIES).boxed()
+                .collect(Collectors.toMap(index -> "field" + index, index -> "x"));
+
+            for (Map<String, String> labels : List.of(tooManyBytes, tooManyLabels)) {
+                assertThrows(ValidationException.class, () -> harness.ticketService().createTicket(server,
+                    new CreateTicketRequest("support", "Help", "body", null, "Player", null, null, null, null, null, null,
+                        null, null, null, labels)));
+                assertThrows(ValidationException.class, () -> harness.ticketService().submitTicketForm(server, "SUPPORT-1",
+                    new SubmitTicketFormRequest("Help", null, null, null, null, labels, null), false));
+            }
+
+            assertEquals(List.of(), harness.tickets().findMinecraftTickets(null, null, 10));
+            assertEquals(TicketStatus.UNFINISHED, harness.stored("SUPPORT-1").getStatus());
+        }
+    }
+
+    @SqlContractTest
+    void aSubmittedDraftCountsFromItsSubmissionAndKeepsWhatTheDraftHeld(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            Instant drafted = TicketHarness.NOW.minusSeconds(3_600);
+            harness.insert(ticket("SUPPORT-2").status(TicketStatus.UNFINISHED).created(drafted).updatedAt(drafted)
+                .formData(Map.of("kept", "from the draft", "changed", "old"))
+                .replies(List.of(reply("opening").attachments(List.of(Map.of("url", UPLOAD_URL))).build())));
+
+            harness.ticketService().submitTicketForm(server, "SUPPORT-2", submission("Help", Map.of("changed", "new")), false);
+
+            Ticket stored = harness.stored("SUPPORT-2");
+            assertEquals(harness.database().clock().instant(), stored.getCreated());
+            assertEquals(Map.of("kept", "from the draft", "changed", "new"), stored.getFormData());
+            assertEquals(List.of(UPLOAD_URL), attachedUrls(stored));
+            verify(harness.storageFiles(), atLeastOnce()).markAttached(eq(Set.of(UPLOAD_KEY)));
+        }
+    }
+
+    @SqlContractTest
+    void theFormOfADraftAndItsSubmissionTogetherStayBounded(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            String mostOfTheCap = "x".repeat(TicketInputLimits.MAX_FORM_BYTES * 2 / 3);
+            harness.insert(ticket("SUPPORT-1").status(TicketStatus.UNFINISHED).formData(Map.of("first", mostOfTheCap)));
+
+            assertThrows(ValidationException.class, () -> harness.ticketService()
+                .submitTicketForm(server, "SUPPORT-1", submission("Help", Map.of("second", mostOfTheCap)), false));
+
+            assertEquals(TicketStatus.UNFINISHED, harness.stored("SUPPORT-1").getStatus());
+        }
+    }
+
+    @SqlContractTest
+    void contactDetailsNeverReachTheVisibleTicketText(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            String id = harness.ticketService().createTicket(server, create("support", "Help", "player@example.com",
+                Map.of("contact_email", "player@example.com", "details", "It broke"), null)).id();
+
+            Ticket stored = harness.stored(id);
+            assertFalse(stored.getReplies().getFirst().getContent().contains("player@example.com"));
+            assertTrue(stored.getReplies().getFirst().getContent().contains("It broke"));
+            assertEquals("player@example.com", stored.getData().get("creatorEmail"));
+            assertFalse(stored.getData().containsKey("emailAuthEnabled"));
         }
     }
 
@@ -443,24 +520,161 @@ class TicketServiceTest {
     }
 
     @SqlContractTest
-    void replacingTagsKeepsOnlyTheRequestedOnes(DialectTarget target) {
+    void onlyATicketThatClosesTellsTheClosureListenerWhoClosedIt(DialectTarget target) {
         try (TicketHarness harness = start(target)) {
-            harness.insert(ticket("A-1").tags(List.of("old", "kept")));
+            PunishmentIssuer mod = PunishmentIssuer.staff("Mod", "staff-1");
+            when(harness.issuerNames().panelIssuer(server, "mod@example.com")).thenReturn(mod);
+            harness.insert(ticket("PLAYER-1").type(TicketCategory.PLAYER).creatorName("Reporter"),
+                ticket("PLAYER-2").type(TicketCategory.PLAYER).creatorName("Reporter"),
+                ticket("PLAYER-3").type(TicketCategory.PLAYER).status(TicketStatus.CLOSED).locked(true));
+            TicketService service = harness.ticketService();
+
+            service.updateTicket(server, "PLAYER-1", update("closed", null, null, null), "mod@example.com");
+            service.updateTicket(server, "PLAYER-3", update("closed", null, null, null), "mod@example.com");
+            service.updateTicket(server, "PLAYER-3", update("open", null, null, null), "mod@example.com");
+            service.bulkUpdateTickets(server,
+                new BulkTicketUpdateRequest(List.of("PLAYER-1", "PLAYER-2"), true, null, null, null, null), "mod@example.com");
+
+            verify(harness.closures(), atLeastOnce())
+                .closedWithoutAction(new ClosedTicket("PLAYER-1", TicketCategory.PLAYER, "Reporter"), mod);
+            verify(harness.closures(), atLeastOnce())
+                .closedWithoutAction(new ClosedTicket("PLAYER-2", TicketCategory.PLAYER, "Reporter"), mod);
+            verify(harness.closures(), never()).closedWithoutAction(argThat(closed -> "PLAYER-3".equals(closed.id())), any());
+        }
+    }
+
+    @SqlContractTest
+    void aReportClosedByAPunishmentIsNotReportedAsClosedWithoutAction(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            harness.insert(ticket("PLAYER-1").type(TicketCategory.PLAYER).reportedPlayerUuid(REPORTED));
+
+            harness.ticketService().closeTicketForPunishment(server, "PLAYER-1", REPORTED, "Mod");
+
+            verifyNoInteractions(harness.closures());
+        }
+    }
+
+    @SqlContractTest
+    void aPatchReplyToALockedTicketIsRefusedUnlessThePatchReopensIt(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            harness.insert(ticket("A-1").status(TicketStatus.CLOSED).locked(true),
+                ticket("A-2").status(TicketStatus.CLOSED).locked(true));
+            AddReplyRequest reply = new AddReplyRequest("Mod", "late", null, null);
+
+            ConflictException refused = assertThrows(ConflictException.class,
+                () -> harness.ticketService().updateTicket(server, "A-1", update(null, reply, null, null), "mod@example.com"));
+            assertThrows(ConflictException.class,
+                () -> harness.ticketService().updateTicket(server, "A-1", update("closed", reply, null, null), "mod@example.com"));
+            harness.ticketService().updateTicket(server, "A-2", update("open", reply, null, null), "mod@example.com");
+
+            assertEquals(TicketReplyAppender.TICKET_LOCKED, refused.getMessage());
+            assertTrue(harness.stored("A-1").getReplies().isEmpty());
+            assertTrue(harness.stored("A-1").isLocked());
+            Ticket reopened = harness.stored("A-2");
+            assertEquals(TicketStatus.OPEN, reopened.getStatus());
+            assertFalse(reopened.isLocked());
+            assertEquals(List.of("late"), reopened.getReplies().stream().map(TicketReply::getContent).toList());
+            verify(harness.notifications(), times(1)).notifyTicketReply(eq(server), any(), any());
+        }
+    }
+
+    @SqlContractTest
+    void aPatchReplyThatAlsoClosesAnOpenTicketIsStored(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            harness.insert(ticket("A-1"));
+
+            harness.ticketService().updateTicket(server, "A-1",
+                update("closed", new AddReplyRequest("Mod", "closing", null, null), null, null), "mod@example.com");
+
+            Ticket stored = harness.stored("A-1");
+            assertTrue(stored.isLocked());
+            assertEquals(List.of("closing"), stored.getReplies().stream().map(TicketReply::getContent).toList());
+        }
+    }
+
+    @SqlContractTest
+    void aReplyOnlyPatchMovesTheTicketVersion(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            harness.insert(ticket("A-1"));
+
+            harness.ticketService().updateTicket(server, "A-1",
+                update(null, new AddReplyRequest("Mod", "hello", null, null), null, null), "mod@example.com");
+
+            assertEquals(1, harness.stored("A-1").getVersion());
+        }
+    }
+
+    @SqlContractTest
+    void aPatchReplyIsRefusedWhenTheTicketWasLockedAfterItWasLoaded(DialectTarget target) {
+        try (TicketHarness harness = TicketHarness.start(target, dataDirectory)) {
+            harness.insert(ticket("A-1"));
+            Ticket loadedBeforeTheLock = harness.stored("A-1");
+            harness.ticketService().updateTicket(server, "A-1", update("closed", null, null, null), "mod@example.com");
+            JooqTicketRepository racing = spy(harness.tickets());
+            doReturn(Optional.of(loadedBeforeTheLock)).doCallRealMethod().when(racing).findById("A-1");
+            TicketService service = harness.withTickets(racing).ticketService();
+
+            ConflictException refused = assertThrows(ConflictException.class, () -> service.updateTicket(server, "A-1",
+                update(null, new AddReplyRequest("Mod", "late", null, null), null, null), "mod@example.com"));
+
+            assertEquals(TicketReplyAppender.TICKET_LOCKED, refused.getMessage());
+            Ticket stored = harness.stored("A-1");
+            assertTrue(stored.isLocked());
+            assertTrue(stored.getReplies().isEmpty());
+            verify(racing, times(2)).findById("A-1");
+        }
+    }
+
+    @SqlContractTest
+    void anEmptyDataPatchIsRefusedWithoutAuthorizingOrAuditing(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            harness.insert(ticket("A-1"));
+            TicketChangeAuthorizer authorizer = mock(TicketChangeAuthorizer.class);
+
+            ValidationException refused = assertThrows(ValidationException.class, () -> harness.ticketService(authorizer)
+                .updateTicket(server, "A-1", dataUpdate(Map.of()), "mod@example.com"));
+
+            assertEquals("INVALID_ARGUMENT", refused.getMachineCode());
+            assertEquals(0, harness.stored("A-1").getVersion());
+            verifyNoInteractions(authorizer, harness.auditor(), harness.webhooks());
+        }
+    }
+
+    @SqlContractTest
+    void anEmptyPatchIsRefusedWithoutAuthorizingOrAuditing(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            harness.insert(ticket("A-1"));
+            TicketChangeAuthorizer authorizer = mock(TicketChangeAuthorizer.class);
+
+            ValidationException refused = assertThrows(ValidationException.class, () -> harness.ticketService(authorizer)
+                .updateTicket(server, "A-1", update(null, null, null, null), "mod@example.com"));
+
+            assertEquals("INVALID_ARGUMENT", refused.getMachineCode());
+            assertEquals(0, harness.stored("A-1").getVersion());
+            verifyNoInteractions(authorizer, harness.auditor());
+        }
+    }
+
+    @SqlContractTest
+    void theAuditEntryOfAPatchNamesTheChangesItMade(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            harness.insert(ticket("A-1"));
 
             harness.ticketService().updateTicket(server, "A-1", new UpdateTicketRequest(
-                null, null, null, null, List.of("kept", "new"), null, null, null, "Mod"), "mod@example.com");
+                "closed", null, new AddReplyRequest("Mod", "done", null, null), null, null, null, null, "Mod"),
+                "mod@example.com");
 
-            assertEquals(List.of("kept", "new"), harness.stored("A-1").getTags());
+            verify(harness.auditor(), atLeastOnce()).recordStaffAction(server, "mod@example.com", "Updated ticket A-1 (reply, status)");
         }
     }
 
     @SqlContractTest
     void bulkUpdateAppliesEveryChangeAndNotifiesOnlyNewlyClosed(DialectTarget target) {
-        try (TicketHarness harness = start(target)) {
+        try (TicketHarness harness = withStaff(start(target), "Amy", "Bob")) {
             harness.insert(ticket("A-1").tags(List.of("old")), ticket("A-2").status(TicketStatus.CLOSED).locked(true));
 
             int updated = harness.ticketService().bulkUpdateTickets(server, new BulkTicketUpdateRequest(
-                List.of("A-2", "A-1", "A-404"), true, List.of("new"), List.of("old"), "Amy, Bob", null), "mod@example.com");
+                List.of("A-2", "A-1", "A-404"), true, List.of("new"), List.of("old"), List.of("Amy", "Bob"), null), "mod@example.com");
 
             assertEquals(2, updated);
             Ticket closed = harness.stored("A-1");
@@ -472,25 +686,116 @@ class TicketServiceTest {
     }
 
     @SqlContractTest
+    void aStaffNameWithACommaIsOneAssignee(DialectTarget target) {
+        try (TicketHarness harness = withStaff(start(target), "Smith, John")) {
+            harness.insert(ticket("A-1"), ticket("A-2"));
+
+            harness.ticketService().updateTicket(server, "A-1", update(null, null, null, List.of("Smith, John")), "mod@example.com");
+            harness.ticketService().bulkUpdateTickets(server,
+                new BulkTicketUpdateRequest(List.of("A-2"), null, null, null, List.of("Smith, John"), null), "mod@example.com");
+
+            assertEquals(List.of("smith, john"), harness.stored("A-1").getAssignedTo());
+            assertEquals(List.of("smith, john"), harness.stored("A-2").getAssignedTo());
+        }
+    }
+
+    @SqlContractTest
+    void onlyStaffMembersCanBeAddedAsAssignees(DialectTarget target) {
+        try (TicketHarness harness = withStaff(start(target), "Amy")) {
+            harness.insert(ticket("A-1"), ticket("A-2"));
+            TicketService service = harness.ticketService();
+
+            ValidationException single = assertThrows(ValidationException.class, () -> service.updateTicket(server, "A-1",
+                update("closed", null, null, List.of("Amy", "Nobody")), "mod@example.com"));
+            ValidationException bulk = assertThrows(ValidationException.class, () -> service.bulkUpdateTickets(server,
+                new BulkTicketUpdateRequest(List.of("A-1", "A-2"), true, null, null, List.of("Nobody"), null), "mod@example.com"));
+
+            assertEquals(TicketAssigneeReplacement.ASSIGNEE_NOT_STAFF, single.getMachineCode());
+            assertEquals(TicketAssigneeReplacement.ASSIGNEE_NOT_STAFF, bulk.getMachineCode());
+            for (String id : List.of("A-1", "A-2")) {
+                assertEquals(TicketStatus.OPEN, harness.stored(id).getStatus());
+                assertEquals(List.of(), harness.stored(id).getAssignedTo());
+            }
+        }
+    }
+
+    @SqlContractTest
+    void aNameAlreadyOnTheTicketMayStayButIsNotAddedToAnotherTicket(DialectTarget target) {
+        try (TicketHarness harness = withStaff(start(target), "Amy")) {
+            harness.insert(ticket("A-1").assignedTo(List.of("former")), ticket("A-2"));
+            TicketService service = harness.ticketService();
+
+            service.updateTicket(server, "A-1", update(null, null, null, List.of("Former", "Amy")), "mod@example.com");
+            ValidationException refused = assertThrows(ValidationException.class, () -> service.bulkUpdateTickets(server,
+                new BulkTicketUpdateRequest(List.of("A-1", "A-2"), null, null, null, List.of("former"), null), "mod@example.com"));
+
+            assertEquals(TicketAssigneeReplacement.ASSIGNEE_NOT_STAFF, refused.getMachineCode());
+            assertEquals(List.of("amy", "former"), harness.stored("A-1").getAssignedTo());
+            assertEquals(List.of(), harness.stored("A-2").getAssignedTo());
+        }
+    }
+
+    @SqlContractTest
+    void theOwnerCanBeAssignedBeforeTheyHaveAStaffRecord(DialectTarget target) {
+        try (TicketHarness harness = withStaff(start(target), "Amy")) {
+            harness.insert(ticket("A-1"));
+
+            harness.ticketService().updateTicket(server, "A-1", update(null, null, null, List.of("Admin")), "mod@example.com");
+
+            assertEquals(List.of("admin"), harness.stored("A-1").getAssignedTo());
+            assertTrue(harness.staff().findByEmail("admin@example.com").isPresent());
+        }
+    }
+
+    @SqlContractTest
+    void anAddedAssigneeStaysLockedUntilTheAssignmentIsCommitted(DialectTarget target) throws Exception {
+        try (TicketHarness harness = withStaff(TicketHarness.start(target, dataDirectory), "Amy")) {
+            harness.insert(ticket("A-1"));
+            String amy = harness.staff().findByUsername("Amy").orElseThrow().requireId();
+            TicketService service = harness.ticketService();
+
+            boolean assigned = StaffPorts.whileUncommitted(harness.database(),
+                () -> service.updateTicket(server, "A-1", update(null, null, null, List.of("Amy")), "mod@example.com"),
+                () -> harness.database().unitOfWork().write(() -> {
+                    harness.staff().findByIdForUpdate(amy);
+                    return harness.tickets().isAssignee("amy");
+                }));
+
+            assertTrue(assigned);
+        }
+    }
+
+    @SqlContractTest
+    void aBulkUpdateWithAnEmptyListClearsTheAssignees(DialectTarget target) {
+        try (TicketHarness harness = start(target)) {
+            harness.insert(ticket("A-1").assignedTo(List.of("amy")), ticket("A-2").assignedTo(List.of("bob")));
+
+            harness.ticketService().bulkUpdateTickets(server,
+                new BulkTicketUpdateRequest(List.of("A-1"), null, null, null, List.of(), null), "mod@example.com");
+            harness.ticketService().bulkUpdateTickets(server,
+                new BulkTicketUpdateRequest(List.of("A-2"), null, List.of("seen"), null, null, null), "mod@example.com");
+
+            assertEquals(List.of(), harness.stored("A-1").getAssignedTo());
+            assertEquals(List.of("bob"), harness.stored("A-2").getAssignedTo());
+        }
+    }
+
+    @SqlContractTest
     void anUpdateOverItsLimitsIsRefusedBeforeAnythingChanges(DialectTarget target) {
         try (TicketHarness harness = start(target)) {
             harness.insert(ticket("SUPPORT-1"));
             TicketService service = harness.ticketService();
-            List<String> tooManyTags = IntStream.range(0, RequestValidationLimits.TICKET_TAGS_MAX_ENTRIES + 1)
-                .mapToObj(index -> "tag-" + index).toList();
+            Map<String, Object> tooMuchData = IntStream.rangeClosed(0, RequestValidationLimits.TICKET_DATA_MAX_ENTRIES).boxed()
+                .collect(Collectors.toMap(index -> "field" + index, index -> "x"));
             String longAssignee = "a".repeat(RequestValidationLimits.TICKET_ASSIGNEE_MAX_LENGTH + 1);
 
-            assertThrows(ValidationException.class, () -> service.updateTicket(server, "SUPPORT-1",
-                new UpdateTicketRequest(null, null, null, null, tooManyTags, null, null, null, "Mod"), "mod@example.com"));
-            assertThrows(ValidationException.class, () -> service.updateTicket(server, "SUPPORT-1",
-                new UpdateTicketRequest(null, null, null, null,
-                    List.of("x".repeat(RequestValidationLimits.TICKET_TAG_MAX_LENGTH + 1)), null, null, null, "Mod"),
-                "mod@example.com"));
+            assertThrows(ValidationException.class,
+                () -> service.updateTicket(server, "SUPPORT-1", dataUpdate(tooMuchData), "mod@example.com"));
             assertThrows(ValidationException.class, () -> service.updateTicket(server, "SUPPORT-1",
                 update(null, null, null, List.of(longAssignee)), "mod@example.com"));
 
             Ticket stored = harness.stored("SUPPORT-1");
-            assertTrue(stored.getTags().isEmpty());
+            assertNull(stored.getData());
             assertTrue(stored.getAssignedTo().isEmpty());
         }
     }
@@ -499,8 +804,8 @@ class TicketServiceTest {
     void aBulkAssignmentOverTheAssigneeLimitChangesNoTicket(DialectTarget target) {
         try (TicketHarness harness = start(target)) {
             harness.insert(ticket("SUPPORT-1").assignedTo(List.of("amy")), ticket("SUPPORT-2"));
-            String overLimit = IntStream.range(0, TicketAssigneeUtil.MAX_ASSIGNEES + 1)
-                .mapToObj(index -> "staff" + index).collect(Collectors.joining(","));
+            List<String> overLimit = IntStream.range(0, TicketAssigneeUtil.MAX_ASSIGNEES + 1)
+                .mapToObj(index -> "staff" + index).toList();
 
             ValidationException rejection = assertThrows(ValidationException.class, () -> harness.ticketService()
                 .bulkUpdateTickets(server, new BulkTicketUpdateRequest(
@@ -530,7 +835,7 @@ class TicketServiceTest {
 
     @SqlContractTest
     void everyPanelStatusChangeAsksTheChangeAuthorizer(DialectTarget target) {
-        try (TicketHarness harness = start(target)) {
+        try (TicketHarness harness = withStaff(start(target), "bob")) {
             harness.insert(ticket("SUPPORT-1"));
             TicketChangeAuthorizer authorizer = mock(TicketChangeAuthorizer.class);
             TicketService service = harness.ticketService(authorizer);
@@ -539,7 +844,7 @@ class TicketServiceTest {
             service.bulkUpdateTickets(server,
                 new BulkTicketUpdateRequest(List.of("SUPPORT-1"), false, null, null, null, true), "mod@example.com");
             service.bulkUpdateTickets(server,
-                new BulkTicketUpdateRequest(List.of("SUPPORT-1"), null, null, null, "bob", null), "mod@example.com");
+                new BulkTicketUpdateRequest(List.of("SUPPORT-1"), null, null, null, List.of("bob"), null), "mod@example.com");
 
             verify(authorizer).requirePermitted(server, "mod@example.com", Set.of(TicketChange.STATUS));
             verify(authorizer).requirePermitted(server, "mod@example.com", Set.of(TicketChange.STATUS, TicketChange.VISIBILITY));
@@ -691,18 +996,26 @@ class TicketServiceTest {
         return TicketHarness.start(target, dataDirectory, new RetryInjection());
     }
 
+    private static TicketHarness withStaff(TicketHarness harness, String... usernames) {
+        StaffRepository staff = StaffPorts.on(harness.database()).staff();
+        for (int index = 0; index < usernames.length; index++) {
+            staff.insert(StaffPorts.member("staff" + index + "@example.com", usernames[index]));
+        }
+        return harness.withStaff(staff);
+    }
+
     private static CreateTicketRequest create(String type, String subject, String email, Map<String, Object> formData,
                                               List<Object> attachments) {
-        return new CreateTicketRequest(type, subject, "body", null, "Player", email, null, null, null, formData,
+        return new CreateTicketRequest(type, subject, "body", null, "Player", email, null, null, formData,
             attachments, null, null, null, null, null);
     }
 
     private static UpdateTicketRequest update(String status, AddReplyRequest reply, AddNoteRequest note, List<String> assignees) {
-        return new UpdateTicketRequest(status, null, reply, note, null, null, null, assignees, "Mod");
+        return new UpdateTicketRequest(status, null, reply, note, null, null, assignees, "Mod");
     }
 
     private static UpdateTicketRequest dataUpdate(Map<String, Object> data) {
-        return new UpdateTicketRequest(null, null, null, null, null, data, null, null, "Mod");
+        return new UpdateTicketRequest(null, null, null, null, data, null, null, "Mod");
     }
 
     private static List<Object> attachedUrls(Ticket ticket) {

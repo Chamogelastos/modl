@@ -1,5 +1,6 @@
 package gg.modl.minecraft.core.network.link;
 
+import gg.modl.minecraft.core.feature.FeatureSettingsChannel;
 import gg.modl.minecraft.core.network.NetworkAvailability;
 import gg.modl.minecraft.core.network.ProxyBackend;
 import gg.modl.minecraft.core.network.SwitchableNetworkAvailability;
@@ -7,6 +8,7 @@ import gg.modl.minecraft.core.realtime.RealtimeConnection;
 import gg.modl.minecraft.core.support.FakePlatform;
 import gg.modl.minecraft.core.support.RecordingPluginLogger;
 import gg.modl.minecraft.core.support.TestConnections;
+import gg.modl.minecraft.core.voice.VoiceMuteRoster;
 import gg.modl.proto.modl.v1.NetworkMember;
 import gg.modl.proto.modl.v1.NetworkRosterEvent;
 import gg.modl.proto.modl.v1.RealtimeEnvelope.PayloadCase;
@@ -42,6 +44,11 @@ class NetworkCoreLinkTest {
             .connection(connection)
             .availability(availability)
             .platform(platform)
+            .featureSettings(new FeatureSettingsChannel(logger))
+            .replaysEnabled(() -> true)
+            .voiceMutes(new VoiceMuteRoster(failure -> { }))
+            .voiceEvidence(() -> true)
+            .voiceWindowMillis(() -> 120_000L)
             .logger(logger)
             .build();
 

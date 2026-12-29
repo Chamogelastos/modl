@@ -1,6 +1,7 @@
 package gg.modl.minecraft.replay.recording;
 
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import gg.modl.evidence.budget.EvidenceShare;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -16,11 +17,11 @@ class RecordingTest {
     private static final UUID TARGET = UUID.fromString("00000000-0000-0000-0000-000000000042");
     private static final DeflaterPool DEFLATERS = new DeflaterPool(1);
 
-    private static Recording recording(MemoryBudget budget, AtomicInteger radiusBlocks) {
+    private static Recording recording(EvidenceShare budget, AtomicInteger radiusBlocks) {
         return recording(TARGET, budget, radiusBlocks);
     }
 
-    private static Recording recording(UUID target, MemoryBudget budget, AtomicInteger radiusBlocks) {
+    private static Recording recording(UUID target, EvidenceShare budget, AtomicInteger radiusBlocks) {
         TestPacketEvents.install(ServerVersion.V_1_21_11);
         TranslationContext context = new TranslationContext(ServerVersion.V_1_21_11, new NameTable());
         Recording recording = new Recording(target, "Target", RecordingCause.AUTO_RECORD, context.getPlayerType(), budget,
@@ -34,7 +35,7 @@ class RecordingTest {
 
     @Test
     void anUnboundRecordingTakesPacketsWithoutAChannelAndStaysUnbound() {
-        Recording recording = recording(new MemoryBudget(64L * 1024 * 1024), new AtomicInteger(64));
+        Recording recording = recording(TestBudgets.share(64L * 1024 * 1024), new AtomicInteger(64));
         Object channel = new Object();
 
         assertTrue(recording.claimedBy(null));
@@ -44,7 +45,7 @@ class RecordingTest {
 
     @Test
     void theFirstChannelBindsTheRecordingAndOthersAreRefused() {
-        Recording recording = recording(new MemoryBudget(64L * 1024 * 1024), new AtomicInteger(64));
+        Recording recording = recording(TestBudgets.share(64L * 1024 * 1024), new AtomicInteger(64));
         Object first = new Object();
 
         assertTrue(recording.claimedBy(first));
@@ -54,7 +55,7 @@ class RecordingTest {
 
     @Test
     void aJoinRebindsTheRecordingToTheNewChannel() {
-        Recording recording = recording(new MemoryBudget(64L * 1024 * 1024), new AtomicInteger(64));
+        Recording recording = recording(TestBudgets.share(64L * 1024 * 1024), new AtomicInteger(64));
         Object older = new Object();
         Object newer = new Object();
         assertTrue(recording.claimedBy(older));
@@ -73,22 +74,20 @@ class RecordingTest {
 
     @Test
     void aRecordingOpensNoWorldBeyondTheLastSegmentAChunkKeyHolds() {
-        Recording recording = recording(new MemoryBudget(Long.MAX_VALUE), new AtomicInteger(64));
+        Recording recording = recording(TestBudgets.share(Long.MAX_VALUE), new AtomicInteger(64));
         for (int segment = 1; segment <= BlockPositions.MAX_SEGMENT; segment++) {
             recording.enterWorld(WorldPackets.OVERWORLD, "world-" + segment, -64, 384, true, null, 42);
         }
         assertEquals(BlockPositions.MAX_SEGMENT, recording.currentSegment());
-        assertFalse(recording.snapshot(recording.now()).isTruncated());
 
         recording.enterWorld(WorldPackets.NETHER, "world_nether", 0, 256, false, null, 42);
 
         assertEquals(-1, recording.currentSegment());
-        assertTrue(recording.snapshot(recording.now()).isTruncated());
     }
 
     @Test
     void aLevelEnteredAgainUnderAnotherDimensionKeyStaysInItsSegment() {
-        Recording recording = recording(new MemoryBudget(Long.MAX_VALUE), new AtomicInteger(64));
+        Recording recording = recording(TestBudgets.share(Long.MAX_VALUE), new AtomicInteger(64));
         recording.enterWorld(WorldPackets.OVERWORLD, "minecraft:lobby", -64, 384, true, null, 42);
         int lobby = recording.currentSegment();
 
@@ -112,7 +111,7 @@ class RecordingTest {
     @Test
     void aRunningRecordingShedsWithTheRadiusSetAfterItStarted() {
         AtomicInteger radiusBlocks = new AtomicInteger(160);
-        MemoryBudget budget = new MemoryBudget(Long.MAX_VALUE);
+        EvidenceShare budget = TestBudgets.share(Long.MAX_VALUE);
         Recording recording = recording(budget, radiusBlocks);
         fillJournal(recording, 3);
         recording.storeChunk(0, 0, RawPacket.compress(RawPacket.CHUNK_DATA, new byte[512], DEFLATERS), -1, 0, recording.now());
@@ -129,7 +128,7 @@ class RecordingTest {
 
     @Test
     void theModelIsCountedAgainstTheBudgetAndReleasedOnClose() {
-        MemoryBudget budget = new MemoryBudget(Long.MAX_VALUE);
+        EvidenceShare budget = TestBudgets.share(Long.MAX_VALUE);
         Recording recording = recording(budget, new AtomicInteger(64));
         long time = recording.now();
         for (int i = 0; i < 2000; i++) {
@@ -147,7 +146,7 @@ class RecordingTest {
 
     @Test
     void sheddingTakesEveryRecordingDownByTheSameShare() {
-        MemoryBudget budget = new MemoryBudget(Long.MAX_VALUE);
+        EvidenceShare budget = TestBudgets.share(Long.MAX_VALUE);
         Recording recording = recording(budget, new AtomicInteger(64));
         Random random = new Random(7);
         for (int x = 0; x < 40; x++) {
@@ -156,24 +155,24 @@ class RecordingTest {
             recording.storeChunk(x, 0, RawPacket.compress(RawPacket.CHUNK_DATA, noise, DEFLATERS), -1, 0, recording.now());
         }
         long before = recording.retainedBytes();
-        budget.limit(before / 2);
+        budget.request(before / 2);
 
         recording.shedToShare(budget.keepFraction());
 
         assertTrue(recording.retainedBytes() <= before / 2);
-        assertTrue(recording.snapshot(recording.now()).isTruncated());
+        assertTrue(recording.snapshot(recording.now()).getChunks().size() < 40);
     }
 
     @Test
     void twoRecordingsShedTheSameShareWhicheverRunsFirst() {
-        MemoryBudget budget = new MemoryBudget(Long.MAX_VALUE);
+        EvidenceShare budget = TestBudgets.share(Long.MAX_VALUE);
         Recording first = recording(TARGET, budget, new AtomicInteger(16));
         Recording second = recording(UUID.randomUUID(), budget, new AtomicInteger(16));
         fillChunks(first, 60);
         fillChunks(second, 60);
         long firstBefore = first.retainedBytes();
         long secondBefore = second.retainedBytes();
-        budget.limit(budget.usedBytes() / 2);
+        budget.request(budget.usedBytes() / 2);
         double keep = budget.keepFraction();
 
         first.shedToShare(keep);
@@ -187,10 +186,10 @@ class RecordingTest {
 
     @Test
     void aCaptureOfARecordingOverHalfTheBudgetLeavesItWhole() {
-        MemoryBudget budget = new MemoryBudget(Long.MAX_VALUE);
+        EvidenceShare budget = TestBudgets.share(Long.MAX_VALUE);
         Recording recording = recording(budget, new AtomicInteger(64));
         fillChunks(recording, 600);
-        budget.limit(recording.retainedBytes() * 3 / 2 + 2L * 1024 * 1024);
+        budget.request(recording.retainedBytes() * 3 / 2 + 2L * 1024 * 1024);
         long before = recording.retainedBytes();
 
         LeasedSnapshot leased = recording.leaseSnapshot(recording.now());
@@ -200,11 +199,33 @@ class RecordingTest {
         assertEquals(1.0, budget.keepFraction(), 1e-9);
         recording.shedToShare(budget.keepFraction());
         assertEquals(before, recording.retainedBytes());
-        assertFalse(recording.snapshot(recording.now()).isTruncated());
+        assertEquals(600, recording.snapshot(recording.now()).getChunks().size());
         recording.close();
         assertTrue(budget.usedBytes() > 0);
         leased.release();
         assertEquals(0, budget.usedBytes());
+    }
+
+    @Test
+    void bothCopiesOfAChunkSentAgainAreCountedInTheLeaseOfACapture() {
+        EvidenceShare budget = TestBudgets.share(Long.MAX_VALUE);
+        Recording recording = recording(budget, new AtomicInteger(64));
+        recording.storeChunk(0, 0, RawPacket.compress(RawPacket.CHUNK_DATA, new byte[512], DEFLATERS), -1, 0, 0);
+        long leasedOnce = leasedBytes(recording, budget);
+
+        recording.storeChunk(0, 0, RawPacket.compress(RawPacket.CHUNK_DATA, new byte[512], DEFLATERS), -1, 0, 1);
+
+        long ownBytes = new StoredChunk(RawPacket.compress(RawPacket.CHUNK_DATA, new byte[512], DEFLATERS), -1, 0).ownBytes();
+        assertEquals(leasedOnce + ownBytes, leasedBytes(recording, budget));
+    }
+
+    private static long leasedBytes(Recording recording, EvidenceShare budget) {
+        long before = budget.usedBytes();
+        LeasedSnapshot leased = recording.leaseSnapshot(recording.now());
+        assertNotNull(leased);
+        long bytes = budget.usedBytes() - before;
+        leased.release();
+        return bytes;
     }
 
     private static void fillChunks(Recording recording, int count) {

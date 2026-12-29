@@ -23,6 +23,7 @@ import gg.modl.backend.settings.data.PunishmentType;
 import gg.modl.backend.settings.service.OffenderThresholdSettingsService;
 import gg.modl.backend.settings.service.PunishmentTypeService;
 import gg.modl.backend.staff.repository.StaffRepository;
+import gg.modl.backend.support.ImmediateUnitOfWork;
 import gg.modl.backend.support.TestServers;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,7 +48,6 @@ class PlayerFacingReasonDeliveryTest {
     private final PlayerRepository players = mock(PlayerRepository.class);
     private final PunishmentRepository punishments = mock(PunishmentRepository.class);
     private final PunishmentTypeService types = mock(PunishmentTypeService.class);
-    private final PunishmentLifecycleService lifecycle = mock(PunishmentLifecycleService.class);
     private final IssuerNameResolver issuers = mock(IssuerNameResolver.class);
     private final PlayerStatusCalculator calculator =
         new PlayerStatusCalculator(types, mock(OffenderThresholdSettingsService.class), clock);
@@ -58,7 +58,7 @@ class PlayerFacingReasonDeliveryTest {
         Punishment punishment = givenPunishment(ordinal);
 
         List<SimplePunishmentView> delivered =
-            new DeliveredPunishments(calculator, types, issuers).of(server, List.of(punishment));
+            new DeliveredPunishments(calculator, types, issuers, TestMuteChannelRules.enforcing(calculator)).of(server, List.of(punishment));
 
         assertThat(delivered).singleElement().extracting(SimplePunishmentView::description).isEqualTo(shown);
     }
@@ -71,14 +71,14 @@ class PlayerFacingReasonDeliveryTest {
             .usernames(new ArrayList<>(List.of(new UsernameEntry("Steve", NOW)))).build();
         when(players.findByMinecraftUuids(any())).thenReturn(List.of(player));
         when(punishments.findSyncRelevant(any(), any(), any())).thenReturn(Map.of(PLAYER_ID, List.of(punishment)));
-        MinecraftSyncService service = new MinecraftSyncService(new DirectUnitOfWork(), clock, players, punishments,
-            mock(StaffRepository.class), calculator, types, lifecycle,
-            mock(MinecraftChatLogService.class), issuers, mock(SyncStaffEventService.class),
+        MinecraftSyncService service = new MinecraftSyncService(new ImmediateUnitOfWork(), clock, players, punishments,
+            mock(StaffRepository.class), calculator, types, mock(PunishmentPromotion.class),
+            issuers, mock(SyncStaffEventService.class),
             mock(SyncActiveStaffService.class), mock(PublicUrls.class), new PlayerNotificationLinks(mock(PublicUrls.class)),
-            presence());
+            presence(), TestMuteChannelRules.enforcing(calculator));
 
         SyncResult result = service.sync(server, NOW.minusSeconds(120).toString(),
-            List.of(new OnlinePlayerInput(PLAYER.toString(), "Steve", null)), "lobby", List.of(), List.of());
+            List.of(new OnlinePlayerInput(PLAYER.toString(), "Steve", null)), "lobby");
 
         List<SyncPunishmentEntry> sent = new ArrayList<>(result.data().pendingPunishments());
         sent.addAll(result.data().recentlyModifiedPunishments());
@@ -86,7 +86,7 @@ class PlayerFacingReasonDeliveryTest {
     }
 
     private PlayerPresence presence() {
-        return new PlayerPresence(new DirectUnitOfWork(), players, mock(RealtimeEventPublisher.class));
+        return new PlayerPresence(new ImmediateUnitOfWork(), players, mock(RealtimeEventPublisher.class));
     }
 
     private Punishment givenPunishment(int ordinal) {
@@ -95,7 +95,7 @@ class PlayerFacingReasonDeliveryTest {
         when(types.getPunishmentTypeName(server, ordinal)).thenReturn("Type");
         Instant issued = NOW.minusSeconds(30);
         Punishment punishment = new Punishment("PUNISH01", ordinal, "Mod", null, PunishmentIssuerKind.STAFF, issued, issued,
-            new ArrayList<>(List.of(new PunishmentModification("M1", "APPEAL_REJECT", issued, "Mod", null,
+            new ArrayList<>(List.of(new PunishmentModification("M1", "MANUAL_DURATION_CHANGE", issued, "Mod", null,
                 INTERNAL, null, null, null))),
             new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
             new HashMap<>(Map.of("enforcementCategory", "BAN", "reason", INTERNAL)));

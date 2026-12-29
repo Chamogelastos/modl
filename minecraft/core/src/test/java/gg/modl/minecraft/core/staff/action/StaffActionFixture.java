@@ -1,9 +1,12 @@
 package gg.modl.minecraft.core.staff.action;
 
+import gg.modl.minecraft.core.command.CommandOriginPolicy;
+import gg.modl.minecraft.core.command.CommandSourceSettings;
 import gg.modl.minecraft.api.AbstractPlayer;
 import gg.modl.minecraft.core.boot.CoreState;
 import gg.modl.minecraft.core.cache.Cache;
 import gg.modl.minecraft.core.cache.CachedProfileRegistry;
+import gg.modl.minecraft.core.mute.MuteLedgers;
 import gg.modl.minecraft.core.network.ModerationSessionService;
 import gg.modl.minecraft.core.support.FakePlatform;
 import gg.modl.minecraft.core.support.MapLocaleManager;
@@ -14,11 +17,11 @@ import java.util.UUID;
 
 public final class StaffActionFixture {
     public final FakePlatform platform;
-    public final Cache cache = new Cache(new CachedProfileRegistry());
+    public final Cache cache = new Cache(new CachedProfileRegistry(MuteLedgers.unscheduled()));
     public final MapLocaleManager locale = new MapLocaleManager().withFallback(path -> path);
     public final ModerationSessionService moderation = new ModerationSessionService();
     public final StaffActionContext context;
-    public final StaffActionGate gate = new StaffActionGate(() -> CoreState.RUNNING, cache, locale, null, actor -> false);
+    public final StaffActionGate gate = new StaffActionGate(() -> CoreState.RUNNING, cache, locale, null, new CommandOriginPolicy(CommandSourceSettings.NONE));
 
     public StaffActionFixture() {
         this(new FakePlatform());
@@ -37,7 +40,7 @@ public final class StaffActionFixture {
 
     public AbstractPlayer moderator(String name) {
         AbstractPlayer player = player(name);
-        cache.cacheStaffPermissions(player.getUuid(), name, "staff-" + name, "Moderator",
+        cache.cacheStaffPermissions(player.getUuid(), name, "staff-" + name, "Moderator", null,
                 Collections.singletonList(Permissions.MOD_ACTIONS));
         return player;
     }

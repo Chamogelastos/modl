@@ -1,5 +1,6 @@
 package gg.modl.minecraft.features.freeze;
 
+import gg.modl.minecraft.core.text.ChatText;
 import gg.modl.minecraft.features.locale.FeaturesLocaleManager;
 import gg.modl.minecraft.core.locale.LocaleManager;
 import org.junit.jupiter.api.Test;
@@ -24,34 +25,32 @@ class FreezeCoreTest {
     @Test
     void freezeMarksPlayerAndNotifies() {
         UUID target = UUID.randomUUID();
-        UUID staff = UUID.randomUUID();
 
-        core.freeze(target, staff);
+        core.freeze(target);
 
         assertTrue(core.isFrozen(target));
         assertEquals(1, ops.sent.size());
         assertEquals(target, ops.sent.get(0).uuid);
-        assertEquals(localeManager.getMessage("freeze.frozen"), ops.sent.get(0).message);
+        assertEquals(localeManager.text("freeze.frozen").legacyText(), ops.sent.get(0).message);
     }
 
     @Test
     void unfreezeClearsPlayerAndNotifies() {
         UUID target = UUID.randomUUID();
-        UUID staff = UUID.randomUUID();
-        core.freeze(target, staff);
+        core.freeze(target);
         ops.sent.clear();
 
         core.unfreeze(target);
 
         assertFalse(core.isFrozen(target));
         assertEquals(1, ops.sent.size());
-        assertEquals(localeManager.getMessage("freeze.unfrozen"), ops.sent.get(0).message);
+        assertEquals(localeManager.text("freeze.unfrozen").legacyText(), ops.sent.get(0).message);
     }
 
     @Test
     void releaseLocalClearsTheFreezeWithoutMessagingThePlayer() {
         UUID target = UUID.randomUUID();
-        core.freeze(target, UUID.randomUUID());
+        core.freeze(target);
         ops.sent.clear();
 
         core.releaseLocal(target);
@@ -71,8 +70,8 @@ class FreezeCoreTest {
     void frozenPlayersListsEveryFrozenPlayer() {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
-        core.freeze(first, UUID.randomUUID());
-        core.freeze(second, UUID.randomUUID());
+        core.freeze(first);
+        core.freeze(second);
         core.unfreeze(first);
 
         assertEquals(Collections.singleton(second), core.frozenPlayers());
@@ -82,7 +81,7 @@ class FreezeCoreTest {
     void freezeInvokesOnFrozenHook() {
         UUID target = UUID.randomUUID();
 
-        core.freeze(target, UUID.randomUUID());
+        core.freeze(target);
 
         assertEquals(Arrays.asList("onFrozen:" + target), ops.hookEvents);
     }
@@ -90,7 +89,7 @@ class FreezeCoreTest {
     @Test
     void unfreezeInvokesOnUnfrozenHook() {
         UUID target = UUID.randomUUID();
-        core.freeze(target, UUID.randomUUID());
+        core.freeze(target);
         ops.hookEvents.clear();
 
         core.unfreeze(target);
@@ -101,7 +100,7 @@ class FreezeCoreTest {
     @Test
     void releaseLocalInvokesOnUnfrozenHook() {
         UUID target = UUID.randomUUID();
-        core.freeze(target, UUID.randomUUID());
+        core.freeze(target);
         ops.hookEvents.clear();
 
         core.releaseLocal(target);
@@ -112,10 +111,9 @@ class FreezeCoreTest {
     @Test
     void repeatedFreezeDoesNotReapplyHooksOrNotify() {
         UUID target = UUID.randomUUID();
-        UUID staff = UUID.randomUUID();
 
-        core.freeze(target, staff);
-        core.freeze(target, UUID.randomUUID());
+        core.freeze(target);
+        core.freeze(target);
 
         assertTrue(core.isFrozen(target));
         assertEquals(1, ops.sent.size());
@@ -137,9 +135,9 @@ class FreezeCoreTest {
     void refreezeAfterUnfreezeCapturesFreshAnchor() {
         UUID target = UUID.randomUUID();
 
-        core.freeze(target, UUID.randomUUID());
+        core.freeze(target);
         core.unfreeze(target);
-        core.freeze(target, UUID.randomUUID());
+        core.freeze(target);
 
         assertEquals(Arrays.asList(
                 "onFrozen:" + target,
@@ -153,8 +151,8 @@ class FreezeCoreTest {
         final List<String> hookEvents = new ArrayList<>();
 
         @Override
-        public void sendMessage(UUID uuid, String message) {
-            sent.add(new Sent(uuid, message));
+        public void sendMessage(UUID uuid, ChatText message) {
+            sent.add(new Sent(uuid, message.legacyText()));
         }
 
         @Override

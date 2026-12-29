@@ -28,6 +28,8 @@ private static final long serialVersionUID = 0L;
     super(builder);
   }
   private UpdateAIModerationSettingsRequest() {
+    reportTranscription_ = 0;
+    acknowledgements_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -40,18 +42,6 @@ private static final long serialVersionUID = 0L;
     return gg.modl.proto.modl.v1.SettingsProto.internal_static_modl_v1_UpdateAIModerationSettingsRequest_descriptor;
   }
 
-  @SuppressWarnings({"rawtypes"})
-  @java.lang.Override
-  protected com.google.protobuf.MapFieldReflectionAccessor internalGetMapFieldReflection(
-      int number) {
-    switch (number) {
-      case 3:
-        return internalGetAiPunishmentConfigs();
-      default:
-        throw new RuntimeException(
-            "Invalid map field number: " + number);
-    }
-  }
   @java.lang.Override
   protected com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internalGetFieldAccessorTable() {
@@ -99,85 +89,6 @@ private static final long serialVersionUID = 0L;
     return enableAutomatedActions_;
   }
 
-  public static final int AI_PUNISHMENT_CONFIGS_FIELD_NUMBER = 3;
-  private static final class AiPunishmentConfigsDefaultEntryHolder {
-    static final com.google.protobuf.MapEntry<
-        java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> defaultEntry =
-            com.google.protobuf.MapEntry
-            .<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest>newDefaultInstance(
-                gg.modl.proto.modl.v1.SettingsProto.internal_static_modl_v1_UpdateAIModerationSettingsRequest_AiPunishmentConfigsEntry_descriptor, 
-                com.google.protobuf.WireFormat.FieldType.STRING,
-                "",
-                com.google.protobuf.WireFormat.FieldType.MESSAGE,
-                gg.modl.proto.modl.v1.AIPunishmentConfigRequest.getDefaultInstance());
-  }
-  @SuppressWarnings("serial")
-  private com.google.protobuf.MapField<
-      java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> aiPunishmentConfigs_;
-  private com.google.protobuf.MapField<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest>
-  internalGetAiPunishmentConfigs() {
-    if (aiPunishmentConfigs_ == null) {
-      return com.google.protobuf.MapField.emptyMapField(
-          AiPunishmentConfigsDefaultEntryHolder.defaultEntry);
-    }
-    return aiPunishmentConfigs_;
-  }
-  public int getAiPunishmentConfigsCount() {
-    return internalGetAiPunishmentConfigs().getMap().size();
-  }
-  /**
-   * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-   */
-  @java.lang.Override
-  public boolean containsAiPunishmentConfigs(
-      java.lang.String key) {
-    java.util.Objects.requireNonNull(key, "map key");
-    return internalGetAiPunishmentConfigs().getMap().containsKey(key);
-  }
-  /**
-   * Use {@link #getAiPunishmentConfigsMap()} instead.
-   */
-  @java.lang.Override
-  @java.lang.Deprecated
-  public java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> getAiPunishmentConfigs() {
-    return getAiPunishmentConfigsMap();
-  }
-  /**
-   * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-   */
-  @java.lang.Override
-  public java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> getAiPunishmentConfigsMap() {
-    return internalGetAiPunishmentConfigs().getMap();
-  }
-  /**
-   * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-   */
-  @java.lang.Override
-  public /* nullable */
-gg.modl.proto.modl.v1.AIPunishmentConfigRequest getAiPunishmentConfigsOrDefault(
-      java.lang.String key,
-      /* nullable */
-gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
-    java.util.Objects.requireNonNull(key, "map key");
-    java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> map =
-        internalGetAiPunishmentConfigs().getMap();
-    return map.containsKey(key) ? map.get(key) : defaultValue;
-  }
-  /**
-   * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-   */
-  @java.lang.Override
-  public gg.modl.proto.modl.v1.AIPunishmentConfigRequest getAiPunishmentConfigsOrThrow(
-      java.lang.String key) {
-    java.util.Objects.requireNonNull(key, "map key");
-    java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> map =
-        internalGetAiPunishmentConfigs().getMap();
-    if (!map.containsKey(key)) {
-      throw new java.lang.IllegalArgumentException();
-    }
-    return map.get(key);
-  }
-
   public static final int EXPECTED_VERSION_FIELD_NUMBER = 4;
   private long expectedVersion_ = 0L;
   /**
@@ -187,6 +98,136 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
   @java.lang.Override
   public long getExpectedVersion() {
     return expectedVersion_;
+  }
+
+  public static final int REPORT_TRANSCRIPTION_FIELD_NUMBER = 5;
+  private int reportTranscription_ = 0;
+  /**
+   * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+   * @return Whether the reportTranscription field is set.
+   */
+  @java.lang.Override public boolean hasReportTranscription() {
+    return ((bitField0_ & 0x00000004) != 0);
+  }
+  /**
+   * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+   * @return The enum numeric value on the wire for reportTranscription.
+   */
+  @java.lang.Override public int getReportTranscriptionValue() {
+    return reportTranscription_;
+  }
+  /**
+   * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+   * @return The reportTranscription.
+   */
+  @java.lang.Override public gg.modl.proto.modl.v1.ReportTranscriptionMode getReportTranscription() {
+    gg.modl.proto.modl.v1.ReportTranscriptionMode result = gg.modl.proto.modl.v1.ReportTranscriptionMode.forNumber(reportTranscription_);
+    return result == null ? gg.modl.proto.modl.v1.ReportTranscriptionMode.UNRECOGNIZED : result;
+  }
+
+  public static final int ANALYZE_VOICE_REPORTS_FIELD_NUMBER = 6;
+  private boolean analyzeVoiceReports_ = false;
+  /**
+   * <code>optional bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];</code>
+   * @return Whether the analyzeVoiceReports field is set.
+   */
+  @java.lang.Override
+  public boolean hasAnalyzeVoiceReports() {
+    return ((bitField0_ & 0x00000008) != 0);
+  }
+  /**
+   * <code>optional bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];</code>
+   * @return The analyzeVoiceReports.
+   */
+  @java.lang.Override
+  public boolean getAnalyzeVoiceReports() {
+    return analyzeVoiceReports_;
+  }
+
+  public static final int ALLOW_AUTOMATED_ACTIONS_FROM_VOICE_FIELD_NUMBER = 7;
+  private boolean allowAutomatedActionsFromVoice_ = false;
+  /**
+   * <code>optional bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];</code>
+   * @return Whether the allowAutomatedActionsFromVoice field is set.
+   */
+  @java.lang.Override
+  public boolean hasAllowAutomatedActionsFromVoice() {
+    return ((bitField0_ & 0x00000010) != 0);
+  }
+  /**
+   * <code>optional bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];</code>
+   * @return The allowAutomatedActionsFromVoice.
+   */
+  @java.lang.Override
+  public boolean getAllowAutomatedActionsFromVoice() {
+    return allowAutomatedActionsFromVoice_;
+  }
+
+  public static final int ACKNOWLEDGEMENTS_FIELD_NUMBER = 8;
+  @SuppressWarnings("serial")
+  private java.util.List<gg.modl.proto.modl.v1.ProcessingAcknowledgementInput> acknowledgements_;
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+   */
+  @java.lang.Override
+  public java.util.List<gg.modl.proto.modl.v1.ProcessingAcknowledgementInput> getAcknowledgementsList() {
+    return acknowledgements_;
+  }
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends gg.modl.proto.modl.v1.ProcessingAcknowledgementInputOrBuilder> 
+      getAcknowledgementsOrBuilderList() {
+    return acknowledgements_;
+  }
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+   */
+  @java.lang.Override
+  public int getAcknowledgementsCount() {
+    return acknowledgements_.size();
+  }
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+   */
+  @java.lang.Override
+  public gg.modl.proto.modl.v1.ProcessingAcknowledgementInput getAcknowledgements(int index) {
+    return acknowledgements_.get(index);
+  }
+  /**
+   * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+   */
+  @java.lang.Override
+  public gg.modl.proto.modl.v1.ProcessingAcknowledgementInputOrBuilder getAcknowledgementsOrBuilder(
+      int index) {
+    return acknowledgements_.get(index);
+  }
+
+  public static final int AI_PUNISHMENT_CONFIGS_UPDATE_FIELD_NUMBER = 9;
+  private gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate aiPunishmentConfigsUpdate_;
+  /**
+   * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+   * @return Whether the aiPunishmentConfigsUpdate field is set.
+   */
+  @java.lang.Override
+  public boolean hasAiPunishmentConfigsUpdate() {
+    return ((bitField0_ & 0x00000020) != 0);
+  }
+  /**
+   * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+   * @return The aiPunishmentConfigsUpdate.
+   */
+  @java.lang.Override
+  public gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate getAiPunishmentConfigsUpdate() {
+    return aiPunishmentConfigsUpdate_ == null ? gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate.getDefaultInstance() : aiPunishmentConfigsUpdate_;
+  }
+  /**
+   * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+   */
+  @java.lang.Override
+  public gg.modl.proto.modl.v1.AIPunishmentConfigsUpdateOrBuilder getAiPunishmentConfigsUpdateOrBuilder() {
+    return aiPunishmentConfigsUpdate_ == null ? gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate.getDefaultInstance() : aiPunishmentConfigsUpdate_;
   }
 
   private byte memoizedIsInitialized = -1;
@@ -209,14 +250,23 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
     if (((bitField0_ & 0x00000002) != 0)) {
       output.writeBool(2, enableAutomatedActions_);
     }
-    com.google.protobuf.GeneratedMessage
-      .serializeStringMapTo(
-        output,
-        internalGetAiPunishmentConfigs(),
-        AiPunishmentConfigsDefaultEntryHolder.defaultEntry,
-        3);
     if (expectedVersion_ != 0L) {
       output.writeInt64(4, expectedVersion_);
+    }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      output.writeEnum(5, reportTranscription_);
+    }
+    if (((bitField0_ & 0x00000008) != 0)) {
+      output.writeBool(6, analyzeVoiceReports_);
+    }
+    if (((bitField0_ & 0x00000010) != 0)) {
+      output.writeBool(7, allowAutomatedActionsFromVoice_);
+    }
+    for (int i = 0; i < acknowledgements_.size(); i++) {
+      output.writeMessage(8, acknowledgements_.get(i));
+    }
+    if (((bitField0_ & 0x00000020) != 0)) {
+      output.writeMessage(9, getAiPunishmentConfigsUpdate());
     }
     getUnknownFields().writeTo(output);
   }
@@ -230,19 +280,34 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(2, enableAutomatedActions_);
     }
-    for (java.util.Map.Entry<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> entry
-         : internalGetAiPunishmentConfigs().getMap().entrySet()) {
-      com.google.protobuf.MapEntry<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest>
-      aiPunishmentConfigs__ = AiPunishmentConfigsDefaultEntryHolder.defaultEntry.newBuilderForType()
-          .setKey(entry.getKey())
-          .setValue(entry.getValue())
-          .buildPartial();
-      size += com.google.protobuf.CodedOutputStream
-          .computeMessageSize(3, aiPunishmentConfigs__);
-    }
     if (expectedVersion_ != 0L) {
       size += com.google.protobuf.CodedOutputStream
         .computeInt64Size(4, expectedVersion_);
+    }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(5, reportTranscription_);
+    }
+    if (((bitField0_ & 0x00000008) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(6, analyzeVoiceReports_);
+    }
+    if (((bitField0_ & 0x00000010) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(7, allowAutomatedActionsFromVoice_);
+    }
+
+        {
+          final int count = acknowledgements_.size();
+          for (int i = 0; i < count; i++) {
+            size += com.google.protobuf.CodedOutputStream
+              .computeMessageSizeNoTag(acknowledgements_.get(i));
+          }
+          size += 1 * count;
+        }
+    if (((bitField0_ & 0x00000020) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(9, getAiPunishmentConfigsUpdate());
     }
     return size;
   }
@@ -278,10 +343,29 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
       if (getEnableAutomatedActions()
           != other.getEnableAutomatedActions()) return false;
     }
-    if (!internalGetAiPunishmentConfigs().equals(
-        other.internalGetAiPunishmentConfigs())) return false;
     if (getExpectedVersion()
         != other.getExpectedVersion()) return false;
+    if (hasReportTranscription() != other.hasReportTranscription()) return false;
+    if (hasReportTranscription()) {
+      if (reportTranscription_ != other.reportTranscription_) return false;
+    }
+    if (hasAnalyzeVoiceReports() != other.hasAnalyzeVoiceReports()) return false;
+    if (hasAnalyzeVoiceReports()) {
+      if (getAnalyzeVoiceReports()
+          != other.getAnalyzeVoiceReports()) return false;
+    }
+    if (hasAllowAutomatedActionsFromVoice() != other.hasAllowAutomatedActionsFromVoice()) return false;
+    if (hasAllowAutomatedActionsFromVoice()) {
+      if (getAllowAutomatedActionsFromVoice()
+          != other.getAllowAutomatedActionsFromVoice()) return false;
+    }
+    if (!getAcknowledgementsList()
+        .equals(other.getAcknowledgementsList())) return false;
+    if (hasAiPunishmentConfigsUpdate() != other.hasAiPunishmentConfigsUpdate()) return false;
+    if (hasAiPunishmentConfigsUpdate()) {
+      if (!getAiPunishmentConfigsUpdate()
+          .equals(other.getAiPunishmentConfigsUpdate())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -303,13 +387,31 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
       hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
           getEnableAutomatedActions());
     }
-    if (!internalGetAiPunishmentConfigs().getMap().isEmpty()) {
-      hash = (37 * hash) + AI_PUNISHMENT_CONFIGS_FIELD_NUMBER;
-      hash = (53 * hash) + internalGetAiPunishmentConfigs().hashCode();
-    }
     hash = (37 * hash) + EXPECTED_VERSION_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
         getExpectedVersion());
+    if (hasReportTranscription()) {
+      hash = (37 * hash) + REPORT_TRANSCRIPTION_FIELD_NUMBER;
+      hash = (53 * hash) + reportTranscription_;
+    }
+    if (hasAnalyzeVoiceReports()) {
+      hash = (37 * hash) + ANALYZE_VOICE_REPORTS_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+          getAnalyzeVoiceReports());
+    }
+    if (hasAllowAutomatedActionsFromVoice()) {
+      hash = (37 * hash) + ALLOW_AUTOMATED_ACTIONS_FROM_VOICE_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+          getAllowAutomatedActionsFromVoice());
+    }
+    if (getAcknowledgementsCount() > 0) {
+      hash = (37 * hash) + ACKNOWLEDGEMENTS_FIELD_NUMBER;
+      hash = (53 * hash) + getAcknowledgementsList().hashCode();
+    }
+    if (hasAiPunishmentConfigsUpdate()) {
+      hash = (37 * hash) + AI_PUNISHMENT_CONFIGS_UPDATE_FIELD_NUMBER;
+      hash = (53 * hash) + getAiPunishmentConfigsUpdate().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -419,28 +521,6 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
       return gg.modl.proto.modl.v1.SettingsProto.internal_static_modl_v1_UpdateAIModerationSettingsRequest_descriptor;
     }
 
-    @SuppressWarnings({"rawtypes"})
-    protected com.google.protobuf.MapFieldReflectionAccessor internalGetMapFieldReflection(
-        int number) {
-      switch (number) {
-        case 3:
-          return internalGetAiPunishmentConfigs();
-        default:
-          throw new RuntimeException(
-              "Invalid map field number: " + number);
-      }
-    }
-    @SuppressWarnings({"rawtypes"})
-    protected com.google.protobuf.MapFieldReflectionAccessor internalGetMutableMapFieldReflection(
-        int number) {
-      switch (number) {
-        case 3:
-          return internalGetMutableAiPunishmentConfigs();
-        default:
-          throw new RuntimeException(
-              "Invalid map field number: " + number);
-      }
-    }
     @java.lang.Override
     protected com.google.protobuf.GeneratedMessage.FieldAccessorTable
         internalGetFieldAccessorTable() {
@@ -451,13 +531,20 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
 
     // Construct using gg.modl.proto.modl.v1.UpdateAIModerationSettingsRequest.newBuilder()
     private Builder() {
-
+      maybeForceBuilderInitialization();
     }
 
     private Builder(
         com.google.protobuf.GeneratedMessage.BuilderParent parent) {
       super(parent);
-
+      maybeForceBuilderInitialization();
+    }
+    private void maybeForceBuilderInitialization() {
+      if (com.google.protobuf.GeneratedMessage
+              .alwaysUseFieldBuilders) {
+        internalGetAcknowledgementsFieldBuilder();
+        internalGetAiPunishmentConfigsUpdateFieldBuilder();
+      }
     }
     @java.lang.Override
     public Builder clear() {
@@ -465,8 +552,22 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
       bitField0_ = 0;
       enableAiReview_ = false;
       enableAutomatedActions_ = false;
-      internalGetMutableAiPunishmentConfigs().clear();
       expectedVersion_ = 0L;
+      reportTranscription_ = 0;
+      analyzeVoiceReports_ = false;
+      allowAutomatedActionsFromVoice_ = false;
+      if (acknowledgementsBuilder_ == null) {
+        acknowledgements_ = java.util.Collections.emptyList();
+      } else {
+        acknowledgements_ = null;
+        acknowledgementsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000040);
+      aiPunishmentConfigsUpdate_ = null;
+      if (aiPunishmentConfigsUpdateBuilder_ != null) {
+        aiPunishmentConfigsUpdateBuilder_.dispose();
+        aiPunishmentConfigsUpdateBuilder_ = null;
+      }
       return this;
     }
 
@@ -493,9 +594,22 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
     @java.lang.Override
     public gg.modl.proto.modl.v1.UpdateAIModerationSettingsRequest buildPartial() {
       gg.modl.proto.modl.v1.UpdateAIModerationSettingsRequest result = new gg.modl.proto.modl.v1.UpdateAIModerationSettingsRequest(this);
+      buildPartialRepeatedFields(result);
       if (bitField0_ != 0) { buildPartial0(result); }
       onBuilt();
       return result;
+    }
+
+    private void buildPartialRepeatedFields(gg.modl.proto.modl.v1.UpdateAIModerationSettingsRequest result) {
+      if (acknowledgementsBuilder_ == null) {
+        if (((bitField0_ & 0x00000040) != 0)) {
+          acknowledgements_ = java.util.Collections.unmodifiableList(acknowledgements_);
+          bitField0_ = (bitField0_ & ~0x00000040);
+        }
+        result.acknowledgements_ = acknowledgements_;
+      } else {
+        result.acknowledgements_ = acknowledgementsBuilder_.build();
+      }
     }
 
     private void buildPartial0(gg.modl.proto.modl.v1.UpdateAIModerationSettingsRequest result) {
@@ -510,10 +624,25 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
         to_bitField0_ |= 0x00000002;
       }
       if (((from_bitField0_ & 0x00000004) != 0)) {
-        result.aiPunishmentConfigs_ = internalGetAiPunishmentConfigs().build(AiPunishmentConfigsDefaultEntryHolder.defaultEntry);
+        result.expectedVersion_ = expectedVersion_;
       }
       if (((from_bitField0_ & 0x00000008) != 0)) {
-        result.expectedVersion_ = expectedVersion_;
+        result.reportTranscription_ = reportTranscription_;
+        to_bitField0_ |= 0x00000004;
+      }
+      if (((from_bitField0_ & 0x00000010) != 0)) {
+        result.analyzeVoiceReports_ = analyzeVoiceReports_;
+        to_bitField0_ |= 0x00000008;
+      }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.allowAutomatedActionsFromVoice_ = allowAutomatedActionsFromVoice_;
+        to_bitField0_ |= 0x00000010;
+      }
+      if (((from_bitField0_ & 0x00000080) != 0)) {
+        result.aiPunishmentConfigsUpdate_ = aiPunishmentConfigsUpdateBuilder_ == null
+            ? aiPunishmentConfigsUpdate_
+            : aiPunishmentConfigsUpdateBuilder_.build();
+        to_bitField0_ |= 0x00000020;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -536,11 +665,46 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
       if (other.hasEnableAutomatedActions()) {
         setEnableAutomatedActions(other.getEnableAutomatedActions());
       }
-      internalGetMutableAiPunishmentConfigs().mergeFrom(
-          other.internalGetAiPunishmentConfigs());
-      bitField0_ |= 0x00000004;
       if (other.getExpectedVersion() != 0L) {
         setExpectedVersion(other.getExpectedVersion());
+      }
+      if (other.hasReportTranscription()) {
+        setReportTranscriptionValue(other.getReportTranscriptionValue());
+      }
+      if (other.hasAnalyzeVoiceReports()) {
+        setAnalyzeVoiceReports(other.getAnalyzeVoiceReports());
+      }
+      if (other.hasAllowAutomatedActionsFromVoice()) {
+        setAllowAutomatedActionsFromVoice(other.getAllowAutomatedActionsFromVoice());
+      }
+      if (acknowledgementsBuilder_ == null) {
+        if (!other.acknowledgements_.isEmpty()) {
+          if (acknowledgements_.isEmpty()) {
+            acknowledgements_ = other.acknowledgements_;
+            bitField0_ = (bitField0_ & ~0x00000040);
+          } else {
+            ensureAcknowledgementsIsMutable();
+            acknowledgements_.addAll(other.acknowledgements_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.acknowledgements_.isEmpty()) {
+          if (acknowledgementsBuilder_.isEmpty()) {
+            acknowledgementsBuilder_.dispose();
+            acknowledgementsBuilder_ = null;
+            acknowledgements_ = other.acknowledgements_;
+            bitField0_ = (bitField0_ & ~0x00000040);
+            acknowledgementsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetAcknowledgementsFieldBuilder() : null;
+          } else {
+            acknowledgementsBuilder_.addAllMessages(other.acknowledgements_);
+          }
+        }
+      }
+      if (other.hasAiPunishmentConfigsUpdate()) {
+        mergeAiPunishmentConfigsUpdate(other.getAiPunishmentConfigsUpdate());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -576,20 +740,46 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
               bitField0_ |= 0x00000002;
               break;
             } // case 16
-            case 26: {
-              com.google.protobuf.MapEntry<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest>
-              aiPunishmentConfigs__ = input.readMessage(
-                  AiPunishmentConfigsDefaultEntryHolder.defaultEntry.getParserForType(), extensionRegistry);
-              internalGetMutableAiPunishmentConfigs().ensureBuilderMap().put(
-                  aiPunishmentConfigs__.getKey(), aiPunishmentConfigs__.getValue());
-              bitField0_ |= 0x00000004;
-              break;
-            } // case 26
             case 32: {
               expectedVersion_ = input.readInt64();
-              bitField0_ |= 0x00000008;
+              bitField0_ |= 0x00000004;
               break;
             } // case 32
+            case 40: {
+              reportTranscription_ = input.readEnum();
+              bitField0_ |= 0x00000008;
+              break;
+            } // case 40
+            case 48: {
+              analyzeVoiceReports_ = input.readBool();
+              bitField0_ |= 0x00000010;
+              break;
+            } // case 48
+            case 56: {
+              allowAutomatedActionsFromVoice_ = input.readBool();
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 56
+            case 66: {
+              gg.modl.proto.modl.v1.ProcessingAcknowledgementInput m =
+                  input.readMessage(
+                      gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.parser(),
+                      extensionRegistry);
+              if (acknowledgementsBuilder_ == null) {
+                ensureAcknowledgementsIsMutable();
+                acknowledgements_.add(m);
+              } else {
+                acknowledgementsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 66
+            case 74: {
+              input.readMessage(
+                  internalGetAiPunishmentConfigsUpdateFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000080;
+              break;
+            } // case 74
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -687,160 +877,6 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
       return this;
     }
 
-    private static final class AiPunishmentConfigsConverter implements com.google.protobuf.MapFieldBuilder.Converter<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequestOrBuilder, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> {
-      @java.lang.Override
-      public gg.modl.proto.modl.v1.AIPunishmentConfigRequest build(gg.modl.proto.modl.v1.AIPunishmentConfigRequestOrBuilder val) {
-        if (val instanceof gg.modl.proto.modl.v1.AIPunishmentConfigRequest) { return (gg.modl.proto.modl.v1.AIPunishmentConfigRequest) val; }
-        return ((gg.modl.proto.modl.v1.AIPunishmentConfigRequest.Builder) val).build();
-      }
-
-      @java.lang.Override
-      public com.google.protobuf.MapEntry<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> defaultEntry() {
-        return AiPunishmentConfigsDefaultEntryHolder.defaultEntry;
-      }
-    };
-    private static final AiPunishmentConfigsConverter aiPunishmentConfigsConverter = new AiPunishmentConfigsConverter();
-
-    private com.google.protobuf.MapFieldBuilder<
-        java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequestOrBuilder, gg.modl.proto.modl.v1.AIPunishmentConfigRequest, gg.modl.proto.modl.v1.AIPunishmentConfigRequest.Builder> aiPunishmentConfigs_;
-    private com.google.protobuf.MapFieldBuilder<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequestOrBuilder, gg.modl.proto.modl.v1.AIPunishmentConfigRequest, gg.modl.proto.modl.v1.AIPunishmentConfigRequest.Builder>
-        internalGetAiPunishmentConfigs() {
-      if (aiPunishmentConfigs_ == null) {
-        return new com.google.protobuf.MapFieldBuilder<>(aiPunishmentConfigsConverter);
-      }
-      return aiPunishmentConfigs_;
-    }
-    private com.google.protobuf.MapFieldBuilder<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequestOrBuilder, gg.modl.proto.modl.v1.AIPunishmentConfigRequest, gg.modl.proto.modl.v1.AIPunishmentConfigRequest.Builder>
-        internalGetMutableAiPunishmentConfigs() {
-      if (aiPunishmentConfigs_ == null) {
-        aiPunishmentConfigs_ = new com.google.protobuf.MapFieldBuilder<>(aiPunishmentConfigsConverter);
-      }
-      bitField0_ |= 0x00000004;
-      onChanged();
-      return aiPunishmentConfigs_;
-    }
-    public int getAiPunishmentConfigsCount() {
-      return internalGetAiPunishmentConfigs().ensureBuilderMap().size();
-    }
-    /**
-     * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-     */
-    @java.lang.Override
-    public boolean containsAiPunishmentConfigs(
-        java.lang.String key) {
-      java.util.Objects.requireNonNull(key, "map key");
-      return internalGetAiPunishmentConfigs().ensureBuilderMap().containsKey(key);
-    }
-    /**
-     * Use {@link #getAiPunishmentConfigsMap()} instead.
-     */
-    @java.lang.Override
-    @java.lang.Deprecated
-    public java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> getAiPunishmentConfigs() {
-      return getAiPunishmentConfigsMap();
-    }
-    /**
-     * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-     */
-    @java.lang.Override
-    public java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> getAiPunishmentConfigsMap() {
-      return internalGetAiPunishmentConfigs().getImmutableMap();
-    }
-    /**
-     * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-     */
-    @java.lang.Override
-    public /* nullable */
-gg.modl.proto.modl.v1.AIPunishmentConfigRequest getAiPunishmentConfigsOrDefault(
-        java.lang.String key,
-        /* nullable */
-gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
-      java.util.Objects.requireNonNull(key, "map key");
-      java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequestOrBuilder> map = internalGetMutableAiPunishmentConfigs().ensureBuilderMap();
-      return map.containsKey(key) ? aiPunishmentConfigsConverter.build(map.get(key)) : defaultValue;
-    }
-    /**
-     * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-     */
-    @java.lang.Override
-    public gg.modl.proto.modl.v1.AIPunishmentConfigRequest getAiPunishmentConfigsOrThrow(
-        java.lang.String key) {
-      java.util.Objects.requireNonNull(key, "map key");
-      java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequestOrBuilder> map = internalGetMutableAiPunishmentConfigs().ensureBuilderMap();
-      if (!map.containsKey(key)) {
-        throw new java.lang.IllegalArgumentException();
-      }
-      return aiPunishmentConfigsConverter.build(map.get(key));
-    }
-    public Builder clearAiPunishmentConfigs() {
-      bitField0_ = (bitField0_ & ~0x00000004);
-      internalGetMutableAiPunishmentConfigs().clear();
-      return this;
-    }
-    /**
-     * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-     */
-    public Builder removeAiPunishmentConfigs(
-        java.lang.String key) {
-      java.util.Objects.requireNonNull(key, "map key");
-      internalGetMutableAiPunishmentConfigs().ensureBuilderMap()
-          .remove(key);
-      return this;
-    }
-    /**
-     * Use alternate mutation accessors instead.
-     */
-    @java.lang.Deprecated
-    public java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest>
-        getMutableAiPunishmentConfigs() {
-      bitField0_ |= 0x00000004;
-      return internalGetMutableAiPunishmentConfigs().ensureMessageMap();
-    }
-    /**
-     * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-     */
-    public Builder putAiPunishmentConfigs(
-        java.lang.String key,
-        gg.modl.proto.modl.v1.AIPunishmentConfigRequest value) {
-      java.util.Objects.requireNonNull(key, "map key");
-      java.util.Objects.requireNonNull(value, "map value");
-      internalGetMutableAiPunishmentConfigs().ensureBuilderMap()
-          .put(key, value);
-      bitField0_ |= 0x00000004;
-      return this;
-    }
-    /**
-     * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-     */
-    public Builder putAllAiPunishmentConfigs(
-        java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> values) {
-      for (java.util.Map.Entry<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequest> e : values.entrySet()) {
-        java.util.Objects.requireNonNull(e.getKey());
-        java.util.Objects.requireNonNull(e.getValue());
-      }
-      internalGetMutableAiPunishmentConfigs().ensureBuilderMap()
-          .putAll(values);
-      bitField0_ |= 0x00000004;
-      return this;
-    }
-    /**
-     * <code>map&lt;string, .modl.v1.AIPunishmentConfigRequest&gt; ai_punishment_configs = 3 [json_name = "aiPunishmentConfigs"];</code>
-     */
-    public gg.modl.proto.modl.v1.AIPunishmentConfigRequest.Builder putAiPunishmentConfigsBuilderIfAbsent(
-        java.lang.String key) {
-      java.util.Map<java.lang.String, gg.modl.proto.modl.v1.AIPunishmentConfigRequestOrBuilder> builderMap = internalGetMutableAiPunishmentConfigs().ensureBuilderMap();
-      gg.modl.proto.modl.v1.AIPunishmentConfigRequestOrBuilder entry = builderMap.get(key);
-      if (entry == null) {
-        entry = gg.modl.proto.modl.v1.AIPunishmentConfigRequest.newBuilder();
-        builderMap.put(key, entry);
-      }
-      if (entry instanceof gg.modl.proto.modl.v1.AIPunishmentConfigRequest) {
-        entry = ((gg.modl.proto.modl.v1.AIPunishmentConfigRequest) entry).toBuilder();
-        builderMap.put(key, entry);
-      }
-      return (gg.modl.proto.modl.v1.AIPunishmentConfigRequest.Builder) entry;
-    }
-
     private long expectedVersion_ ;
     /**
      * <code>int64 expected_version = 4 [json_name = "expectedVersion", (.buf.validate.field) = { ... }</code>
@@ -858,7 +894,7 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
     public Builder setExpectedVersion(long value) {
 
       expectedVersion_ = value;
-      bitField0_ |= 0x00000008;
+      bitField0_ |= 0x00000004;
       onChanged();
       return this;
     }
@@ -867,10 +903,502 @@ gg.modl.proto.modl.v1.AIPunishmentConfigRequest defaultValue) {
      * @return This builder for chaining.
      */
     public Builder clearExpectedVersion() {
-      bitField0_ = (bitField0_ & ~0x00000008);
+      bitField0_ = (bitField0_ & ~0x00000004);
       expectedVersion_ = 0L;
       onChanged();
       return this;
+    }
+
+    private int reportTranscription_ = 0;
+    /**
+     * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+     * @return Whether the reportTranscription field is set.
+     */
+    @java.lang.Override public boolean hasReportTranscription() {
+      return ((bitField0_ & 0x00000008) != 0);
+    }
+    /**
+     * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+     * @return The enum numeric value on the wire for reportTranscription.
+     */
+    @java.lang.Override public int getReportTranscriptionValue() {
+      return reportTranscription_;
+    }
+    /**
+     * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+     * @param value The enum numeric value on the wire for reportTranscription to set.
+     * @return This builder for chaining.
+     */
+    public Builder setReportTranscriptionValue(int value) {
+      reportTranscription_ = value;
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+     * @return The reportTranscription.
+     */
+    @java.lang.Override
+    public gg.modl.proto.modl.v1.ReportTranscriptionMode getReportTranscription() {
+      gg.modl.proto.modl.v1.ReportTranscriptionMode result = gg.modl.proto.modl.v1.ReportTranscriptionMode.forNumber(reportTranscription_);
+      return result == null ? gg.modl.proto.modl.v1.ReportTranscriptionMode.UNRECOGNIZED : result;
+    }
+    /**
+     * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+     * @param value The reportTranscription to set.
+     * @throws IllegalArgumentException if UNRECOGNIZED is provided.
+     * @return This builder for chaining.
+     */
+    public Builder setReportTranscription(gg.modl.proto.modl.v1.ReportTranscriptionMode value) {
+      java.util.Objects.requireNonNull(value);
+      bitField0_ |= 0x00000008;
+      reportTranscription_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>optional .modl.v1.ReportTranscriptionMode report_transcription = 5 [json_name = "reportTranscription", (.buf.validate.field) = { ... }</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearReportTranscription() {
+      bitField0_ = (bitField0_ & ~0x00000008);
+      reportTranscription_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private boolean analyzeVoiceReports_ ;
+    /**
+     * <code>optional bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];</code>
+     * @return Whether the analyzeVoiceReports field is set.
+     */
+    @java.lang.Override
+    public boolean hasAnalyzeVoiceReports() {
+      return ((bitField0_ & 0x00000010) != 0);
+    }
+    /**
+     * <code>optional bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];</code>
+     * @return The analyzeVoiceReports.
+     */
+    @java.lang.Override
+    public boolean getAnalyzeVoiceReports() {
+      return analyzeVoiceReports_;
+    }
+    /**
+     * <code>optional bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];</code>
+     * @param value The analyzeVoiceReports to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAnalyzeVoiceReports(boolean value) {
+
+      analyzeVoiceReports_ = value;
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>optional bool analyze_voice_reports = 6 [json_name = "analyzeVoiceReports"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAnalyzeVoiceReports() {
+      bitField0_ = (bitField0_ & ~0x00000010);
+      analyzeVoiceReports_ = false;
+      onChanged();
+      return this;
+    }
+
+    private boolean allowAutomatedActionsFromVoice_ ;
+    /**
+     * <code>optional bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];</code>
+     * @return Whether the allowAutomatedActionsFromVoice field is set.
+     */
+    @java.lang.Override
+    public boolean hasAllowAutomatedActionsFromVoice() {
+      return ((bitField0_ & 0x00000020) != 0);
+    }
+    /**
+     * <code>optional bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];</code>
+     * @return The allowAutomatedActionsFromVoice.
+     */
+    @java.lang.Override
+    public boolean getAllowAutomatedActionsFromVoice() {
+      return allowAutomatedActionsFromVoice_;
+    }
+    /**
+     * <code>optional bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];</code>
+     * @param value The allowAutomatedActionsFromVoice to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAllowAutomatedActionsFromVoice(boolean value) {
+
+      allowAutomatedActionsFromVoice_ = value;
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>optional bool allow_automated_actions_from_voice = 7 [json_name = "allowAutomatedActionsFromVoice"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAllowAutomatedActionsFromVoice() {
+      bitField0_ = (bitField0_ & ~0x00000020);
+      allowAutomatedActionsFromVoice_ = false;
+      onChanged();
+      return this;
+    }
+
+    private java.util.List<gg.modl.proto.modl.v1.ProcessingAcknowledgementInput> acknowledgements_ =
+      java.util.Collections.emptyList();
+    private void ensureAcknowledgementsIsMutable() {
+      if (!((bitField0_ & 0x00000040) != 0)) {
+        acknowledgements_ = new java.util.ArrayList<gg.modl.proto.modl.v1.ProcessingAcknowledgementInput>(acknowledgements_);
+        bitField0_ |= 0x00000040;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        gg.modl.proto.modl.v1.ProcessingAcknowledgementInput, gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.Builder, gg.modl.proto.modl.v1.ProcessingAcknowledgementInputOrBuilder> acknowledgementsBuilder_;
+
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public java.util.List<gg.modl.proto.modl.v1.ProcessingAcknowledgementInput> getAcknowledgementsList() {
+      if (acknowledgementsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(acknowledgements_);
+      } else {
+        return acknowledgementsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public int getAcknowledgementsCount() {
+      if (acknowledgementsBuilder_ == null) {
+        return acknowledgements_.size();
+      } else {
+        return acknowledgementsBuilder_.getCount();
+      }
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public gg.modl.proto.modl.v1.ProcessingAcknowledgementInput getAcknowledgements(int index) {
+      if (acknowledgementsBuilder_ == null) {
+        return acknowledgements_.get(index);
+      } else {
+        return acknowledgementsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder setAcknowledgements(
+        int index, gg.modl.proto.modl.v1.ProcessingAcknowledgementInput value) {
+      if (acknowledgementsBuilder_ == null) {
+        java.util.Objects.requireNonNull(value);
+        ensureAcknowledgementsIsMutable();
+        acknowledgements_.set(index, value);
+        onChanged();
+      } else {
+        acknowledgementsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder setAcknowledgements(
+        int index, gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.Builder builderForValue) {
+      if (acknowledgementsBuilder_ == null) {
+        ensureAcknowledgementsIsMutable();
+        acknowledgements_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        acknowledgementsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder addAcknowledgements(gg.modl.proto.modl.v1.ProcessingAcknowledgementInput value) {
+      if (acknowledgementsBuilder_ == null) {
+        java.util.Objects.requireNonNull(value);
+        ensureAcknowledgementsIsMutable();
+        acknowledgements_.add(value);
+        onChanged();
+      } else {
+        acknowledgementsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder addAcknowledgements(
+        int index, gg.modl.proto.modl.v1.ProcessingAcknowledgementInput value) {
+      if (acknowledgementsBuilder_ == null) {
+        java.util.Objects.requireNonNull(value);
+        ensureAcknowledgementsIsMutable();
+        acknowledgements_.add(index, value);
+        onChanged();
+      } else {
+        acknowledgementsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder addAcknowledgements(
+        gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.Builder builderForValue) {
+      if (acknowledgementsBuilder_ == null) {
+        ensureAcknowledgementsIsMutable();
+        acknowledgements_.add(builderForValue.build());
+        onChanged();
+      } else {
+        acknowledgementsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder addAcknowledgements(
+        int index, gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.Builder builderForValue) {
+      if (acknowledgementsBuilder_ == null) {
+        ensureAcknowledgementsIsMutable();
+        acknowledgements_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        acknowledgementsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder addAllAcknowledgements(
+        java.lang.Iterable<? extends gg.modl.proto.modl.v1.ProcessingAcknowledgementInput> values) {
+      if (acknowledgementsBuilder_ == null) {
+        ensureAcknowledgementsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, acknowledgements_);
+        onChanged();
+      } else {
+        acknowledgementsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder clearAcknowledgements() {
+      if (acknowledgementsBuilder_ == null) {
+        acknowledgements_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000040);
+        onChanged();
+      } else {
+        acknowledgementsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public Builder removeAcknowledgements(int index) {
+      if (acknowledgementsBuilder_ == null) {
+        ensureAcknowledgementsIsMutable();
+        acknowledgements_.remove(index);
+        onChanged();
+      } else {
+        acknowledgementsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.Builder getAcknowledgementsBuilder(
+        int index) {
+      return internalGetAcknowledgementsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public gg.modl.proto.modl.v1.ProcessingAcknowledgementInputOrBuilder getAcknowledgementsOrBuilder(
+        int index) {
+      if (acknowledgementsBuilder_ == null) {
+        return acknowledgements_.get(index);  } else {
+        return acknowledgementsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public java.util.List<? extends gg.modl.proto.modl.v1.ProcessingAcknowledgementInputOrBuilder> 
+         getAcknowledgementsOrBuilderList() {
+      if (acknowledgementsBuilder_ != null) {
+        return acknowledgementsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(acknowledgements_);
+      }
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.Builder addAcknowledgementsBuilder() {
+      return internalGetAcknowledgementsFieldBuilder().addBuilder(
+          gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.getDefaultInstance());
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.Builder addAcknowledgementsBuilder(
+        int index) {
+      return internalGetAcknowledgementsFieldBuilder().addBuilder(
+          index, gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.getDefaultInstance());
+    }
+    /**
+     * <code>repeated .modl.v1.ProcessingAcknowledgementInput acknowledgements = 8 [json_name = "acknowledgements", (.buf.validate.field) = { ... }</code>
+     */
+    public java.util.List<gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.Builder> 
+         getAcknowledgementsBuilderList() {
+      return internalGetAcknowledgementsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        gg.modl.proto.modl.v1.ProcessingAcknowledgementInput, gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.Builder, gg.modl.proto.modl.v1.ProcessingAcknowledgementInputOrBuilder> 
+        internalGetAcknowledgementsFieldBuilder() {
+      if (acknowledgementsBuilder_ == null) {
+        acknowledgementsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            gg.modl.proto.modl.v1.ProcessingAcknowledgementInput, gg.modl.proto.modl.v1.ProcessingAcknowledgementInput.Builder, gg.modl.proto.modl.v1.ProcessingAcknowledgementInputOrBuilder>(
+                acknowledgements_,
+                ((bitField0_ & 0x00000040) != 0),
+                getParentForChildren(),
+                isClean());
+        acknowledgements_ = null;
+      }
+      return acknowledgementsBuilder_;
+    }
+
+    private gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate aiPunishmentConfigsUpdate_;
+    private com.google.protobuf.SingleFieldBuilder<
+        gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate, gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate.Builder, gg.modl.proto.modl.v1.AIPunishmentConfigsUpdateOrBuilder> aiPunishmentConfigsUpdateBuilder_;
+    /**
+     * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+     * @return Whether the aiPunishmentConfigsUpdate field is set.
+     */
+    public boolean hasAiPunishmentConfigsUpdate() {
+      return ((bitField0_ & 0x00000080) != 0);
+    }
+    /**
+     * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+     * @return The aiPunishmentConfigsUpdate.
+     */
+    public gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate getAiPunishmentConfigsUpdate() {
+      if (aiPunishmentConfigsUpdateBuilder_ == null) {
+        return aiPunishmentConfigsUpdate_ == null ? gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate.getDefaultInstance() : aiPunishmentConfigsUpdate_;
+      } else {
+        return aiPunishmentConfigsUpdateBuilder_.getMessage();
+      }
+    }
+    /**
+     * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+     */
+    public Builder setAiPunishmentConfigsUpdate(gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate value) {
+      if (aiPunishmentConfigsUpdateBuilder_ == null) {
+        java.util.Objects.requireNonNull(value);
+        aiPunishmentConfigsUpdate_ = value;
+      } else {
+        aiPunishmentConfigsUpdateBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+     */
+    public Builder setAiPunishmentConfigsUpdate(
+        gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate.Builder builderForValue) {
+      if (aiPunishmentConfigsUpdateBuilder_ == null) {
+        aiPunishmentConfigsUpdate_ = builderForValue.build();
+      } else {
+        aiPunishmentConfigsUpdateBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+     */
+    public Builder mergeAiPunishmentConfigsUpdate(gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate value) {
+      if (aiPunishmentConfigsUpdateBuilder_ == null) {
+        if (((bitField0_ & 0x00000080) != 0) &&
+          aiPunishmentConfigsUpdate_ != null &&
+          aiPunishmentConfigsUpdate_ != gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate.getDefaultInstance()) {
+          getAiPunishmentConfigsUpdateBuilder().mergeFrom(value);
+        } else {
+          aiPunishmentConfigsUpdate_ = value;
+        }
+      } else {
+        aiPunishmentConfigsUpdateBuilder_.mergeFrom(value);
+      }
+      if (aiPunishmentConfigsUpdate_ != null) {
+        bitField0_ |= 0x00000080;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+     */
+    public Builder clearAiPunishmentConfigsUpdate() {
+      bitField0_ = (bitField0_ & ~0x00000080);
+      aiPunishmentConfigsUpdate_ = null;
+      if (aiPunishmentConfigsUpdateBuilder_ != null) {
+        aiPunishmentConfigsUpdateBuilder_.dispose();
+        aiPunishmentConfigsUpdateBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+     */
+    public gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate.Builder getAiPunishmentConfigsUpdateBuilder() {
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return internalGetAiPunishmentConfigsUpdateFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+     */
+    public gg.modl.proto.modl.v1.AIPunishmentConfigsUpdateOrBuilder getAiPunishmentConfigsUpdateOrBuilder() {
+      if (aiPunishmentConfigsUpdateBuilder_ != null) {
+        return aiPunishmentConfigsUpdateBuilder_.getMessageOrBuilder();
+      } else {
+        return aiPunishmentConfigsUpdate_ == null ?
+            gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate.getDefaultInstance() : aiPunishmentConfigsUpdate_;
+      }
+    }
+    /**
+     * <code>.modl.v1.AIPunishmentConfigsUpdate ai_punishment_configs_update = 9 [json_name = "aiPunishmentConfigsUpdate"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate, gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate.Builder, gg.modl.proto.modl.v1.AIPunishmentConfigsUpdateOrBuilder> 
+        internalGetAiPunishmentConfigsUpdateFieldBuilder() {
+      if (aiPunishmentConfigsUpdateBuilder_ == null) {
+        aiPunishmentConfigsUpdateBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate, gg.modl.proto.modl.v1.AIPunishmentConfigsUpdate.Builder, gg.modl.proto.modl.v1.AIPunishmentConfigsUpdateOrBuilder>(
+                getAiPunishmentConfigsUpdate(),
+                getParentForChildren(),
+                isClean());
+        aiPunishmentConfigsUpdate_ = null;
+      }
+      return aiPunishmentConfigsUpdateBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:modl.v1.UpdateAIModerationSettingsRequest)
