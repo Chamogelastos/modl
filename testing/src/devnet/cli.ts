@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { z } from "zod";
-import { BotDaemonClient, type BotDaemonStatus } from "../lib/bots/daemon-client";
+import { BotDaemonClient, type BotDaemonStatus } from "../lib/bot/daemon-client";
 import { exitAfterOutput, flagPositiveInteger, flagSet, flagText, parseArgs, printOut, type FlagTable } from "../lib/cli-args";
 import { createLogger } from "../lib/log";
 import { errorDetail } from "../lib/util";
@@ -31,7 +31,7 @@ const HELP = `modl dev network: a permanent local Velocity network for playing a
   npm run dev -- up                      boot or resume; prints the join address, panel, logs, and setup code
   npm run dev -- down                    stop everything (worlds, plugins and modl data are kept)
   npm run dev -- status                  servers, modl state, panel setup, bots
-  npm run dev -- rebuild                 install the current selfhost/dist build and restart in order (data kept)
+  npm run dev -- rebuild                 install the current dist/ build and restart in order (data kept)
   npm run dev -- restart [server]        restart one server or the whole network
   npm run dev -- logs [server|panel] [--follow] [--tail N]
   npm run dev -- cmd <server> <command...>   console command, prints the console lines it caused; put a lone -- before a

@@ -1,9 +1,9 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ARTIFACTS, ensureArtifacts } from "../lib/artifacts";
-import { BotDaemonClient } from "../lib/bots/daemon-client";
-import { readYamlValue } from "../lib/config-files";
-import { ServerConsole, type ConsoleResult } from "../lib/console";
+import { BotDaemonClient } from "../lib/bot/daemon-client";
+import { readYamlValue } from "../lib/server/config-files";
+import { ServerConsole, type ConsoleResult } from "../lib/console/console";
 import {
   ConsolePatterns,
   DataDirectories,
@@ -15,18 +15,18 @@ import {
   SetupCodeFiles,
   SetupPhases,
   stopCommand,
-} from "../lib/contract";
-import { compose, containerState, dockerAvailability, removeProjectContainers, runDocker, stopContainer, type ContainerState } from "../lib/docker";
-import { InstanceClient, InstanceError } from "../lib/instance";
+} from "../lib/contract/contract";
+import { compose, containerState, dockerAvailability, removeProjectContainers, runDocker, stopContainer, type ContainerState } from "../lib/docker/docker";
+import { InstanceClient, InstanceError } from "../lib/panel/instance";
 import type { Logger } from "../lib/log";
-import { ContainerLog, LOG_START, type LogMark } from "../lib/logs";
-import { PAPER_BUILDS } from "../lib/paper";
-import { nearestFreePort, portInUse } from "../lib/ports";
+import { ContainerLog, LOG_START, type LogMark } from "../lib/console/logs";
+import { PAPER_BUILDS } from "../lib/server/paper";
+import { nearestFreePort, portInUse } from "../lib/docker/ports";
 import { productVersion, requireEmbeddedArchive, requirePluginJar } from "../lib/product";
-import { replaceServerKey, serverKeyAccepted, ServerKeyScopes } from "../lib/server-keys";
-import type { InstanceState } from "../lib/state";
-import { BEHIND_PROXY_MODE, REMOTE_MODE } from "../lib/topologies/modl-config";
-import { connectionFile, loadPluginResources } from "../lib/topologies/server-files";
+import { replaceServerKey, serverKeyAccepted, ServerKeyScopes } from "../lib/panel/server-keys";
+import type { InstanceState } from "../lib/environment/state";
+import { BEHIND_PROXY_MODE, REMOTE_MODE } from "../lib/topology/modl-config";
+import { connectionFile, loadPluginResources } from "../lib/topology/server-files";
 import { errorMessage, readTextFile, removePath, sha256OfFile, sleep } from "../lib/util";
 import { writeDevCompose } from "./compose";
 import { DEV_ARTIFACTS, installPlugins, panelUrlInside, panelUrlOnHost, seedServer, writeBotGateKey, writeMemberKey, writeViaProtocols } from "./files";
@@ -562,7 +562,7 @@ export class DevNetwork {
     const notes: string[] = [];
     if (setup !== null && setup.phase !== SETUP_PHASE_LABELS[SetupPhases.ready]) notes.push("After the panel setup, run npm run dev -- connect --email <owner email> to give the servers their keys.");
     if (setup?.phase === SETUP_PHASE_LABELS[SetupPhases.ready] && keyless.size > 0) notes.push("Some servers have no accepted server key: npm run dev -- connect --email <owner email>.");
-    if (distDiffers) notes.push("selfhost/dist has a different build than the one installed: npm run dev -- rebuild.");
+    if (distDiffers) notes.push("dist/ has a different build than the one installed: npm run dev -- rebuild.");
     return {
       joinAddress: `localhost:${String(this.state.ports.join)}`,
       botGateAddress: `localhost:${String(this.state.ports.botGate)}`,
