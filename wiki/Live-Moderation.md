@@ -1,27 +1,88 @@
 # Live Moderation
 
-Live moderation checks chat as it is sent and, when the owner turns it on, voice chat as it is spoken, without waiting for a report. For chat it runs in three steps: chat rules on the server that runs the core, screening by a moderation service, and escalation to the AI model of [AI Moderation](AI-Moderation). What it finds goes onto automod tickets for staff, and outcomes that have proven themselves can mute on their own.
+Live moderation checks chat as it is sent and, when the owner turns it on, voice chat as it is spoken, without waiting for a report. A chat message goes through these steps:
 
-Settings > Moderation > Live moderation. Viewing needs `admin.settings.view`, rules and outcomes need `admin.settings.modify`, and the modes and the voice section are owner only. Changes are audited.
+1. **Rules:** your word lists, patterns, and spam checks run on your server before the message is sent.
+2. **Screening:** a moderation service gives each line a score for things like harassment or hate.
+3. **Escalation:** the AI model of [AI Moderation](AI-Moderation) reads the flagged line with the chat around it and decides whether it breaks your rules.
+4. **Ticket or mute:** what's left goes onto an AutoMod ticket for staff. Outcomes that staff almost always agreed with can mute on their own.
+
+Screening and escalation are both optional. With rules alone, a flagged line opens a ticket when its rule has an outcome.
+
+Settings > Moderation > Live moderation, in four tabs: General, Rules, AI, and Actions. You can set everything up while chat and voice are still off. Viewing needs `admin.settings.view`, rules and outcomes need `admin.settings.modify`, and the modes, the voice section, and the connections in the AI tab are owner only. Changes are audited.
 
 ## Modes
 
-| Chat mode | Does |
-|---|---|
-| Off (default) | nothing is checked |
-| Measure | chat rules apply; screening runs and is counted; nothing is ticketed and no alerts are sent |
-| Observe | findings go onto automod tickets for staff to review |
-| Act | as Observe, and outcomes set to Act mute on their own |
+The mode decides how far live moderation goes. Start with Measure to see how much it would flag, go to Observe once the numbers look right, and use Act only when you trust it.
+
+| Chat mode | Rules block and warn | Findings | Mutes on its own |
+|---|---|---|---|
+| Off (default) | no | nothing is checked | no |
+| Measure | yes | only counted under Health: no tickets, no alerts | no |
+| Observe | yes | go onto AutoMod tickets for staff, and alerts are sent | no |
+| Act | yes | as Observe | yes, for outcomes set to Act |
 
 | Voice mode | Does |
 |---|---|
 | Off (default) | voice chat is not listened to |
 | Measure | speech is transcribed and checked; only the counts are kept |
-| Observe | flagged speech is saved as a clip on an automod ticket for staff to review |
+| Observe | flagged speech is saved as a clip on an AutoMod ticket for staff to review |
 
 There is no Act for voice: live voice never punishes on its own ([Live voice](#live-voice)).
 
 Chat logging must be on (`logging.chat` in `config.yml`); the chat modes other than Off are unavailable while no server logs chat. Live moderation checks the logged chat lines, which reach the panel in batches every 3 seconds.
+
+## What each setting does
+
+### General
+
+| Setting | What it does |
+|---|---|
+| Chat, Voice | the [mode](#modes) of each. Chat needs a connected server that logs chat, voice needs a [transcription provider](Transcription) |
+| Players | with voice on: transcribe only watched players, or everyone |
+| Watch list, live text flags, repeated reports, recently muted, new accounts | who counts as a watched player ([Live voice](#live-voice)) |
+| Health | how much was checked, dropped, and ticketed, and the estimated use and cost per day |
+| Watched players | the current [watch list](#watch-list); Stop ends a watch early |
+
+### Rules
+
+| Setting | What it does |
+|---|---|
+| Word lists | words that trigger an action, matched as a whole word, anywhere, at the start, or at the end of a word |
+| Patterns | regular expressions, for what a word list can't catch |
+| Allowed words, Allowed link hosts | exceptions that never trigger a rule, such as a harmless word or your own website |
+| Spam checks | ready-made checks, each with its own Action, Limit, and Window (Limit 6 and Window 5 seconds means 6 messages within 5 seconds) |
+| Action | Flag, Warn, Block, or Off ([Chat rules](#chat-rules)) |
+| Outcome | the AI punishment type the finding is filed under. With None, a flag is only counted unless escalation is on |
+| Try a line | runs a line through the rules on the page, saved or not. It checks one line alone, so message rate and repeats never match |
+
+### AI
+
+| Setting | What it does |
+|---|---|
+| Screening: Provider | the service that scores chat: Off, OpenAI moderation, the AI moderation model, or a guard model you run or rent |
+| Screening: Window | how long chat is collected before it's sent, so fewer requests are needed |
+| Harassment, Hate, and the other categories | the score a line needs to be flagged. Lower catches more, and also more harmless lines |
+| Chat lines per day, Tokens per day, Concurrent calls | the most that is sent for screening |
+| Escalate to the live model | lets the AI model judge flagged lines before they reach staff |
+| Live model | which model does that. It uses the provider and key of [AI Moderation](AI-Moderation), so connect that first |
+| Price per million tokens | only for the cost estimate under Health |
+| Calls per hour and day, Tokens per day, Concurrent calls | the most that escalation uses |
+| Cooldown per player | the pause between two escalations of the same player |
+| Context lines, Context window | how much of the chat around the flagged line the model gets to read |
+
+### Actions
+
+| Setting | What it does |
+|---|---|
+| Outcomes: Action | Flag opens a ticket. Act mutes at once and still opens a ticket, while the chat mode is Act |
+| Mute length | the longest mute an Act outcome gives |
+| Agreement | how often staff agreed with this outcome. Act unlocks once it's high enough ([Outcomes](#outcomes)) |
+| Alert on self-harm, Alert on threats | tells online staff right away |
+| Send AutoMod tickets to webhooks | sends a summary every 10 minutes |
+| Open tickets without escalation, Screening score | with OpenAI moderation: a score this high opens a ticket even without escalation |
+| AutoMod tickets per day | after this many new tickets, findings are only counted |
+| Raid detection | when many players are flagged or repeat the same line, staff get one alert instead of a pile of tickets ([Raids](#raids)) |
 
 ## Chat rules
 
@@ -34,15 +95,17 @@ Rules run on the server that runs the core (the proxy on a network) before the m
 | Flag | nothing; the line counts toward an episode for its outcome |
 | Off | the rule is ignored |
 
+Block and Warn count as a flag too, so staff also see those lines on AutoMod tickets.
+
 | Rule | Limit |
 |---|---|
-| Term lists, each with a match (whole word, anywhere, word start, or word end), an action, and an outcome | 20 lists, 1,000 terms of 64 characters in all |
-| Allowed terms, never matched | 1,000 terms of 64 characters, apart from the term lists |
+| Word lists, each with a match (whole word, anywhere, word start, or word end), an action, and an outcome | 20 lists, 1,000 terms of 64 characters in all |
+| Allowed words, never matched | 1,000 terms of 64 characters, apart from the word lists |
 | Patterns (RE2 regular expressions), each with an action and an outcome | 50 patterns of 256 characters; at most 3 may have no text of 2 or more characters that every match contains; very large ones (long repeats such as `{1,200}`) are refused |
-| Heuristics: message rate, repeated and similar messages, capital letters, links outside the allowed hosts, IP addresses, and new accounts | each with an action and the values of the table below |
+| Spam checks: message rate, repeated and similar messages, capital letters, links outside the allowed hosts, IP addresses, and new accounts | each with an action and the values of the table below |
 | Allowed link hosts | 200 hosts |
 
-| Heuristic | Values (range) |
+| Spam check | Values (range) |
 |---|---|
 | Message rate | messages (2 to 30) within a window (1 to 60 seconds) |
 | Repeated messages, similar messages | repeats (2 to 6) within a window (1 to 3,600 seconds) |
@@ -56,10 +119,14 @@ Matching ignores case, accents, and common letter swaps (`h3ll0` matches `hello`
 
 | Step | Sends | Set up |
 |---|---|---|
-| Screening | each logged chat line, with no player names, in batches the provider accepts | the screening connection on the same page (owner only): a moderation API or a guard model; thresholds per category of the connected kind (default 80%) and the window (10 seconds, 5 to 30) |
+| Screening | each logged chat line, with no player names, in batches the provider accepts | the screening connection on the same page (owner only): a moderation API, the AI moderation model, or a guard model; thresholds per category of the connected kind (default 80%) and the window (10 seconds, 5 to 30) |
 | Escalation | the flagged line and the server's recent chat (20 lines, 120 seconds by default), players named by handles | the AI connection of [AI Moderation](AI-Moderation) and a live model, chosen by the owner on the same page; off by default. With the model's token prices entered, the page shows the cost per day |
 
-A guard model outside your own network needs the box I understand, which confirms that chat is sent to it; screening stays off until the owner has confirmed it.
+The AI moderation model uses the provider and key of [AI Moderation](AI-Moderation), with a model you pick just for screening. Every chat line goes through it, so pick a cheap, fast one. When you change the AI provider, pick the screening model again.
+
+A guard model or AI provider outside your own network needs the box I understand, which confirms that chat is sent to it; screening stays off until the owner has confirmed it.
+
+These limits are under Advanced in the AI tab.
 
 | Screening limit (default) | Range |
 |---|---|
@@ -75,7 +142,7 @@ A guard model outside your own network needs the box I understand, which confirm
 | 1 call at a time | 1 to 8 |
 | 300 seconds between escalations of one player | 0 to 86,400 |
 
-Hourly limits start again on the full hour, daily limits (new automod tickets included) at 00:00 UTC. Every request counts as a call, retries included, and tokens are counted as the provider reports them. The output token limit of the AI connection also applies to the live model.
+Hourly limits start again on the full hour, daily limits (new AutoMod tickets included) at 00:00 UTC. Every request counts as a call, retries included, and tokens are counted as the provider reports them. The output token limit of the AI connection also applies to the live model.
 
 Findings of one server are escalated together, up to 5 in one call. Report analysis goes first: an escalation waits for the reports being analyzed when it starts, at most about 2 minutes. A finding the model did not answer can be escalated again after 60 seconds. As a budget fills, live moderation steps down: at 70% only severe signals are escalated, at 90% only reports are analyzed, and at 100% escalation pauses until the window ends and flags are only counted. Reports keep their own budget.
 
@@ -85,16 +152,18 @@ Each AI punishment type of [AI Moderation](AI-Moderation) gets a row: Flag (a ti
 
 A change to the rules, the screening connection or its thresholds, the window, the live model or its address, or the AI punishment types and their descriptions starts the count again. An Act outcome then stops muting and goes back to Flag at the next staff decision, as does one that falls below the bar, with a console line and an audit entry; set Act again once it is ready.
 
-- Self-harm and threats send an alert to staff with `ticket.view.all` (in game, and to the webhook when automod tickets go there), at most once per player per hour for each of the two, across chat and voice, with the player name and the server only. The first such finding in that hour is handled and alerted even within the [seconds between escalations](#screening-and-escalation) of the player's last finding.
-- Automod tickets per day: 50 (1 to 1,000) new tickets. Beyond it, new findings are counted, not ticketed.
-- Open tickets without escalation: a moderation API score at or above the set value (default 97%) opens a ticket even while escalation is off or paused. Not offered for a guard model, whose scores never open a ticket without escalation.
-- Send automod tickets to webhooks: off by default; when on, a summary of the episodes is sent every 10 minutes.
+- Self-harm and threats send an alert to staff with `ticket.view.all` (in game, and to the webhook when AutoMod tickets go there), at most once per player per hour for each of the two, across chat and voice, with the player name and the server only. The first such finding in that hour is handled and alerted even within the [seconds between escalations](#screening-and-escalation) of the player's last finding.
+- AutoMod tickets per day (under Advanced): 50 (1 to 1,000) new tickets. Beyond it, new findings are counted, not ticketed.
+- Open tickets without escalation: a moderation API score at or above the set value (default 97%) opens a ticket even while escalation is off or paused. Not offered for a guard model or the AI moderation model, whose scores never open a ticket without escalation.
+- Send AutoMod tickets to webhooks: off by default; when on, a summary of the episodes is sent every 10 minutes.
 
-## Automod tickets
+## AutoMod tickets
 
-Each player has one open automod ticket per outcome, a chat ticket (a player ticket for voice findings) named `Automod: <player>` that only staff can open. It closes when its last open episode is applied or its mute confirmed, or after 14 days without a new finding; dismissing leaves it open. Every finding is an episode on it, with the chat lines or the quoted speech, the model's reason, and the suggested outcome. Clicking quoted speech opens its clip. Staff with `ticket.close.all` and the type's `punishment.apply.<ordinal>` Apply an episode, which issues the punishment; Dismiss needs `ticket.reply.all`. Apply is offered only on an episode the model suggested a punishment for. On an episode that already muted, Apply confirms the mute (`ticket.close.all` and `punishment.modify`) and Dismiss pardons it (`punishment.modify.pardon`); after the ticket closes, confirming or pardoning that mute from the punishment still decides the episode. Applying counts as agreed, dismissing as disagreed, and so does closing the ticket with episodes left undecided. An episode left alone until its ticket closes after 14 days is not reviewed and does not count, except one that muted, which waits for its confirm or pardon. A ticket holds 50 episodes; later ones are counted on the ticket, except one that mutes. No in-game report alert is sent for automod tickets.
+Each player has one open AutoMod ticket per outcome, a chat ticket (a player ticket for voice findings) named `AutoMod: <player>` that only staff can open. It closes when its last open episode is applied or its mute confirmed, or after 14 days without a new finding; dismissing leaves it open. Every finding is an episode on it, with the chat lines or the quoted speech, the model's reason, and the suggested outcome. Clicking quoted speech opens its clip. Staff with `ticket.close.all` and the type's `punishment.apply.<ordinal>` Apply an episode, which issues the punishment; Dismiss needs `ticket.reply.all`. Apply is offered only on an episode the model suggested a punishment for. On an episode that already muted, Apply confirms the mute (`ticket.close.all` and `punishment.modify`) and Dismiss pardons it (`punishment.modify.pardon`); after the ticket closes, confirming or pardoning that mute from the punishment still decides the episode. Applying counts as agreed, dismissing as disagreed, and so does closing the ticket with episodes left undecided. An episode left alone until its ticket closes after 14 days is not reviewed and does not count, except one that muted, which waits for its confirm or pardon. A ticket holds 50 episodes; later ones are counted on the ticket, except one that mutes. No in-game report alert is sent for AutoMod tickets.
 
 ## Raids
+
+These values are under Advanced in the Actions tab.
 
 | Signal (default) | Range |
 |---|---|
@@ -108,8 +177,8 @@ The share counts the players online on that server. A raid alerts staff who can 
 Live voice needs a [transcription provider](Transcription) and a supported voice chat plugin ([Voice Chat](Voice-Chat)); it does not need voice evidence. Turning it on the first time needs the box that confirms your players are told voice chat is transcribed live.
 
 1. The server where the player talks buffers their speech and sends it in segments of 10 to 30 seconds; when the player leaves, the rest is sent. Only players who were shown the processing notice and are not exempt or muted are heard.
-2. The panel transcribes each segment and checks the text with the term lists and patterns of [Chat rules](#chat-rules) (Block, Warn, and Flag all count as a flag) and, when it is connected, with the screening service.
-3. In Observe, a flagged segment is kept as a voice clip and becomes an episode on an automod ticket of type player. A flagged segment that comes within the [seconds between escalations](#screening-and-escalation) of the player's last finding, is no more severe, and is not due a self-harm or threat alert is only written to the voice log, without a clip. A clip is removed when its finding ends without an episode; the voice log keeps the text. When a clip cannot be saved, for example because the storage is full, the flag is counted instead and self-harm and threat alerts are still sent. The voice log also keeps the text of the segment right before and right after a flagged one. Every other segment is dropped after the check and is never written to disk or storage.
+2. The panel transcribes each segment and checks the text with the word lists and patterns of [Chat rules](#chat-rules) (Block, Warn, and Flag all count as a flag) and, when it is connected, with the screening service.
+3. In Observe, a flagged segment is kept as a voice clip and becomes an episode on an AutoMod ticket of type player. A flagged segment that comes within the [seconds between escalations](#screening-and-escalation) of the player's last finding, is no more severe, and is not due a self-harm or threat alert is only written to the voice log, without a clip. A clip is removed when its finding ends without an episode; the voice log keeps the text. When a clip cannot be saved, for example because the storage is full, the flag is counted instead and self-harm and threat alerts are still sent. The voice log also keeps the text of the segment right before and right after a flagged one. Every other segment is dropped after the check and is never written to disk or storage.
 
 | Players | Who is transcribed |
 |---|---|
@@ -130,18 +199,18 @@ When voice evidence is on and Speakers in staff captures includes the players th
 
 A microphone that transmits without a pause for a minute is counted as an open microphone, at most once every 5 minutes per player. It never opens a ticket.
 
-The player window's Voice log tab (`staff.voicelogs` and the player view rule) lists the flagged speech with the segment before and after it, and the open microphones. Entries are kept 7 days by default ([Database and Storage](Database-and-Storage#retention)).
+The Voice log in the player window's Voice tab (`staff.voicelogs` and the player view rule) lists the flagged speech with the segment before and after it, and the open microphones. Entries are kept 7 days by default ([Database and Storage](Database-and-Storage#retention)).
 
 ## Watch list
 
-Staff with `voice.watch` add a player for 1 to 72 hours with a reason: `/watchplayer <player> <hours> <reason>`, or Watch in the player window. Each staff member adds at most 20 players a day (from 00:00 UTC), and the list holds at most 512 players. The page lists the watched players, and Stop ends a watch early.
+Staff with `voice.watch` add a player for 1 to 72 hours with a reason: `/watchplayer <player> <hours> <reason>`, or Watch voice chat in the player window's Voice tab, which is shown while live voice is on. Each staff member adds at most 20 players a day (from 00:00 UTC), and the list holds at most 512 players. The page lists the watched players, and Stop ends a watch early.
 
 ## Privacy
 
 - With screening on, chat lines are sent to the screening service, and escalations send recent chat to the AI provider; that provider's terms apply. While the screening service or, with escalation on, the AI provider is outside your own network, players see `live.screening_notice` once per session, when they join or when it is turned on while they are online. It says that chat is sent to a moderation service and links the public page Moderation data (`/privacy/moderation`).
 - With live voice on, the speech of the transcribed players is sent to the transcription provider, and its text to the screening service and, when flagged, to the AI provider. Players are told in chat once per session before anything is heard, and the public page Moderation data says so.
 - Staff chat and private messages are never screened. Chat rules do not apply to linked staff.
-- Findings are kept with the automod ticket; outcome counts are kept for 365 days.
+- Findings are kept with the AutoMod ticket; outcome counts are kept for 365 days.
 
 ## Console lines
 
@@ -152,7 +221,7 @@ Staff with `voice.watch` add a player for 1 to 72 hours with a reason: `/watchpl
 | `Live moderation dropped <n> chat lines in the last minute: the queue is full.` | more chat than the panel can check; printed once until a minute passes without drops |
 | `Live moderation screening is at its daily limit until <time>. Only rules apply.` | screening budget used up |
 | `Live voice moderation fell back to watched players: transcription is behind.` | the local transcription server cannot keep up with every speaker; printed at most once a day |
-| `Live moderation reached its daily automod ticket limit (<n>).` | Automod tickets per day reached |
+| `Live moderation reached its daily AutoMod ticket limit (<n>).` | AutoMod tickets per day reached |
 | `Live moderation demoted <type> to flag: agreement fell below 90%.` | an Act outcome lost its readiness |
 | `Live moderation demoted <type> to flag: fewer than 50 episodes were decided in the last 30 days with the current rules and models.` | an Act outcome has too few decisions left in the window, or its rules or models changed |
 | `Could not use the live moderation chat rules from the panel: <problems>. Chat keeps the rules it had until the rules are saved again or modl is updated.` | the plugin cannot read these rules, usually because plugin and panel are on different versions; update both to the same version, or save the rules again |

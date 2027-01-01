@@ -16,6 +16,7 @@ import { formatFileSize } from '@/lib/file-utils';
 import { toastFailure } from '@/api/failure-toast';
 import { describeError } from '@/api/http-error';
 import { refusalText } from '@/api/refusal-messages';
+import { acceptedFiles, splitBySupport } from '@/features/media/upload-endings';
 import { freeUploadSlots, withinSlots } from '@/features/media/upload-slots';
 
 interface MediaPickerProps {
@@ -84,27 +85,18 @@ export function MediaUpload({
   const freeSlots = freeUploadSlots(maxFiles, attachedCount, inFlight);
   const unavailable = disabled || rules === undefined || isUploading || freeSlots === 0;
 
-  const rejectionOf = (file: File, { allowedTypes, sizeLimit }: MediaUploadRules): string | null => {
-    if (!allowedTypes.includes(file.type)) {
-      return t('upload.unsupportedType', { type: file.type, allowed: allowedTypes.join(', ') });
-    }
-    if (file.size > sizeLimit) {
-      return t('upload.fileTooLarge', { limit: formatFileSize(sizeLimit) });
-    }
-    return null;
-  };
-
-  const acceptableFiles = (files: FileList, uploadRules: MediaUploadRules): readonly File[] => {
+  const acceptableFiles = (files: FileList, { endings, sizeLimit }: MediaUploadRules): readonly File[] => {
+    const { supported, unsupported } = splitBySupport(Array.from(files), endings);
+    if (unsupported.length > 0) toast({ title: t('upload.unsupportedType'), variant: 'destructive' });
     const valid: File[] = [];
-    for (const file of Array.from(files)) {
-      const rejection = rejectionOf(file, uploadRules);
-      if (rejection === null) {
+    for (const file of supported) {
+      if (file.size <= sizeLimit) {
         valid.push(file);
         continue;
       }
       toast({
         title: t('upload.invalidFile'),
-        description: t('upload.namedError', { name: file.name, error: rejection }),
+        description: t('upload.namedError', { name: file.name, error: t('upload.fileTooLarge', { limit: formatFileSize(sizeLimit) }) }),
         variant: 'destructive',
       });
     }
@@ -177,7 +169,7 @@ export function MediaUpload({
       ref={fileInputRef}
       type="file"
       multiple={maxFiles > 1}
-      accept={rules?.allowedTypes.join(',')}
+      accept={rules && acceptedFiles(rules.endings)}
       onChange={handleFileInputChange}
       className="hidden"
       disabled={unavailable}
@@ -192,7 +184,7 @@ export function MediaUpload({
           type="button"
           onClick={openFileDialog}
           disabled={unavailable}
-          variant="outline"
+          variant="secondary"
           className="w-full"
         >
           {isUploading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
@@ -210,7 +202,7 @@ export function MediaUpload({
         disabled={unavailable}
         className={className}
         size="sm"
-        variant="outline"
+        variant="secondary"
       >
         {isUploading && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
         {isUploading ? t('upload.uploading') : t('upload.attachFiles')}

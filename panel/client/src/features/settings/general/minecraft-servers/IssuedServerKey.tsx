@@ -38,7 +38,7 @@ export function IssuedKeyConfiguration({ issued }: { issued: IssuedServerKey }) 
     <div className="min-w-0 space-y-3">
       <Notice variant="info" announce>{t('settings.servers.secretShownOnce')}</Notice>
       <div className="flex items-start gap-2">
-        <pre className="min-w-0 flex-1 overflow-x-auto rounded-md border bg-surface-2 p-3 text-xs font-mono" tabIndex={0}>
+        <pre className="min-w-0 flex-1 overflow-x-auto rounded-md bg-field p-3 text-xs font-mono" tabIndex={0}>
           <code>{snippet}</code>
         </pre>
         <CopyButton
@@ -47,7 +47,7 @@ export function IssuedKeyConfiguration({ issued }: { issued: IssuedServerKey }) 
           failureMessage={t('settings.servers.copySnippetFailed')}
         />
       </div>
-      <Button type="button" variant="outline" size="sm" onClick={() => { downloadConnectionFile(snippet); }}>
+      <Button type="button" variant="secondary" size="sm" onClick={() => { downloadConnectionFile(snippet); }}>
         {t('settings.servers.downloadConnectionYml')}
       </Button>
       <p className="text-xs text-muted-foreground">{t('settings.servers.installHint')}</p>

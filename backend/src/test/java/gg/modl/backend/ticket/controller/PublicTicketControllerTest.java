@@ -26,6 +26,8 @@ import gg.modl.backend.infrastructure.rest.RequestAttribute;
 import gg.modl.backend.infrastructure.rest.RequestHeader;
 import gg.modl.backend.infrastructure.util.IdGenerator;
 import gg.modl.backend.infrastructure.web.ClientIpResolver;
+import gg.modl.backend.infrastructure.web.ClientNetworkResolver;
+import gg.modl.backend.instance.InstanceProperties;
 import gg.modl.backend.instance.PublicUrls;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.server.data.Server;
@@ -41,6 +43,7 @@ import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.data.TicketStatus;
 import gg.modl.backend.ticket.dto.request.CreateTicketRequest;
 import gg.modl.backend.ticket.dto.request.SubmitTicketFormRequest;
+import gg.modl.backend.ticket.dto.response.OpenedTicket;
 import gg.modl.backend.ticket.dto.response.TicketResponse;
 import gg.modl.backend.ticket.media.TicketMediaRepository;
 import gg.modl.backend.ticket.service.PlayerTicketVisibility;
@@ -75,6 +78,7 @@ class PublicTicketControllerTest {
     private TicketService ticketService;
     private TicketEmailVerificationService verificationService;
     private TicketResponseAssembler assembler;
+    private TicketPublicLinks links;
     private MockMvc mockMvc;
     private Server server;
 
@@ -87,7 +91,8 @@ class PublicTicketControllerTest {
         PublicUrls publicUrls = mock(PublicUrls.class);
         when(publicUrls.ticket(any(), any())).thenAnswer(invocation ->
             "https://panel.example.com/ticket/" + invocation.getArgument(0) + "?key=" + invocation.getArgument(1));
-        assembler = new TicketResponseAssembler(mock(StaffRepository.class), new TicketPublicLinks(publicUrls, mock(TicketMediaViews.class)),
+        links = new TicketPublicLinks(publicUrls, mock(TicketMediaViews.class));
+        assembler = new TicketResponseAssembler(mock(StaffRepository.class), links,
             new StoredMediaLinks(mock(ObjectStorage.class)),
             new TicketMediaViews(mock(TicketMediaRepository.class), List.of()),
             tickets -> Set.of());
@@ -101,7 +106,8 @@ class PublicTicketControllerTest {
 
         mockMvc = MockMvcBuilders
             .standaloneSetup(new PublicTicketController(ticketService, ticketReplyService, recordAccessService, recordVerificationService,
-                realtimeEventPublisher, new ClientIpResolver()))
+                realtimeEventPublisher, new ClientIpResolver(),
+                new ClientNetworkResolver(new ClientIpResolver(), new InstanceProperties(null, null, null, null, null, null))))
             .setControllerAdvice(new GlobalExceptionHandler(new ProtobufErrorResponseWriter()))
             .setMessageConverters(new ProtoJsonHttpMessageConverter(), new ProtoBinaryHttpMessageConverter(), new JacksonJsonHttpMessageConverter())
             .defaultRequest(get("/").requestAttr(RequestAttribute.SERVER, server))
@@ -111,12 +117,12 @@ class PublicTicketControllerTest {
     @Test
     void createTicketReturnsTheKeyedPublicLink() throws Exception {
         Ticket created = ticket().status(TicketStatus.OPEN).build();
-        TicketResponse createdResponse = assembler.toTicketResponse(server, created);
+        OpenedTicket createdResponse = new OpenedTicket(assembler.toTicketResponse(server, created), links.of(created));
         when(ticketService.createTicket(eq(server), any(CreateTicketRequest.class))).thenReturn(createdResponse);
 
         mockMvc.perform(post(RESTMappingV1.PUBLIC_TICKETS)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"type\":\"support\",\"subject\":\"Need help\"}"))
+                .content("{\"type\":\"support\",\"subject\":\"Need help\",\"creatorName\":\"Player\"}"))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.ticketId").value("TICKET-1"))
             .andExpect(jsonPath("$.publicUrl").value("https://panel.example.com/ticket/TICKET-1?key=" + ACCESS_KEY));
@@ -125,7 +131,7 @@ class PublicTicketControllerTest {
     @Test
     void publicCreationIgnoresFieldsOnlyStaffOrTheGameMaySet() throws Exception {
         Ticket created = ticket().status(TicketStatus.OPEN).build();
-        TicketResponse createdResponse = assembler.toTicketResponse(server, created);
+        OpenedTicket createdResponse = new OpenedTicket(assembler.toTicketResponse(server, created), links.of(created));
         when(ticketService.createTicket(eq(server), any(CreateTicketRequest.class))).thenReturn(createdResponse);
 
         mockMvc.perform(post(RESTMappingV1.PUBLIC_TICKETS)
@@ -151,7 +157,6 @@ class PublicTicketControllerTest {
         assertEquals(Map.of("rule", "griefing"), mapped.formData());
         assertEquals("browser-1", mapped.creatorIdentifier());
         assertEquals(true, mapped.emailAuthEnabled());
-        assertEquals(Map.of("rule", "Rule"), mapped.fieldLabels());
         assertNull(mapped.creatorUuid());
         assertNull(mapped.reportedPlayerUuid());
         assertNull(mapped.reportedPlayerName());
@@ -383,7 +388,7 @@ class PublicTicketControllerTest {
         when(ticketService.getTicketRaw(server, "TICKET-1")).thenReturn(Optional.of(ticket));
         TicketResponse submitted = assembler.toTicketResponse(server, ticket);
         when(ticketService.submitTicketForm(server, "TICKET-1",
-            new SubmitTicketFormRequest("Need help", null, null, null, null, null, null), false))
+            new SubmitTicketFormRequest("Need help", null, null, null, null, null), false))
             .thenReturn(submitted);
 
         mockMvc.perform(post(RESTMappingV1.PUBLIC_TICKETS + "/TICKET-1/submit")
@@ -444,7 +449,7 @@ class PublicTicketControllerTest {
         when(ticketService.getTicketRaw(server, "TICKET-1")).thenReturn(Optional.of(ticket));
         TicketResponse submitted = assembler.toTicketResponse(server, ticket);
         when(ticketService.submitTicketForm(server, "TICKET-1",
-            new SubmitTicketFormRequest("Need help", "player@example.com", null, null, null, null, true), false))
+            new SubmitTicketFormRequest("Need help", "player@example.com", null, null, null, true), false))
             .thenReturn(submitted);
 
         mockMvc.perform(post(RESTMappingV1.PUBLIC_TICKETS + "/TICKET-1/submit")
@@ -454,7 +459,7 @@ class PublicTicketControllerTest {
             .andExpect(status().isOk());
 
         verify(ticketService).submitTicketForm(server, "TICKET-1",
-            new SubmitTicketFormRequest("Need help", "player@example.com", null, null, null, null, true), false);
+            new SubmitTicketFormRequest("Need help", "player@example.com", null, null, null, true), false);
     }
 
     private static Ticket.TicketBuilder ticket() {

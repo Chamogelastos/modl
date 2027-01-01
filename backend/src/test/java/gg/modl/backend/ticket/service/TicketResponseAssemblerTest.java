@@ -81,21 +81,11 @@ class TicketResponseAssemblerTest {
     }
 
     @Test
-    void onlyATicketAPlayerCanOpenCarriesAPublicLink() {
-        Ticket ticket = Ticket.builder().id("CHAT-1").type(TicketCategory.CHAT).status(TicketStatus.OPEN).created(NOW).build();
-        TicketPublicLinks publicLinks = mock(TicketPublicLinks.class);
-        when(publicLinks.of(ticket)).thenReturn("https://panel.example.com/ticket/CHAT-1");
-
-        assertThat(publicUrlOf(ticket, publicLinks, Set.of())).isEqualTo("https://panel.example.com/ticket/CHAT-1");
-        assertThat(publicUrlOf(ticket, publicLinks, Set.of("CHAT-1"))).isNull();
-    }
-
-    @Test
     void automodTicketsAndTicketsAServerFiledWithoutAPlayerAreAutomated() {
         TicketPublicLinks publicLinks = mock(TicketPublicLinks.class);
         Ticket website = Ticket.builder().id("PLAYER-1").type(TicketCategory.PLAYER).status(TicketStatus.OPEN).created(NOW).build();
         Ticket anticheat = Ticket.builder().id("PLAYER-2").type(TicketCategory.PLAYER).status(TicketStatus.OPEN).created(NOW)
-            .data(Map.of(Ticket.AUTOMATED_SOURCE, "Anti-cheat")).build();
+            .data(Map.of(Ticket.AUTOMATED_SOURCE, "Anticheat")).build();
 
         assertThat(responseOf(website, publicLinks, Set.of()).automated()).isFalse();
         assertThat(responseOf(website, publicLinks, Set.of("PLAYER-1")).automated()).isTrue();
@@ -103,8 +93,25 @@ class TicketResponseAssemblerTest {
         assertThat(responseOf(anticheat, publicLinks, Set.of()).automod()).isFalse();
     }
 
-    private static String publicUrlOf(Ticket ticket, TicketPublicLinks publicLinks, Set<String> automodTickets) {
-        return responseOf(ticket, publicLinks, automodTickets).publicUrl();
+    @Test
+    void aPlayersMessagesShowTheHeadOfWhoeverOpenedTheTicket() {
+        String uuid = "069a79f4-44e9-4726-a5be-fca90e38aaf5";
+        String head = "https://mc-heads.net/avatar/" + uuid + "/32";
+        List<TicketReply> replies = List.of(
+            TicketReply.builder().name("Notch").type("player").content("let me back in").build(),
+            TicketReply.builder().name("Notch").type("user").avatar("https://old.example.com/face.png").content("hi").build(),
+            TicketReply.builder().name("Admin").type("staff").staff(true).content("hello").build(),
+            TicketReply.builder().name("System").type("system").content("closed").build());
+        Ticket.TicketBuilder ticket = Ticket.builder().id("APPEAL-1").type(TicketCategory.APPEAL).status(TicketStatus.OPEN)
+            .created(NOW).replies(replies);
+
+        assertThat(avatarsOf(ticket.creatorUuid(uuid).build()))
+            .containsExactly(head, head, null, null);
+        assertThat(avatarsOf(ticket.creatorUuid(null).build())).containsOnlyNulls();
+    }
+
+    private static List<String> avatarsOf(Ticket ticket) {
+        return responseOf(ticket, mock(TicketPublicLinks.class), Set.of()).messages().stream().map(TicketReply::getAvatar).toList();
     }
 
     private static TicketResponse responseOf(Ticket ticket, TicketPublicLinks publicLinks, Set<String> automodTickets) {

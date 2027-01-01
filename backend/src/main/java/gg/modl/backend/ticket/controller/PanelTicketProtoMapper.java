@@ -13,7 +13,9 @@ import static gg.modl.backend.infrastructure.proto.ProtoMapperSupport.toTimestam
 import gg.modl.backend.ai.data.AIAnalysisResult;
 import gg.modl.backend.ai.data.AnalysisQuote;
 import gg.modl.backend.media.controller.MediaShareProtoMapper;
+import gg.modl.backend.ticket.assignment.AssignableStaff;
 import gg.modl.backend.ticket.data.Ticket;
+import gg.modl.backend.ticket.data.TicketAuthor;
 import gg.modl.backend.ticket.data.TicketNote;
 import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.dto.request.AddNoteRequest;
@@ -27,6 +29,7 @@ import gg.modl.backend.ticket.dto.response.TicketMediaView;
 import gg.modl.backend.ticket.dto.response.TicketResponse;
 import gg.modl.proto.modl.v1.AddTicketReplyResponse;
 import gg.modl.proto.modl.v1.AiEvidenceQuote;
+import gg.modl.proto.modl.v1.AssignableStaffResponse;
 import gg.modl.proto.modl.v1.BulkTicketUpdateResponse;
 import gg.modl.proto.modl.v1.ChatEvidenceQuote;
 import gg.modl.proto.modl.v1.MarkTicketSubscriptionReadResponse;
@@ -65,7 +68,6 @@ public final class PanelTicketProtoMapper {
             .setEmailAuthEnabled(ticket.emailAuthEnabled())
             .setHidden(ticket.hidden())
             .setReplayUrl(stringValue(ticket.replayUrl()))
-            .setPublicUrl(stringValue(ticket.publicUrl()))
             .setAutomod(ticket.automod())
             .setAutomated(ticket.automated());
 
@@ -158,6 +160,12 @@ public final class PanelTicketProtoMapper {
         return builder.build();
     }
 
+    static AssignableStaffResponse toAssignableStaff(List<AssignableStaff> staff) {
+        AssignableStaffResponse.Builder builder = AssignableStaffResponse.newBuilder();
+        staff.forEach(member -> builder.addStaffBuilder().setName(member.name()).setMinecraftUuid(stringValue(member.minecraftUuid())));
+        return builder.build();
+    }
+
     static TicketAssignees toAssignees(List<String> names) {
         return TicketAssignees.newBuilder().addAllNames(names).build();
     }
@@ -224,16 +232,16 @@ public final class PanelTicketProtoMapper {
     }
 
     static UpdateTicketRequest fromUpdateTicketRequest(gg.modl.proto.modl.v1.UpdateTicketRequest request,
-                                                       String staffName) {
+                                                       TicketAuthor author) {
         return new UpdateTicketRequest(
             request.hasStatus() ? request.getStatus() : null,
             request.hasLocked() ? request.getLocked() : null,
-            request.hasNewReply() ? fromAddReplyRequest(request.getNewReply(), staffName) : null,
+            request.hasNewReply() ? fromAddReplyRequest(request.getNewReply(), author) : null,
             request.hasNewNote() ? fromAddNoteRequest(request.getNewNote()) : null,
             request.hasData() ? structToMap(request.getData()) : null,
             request.hasHidden() ? request.getHidden() : null,
             request.hasAssignees() ? namesOf(request.getAssignees()) : null,
-            staffName
+            author
         );
     }
 
@@ -241,12 +249,13 @@ public final class PanelTicketProtoMapper {
         return List.copyOf(assignees.getNamesList());
     }
 
-    public static AddReplyRequest fromAddReplyRequest(gg.modl.proto.modl.v1.AddReplyRequest request, String staffName) {
+    public static AddReplyRequest fromAddReplyRequest(gg.modl.proto.modl.v1.AddReplyRequest request, TicketAuthor author) {
         return new AddReplyRequest(
-            staffName,
+            author,
             request.getContent(),
             structListToObjects(request.getAttachmentsList()),
-            request.hasAction() ? request.getAction() : null
+            request.hasAction() ? request.getAction() : null,
+            request.hasId() ? request.getId() : null
         );
     }
 

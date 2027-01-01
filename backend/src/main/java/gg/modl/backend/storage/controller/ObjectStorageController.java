@@ -1,7 +1,6 @@
 package gg.modl.backend.storage.controller;
 
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
-import gg.modl.backend.storage.ObjectStorage;
 import gg.modl.backend.storage.ServedObject;
 import gg.modl.backend.storage.StoredObject;
 import gg.modl.backend.storage.local.SignedUpload;
@@ -9,6 +8,7 @@ import gg.modl.backend.storage.local.SignedUploadOutcome;
 import gg.modl.backend.storage.local.UploadGrant;
 import gg.modl.backend.storage.service.SignedUploadReceiver;
 import gg.modl.backend.storage.service.StorageKeyUtils;
+import gg.modl.backend.storage.service.StoredObjectDelivery;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -44,7 +44,7 @@ public class ObjectStorageController {
         "video/mp4", "video/webm", "video/quicktime", "video/x-matroska"
     );
 
-    private final ObjectStorage storage;
+    private final StoredObjectDelivery delivery;
     private final SignedUploadReceiver signedUploadReceiver;
 
     @PutMapping("/{*key}")
@@ -63,9 +63,15 @@ public class ObjectStorageController {
     }
 
     @GetMapping("/{*key}")
-    public ResponseEntity<Resource> download(@PathVariable String key) {
-        return switch (storage.serve(StorageKeyUtils.stripLeadingSlash(key))) {
-            case ServedObject.LocalFile file -> serve(file);
+    public ResponseEntity<Resource> read(@PathVariable String key, @RequestParam(defaultValue = "false") String download) {
+        String objectKey = StorageKeyUtils.stripLeadingSlash(key);
+        boolean asDownload = Boolean.parseBoolean(download);
+        return respond(asDownload ? delivery.download(objectKey) : delivery.view(objectKey), asDownload);
+    }
+
+    private static ResponseEntity<Resource> respond(ServedObject served, boolean download) {
+        return switch (served) {
+            case ServedObject.LocalFile file -> respond(file, download);
             case ServedObject.Redirect redirect -> ResponseEntity.status(HttpStatus.FOUND)
                 .header(HttpHeaders.LOCATION, redirect.url())
                 .cacheControl(REDIRECT_CACHE_CONTROL)
@@ -74,12 +80,12 @@ public class ObjectStorageController {
         };
     }
 
-    private static ResponseEntity<Resource> serve(ServedObject.LocalFile file) {
+    private static ResponseEntity<Resource> respond(ServedObject.LocalFile file, boolean download) {
         StoredObject object = file.metadata();
         MediaType mediaType = mediaTypeOf(object.contentType());
-        boolean inline = INLINE_MEDIA_TYPES.contains(mediaType.getType() + "/" + mediaType.getSubtype());
+        boolean inline = !download && INLINE_MEDIA_TYPES.contains(mediaType.getType() + "/" + mediaType.getSubtype());
         ContentDisposition disposition = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
-            .filename(StorageKeyUtils.extractFileName(object.key()), StandardCharsets.UTF_8)
+            .filename(StorageKeyUtils.originalFileName(object.key()), StandardCharsets.UTF_8)
             .build();
         return ResponseEntity.ok()
             .contentType(mediaType)

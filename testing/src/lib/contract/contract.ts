@@ -28,6 +28,13 @@ export const ConsolePatterns = {
   panelPortInUse: /Port (\d+) is already in use, so the built-in panel cannot start/,
   panelPortIsGamePort: /embedded\.port is (\d+), the port players join on, so the built-in panel would take it/,
   embeddedNeedsJava: /modl is not running: The built-in panel needs Java (\d+) or newer\. Update Java or use mode: remote\./,
+  panelStopTimeout: /The built-in panel did not stop within \d+ seconds\./,
+  panelSilent: /The built-in panel stopped answering\. Restarting it\.\.\./,
+  panelRestartFailed: /The built-in panel did not start again after it stopped answering/,
+  panelGaveUp: /The built-in panel stopped answering again after \d+ restarts within an hour\. Restart the Minecraft server to bring it back\./,
+  panelLeftBehind: /The built-in panel still has not stopped after \d+ seconds\. modl leaves it behind\./,
+  outOfMemoryRestart: /modl ran out of memory and starts again in \d+ seconds/,
+  outOfMemoryStopped: /modl ran out of memory again after \d+ restarts within an hour and stops\. Give it more memory with -Xmx and start it again\./,
   panelStarted: /The built-in panel is listening on port (\d+)/,
   gameHostPortHint: /This server runs on a game host(?: \(its game port is \d+\))?, which only forwards the ports it allocates to the server\. Add an allocation for port \d+ in the host panel's Network tab, or set embedded\.port in \S+ to an extra port it already allocated\./,
   memberWaitsForKey:
@@ -151,8 +158,12 @@ export const ConsolePatterns = {
   voiceIntegrationFailed: /Voice chat integration failed: (?:Simple Voice Chat|Plasmo Voice)(?: \S+)? is not supported \(.+\)\./,
   moderationStateClipped:
     /\[network\] More than \d+ players are frozen or in staff mode; this modl server passes on only the first \d+ of each until it is updated/,
+  mutedCommandsNotAllSent: /\[network\] Some commands in muted_commands in config\.yml are not blocked on the other servers\./,
+  mutesNotAllSent: /\[network\] Too many online players are muted to send every mute to the other servers\./,
+  rateLimitedCommandsUnseen:
+    /\[network\] Velocity passes a player's commands that come within \d+ ms of each other straight to the server, .+ Set forward-commands-if-rate-limited = false in velocity\.toml/,
   voiceRuntimeWarnings:
-    /\[voice\] (?:More than \d+ online players are voice muted; members enforce the first \d+ until fewer are muted|Could not apply the voice settings from the panel: |Could not detach a voice chat integration: )/,
+    /\[voice\] (?:Could not apply the voice settings from the panel: |Could not detach a voice chat integration: )/,
   voiceClipNotDelivered:
     /\[voice\] (?:Could not capture the voice of .+|Voice clip upload failed for .+|A network voice capture failed(?:: .+)?|Could not attach a late voice clip to ticket \S+: .+)$/m,
   plasmoEncryptionUnavailable: /Plasmo Voice encryption is unavailable; voice evidence is off on this server\./,
@@ -230,7 +241,7 @@ export const LiveModerationMessages = {
   paused: /Live moderation paused escalations: budget used up until .+\. Flags are counted, not ticketed\./,
   dropped: /Live moderation dropped \d+ chat lines in the last minute: the queue is full\./,
   screeningLimited: /Live moderation screening is at its daily limit until .+\. Only rules apply\./,
-  ticketLimit: /Live moderation reached its daily automod ticket limit \(\d+\)\./,
+  ticketLimit: /Live moderation reached its daily AutoMod ticket limit \(\d+\)\./,
   demoted: /Live moderation demoted .+ to flag: (?:agreement fell below 90%|fewer than 50 episodes were decided in the last 30 days with the current rules and models)\./,
   voiceBehind: /Live voice moderation fell back to watched players: transcription is behind\./,
   settingsFailed: /\[live\] Could not apply the live moderation settings from the panel: /,
@@ -362,13 +373,13 @@ export const DatabaseMoveMessages = {
   exits: /modl copied its data to .+ and exits now; its container restart policy starts it again on the new database\./,
   waitsForRestart: /modl copied its data to .+\. Restart modl to finish the move; changes are paused until then\./,
   adopted: /modl now uses .+\. The previous database was kept unchanged\./,
-  fellBack: /modl could not reach .+ \(.*\), so it keeps using .+\. Fix the connection, then move again in Panel > Settings > System > Database\./,
+  fellBack: /modl could not reach .+ \(.*\), so it keeps using .+\. Fix the connection, then move again in Panel > Settings > System > Storage > Database\./,
   waitingForTarget: /Waiting up to \d+ seconds for .+ to answer\./,
-  stopped: /Moving the database to .+ stopped: .+\. modl keeps using .+\. Open Panel > Settings > System > Database to try again\./,
+  stopped: /Moving the database to .+ stopped: .+\. modl keeps using .+\. Open Panel > Settings > System > Storage > Database to try again\./,
   panelChoiceRetired:
     /The database is set by MODL_DATABASE_URL or connection\.yml, so modl no longer uses the one chosen in the panel\. Its choice was kept as .+\./,
   importRefused: /modl is moving to another database\. Try again when the move finishes\./,
-  copyMissing: /.+ does not hold the copy modl made \((?!it does not hold).+\), so modl keeps using .+\. Move again in Panel > Settings > System > Database\./,
+  copyMissing: /.+ does not hold the copy modl made \((?!it does not hold).+\), so modl keeps using .+\. Move again in Panel > Settings > System > Storage > Database\./,
   reopened: /modl reopened this database, which was moved to .+ at \S+\. Remove MODL_DATABASE_REOPEN again\./,
 } as const;
 
@@ -558,6 +569,10 @@ export const PlayerNotices = {
   voiceProcessingNotice: /Voice chat on this server can be recorded and transcribed for moderation\./,
 } as const;
 
+export function appealCodeIn(kickMessage: string, punishmentId: string): string | null {
+  return new RegExp(`Appeal code for #${punishmentId}: ([2-9A-HJKMNP-Z]{6})(?![2-9A-Z])`).exec(kickMessage)?.[1] ?? null;
+}
+
 export const VoiceClipLines = {
   buffered: (player: string) => new RegExp(`The voice of ${player} is buffered\\.`),
   notBuffered: (player: string) => new RegExp(`The voice of ${player} is not buffered\\.`),
@@ -724,6 +739,11 @@ export const ConsoleCommands = {
 
 export const Endpoints = {
   health: "/actuator/health",
+  panelHealth: "/v1/health",
+  realtime: "/v1/realtime/ws",
+  publicTickets: "/v1/public/tickets",
+  publicMediaPresign: "/v1/public/media/presign",
+  quickResponses: "/v1/panel/settings/quick-responses",
   setupStatus: "/v1/public/setup/status",
   setupClaim: "/v1/public/setup/claim",
   setupSignIn: "/v1/public/setup/sign-in",
@@ -743,6 +763,8 @@ export const Endpoints = {
   minecraftStartup: "/v2/minecraft/startup",
   minecraftCompatibility: "/v2/minecraft/compatibility",
   minecraftSyncV3: "/v3/minecraft/players/sync",
+  publicAppeals: "/v1/public/appeals",
+  publicAppealCodes: "/v1/public/appeals/codes",
   minecraftLoginCheck: "/v3/minecraft/players/login-check",
   minecraftJoin: "/v3/minecraft/players/join",
   minecraftVoiceClipUpload: "/v3/minecraft/voice-clips/upload",
@@ -761,6 +783,8 @@ export const Endpoints = {
   mailSettings: "/v1/panel/settings/mail",
   mailTest: "/v1/panel/settings/mail/test",
   staffInvite: "/v1/panel/staff/invite",
+  staffUsername: (email: string) => `/v1/panel/staff/${encodeURIComponent(email)}/username`,
+  minecraftTicketClaim: (ticketId: string) => `/v1/minecraft/tickets/${encodeURIComponent(ticketId)}/claim`,
   sendEmailCode: "/v1/panel/auth/send-email-code",
   verifyEmailCode: "/v1/panel/auth/verify-email-code",
   profile: "/v1/panel/auth/me",
@@ -891,7 +915,7 @@ export const RECORD_EVERY_PLAYER: ReplaySettings = {
   windowSeconds: 60,
   radiusBlocks: 64,
   memoryBudgetMb: 64,
-  anticheatName: "Anti-cheat",
+  anticheatName: "Anticheat",
 };
 
 export const ReplayErrors = {

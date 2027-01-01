@@ -46,6 +46,14 @@ message PatchDataRetentionSettingsRequest {
       lte: 90
     }
   ];
+  optional bool attached_files_expire = 6 [json_name = "attachedFilesExpire"];
+  optional int32 attached_file_days = 7 [
+    json_name = "attachedFileDays",
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 365
+    }
+  ];
 }
 
 message PatchReplayRetentionSettingsRequest {
@@ -58,6 +66,42 @@ message PatchReplayRetentionSettingsRequest {
     gte: 1
     lte: 365
   }];
+}
+
+message PatchStaffNoteSettingsRequest {
+  int64 expected_version = 1 [
+    json_name = "expectedVersion",
+    (buf.validate.field).int64.gte = 0
+  ];
+  optional int32 notes_per_minute = 2 [
+    json_name = "notesPerMinute",
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 200
+    }
+  ];
+  optional int32 warnings_on_join = 3 [
+    json_name = "warningsOnJoin",
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 50
+    }
+  ];
+}
+
+message PatchAppealSettingsRequest {
+  int64 expected_version = 1 [
+    json_name = "expectedVersion",
+    (buf.validate.field).int64.gte = 0
+  ];
+  optional bool code_required = 2 [json_name = "codeRequired"];
+  optional int32 appeals_per_punishment = 3 [
+    json_name = "appealsPerPunishment",
+    (buf.validate.field).int32 = {
+      gte: 0
+      lte: 100
+    }
+  ];
 }
 
 message PatchGeneralSettingsRequest {
@@ -284,6 +328,7 @@ message PublicSettingsResponse {
   string passkey_rp_id = 14 [json_name = "passkeyRpId"];
   TicketFormSettings ticket_form_settings = 15 [json_name = "ticketFormSettings"];
   bool homepage_enabled = 16 [json_name = "homepageEnabled"];
+  bool visitor_storage_full = 17 [json_name = "visitorStorageFull"];
 }
 
 message UploadIconResponse {
@@ -338,9 +383,12 @@ message PunishmentDefaultSettings {
 }
 
 message CategoryThresholds {
-  int32 medium = 1;
-  int32 habitual = 2;
-  int32 point_expiry_months = 3 [json_name = "pointExpiryMonths"];
+  int32 medium = 1 [(buf.validate.field).int32 = {gte: 1, lte: 9999}];
+  int32 habitual = 2 [(buf.validate.field).int32 = {gte: 2, lte: 10000}];
+  int32 point_expiry_months = 3 [
+    json_name = "pointExpiryMonths",
+    (buf.validate.field).int32 = {gte: 1, lte: 60}
+  ];
 }
 
 message TicketFormSettings {
@@ -456,7 +504,7 @@ message QuickResponseCategory {
 message QuickResponseAction {
   string id = 1;
   string name = 2;
-  string message = 3;
+  string message = 3 [(buf.validate.field).string.max_len = 4000];
   optional int32 order = 4;
   optional bool close_ticket = 5 [json_name = "closeTicket"];
   optional bool show_punishment = 6 [json_name = "showPunishment"];
@@ -693,11 +741,33 @@ message ReplayRetentionSettingsEnvelope {
   SettingsMeta meta = 2 [json_name = "_meta"];
 }
 
+message AppealSettings {
+  bool code_required = 1 [json_name = "codeRequired"];
+  int32 appeals_per_punishment = 2 [json_name = "appealsPerPunishment"];
+}
+
+message AppealSettingsEnvelope {
+  AppealSettings data = 1;
+  SettingsMeta meta = 2 [json_name = "_meta"];
+}
+
+message StaffNoteSettings {
+  int32 notes_per_minute = 1 [json_name = "notesPerMinute"];
+  int32 warnings_on_join = 2 [json_name = "warningsOnJoin"];
+}
+
+message StaffNoteSettingsEnvelope {
+  StaffNoteSettings data = 1;
+  SettingsMeta meta = 2 [json_name = "_meta"];
+}
+
 message DataRetentionSettings {
   int32 chat_log_days = 1 [json_name = "chatLogDays"];
   int32 audit_log_days = 2 [json_name = "auditLogDays"];
   int32 voice_clip_days = 3 [json_name = "voiceClipDays"];
   int32 voice_log_days = 4 [json_name = "voiceLogDays"];
+  bool attached_files_expire = 5 [json_name = "attachedFilesExpire"];
+  int32 attached_file_days = 6 [json_name = "attachedFileDays"];
 }
 
 message DataRetentionSettingsEnvelope {
@@ -831,6 +901,7 @@ message PublicThemeBackgroundResponse {
 
 message PublicCustomCss {
   string css = 1;
+  bool enabled = 2;
 }
 
 message PublicCustomCssEnvelope {
@@ -844,6 +915,7 @@ message UpdatePublicCustomCssRequest {
     (buf.validate.field).int64.gte = 0
   ];
   string css = 2;
+  optional bool enabled = 3;
 }
 
 enum HomepageFooterLinkKind {

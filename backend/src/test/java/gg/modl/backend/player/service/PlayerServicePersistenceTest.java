@@ -1,26 +1,33 @@
 package gg.modl.backend.player.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
 import gg.modl.backend.log.service.AuditActor;
+import gg.modl.backend.player.address.AccountLinkingService;
 import gg.modl.backend.player.data.NoteEntry;
+import gg.modl.backend.player.data.IPEntry;
 import gg.modl.backend.player.data.Player;
 import gg.modl.backend.player.data.PlayerDataKeys;
 import gg.modl.backend.player.data.PlayerNoteKind;
+import gg.modl.backend.player.repository.PlayerNotePage;
 import gg.modl.backend.player.repository.PlayerParts;
 import gg.modl.backend.player.repository.PlayerRepository;
 import gg.modl.backend.punishment.enforcement.OffenderLevel;
 import gg.modl.backend.punishment.enforcement.PlayerStatusCalculator;
+import gg.modl.backend.punishment.repository.PunishmentRepository;
 import gg.modl.backend.punishment.service.PunishmentQueryService;
 import gg.modl.backend.punishment.view.IssuerNameResolver;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
@@ -36,8 +43,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.IntStream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,10 +63,16 @@ class PlayerServicePersistenceTest {
     private PlayerStatusCalculator statusCalculator;
 
     @Mock
+    private AccountLinkingService accountLinking;
+
+    @Mock
     private RealtimeEventPublisher realtimePublisher;
 
     @Mock
     private PunishmentQueryService punishmentQueryService;
+
+    @Mock
+    private PunishmentRepository punishmentRepository;
 
     @Mock
     private StaffRepository staffRepository;
@@ -74,24 +85,45 @@ class PlayerServicePersistenceTest {
     @BeforeEach
     void setUp() {
         playerService = new PlayerService(playerRepository, statusCalculator,
-            new PlayerNotes(playerRepository, new ImmediateUnitOfWork(), realtimePublisher), punishmentQueryService,
-            new IssuerNameResolver(staffRepository), new MutableClock(NOW));
+            new PlayerNotes(playerRepository, new ImmediateUnitOfWork(), realtimePublisher), StaffNotes.rules(new MutableClock(NOW)),
+            new PlayerHistoryService(playerRepository, punishmentRepository, punishmentQueryService, new IssuerNameResolver(staffRepository),
+                statusCalculator),
+            accountLinking, new MutableClock(NOW));
+        lenient().when(playerRepository.newestNotes(any(), any(), anyInt())).thenReturn(new PlayerNotePage(List.of(), null));
+    }
+
+    @Test
+    void playerDetailsMarkCrowdedAddressesWithoutShowingThem() {
+        Player player = Player.builder()
+            .id("player-id")
+            .minecraftUuid(PLAYER_UUID)
+            .ipAddresses(List.of(
+                IPEntry.builder().ipAddress("203.0.113.7").firstLogin(NOW).build(),
+                IPEntry.builder().ipAddress("203.0.113.8").firstLogin(NOW).build()))
+            .build();
+        when(playerRepository.findByMinecraftUuid(eq(PLAYER_UUID.toString()), any(PlayerParts[].class))).thenReturn(Optional.of(player));
+        when(accountLinking.crowdedAddresses("player-id")).thenReturn(Set.of("203.0.113.8"));
+        when(statusCalculator.calculateStatus(server, player.getPunishments()))
+            .thenReturn(new PlayerStatusCalculator.PlayerStatus(OffenderLevel.FIRST, OffenderLevel.FIRST, 0, 0));
+
+        List<IPEntry> addresses = playerService.getPlayerDetails(server, PLAYER_UUID).ipAddresses();
+
+        assertThat(addresses).extracting(IPEntry::isCrowded).containsExactly(false, true);
+        assertThat(addresses).extracting(IPEntry::getIpAddress).containsOnlyNulls();
     }
 
     @Test
     void playerDetailsNameEachNoteIssuerByTheirCurrentStaffUsername() {
-        Player player = Player.builder()
-            .id("player-id")
-            .minecraftUuid(PLAYER_UUID)
-            .notes(List.of(
-                note("in-game", null, "staff-1", PlayerNoteKind.WARNING),
-                note("console", "Console", null, PlayerNoteKind.WARNING),
-                note("renamed", "OldName", "staff-1", PlayerNoteKind.NOTE),
-                note("removed", "Departed", "staff-gone", PlayerNoteKind.NOTE),
-                note("removed-unnamed", null, "staff-gone-unnamed", PlayerNoteKind.WARNING),
-                note("unattributed", null, null, PlayerNoteKind.NOTE)))
-            .build();
-        when(playerRepository.findByMinecraftUuid(PLAYER_UUID.toString(), PlayerParts.values()))
+        Player player = Player.builder().id("player-id").minecraftUuid(PLAYER_UUID).build();
+        List<NoteEntry> notes = List.of(
+            note("in-game", null, "staff-1", PlayerNoteKind.WARNING),
+            note("console", "Console", null, PlayerNoteKind.WARNING),
+            note("renamed", "OldName", "staff-1", PlayerNoteKind.NOTE),
+            note("removed", "Departed", "staff-gone", PlayerNoteKind.NOTE),
+            note("removed-unnamed", null, "staff-gone-unnamed", PlayerNoteKind.WARNING),
+            note("unattributed", null, null, PlayerNoteKind.NOTE));
+        when(playerRepository.newestNotes("player-id", null, PlayerHistoryService.PAGE_SIZE)).thenReturn(new PlayerNotePage(notes, null));
+        when(playerRepository.findByMinecraftUuid(eq(PLAYER_UUID.toString()), any(PlayerParts[].class)))
             .thenReturn(Optional.of(player));
         when(statusCalculator.calculateStatus(server, player.getPunishments()))
             .thenReturn(new PlayerStatusCalculator.PlayerStatus(OffenderLevel.FIRST, OffenderLevel.FIRST, 0, 0));
@@ -99,7 +131,7 @@ class PlayerServicePersistenceTest {
             .thenReturn(Map.of("staff-1", "Admin"));
 
         Map<String, String> issuers = new HashMap<>();
-        playerService.getPlayerDetails(server, PLAYER_UUID).notes()
+        playerService.getPlayerDetails(server, PLAYER_UUID).notes().notes()
             .forEach(note -> issuers.put(note.getId(), note.getIssuerName()));
 
         assertEquals("Admin", issuers.get("in-game"));
@@ -108,7 +140,7 @@ class PlayerServicePersistenceTest {
         assertEquals("Departed", issuers.get("removed"));
         assertEquals(AuditActor.UNKNOWN_STAFF, issuers.get("removed-unnamed"));
         assertNull(issuers.get("unattributed"));
-        assertNull(player.getNotes().getFirst().getIssuerName());
+        assertNull(notes.getFirst().getIssuerName());
     }
 
     @Test
@@ -133,36 +165,8 @@ class PlayerServicePersistenceTest {
         assertTrue(data == null || !data.containsKey(PlayerDataKeys.FIRST_JOIN));
     }
 
-    @Test
-    void playerDetailsListTheNewestNoteFirst() {
-        detailsOf(playerWithNotes(List.of(noteAt("older", NOW.minusSeconds(60)), noteAt("undated", null), noteAt("newer", NOW))));
-
-        assertEquals(List.of("newer", "older", "undated"), shownNoteIds());
-    }
-
-    @Test
-    void playerDetailsKeepTheHundredNewestNotes() {
-        detailsOf(playerWithNotes(IntStream.rangeClosed(0, 100)
-            .mapToObj(second -> noteAt("note-" + second, NOW.plusSeconds(second)))
-            .toList()));
-
-        assertEquals(IntStream.rangeClosed(1, 100).mapToObj(index -> "note-" + (101 - index)).toList(), shownNoteIds());
-    }
-
-    private List<String> shownNoteIds() {
-        return playerService.getPlayerDetails(server, PLAYER_UUID).notes().stream().map(NoteEntry::getId).toList();
-    }
-
-    private static Player playerWithNotes(List<NoteEntry> notes) {
-        return Player.builder().id("player-id").minecraftUuid(PLAYER_UUID).notes(notes).build();
-    }
-
-    private static NoteEntry noteAt(String id, @Nullable Instant date) {
-        return NoteEntry.builder().id(id).text(id).date(date).kind(PlayerNoteKind.NOTE).build();
-    }
-
     private void detailsOf(Player player) {
-        when(playerRepository.findByMinecraftUuid(PLAYER_UUID.toString(), PlayerParts.values())).thenReturn(Optional.of(player));
+        when(playerRepository.findByMinecraftUuid(eq(PLAYER_UUID.toString()), any(PlayerParts[].class))).thenReturn(Optional.of(player));
         when(statusCalculator.calculateStatus(server, player.getPunishments()))
             .thenReturn(new PlayerStatusCalculator.PlayerStatus(OffenderLevel.FIRST, OffenderLevel.FIRST, 0, 0));
     }

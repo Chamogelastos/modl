@@ -6,7 +6,8 @@ import { IPEntrySchema } from '@proto/modl/v1/player_pb.ts';
 import { PunishmentResponseSchema } from '@proto/modl/v1/punishment_pb.ts';
 import type { PlayerDetail } from '@/features/player/players';
 import { mapPunishment } from '@/features/punishment/punishment-mapping.ts';
-import { buildPlayerProfile, type PlayerRestriction } from './player-profile.ts';
+import type { PlayerTicket } from '@/features/ticket/tickets.ts';
+import { buildPlayerProfile, recentHistoryOf, recentTicketsOf, type PlayerRestriction } from './player-profile.ts';
 
 const NOW = Date.UTC(2026, 0, 10, 12);
 const HOUR = 3_600_000;
@@ -103,4 +104,45 @@ await test('last seen is the last logout, else the latest login, else unknown', 
   assert.equal(buildPlayerProfile(player([], { presence, latestIPData }), [], [], NOW).lastSeen, '2026-01-05T00:00:00Z');
   assert.equal(buildPlayerProfile(player([], { latestIPData }), [], [], NOW).lastSeen, '2026-01-02T00:00:00Z');
   assert.equal(buildPlayerProfile(player([]), [], [], NOW).lastSeen, null);
+});
+
+await test('the recent history holds the last 30 days and everything in force or still to start', () => {
+  const issuedDaysAgo = (days: number) => BigInt(NOW - days * 24 * HOUR);
+  const { history } = buildPlayerProfile(player([
+    ban({ id: 'today', active: false, issued: issuedDaysAgo(0) }),
+    ban({ id: 'thirty-days', active: false, issued: issuedDaysAgo(30) }),
+    ban({ id: 'older', active: false, issued: issuedDaysAgo(31) }),
+    ban({ id: 'old-but-active', issued: issuedDaysAgo(400) }),
+    ban({ id: 'old-expired', issued: issuedDaysAgo(400), expires: issuedDaysAgo(390) }),
+    ban({ id: 'old-kick', typeOrdinal: KICK_ORDINAL, issued: issuedDaysAgo(400) }),
+    ban({ id: 'old-unstarted', active: false, issued: issuedDaysAgo(40), started: undefined }),
+    ban({ id: 'old-unstarted-kick', typeOrdinal: KICK_ORDINAL, active: false, issued: issuedDaysAgo(40), started: undefined }),
+  ]), [], [], NOW);
+  assert.deepEqual(recentHistoryOf(history, NOW).map((entry) => entry.punishment.id), ['today', 'thirty-days', 'old-unstarted', 'old-but-active']);
+});
+
+await test('the recent tickets are the last 30 days and everything not closed', () => {
+  const ticket = (id: string, status: string, daysAgo: number | null): PlayerTicket => ({
+    id,
+    status,
+    created: daysAgo === null ? null : new Date(NOW - daysAgo * 24 * HOUR).toISOString(),
+    subject: undefined,
+    type: 'chat',
+    creatorName: undefined,
+    creatorUuid: undefined,
+    reportedPlayer: undefined,
+    reportedPlayerUuid: undefined,
+    locked: false,
+    tags: [],
+    assignedTo: [],
+  });
+  const tickets = [
+    ticket('today', 'Closed', 0),
+    ticket('thirty-days', 'Closed', 30),
+    ticket('older', 'Closed', 31),
+    ticket('old-but-open', 'Open', 400),
+    ticket('old-unfinished', 'Unfinished', 400),
+    ticket('undated', 'Closed', null),
+  ];
+  assert.deepEqual(recentTicketsOf(tickets, NOW).map(({ id }) => id), ['today', 'thirty-days', 'old-but-open', 'old-unfinished']);
 });

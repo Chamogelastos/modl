@@ -10,14 +10,19 @@ import { z } from '@/lib/zod.ts';
 
 const BACKEND = 'backend/src/main/java/gg/modl/backend';
 const REFUSAL_SOURCES = [
+  'appeal/service/AppealCodeService',
+  'appeal/service/AppealRules',
+  'appeal/service/WrongAppealCodeException',
   'database/failure/DatabaseUnavailableException',
-  'knowledgebase/service/KnowledgebaseArticleService',
+  'player/service/StaffNoteRules',
   'punishment/service/EvidenceFileAttachments',
   'role/service/RoleErrors',
   'staff/service/InvitationRefusal',
   'storage/RecordUploadLimitExceededException',
+  'storage/StaffUploadLimitExceededException',
   'storage/StorageLimitExceededException',
   'storage/TemporaryUploadLimitExceededException',
+  'storage/VisitorStorageFullException',
   'storage/controller/PublicMediaController',
   'storage/service/EvidenceUploadAllowance',
   'storage/service/EvidenceUploadService',
@@ -25,7 +30,9 @@ const REFUSAL_SOURCES = [
   'storage/service/UploadOrchestrationService',
   'ticket/assignment/TicketAssigneeReplacement',
   'ticket/access/TicketEmailVerificationService',
+  'ticket/content/TicketContentService',
   'ticket/content/TicketInputLimits',
+  'ticket/service/AppealWorkflowTransitionService',
   'ticket/service/TicketService',
 ];
 

@@ -1,16 +1,21 @@
 package gg.modl.backend.ticket.content;
 
 import gg.modl.backend.email.EmailAddressUtil;
+import gg.modl.backend.infrastructure.exception.ValidationException;
+import gg.modl.backend.storage.UploadFormat;
+import gg.modl.backend.storage.service.StorageKeyUtils;
 import gg.modl.backend.storage.service.StoredObjectUrlResolver;
-import gg.modl.backend.ticket.dto.request.CreateTicketRequest;
+import gg.modl.backend.ticket.media.VisitorUploadFolders;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -18,24 +23,21 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class TicketContentService {
+    public static final String NOT_UPLOADED_CODE = "ATTACHMENT_NOT_UPLOADED";
+    private static final String NOT_UPLOADED_MESSAGE = "Files must be uploaded here; links cannot be attached as files";
+    private static final String UNKNOWN_FILE_TYPE = "application/octet-stream";
+    private static final String FILE_NAME = "fileName";
+    private static final String FILE_TYPE = "fileType";
+
     private final StoredObjectUrlResolver urlResolver;
 
-    public String buildTicketContent(CreateTicketRequest request, Map<String, Object> formDataForContent) {
-        StringBuilder content = new StringBuilder();
-
-        if (request.description() != null && !request.description().isBlank()) {
-            content.append("**Description:** ").append(request.description()).append("\n\n");
-        }
-
-        String formDataContent = buildFormDataContent(formDataForContent, request.fieldLabels());
-        if (!formDataContent.isEmpty()) {
-            content.append(formDataContent);
-        }
-
-        return content.toString().trim();
+    public String buildTicketContent(@Nullable String description, String formMessage) {
+        return description == null || description.isBlank()
+            ? formMessage
+            : ("**Description:** " + description + "\n\n" + formMessage).trim();
     }
 
-    public String buildFormDataContent(@Nullable Map<String, Object> formData, @Nullable Map<String, String> fieldLabels) {
+    public String buildFormDataContent(@Nullable Map<String, Object> formData, Map<String, String> fieldLabels) {
         if (formData == null || formData.isEmpty()) {
             return "";
         }
@@ -52,38 +54,6 @@ public class TicketContentService {
             }
         }
         return content.toString().trim();
-    }
-
-    public FormDataProcessingResult processFormDataForContent(@Nullable Map<String, Object> formData) {
-        if (formData == null || formData.isEmpty()) {
-            return new FormDataProcessingResult(Collections.emptyMap(), new ArrayList<>());
-        }
-
-        Map<String, Object> sanitizedFormData = new LinkedHashMap<>();
-        List<Object> extractedAttachments = new ArrayList<>();
-
-        for (Map.Entry<String, Object> entry : formData.entrySet()) {
-            Object value = entry.getValue();
-            if (value == null) {
-                continue;
-            }
-
-            if (value instanceof String textValue) {
-                String trimmedValue = textValue.trim();
-                if (trimmedValue.isBlank()) {
-                    continue;
-                }
-
-                if (isLikelyAttachmentField(entry.getKey(), trimmedValue)) {
-                    extractedAttachments.add(createAttachmentFromUrl(trimmedValue));
-                    continue;
-                }
-            }
-
-            sanitizedFormData.put(entry.getKey(), value);
-        }
-
-        return new FormDataProcessingResult(sanitizedFormData, extractedAttachments);
     }
 
     public List<Object> normalizeAttachments(@Nullable List<Object> attachments) {
@@ -125,8 +95,8 @@ public class TicketContentService {
                     continue;
                 }
                 normalizedMap.put("url", url);
-                normalizedMap.putIfAbsent("fileName", extractFileName(url));
-                normalizedMap.putIfAbsent("fileType", inferFileType(url));
+                normalizedMap.putIfAbsent(FILE_NAME, extractFileName(url));
+                normalizedMap.putIfAbsent(FILE_TYPE, inferFileType(url));
                 normalizedMap.putIfAbsent("fileSize", 0);
                 normalized.add(normalizedMap);
                 continue;
@@ -138,16 +108,50 @@ public class TicketContentService {
         return dedupeAttachments(normalized);
     }
 
-    public List<Object> mergeAttachments(@Nullable List<Object> explicitAttachments,
-                                         @Nullable List<Object> inferredAttachments) {
-        List<Object> merged = new ArrayList<>();
-        if (explicitAttachments != null && !explicitAttachments.isEmpty()) {
-            merged.addAll(explicitAttachments);
+    public List<Object> visitorAttachments(@Nullable List<Object> attachments, VisitorUploadFolders folders) {
+        if (attachments == null || attachments.isEmpty()) {
+            return new ArrayList<>();
         }
-        if (inferredAttachments != null && !inferredAttachments.isEmpty()) {
-            merged.addAll(inferredAttachments);
+        attachments.forEach(attachment -> visitorKey(attachment, folders));
+        return normalizeAttachments(attachments).stream()
+            .map(attachment -> namedAsStored(attachment, visitorKey(attachment, folders)))
+            .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    public List<Object> visitorFilesIn(@Nullable Object answer, VisitorUploadFolders folders) {
+        List<Object> given = switch (answer) {
+            case String url -> List.of(url);
+            case Collection<?> files -> new ArrayList<>(files);
+            case null, default -> List.of();
+        };
+        boolean hasFile = given.stream().map(AttachmentUrls::of).filter(Objects::nonNull).anyMatch(this::isAttachableUrl);
+        return hasFile ? visitorAttachments(given, folders) : List.of();
+    }
+
+    private String visitorKey(@Nullable Object attachment, VisitorUploadFolders folders) {
+        return Optional.ofNullable(AttachmentUrls.of(attachment)).flatMap(urlResolver::keyOf).filter(folders::contain)
+            .orElseThrow(() -> new ValidationException(NOT_UPLOADED_MESSAGE, NOT_UPLOADED_CODE));
+    }
+
+    private static Object namedAsStored(Object attachment, String key) {
+        Map<String, Object> file = new LinkedHashMap<>();
+        if (attachment instanceof Map<?, ?> details) {
+            details.forEach((name, value) -> file.put(name.toString(), value));
         }
-        return dedupeAttachments(merged);
+        String storedName = StorageKeyUtils.originalFileName(key);
+        Optional<UploadFormat> format = UploadFormat.ofFileName(storedName);
+        boolean sameFormat = file.get(FILE_NAME) instanceof String claimed && UploadFormat.ofFileName(claimed).equals(format);
+        if (!sameFormat) {
+            file.put(FILE_NAME, storedName);
+        }
+        file.put(FILE_TYPE, format.map(UploadFormat::contentType).orElse(UNKNOWN_FILE_TYPE));
+        return file;
+    }
+
+    public List<Object> openingAttachments(List<Object> attachments) {
+        List<Object> distinct = dedupeAttachments(attachments);
+        TicketInputLimits.requireAttachments(distinct);
+        return distinct;
     }
 
     @Nullable
@@ -171,50 +175,14 @@ public class TicketContentService {
         Set<String> seenUrls = new HashSet<>();
 
         for (Object attachment : attachments) {
-            String url = extractAttachmentUrl(attachment);
-            if (url != null) {
-                String normalizedUrl = url.trim();
-                if (normalizedUrl.isBlank() || !seenUrls.add(normalizedUrl)) {
-                    continue;
-                }
+            String url = AttachmentUrls.of(attachment);
+            if (url != null && !seenUrls.add(url)) {
+                continue;
             }
             deduped.add(attachment);
         }
 
         return deduped;
-    }
-
-    @Nullable
-    private String extractAttachmentUrl(Object attachment) {
-        if (attachment instanceof String attachmentUrl) {
-            return attachmentUrl;
-        }
-        if (attachment instanceof Map<?, ?> mapAttachment) {
-            Object url = mapAttachment.get("url");
-            return url != null ? url.toString() : null;
-        }
-        return null;
-    }
-
-    private boolean isLikelyAttachmentField(String key, String value) {
-        if (key == null || key.isBlank() || !isAttachableUrl(value)) {
-            return false;
-        }
-
-        String normalizedKey = key
-            .replaceAll("([a-z])([A-Z])", "$1 $2")
-            .replace('_', ' ')
-            .replace('-', ' ')
-            .toLowerCase(Locale.ROOT);
-
-        for (String token : normalizedKey.split("\\s+")) {
-            if (token.equals("attachment") || token.equals("attachments")
-                || token.equals("upload") || token.equals("uploads")
-                || token.equals("file") || token.equals("files")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private boolean isAttachableUrl(String value) {
@@ -230,8 +198,8 @@ public class TicketContentService {
     private Map<String, Object> createAttachmentFromUrl(String url) {
         Map<String, Object> attachment = new LinkedHashMap<>();
         attachment.put("url", url);
-        attachment.put("fileName", extractFileName(url));
-        attachment.put("fileType", inferFileType(url));
+        attachment.put(FILE_NAME, extractFileName(url));
+        attachment.put(FILE_TYPE, inferFileType(url));
         attachment.put("fileSize", 0);
         return attachment;
     }
@@ -250,26 +218,6 @@ public class TicketContentService {
     }
 
     private String inferFileType(String url) {
-        String fileName = extractFileName(url).toLowerCase(Locale.ROOT);
-        int dotIndex = fileName.lastIndexOf('.');
-        if (dotIndex < 0 || dotIndex == fileName.length() - 1) {
-            return "application/octet-stream";
-        }
-
-        String extension = fileName.substring(dotIndex + 1);
-        return switch (extension) {
-            case "jpg", "jpeg" -> "image/jpeg";
-            case "png" -> "image/png";
-            case "gif" -> "image/gif";
-            case "webp" -> "image/webp";
-            case "mp4" -> "video/mp4";
-            case "webm" -> "video/webm";
-            case "mov" -> "video/quicktime";
-            case "mkv" -> "video/x-matroska";
-            case "pdf" -> "application/pdf";
-            default -> "application/octet-stream";
-        };
+        return UploadFormat.ofFileName(extractFileName(url)).map(UploadFormat::contentType).orElse(UNKNOWN_FILE_TYPE);
     }
-
-    public record FormDataProcessingResult(Map<String, Object> formData, List<Object> attachments) {}
 }

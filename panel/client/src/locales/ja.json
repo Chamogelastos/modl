@@ -11,7 +11,6 @@
     "checkPassed": "成功",
     "checkFailed": "失敗",
     "save": "保存",
-    "saving": "保存中...",
     "cancel": "キャンセル",
     "delete": "削除",
     "close": "閉じる",
@@ -21,6 +20,7 @@
     "confirm": "確認",
     "reason": "理由",
     "back": "戻る",
+    "backToHome": "ホームに戻る",
     "reset": "リセット",
     "copied": "コピーしました",
     "none": "なし",
@@ -34,8 +34,6 @@
     "noResults": "結果が見つかりません。",
     "remove": "削除",
     "add": "追加",
-    "hide": "非表示",
-    "show": "表示",
     "configure": "設定",
     "enabled": "有効",
     "unknown": "不明",
@@ -54,7 +52,9 @@
     "reorderItem": "{{item}} を移動",
     "checkWarning": "警告",
     "itemMoved": "{{item}} を {{total}} 件中 {{position}} 番目に移動しました",
-    "reorderItemInGroup": "{{group}} 内の {{item}} を移動"
+    "reorderItemInGroup": "{{group}} 内の {{item}} を移動",
+    "advanced": "詳細設定",
+    "edit": "編集"
   },
   "table": {
     "type": "タイプ",
@@ -122,7 +122,7 @@
   "settings": {
     "panelDisplayName": "表示名",
     "profileRejected": {
-      "displayNameInvalid": "表示名に制御文字や不可視文字は使用できません。",
+      "displayNameInvalid": "名前に使えるのは、文字、数字、1つずつのスペース、_ - . だけです。リンクと、1つの単語の中でラテン文字にキリル文字やギリシャ文字を混ぜた名前は使用できません。",
       "displayNameTaken": "この表示名はすでに別のスタッフが使用しています。",
       "displayNameReserved": "この表示名は予約されています。別の名前を選んでください。",
       "languageUnsupported": "この言語はサポートされていません。",
@@ -207,13 +207,11 @@
       "noCards": "カードはまだありません。",
       "deleteCardTitle": "カードを削除",
       "urlPlaceholder": "https://example.com または /internal-page",
-      "cardUrlSummary": "URL: {{url}}",
       "cardCategorySummary": "カテゴリ: {{name}}",
       "hidden": "非表示",
       "editCard": "カードを編集",
       "cards": "カード",
       "enabled": "ホームページを表示",
-      "header": "ヘッダー",
       "footerLinks": "フッターのリンク",
       "tagline": "キャッチフレーズ",
       "serverAddress": "サーバーアドレス",
@@ -249,7 +247,6 @@
       "articleLoadFailed": "編集用の記事を読み込めませんでした。",
       "editArticle": "記事を編集",
       "articleTitle": "タイトル",
-      "articleContent": "本文",
       "visibleToUsers": "ユーザーに表示する",
       "deleteCategoryTitle": "カテゴリを削除",
       "deleteCategoryConfirm_one": "'{{name}}'を削除してもよろしいですか？これにより{{count}}件の記事も削除されます。この操作は取り消せません。",
@@ -301,7 +298,11 @@
       "addType": "追加",
       "deletePunishmentType": "処罰タイプを削除",
       "deletePunishmentTypeConfirm": "本当に '{{name}}' を削除しますか？この操作は取り消せません。",
-      "pointsAtLeast": "{{value}}+ ポイント"
+      "pointsAtLeast": "{{value}}+ ポイント",
+      "silentByDefaultHint": "チャットで告知されません。",
+      "action": "動作",
+      "escalation": "エスカレーション",
+      "types": "種類"
     },
     "roles": {
       "createRole": "ロールを作成",
@@ -423,22 +424,23 @@
       "deleteRoleConfirm": "本当に '{{name}}' を削除しますか？",
       "deleteRoleInUse": "このロールを持つスタッフメンバーがまだいます。先に別のロールを割り当ててください。",
       "deleteRole": "ロールを削除",
-      "categorySummary": "{{category}} {{granted}}/{{total}}",
-      "usersCount_one": "{{count}} ユーザー",
-      "usersCount_other": "{{count}} ユーザー"
+      "searchPermissions": "権限を検索",
+      "turnAllOn": "すべてオンにする",
+      "turnAllOff": "すべてオフにする",
+      "notesPerMinute": "スタッフ1人が1分間に書けるメモと警告の数",
+      "warningsOnJoin": "プレイヤーの参加時に表示する未読の警告の数"
     },
     "staff": {
       "invite": "スタッフを招待",
       "loadFailed": "スタッフリストを読み込めませんでした。",
       "email": "メールアドレス",
       "role": "ロール",
+      "username": "ユーザー名",
+      "editMember": "メンバーを編集",
+      "invitations": "招待",
       "resendInvitation": "招待を再送信",
       "cancelInvitation": "招待をキャンセル",
-      "changeMinecraftPlayer": "Minecraft プレイヤーを変更",
-      "assignMinecraftPlayer": "Minecraft プレイヤーを割り当て",
-      "changeRole": "ロールを変更",
       "removeStaffMember": "スタッフメンバーを削除",
-      "noStaffFound": "スタッフメンバーが見つかりません。",
       "removeStaffFailed": "スタッフメンバーを削除できませんでした。",
       "resendInvitationFailed": "招待を再送信できませんでした。",
       "invitationResent": "招待を再送信しました。",
@@ -452,21 +454,11 @@
       "sendInvitationFailed": "招待を送信できませんでした。",
       "invitationSent": "招待を送信しました。",
       "changeRoleFailed": "ロールを変更できませんでした。",
-      "changeRoleFor": "{{email}} のロールを変更",
-      "selectNewRole": "このスタッフメンバーの新しいロールを選択してください。",
-      "assignmentFailed": "割り当て失敗",
       "failedToAssignPlayer": "プレイヤーを割り当てられませんでした",
-      "clearFailed": "解除失敗",
-      "failedToClearAssignment": "割り当てを解除できませんでした",
-      "assignMinecraftPlayerDesc": "{{email}} に Minecraft プレイヤーを割り当て ({{role}})",
-      "currentlyAssigned": "現在の割り当て:",
       "clearAssignment": "解除",
-      "searchAndSelectPlayer": "Minecraft プレイヤーを検索して選択",
       "searchByUsernameOrUuid": "ユーザー名または UUID で検索...",
       "allPlayersAssigned": "一致するすべてのプレイヤーはすでにスタッフメンバーに割り当てられています。",
       "noPlayersFound": "「{{query}}」に一致するプレイヤーは見つかりませんでした",
-      "unknownPlayer": "不明",
-      "assignPlayer": "プレイヤーを割り当て",
       "copyInviteLink": "招待リンクをコピー",
       "copyInviteLinkFailed": "招待リンクをコピーできませんでした。",
       "inviteLinksDesc": "このサーバーはメールを送信できません。各招待リンクは対象の本人にだけ送ってください。リンクを開くとパネルにサインインします。同じ招待の以前のリンクは無効になります。",
@@ -480,11 +472,12 @@
       "invalidEmail": "有効なメールアドレスを入力してください。",
       "roleRequired": "ロールを選択してください。",
       "security": {
-        "title": "スタッフのサインインセキュリティ",
         "password": "パスワード",
         "noPassword": "パスワード未設定",
-        "twoFactor": "2FA",
-        "createResetLink": "パスワードリセットリンクを作成",
+        "twoFactor": "二要素認証",
+        "noTwoFactor": "未設定",
+        "missingTwoFactor": "二要素認証なし",
+        "createResetLink": "リセットリンクを作成",
         "linkTitle": "パスワードリセットリンク",
         "linkDesc": "有効期間は1時間、1回限りです。{{email}} にのみ送信してください。表示されるのは今だけです。",
         "copy": "リンクをコピー",
@@ -492,7 +485,7 @@
         "resetFactor": "二要素認証をリセット",
         "resetFactorDesc": "認証アプリ、リカバリーコード、パスキーを削除し、サインアウトさせます。パスワードが漏れている可能性がある場合は、それもリセットしてください。"
       },
-      "pendingInvitation": "招待中"
+      "renameFailed": "名前を変更できませんでした。"
     },
     "tickets": {
       "descriptionOptional": "説明 (任意)",
@@ -503,15 +496,10 @@
       "deleteLabelConfirm": "本当にラベル「{{name}}」を削除しますか？",
       "noCategoriesYet": "カテゴリはまだありません。",
       "addCategory": "カテゴリを追加",
-      "enableAIPunishmentType": "AI 処罰タイプを有効にする",
-      "configureAIDescFor": "{{name}} の AI モデレーションを設定",
-      "configureAIDescSelected": "AI モデレーション設定を構成",
-      "selectPunishmentTypeForAI": "AI モデレーションを有効にする処罰タイプを選択してください",
       "selectPunishmentType": "処罰タイプを選択",
       "choosePunishmentType": "処罰タイプを選択してください",
       "aiDescription": "AI 用説明",
       "aiDescriptionPlaceholder": "この処罰がどのような行為に対するものかを説明してください...",
-      "enableForAI": "AI 用に有効化",
       "deleteFormFieldTitle": "フォームフィールドを削除",
       "deleteSectionTitle": "セクションを削除",
       "deleteQuickResponseTitle": "クイック返信を削除",
@@ -542,6 +530,9 @@
       "editSection": "セクションを編集",
       "addSection": "セクションを追加",
       "sectionTitle": "セクションのタイトル",
+      "section": "セクション",
+      "hiddenByDefault": "デフォルトで非表示",
+      "hideByDefault": "デフォルトで非表示にする",
       "hideByDefaultDesc": "セクションはフィールドオプションによって開示されるまで非表示のままになります。",
       "bugReport": "バグ報告",
       "supportRequest": "サポート依頼",
@@ -549,18 +540,16 @@
       "requireEmailForCreation": "チケット作成にメールアドレスを必須にする",
       "requireEmailAuthToAccess": "チケットアクセスにメール認証を必須にする",
       "allowEmailNotifications": "メール通知を許可する",
-      "formSections": "フォームセクション",
       "noSectionsYet": "セクションはまだありません。",
       "enableAIModeration": "AI モデレーションを有効にする",
       "enableAutomatedActions": "自動アクションを有効にする",
       "aiPunishmentTypes": "AI 処罰タイプ",
       "aiPunishmentTypeIneligible": "AI の提案ではこれらの処罰タイプのいずれかを使用できません: 手動、本人確認に依存、または一部の重大度と違反レベルの期間が未設定です。変更は保存されませんでした。",
-      "noAIPunishmentTypes": "AI 処罰タイプが設定されていません。",
       "addPunishmentType": "処罰タイプを追加",
-      "actionName": "アクション名",
+      "actionName": "名前",
       "actionNamePlaceholder": "例: 終了 - 解決済み",
-      "responseMessage": "返信メッセージ",
-      "responseMessagePlaceholder": "返信メッセージを入力してください...",
+      "responseMessage": "メッセージ",
+      "responseMessagePlaceholder": "メッセージを入力してください...",
       "closeTicketOnResponse": "適用時にチケットを閉じる",
       "showPunishmentInterface": "処罰インターフェースを表示",
       "appealDecision": "異議申し立て決定",
@@ -574,10 +563,8 @@
       "ticketTypes": "適用可能なチケットタイプ",
       "dropFieldHere": "ここにフィールドをドロップ",
       "addField": "フィールドを追加",
-      "optionNavigationOptional": "オプションによるナビゲーション (任意)",
-      "optionNavigationDesc": "各オプションが選択されたときに、どの非表示セクションを開示するかを設定します。",
       "noNavigation": "セクションなし",
-      "checkedOption": "選択済み",
+      "showsSection": "表示するセクション",
       "badgeClose": "クローズ",
       "badgePunish": "処罰",
       "badgePardon": "解除",
@@ -586,16 +573,12 @@
       "deleteSectionConfirm": "本当にセクション「{{title}}」を削除しますか？",
       "deleteQuickResponseConfirm": "本当にクイック返信「{{name}}」を削除しますか？",
       "removeAIPunishmentConfirm": "本当に「{{name}}」を AI 処罰タイプから削除しますか？",
-      "fieldDescriptionPlaceholder": "フィールドの説明...",
-      "fieldDialogDesc": "このチケットフォームのフィールドを設定します。",
       "noLabels": "ラベルはまだありません。",
       "labelColor": "ラベルの色",
       "customColor": "カスタムカラー",
-      "reviewTitle": "チャット通報のレビュー",
       "editLabel": "ラベルを編集",
       "deleteCategoryTitle": "カテゴリを削除",
       "deleteCategoryConfirm": "本当にカテゴリ「{{name}}」とそのクイック返信を削除しますか？",
-      "punishmentTypeOption": "{{name}}（{{category}}）",
       "voice": {
         "title": "ボイス通報",
         "mode": {
@@ -608,7 +591,9 @@
         "acknowledge": "通報されたボイスチャットが文字起こしされることをプレイヤーに伝えています",
         "analyze": "ボイスの文字起こしを分析",
         "automatedActions": "ボイスからの自動処分を許可"
-      }
+      },
+      "action": "アクション",
+      "badgeReject": "却下"
     },
     "webhook": {
       "loadFailed": "Webhook の設定を読み込めませんでした。",
@@ -616,9 +601,7 @@
       "enableWebhook": "Discord Webhook",
       "test": "テストを送信",
       "webhookUrl": "Webhook URL",
-      "webhookUrlConfigured": "Webhook URLが保存されています（末尾 {{suffix}}）。再表示されることはありません。置き換えるには新しいURLを入力してください。",
       "webhookUrlRemoved": "保存されたWebhook URLは削除されます。",
-      "webhookUrlReplaced": "新しいWebhook URLが保存済みのURLを置き換えます。",
       "removeWebhookUrl": "URLを削除",
       "adminRoleId": "管理者ロール ID",
       "adminRoleIdInvalid": "ロール ID は数字のみで、最大 20 桁です。",
@@ -630,7 +613,6 @@
       "notifyAuditLogs": "監査ログイベント",
       "variables": "変数",
       "example": "例: {{value}}",
-      "basicSettings": "メッセージ",
       "fields": "フィールド",
       "preview": "プレビュー",
       "embedTitle": "埋め込みタイトル",
@@ -638,8 +620,6 @@
       "embedColor": "埋め込みカラー",
       "embedColorInvalid": "#3498db のような 6 桁の 16 進数の色を入力してください。",
       "addField": "フィールドを追加",
-      "noFieldsConfigured": "フィールドはありません。",
-      "fieldN": "フィールド {{n}}",
       "inline": "インライン",
       "fieldName": "フィールド名",
       "fieldValue": "フィールド値",
@@ -667,7 +647,6 @@
       "showUrl": "Webhook URL を表示",
       "hideUrl": "Webhook URL を隠す",
       "removeField": "フィールドを削除",
-      "useColor": "色 {{color}}",
       "sample": {
         "ticketTitle": "ログインの問題",
         "ticketType": "サポート",
@@ -676,12 +655,12 @@
         "auditAction": "{{player}} に {{type}} を適用"
       },
       "removeWebhookUrlTitle": "Webhook URL を削除しますか？",
-      "removeWebhookUrlDesc": "保存すると Discord へのメッセージ送信が停止します。"
+      "removeWebhookUrlDesc": "保存すると Discord へのメッセージ送信が停止します。",
+      "webhookUrlSaved": "保存済み、末尾は {{suffix}}"
     },
     "dataRetention": {
       "description": "削除された記録は復元できません。",
       "days": "日",
-      "invalidDays": "{{min}} から {{max}} までの整数を入力してください。",
       "chatLogs": "チャットとコマンドのログ",
       "auditLog": "監査ログ",
       "limits": {
@@ -699,11 +678,14 @@
       "loadFailed": "データ保持の設定を読み込めませんでした。",
       "replaysKeep": "削除までの期間",
       "voiceClips": "ボイスクリップ",
-      "voiceLogs": "ボイス活動ログ"
+      "voiceLogs": "ボイス活動ログ",
+      "files": "チケット、異議申し立て、証拠のファイル",
+      "filesEnabled": "古いファイルを自動的に削除する",
+      "filesExemption": "対応中のチケットと異議申し立て、有効中またはまだ開始していない処罰のファイルは保持されます。日数はそれらが終了した時点から数えます。",
+      "filesDisabledWarning": "ファイルは無期限に保持されるため、ディスクがいっぱいになる可能性があります。"
     },
     "page": {
       "title": "設定",
-      "configuration": "構成",
       "appealForm": "異議申し立てフォーム",
       "punishmentName": "処罰名",
       "category": "カテゴリ",
@@ -711,17 +693,12 @@
       "staffDescriptionPlaceholder": "この処罰を適用する際にスタッフに表示されます",
       "playerDescription": "プレイヤー向けの説明",
       "playerDescriptionPlaceholder": "異議申し立てや通知でプレイヤーに表示されます",
-      "punishmentOptions": "処罰オプション",
       "canBeAltBlocking": "サブアカウントのブロックが可能",
       "canBeStatWiping": "統計のリセットが可能",
       "silentByDefault": "デフォルトでサイレント",
-      "singleSeverityPunishment": "単一重大度の処罰",
-      "permanentUntilUsernameChange": "ユーザー名変更まで永久",
-      "permanentUntilSkinChange": "スキン変更まで永久",
-      "durations": "期間",
-      "isAppealable": "異議申し立て可能",
-      "addSection": "セクションを追加",
-      "appealsDisabled": "この処罰タイプでは異議申し立てが無効です。",
+      "permanentUntilUsernameChange": "名前が変わるまで永久",
+      "permanentUntilSkinChange": "スキンが変わるまで永久",
+      "isAppealable": "プレイヤーは異議申し立てができる",
       "defaultAppealFormNote": "プレイヤーはデフォルトの異議申し立てフォームを使用します。",
       "updatePunishmentTypeFailed": "処罰タイプを更新できませんでした",
       "uploadFailed": "アップロード失敗",
@@ -733,15 +710,19 @@
       "modifyPermissionDenied": "これらの設定を変更する権限がありません。",
       "createPunishmentTypeFailed": "処罰タイプを作成できませんでした",
       "deletePunishmentTypeFailed": "処罰タイプを削除できませんでした",
-      "lowSeverity": "低い重大度",
-      "regularSeverity": "通常の重大度",
-      "severeSeverity": "高い重大度"
+      "silentByDefaultHint": "チャットで告知されません。",
+      "canBeAltBlockingHint": "スタッフはプレイヤーの他のアカウントもブロックできます。",
+      "canBeStatWipingHint": "終了時にスタッフがプレイヤーの統計をリセットできます。",
+      "length": "期間",
+      "lengths": "期間",
+      "lengthBySeverity": "重大度と過去の違反による",
+      "lengthByOffenses": "過去の違反による"
     },
     "minecraftAccount": {
       "title": "Minecraftアカウント",
       "description": "リンクすると、ゲーム内で /modl panel を使ってサインインできます。",
       "link": "アカウントを連携",
-      "runCommand": "Minecraftアカウントでログインした状態で、ゲーム内で次のコマンドを実行してください:",
+      "runCommand": "Minecraftアカウントでログインした状態で、ゲーム内でこのコマンドを実行してください。",
       "copyCommand": "コマンドをコピー",
       "copyFailed": "コマンドをコピーできませんでした。",
       "waiting": "コマンドの実行を待っています（残り {{time}}）",
@@ -817,7 +798,6 @@
         "notListed": "選択中のモデルはプロバイダーの一覧にありません。"
       },
       "limits": {
-        "title": "利用制限",
         "callsPerHour": "1 時間あたりのリクエスト数",
         "callsPerDay": "1 日あたりのリクエスト数",
         "perReporter": "通報者ごとの 1 時間あたりの分析数",
@@ -861,7 +841,10 @@
       },
       "apiKeyClearTitle": "保存済みのキーを削除しますか？",
       "apiKeyClearDesc": "保存すると、保存済みの {{provider}} キーが削除されます。",
-      "acknowledge": "了解しました"
+      "acknowledge": "了解しました",
+      "tabs": {
+        "reports": "通報"
+      }
     },
     "mail": {
       "statusConfig": "メールサーバーはサーバー構成（MODL_SMTP_* または connection.yml の embedded.smtp）で設定されています。変更はそちらで行ってください。",
@@ -928,7 +911,6 @@
       "sameMachineHint": "サーバーがパネルと同じマシンで動作する場合は、remote.url に {{url}} を使用できます。",
       "loopbackWarning": "このアドレスはパネルを実行しているマシンでのみ機能します。他のマシンを接続するには公開 URL を設定してください。",
       "plainHttpWarning": "このアドレスは暗号化されない HTTP のため、通信中にキーを読み取られる可能性があります。HTTPS を使用してください。",
-      "keyLastSeen": "最終使用: {{time}}",
       "revoke": "失効させる",
       "revokeConfirm": "{{name}} のキーを失効させると、そのサーバーはすぐに切断されます。",
       "revokeFailed": "サーバーキーを失効させられませんでした。",
@@ -941,50 +923,35 @@
       "listTitle": "サーバー",
       "notConnected": "未接続",
       "playersOnline": "{{number}} 人オンライン",
-      "pluginVersionValue": "modl {{version}}",
       "proxyServersNeedKeys": "プロキシがこれらのサーバーを見つけました。それぞれのキーを作成し、そのサーバーにインストールしてください。",
       "voicePlugin": {
         "simpleVoiceChat": "Simple Voice Chat",
         "plasmoVoice": "Plasmo Voice"
       },
-      "voicePluginVersion": "{{name}} {{version}}"
+      "voicePluginVersion": "{{name}} {{version}}",
+      "type": "種類",
+      "address": "アドレス",
+      "status": "状態",
+      "lastUsed": "最終使用",
+      "modlVersion": "modl のバージョン"
     },
-    "displayNamePlaceholder": "表示名を入力",
     "emailCodePlaceholder": "コードを入力",
     "verifyEmailCode": "検証",
     "punishmentTypeDialog": {
       "firstOffense": "初回違反",
       "mediumOffense": "中程度の違反",
       "habitualOffense": "常習違反",
-      "unitSeconds": "秒",
-      "unitMinutes": "分",
-      "unitHours": "時間",
-      "unitDays": "日",
-      "unitWeeks": "週",
-      "unitMonths": "月",
       "kindMute": "ミュート",
       "kindBan": "BAN",
       "kindPermanentMute": "永久ミュート",
       "kindPermanentBan": "永久BAN",
       "pointsPlaceholder": "ポイント",
       "durationUnitLabel": "{{level}}の単位",
-      "durationKindLabel": "{{level}}の種類"
-    },
-    "appealFormEditor": {
-      "hiddenByDefault": "デフォルトで非表示",
-      "addFieldTitle": "異議申し立てフォームのフィールドを追加",
-      "editFieldTitle": "異議申し立てフォームのフィールドを編集",
-      "fieldDialogDesc": "この処罰タイプの異議申し立てフォームにカスタムフィールドを設定します。",
-      "fieldLabelPlaceholder": "例: 異議申し立ての理由",
-      "fieldDescriptionPlaceholder": "このフィールドのヘルプテキスト",
-      "section": "セクション",
-      "selectSection": "セクションを選択",
-      "optionNavigationDesc": "各オプションが選択されたときに表示するセクションを設定します。",
-      "noNavigation": "ナビゲーションなし",
-      "updateField": "フィールドを更新",
-      "sectionTitlePlaceholder": "セクションのタイトルを入力",
-      "sectionDescriptionPlaceholder": "セクションの説明を入力",
-      "hideByDefault": "デフォルトで非表示にする"
+      "durationKindLabel": "{{level}}の種類",
+      "kindKick": "キック",
+      "lengthBan": "{{length}}のBAN",
+      "lengthMute": "{{length}}のミュート",
+      "lengthNotSet": "未設定"
     },
     "password": {
       "title": "パスワード",
@@ -1113,26 +1080,23 @@
       }
     },
     "playerAddresses": {
-      "providerLabel": "プロバイダー",
       "keyPlaceholder": "新しいキーを貼り付け",
       "removeKey": "キーを削除",
       "getKey": "無料キーを入手",
       "keyInvalid": "キーは空白を含まない 1 から 256 文字の印字可能文字にしてください。",
       "sharedLimitLabel": "共有アドレスの上限",
-      "sharedLimitInvalid": "{{min}} から {{max}} までの整数を入力してください。",
       "accounts": "アカウント",
       "saveFailed": "プレイヤーのアドレス設定を保存できませんでした",
       "loadFailed": "プレイヤーのアドレス設定を読み込めませんでした",
       "forwardingTitle": "プレイヤーの実 IP が転送されていません",
       "forwardingNonPublic": "プレイヤーがプライベートまたはローカルのアドレスから接続しています ({{server}} で初めて検出)。modl はこれらのアドレスでアカウントをリンクしません。",
       "forwardingNonPublicUnknown": "プレイヤーがプライベートまたはローカルのアドレスから接続しています。modl はこれらのアドレスでアカウントをリンクしません。",
-      "forwardingShared": "1 つのアドレスを上限より多いアカウントが使っているため、そのアドレスでのリンクを一時停止しています。通常はプロキシ、トンネル、DDoS 対策が実 IP を隠しています。",
+      "forwardingShared": "最近のプレイヤーのほぼ全員が少数の共有アドレスから接続しているため、modl はそれらのアドレスでアカウントをリンクしません。通常はプロキシ、トンネル、DDoS 対策が実 IP を隠しています。",
       "forwardingFix": "プロキシ、トンネル、DDoS 対策で実 IP の転送 (PROXY プロトコルまたは IP 転送) を有効にしてください。",
       "openSettings": "プレイヤーのアドレス設定を開く",
-      "choiceTitle": "modl はプレイヤーのアドレスが VPN かどうかをどう確認しますか？",
-      "choiceOff": "照会しない",
+      "choiceTitle": "VPN の照会",
+      "choiceOff": "オフ",
       "choiceKeyless": "キーなしの proxycheck.io",
-      "choiceKeyed": "無料キーのあるプロバイダー",
       "providerPlaceholder": "プロバイダーを選択",
       "test": "テスト",
       "testKeyNotChecked": "proxycheck.io は不明なキーのリクエストにも応答するため、このテストではキー自体を確認できません。",
@@ -1156,11 +1120,6 @@
       "copyReport": "サポート用レポートをコピー",
       "copyFailed": "レポートをコピーできませんでした。",
       "loadFailed": "ステータスを読み込めませんでした。",
-      "level": {
-        "ok": "OK",
-        "warning": "警告",
-        "problem": "問題"
-      },
       "section": {
         "instance": "インスタンス",
         "network": "ネットワーク",
@@ -1226,9 +1185,18 @@
         "ai": {
           "punishmentTypes": "AI が提案できる処罰の種類"
         }
+      },
+      "level": {
+        "warning": "警告",
+        "problem": "問題"
       }
     },
     "storage": {
+      "tabs": {
+        "uploads": "アップロード",
+        "database": "データベース",
+        "retention": "保持期間"
+      },
       "whereTitle": "アップロードの保存先",
       "usedOf": "{{total}} 中 {{used}} 使用",
       "usedOnly": "{{used}} 使用",
@@ -1310,32 +1278,37 @@
         "S3_NOT_OWNED": "バケットには、このインストールに属さないファイルがすでにあります。",
         "S3_FAILED": "S3 サービスがテストを拒否しました。"
       },
-      "limitsTitle": "制限とバックアップ",
+      "limitsTitle": "制限",
       "limits": {
         "maxUploadMb": {
-          "label": "最大アップロード (MB)"
+          "label": "最大アップロード"
         },
         "maxStorageGb": {
-          "label": "アップロードの総容量 (GB)"
+          "label": "アップロードの総容量"
         },
         "backupKeep": {
           "label": "保持する夜間バックアップ数"
         },
         "backupHour": {
           "label": "夜間バックアップの時刻"
+        },
+        "maxVisitorGb": {
+          "label": "訪問者のファイル"
         }
       },
-      "invalidNumber": "{{min}}〜{{max}} の整数を入力してください。",
       "saveFailed": "変更を保存できませんでした。",
       "loadFailed": "ストレージ設定を読み込めませんでした。",
       "blocked": {
         "updateInstalling": "modl がアップデートをインストール中です。再起動してからストレージを変更してください。",
         "databaseMoving": "modl を別のデータベースに移動中です。移動が終わってからストレージを変更してください。",
         "importRunning": "インポートを実行中です。終わってからストレージを変更してください。"
-      }
+      },
+      "move": "移動",
+      "gigabytes": "GB",
+      "zeroIsUnlimited": "0 は無制限です。"
     },
     "database": {
-      "currentTitle": "データベース",
+      "currentTitle": "現在のデータベース",
       "moveSectionTitle": "別のデータベースへ移動",
       "managed": "データベースは MODL_DATABASE_URL または connection.yml の embedded.database で設定されているため、ここでは変更できません。",
       "loadFailed": "データベース設定を読み込めませんでした。",
@@ -1426,7 +1399,6 @@
       "roles": "ロール",
       "signIn": "サインイン",
       "punishmentTypes": "処罰の種類",
-      "escalation": "エスカレーション",
       "playerAddresses": "プレイヤーのアドレス",
       "forms": "フォーム",
       "labels": "ラベル",
@@ -1435,7 +1407,6 @@
       "homepage": "ホームページ",
       "knowledgebase": "ナレッジベース",
       "storage": "ストレージ",
-      "database": "データベース",
       "dataRetention": "データ保持",
       "updates": "アップデート",
       "status": "ステータス",
@@ -1444,7 +1415,8 @@
       "replays": "リプレイ",
       "transcription": "文字起こし",
       "voiceChat": "ボイスチャット",
-      "liveModeration": "ライブモデレーション"
+      "liveModeration": "ライブモデレーション",
+      "appeals": "異議申し立て"
     },
     "saveBar": {
       "unsaved": "未保存の変更",
@@ -1454,6 +1426,8 @@
       "conflict": "これらの設定は別の場所で変更されました。リセットして最新の内容を読み込んでください。"
     },
     "theme": {
+      "colors": "色",
+      "style": "スタイル",
       "primaryColor": "ブランドカラー",
       "accentColor": "アクセントカラー",
       "backgroundColor": "背景色",
@@ -1494,7 +1468,19 @@
       "invalidCharacter": "カスタム CSS に NUL 文字は使用できません。",
       "import": "@import は使用できません。",
       "markup": "</style は使用できません。",
-      "script": "javascript: と vbscript: の URL、expression()、behavior、-moz-binding は使用できません。"
+      "script": "javascript: と vbscript: の URL、expression()、behavior、-moz-binding は使用できません。",
+      "enabled": "カスタム CSS を使う",
+      "examples": "サンプル",
+      "replaceTitle": "CSS を置き換えますか？",
+      "replaceDescription": "テキスト欄の内容がすべて「{{preset}}」に置き換わります。",
+      "replace": "置き換える",
+      "presetLoadFailed": "サンプルを読み込めませんでした。",
+      "presets": {
+        "split": "分割",
+        "tiles": "タイル",
+        "list": "シンプルなリスト",
+        "minecraft": "Minecraft"
+      }
     },
     "replays": {
       "enabled": "リプレイを記録",
@@ -1517,7 +1503,6 @@
       "stateOn": "オン",
       "stateOff": "オフ",
       "loadFailed": "リプレイ設定を読み込めませんでした。",
-      "retention": "保存期間",
       "recording": "記録"
     },
     "transcription": {
@@ -1551,9 +1536,6 @@
         "acknowledgementRequired": "先に警告を確認してください。"
       },
       "limits": {
-        "reportTitle": "通報の制限",
-        "liveTitle": "ライブの制限",
-        "priceTitle": "料金",
         "minutesPerHour": "1 時間あたりの音声分数",
         "minutesPerDay": "1 日あたりの音声分数",
         "concurrentJobs": "同時に行う文字起こし",
@@ -1562,7 +1544,9 @@
         "manualPerStaffPerHour": "スタッフ 1 人あたり 1 時間の手動文字起こし",
         "pricePerAudioMinute": "音声 1 分あたりの料金",
         "priceRange": "0 から {{max}} までの数値を入力するか、空欄のままにしてください。",
-        "saveFailed": "文字起こしの制限を保存できませんでした。"
+        "saveFailed": "文字起こしの制限を保存できませんでした。",
+        "reports": "通報",
+        "live": "ライブ"
       },
       "hints": {
         "title": "語彙",
@@ -1578,10 +1562,11 @@
       "removeTitle": "審査の接続を削除しますか？",
       "removeConfirm": "保存済みのキー、アドレス、モデルは削除されます。",
       "kind": {
-        "label": "審査",
+        "label": "プロバイダー",
         "none": "オフ",
         "moderationApi": "OpenAI モデレーション",
-        "guardModel": "ガードモデル"
+        "guardModel": "ガードモデル",
+        "aiModel": "AI モデレーションのモデル"
       },
       "error": {
         "notReady": "先に必要なキー、アドレス、モデルを追加してください。",
@@ -1596,10 +1581,7 @@
     },
     "live": {
       "loadFailed": "ライブモデレーションの設定を読み込めませんでした。",
-      "outOfRange": "{{min}}から{{max}}までの整数を入力してください。",
       "seconds": "秒",
-      "minutes": "分",
-      "hours": "時間",
       "percent": "%",
       "errors": {
         "notReady": "この結果は、対処に必要な一致率にまだ達していません。",
@@ -1641,8 +1623,8 @@
         "minutes_other": "1日あたり約{{count}}分の文字起こし。"
       },
       "rules": {
-        "termLists": "語句リスト",
-        "addList": "リストを追加",
+        "termLists": "単語リスト",
+        "addList": "単語リストを追加",
         "match": "一致",
         "matchWholeWord": "単語全体",
         "matchAnywhere": "どこでも",
@@ -1655,13 +1637,12 @@
         "actionBlock": "ブロック",
         "outcome": "結果",
         "noOutcome": "なし",
-        "terms": "語句 (1行に1つ)",
-        "allowTerms": "許可する語句 (1行に1つ)",
+        "terms": "単語 (1行に1つ)",
+        "allowTerms": "許可する単語 (1行に1つ)",
         "regexRules": "パターン",
         "addRegex": "パターンを追加",
         "pattern": "パターン",
-        "patternRequired": "パターンを入力してください。",
-        "heuristics": "ヒューリスティック",
+        "heuristics": "スパムチェック",
         "heuristicMessageRate": "メッセージの頻度",
         "heuristicRepetition": "繰り返しメッセージ",
         "heuristicSimilarity": "類似メッセージ",
@@ -1669,11 +1650,7 @@
         "heuristicLinks": "リンク",
         "heuristicIpAddresses": "IPアドレス",
         "heuristicNewAccounts": "新規アカウント",
-        "threshold": "しきい値",
-        "thresholdMessages": "メッセージ数",
-        "thresholdRepeats": "繰り返し回数",
-        "thresholdCaps": "大文字の割合",
-        "thresholdAccountAge": "アカウントの経過期間の下限",
+        "threshold": "上限",
         "window": "期間",
         "linkAllowlist": "許可するリンクのホスト (1行に1つ)",
         "tooManyEntries": "最大 {{max}} 件です。",
@@ -1682,7 +1659,18 @@
         "testLine": "行",
         "test": "テスト",
         "testFailed": "ルールをテストできませんでした。",
-        "hit": "{{rule}}: {{action}}"
+        "hit": "{{rule}}: {{action}}",
+        "noTerms": "単語なし",
+        "editList": "単語リストを編集",
+        "deleteList": "単語リストを削除",
+        "deleteListConfirm": "この単語リストを削除しますか？",
+        "exceptions": "例外",
+        "allowedTerms": "許可する単語",
+        "allowedHosts": "許可するリンクのホスト",
+        "editRegex": "パターンを編集",
+        "deleteRegex": "パターンを削除",
+        "deleteRegexConfirm": "パターン「{{pattern}}」を削除しますか？",
+        "noHit": "一致するルールはありません"
       },
       "screen": {
         "title": "審査",
@@ -1731,7 +1719,8 @@
         "ticketsPerDay": "1日あたりの自動モデレーションチケット",
         "ticketWithoutEscalation": "エスカレーションなしでチケットを作成",
         "ticketScore": "審査スコア",
-        "webhook": "自動モデレーションチケットをWebhookに送信"
+        "webhook": "自動モデレーションチケットをWebhookに送信",
+        "staffAgreed": "一致"
       },
       "raid": {
         "title": "レイド検知",
@@ -1760,7 +1749,50 @@
         "until": "{{time}}まで",
         "stop": "停止",
         "stopFailed": "プレイヤーの監視を停止できませんでした。"
+      },
+      "tabs": {
+        "rules": "ルール",
+        "ai": "AI",
+        "actions": "アクション"
       }
+    },
+    "needs": {
+      "transcription": "先に文字起こしを設定してください。",
+      "aiProvider": "先に AI プロバイダーを接続してください。",
+      "liveModel": "先にライブモデルを選んでください。",
+      "chatLogging": "チャットを記録している接続中のサーバーがありません。",
+      "voiceActions": "お使いの文字起こしプロバイダーはこれに対応していません。",
+      "owner": "これを変更できるのはオーナーだけです。",
+      "roleMembers": "先にメンバーを別のロールに移してください。",
+      "savedOrder": "先に新しい順序を保存してください。",
+      "ownPermission": "自分が持っている権限だけを変更できます。",
+      "s3": "先に S3 を設定してください。",
+      "savedS3": "先に S3 の設定を保存してください。",
+      "oldCopies": "先に古いコピーを削除してください。",
+      "selfUpdate": "このインストールは自動で更新できません。",
+      "lastingType": "この種類はすでに名前またはスキンが変わるまで続きます。",
+      "webhookSaved": "テストするには変更を保存してください。",
+      "webhookOn": "テストするにはオンにしてください。",
+      "webhookUrl": "テストするには Webhook URL を追加してください。",
+      "limit": "上限の {{max}} に達しました。",
+      "moreTypes": "追加できる処罰の種類はもうありません。",
+      "connectionTest": "先に接続をテストしてください。",
+      "viewOnly": "このページは閲覧のみ可能です。",
+      "includedIn": "「{{name}}」に含まれています。",
+      "s3ByOwner": "先にオーナーが S3 を設定する必要があります。",
+      "oldCopiesByOwner": "先にオーナーが古いコピーを削除する必要があります。",
+      "defaultTheme": "すでにデフォルトのテーマです。",
+      "fields": "先に項目を入力してください。",
+      "turnOn": "先に「{{name}}」をオンにしてください。",
+      "newOption": "先に新しい選択肢を入力してください。",
+      "noComma": "チェックボックスの選択肢にカンマは使えません。",
+      "duplicateOption": "この選択肢はすでにリストにあります。"
+    },
+    "appeals": {
+      "codeRequired": "ゲーム内の異議申し立てコード",
+      "codeRequiredHint": "プレイヤーは異議申し立ての前に、サーバーに参加してコードを受け取ります。",
+      "unlimited": "異議申し立ての回数を無制限にする",
+      "perPunishment": "処罰ごとの異議申し立て回数"
     }
   },
   "dashboard": {
@@ -1847,11 +1879,6 @@
   },
   "ticket": {
     "backToTickets": "チケット一覧に戻る",
-    "shareLink": "リンクを共有",
-    "shareLinkDesc": "このリンクをプレイヤーと共有してください。リンクを知っている人は誰でもチケットを表示して返信できるため、そのチケットのプレイヤー本人にのみ送ってください。",
-    "publicLinkLabel": "プレイヤー用リンク",
-    "copyLink": "リンクをコピー",
-    "copyLinkFailed": "リンクをコピーできませんでした。",
     "aiApplied": "AI が提案した処罰を適用しました。",
     "aiApplyFailed": "AI の提案を適用できませんでした。",
     "aiConfirmFailed": "自動処罰を確定できませんでした。",
@@ -1870,9 +1897,6 @@
     "replyFailed": "返信を送信できませんでした。",
     "uploadFailedDesc": "添付ファイルをアップロードできなかったため、返信は送信されませんでした。",
     "uploadingFile": "{{name}}（{{size}} MB）をアップロード中...",
-    "actions": {
-      "comment": "コメント"
-    },
     "ai": {
       "analyzedOn": "{{date}} に分析",
       "apply": "適用",
@@ -1916,12 +1940,9 @@
       "reductionNotShorter": "軽減では処罰の終了を早める必要があります。"
     },
     "assignment": {
-      "assigned": "割り当て済み",
-      "assignMe": "自分に割り当て",
       "label": "担当者",
-      "unassigned": "割り当て解除",
-      "unassignMe": "自分の割り当てを解除",
-      "failed": "割り当てを更新できませんでした。"
+      "failed": "割り当てを更新できませんでした。",
+      "search": "スタッフを検索"
     },
     "avatarAlt": "{{name}} のアバター",
     "badge": {
@@ -1952,12 +1973,10 @@
     "notFoundDesc": "ID \"{{id}}\" のチケットが見つかりませんでした。",
     "pendingFile": "(保留中)",
     "punishment": {
-      "attachmentsNeedReply": "添付ファイルを送信するには返信テキストを入力してください。",
       "attachmentsNotUploaded": "添付ファイルをアップロードできなかったため、何も適用されませんでした。",
-      "description": "この返信の一部として処罰を適用します",
-      "noPlayerUuid": "このチケットのプレイヤーUUIDが見つかりません。ユーザー名のみ利用できます: {{player}}",
       "reportedPlayer": "通報されたプレイヤー",
-      "title": "{{player}} を処罰"
+      "title": "{{player}} を処罰",
+      "andClose": "{{punishment}}・チケットを閉じる"
     },
     "reduce": {
       "invalidDuration": "0より大きい期間を入力してください。"
@@ -1999,7 +2018,6 @@
       "application": "応募"
     },
     "playerLabel": "プレイヤー",
-    "replyAction": "返信の種類",
     "replyLabel": "返信",
     "voice": {
       "title": "ボイスの証拠",
@@ -2008,8 +2026,7 @@
       "tracks_other": "{{count}} トラック"
     },
     "automod": {
-      "title_one": "自動モデレーションの記録 {{count}}件",
-      "title_other": "自動モデレーションの記録 {{count}}件",
+      "title": "AutoMod の提案",
       "agreed": "一致",
       "disagreed": "不一致",
       "unreviewed": "未確認",
@@ -2023,6 +2040,27 @@
       "selfHarm": "自傷",
       "threats": "脅迫",
       "voiceSegment": "音声区間"
+    },
+    "quickReply": "クイック返信",
+    "noQuickReply": "クイック返信なし",
+    "sendAndClose": "送信して閉じる",
+    "close": "チケットを閉じる",
+    "message": {
+      "menu": "メッセージのオプション",
+      "quote": "引用して返信",
+      "copyText": "テキストをコピー",
+      "copyLink": "リンクをコピー",
+      "copyFailed": "メッセージをコピーできませんでした。"
+    },
+    "noMessages": "まだメッセージはありません",
+    "newMessages": "新着メッセージ",
+    "record": {
+      "label": "処罰",
+      "none": "なし",
+      "active_one": "有効 {{count}} 件",
+      "active_other": "有効 {{count}} 件",
+      "past_one": "過去 {{count}} 件",
+      "past_other": "過去 {{count}} 件"
     }
   },
   "audit": {
@@ -2174,7 +2212,6 @@
     "rateLimitWait": "{{time}}後にもう一度お試しください。"
   },
   "refusals": {
-    "changedElsewhere": "別の場所で変更されました。最新の内容を読み込むには、閉じてからもう一度開いてください。",
     "verificationCooldown": "まだ新しいコードをリクエストできません。{{time}}後にもう一度お試しください。",
     "verificationLocked": "間違ったコードの入力が多すぎます。{{time}}後にもう一度お試しください。",
     "uploadNotAllowed": "このファイルはここにはアップロードできません。",
@@ -2182,15 +2219,21 @@
     "uploadMissing": "ファイルが届かなかったか、アップロードリンクの期限が切れました。もう一度アップロードしてください。",
     "temporaryUploadLimit": "最近アップロードされたファイルが多すぎます。数時間後にもう一度お試しください。",
     "recordUploadLimit": "このチケットまたは異議申し立てには、これ以上ファイルを追加できません。",
+    "staffUploadLimit": "完了していないアップロードが多すぎます。1時間後にもう一度お試しください。",
     "storageFull": "サーバーにアップロード用の空き容量がありません。",
     "evidenceLimit": "このアップロードリンクは上限に達しました。新しいリンクを依頼してください。",
     "alreadySubmitted": "このチケットはすでに送信されています。",
     "assigneeNotStaff": "選択した人の中に、スタッフメンバーではなくなった人がいます。もう一度選択してください。",
+    "replyAlreadySent": "以前の内容はすでに送信されています。もう一度送信する前に会話を確認してください。",
     "databaseMoving": "modl は別のデータベースへ移動中です。再起動するまで変更は一時停止されます。",
     "inviteOwner": "このアドレスはオーナーのものです。",
     "inviteAlreadyStaff": "このアドレスはすでにスタッフメンバーのものです。",
     "invitePending": "このアドレスへの招待はすでに保留中です。",
-    "inviteNoneSent": "招待は送信されませんでした。"
+    "inviteNoneSent": "招待は送信されませんでした。",
+    "formChanged": "このフォームは変更されました。「{{label}}」を確認して、もう一度送信してください。",
+    "visitorStorageFull": "ファイル用の容量がいっぱいのため、現在ファイルを添付できません。ファイルなしでメッセージを送信することはできます。",
+    "staffTextFull": "このチケットには、これ以上スタッフの返信やメモを追加できません。",
+    "staffNoteLimit": "1分間に書いたメモと警告が多すぎます。少し待ってからもう一度お試しください。"
   },
   "search": {
     "searchPlayers": "プレイヤーを検索...",
@@ -2748,16 +2791,13 @@
     "lastServer": "最終接続サーバー",
     "tabs": {
       "history": "履歴",
-      "linked": "連携済み",
       "notes": "メモ",
       "tickets": "チケット",
       "replays": "リプレイ",
-      "names": "名前履歴",
       "punish": "処罰する",
-      "addresses": "アドレス",
       "label": "セクション",
       "voice": "ボイス",
-      "voiceLogs": "ボイスログ"
+      "accounts": "アカウント"
     },
     "unstarted": "未開始",
     "noEvidence": "証拠は追加されていません",
@@ -2854,9 +2894,13 @@
       "vpn": "VPN: {{status}}",
       "vpnYes": "はい",
       "vpnNo": "いいえ",
-      "vpnUnknown": "不明",
       "hosting": "ホスティング",
-      "seen": "初回 {{first}}、最終 {{last}}、ログイン {{logins}} 回"
+      "crowded": "多数で共有、リンクなし",
+      "seen": "初回 {{first}}、最終 {{last}}、ログイン {{logins}} 回",
+      "title": "アドレス",
+      "firstSeen": "初回",
+      "lastSeen": "最終",
+      "logins": "ログイン"
     },
     "location": "場所",
     "offenderLevel": "{{category}}: {{level}}",
@@ -2864,7 +2908,7 @@
     "loadFailed": "プレイヤーを読み込めませんでした。",
     "linkedSearchFailed": "リンクされたアカウントを検索できませんでした。",
     "watch": {
-      "action": "監視",
+      "action": "ボイスチャットを監視",
       "hours": "時間",
       "hoursRange": "{{min}}から{{max}}までの整数を入力してください。",
       "confirm": "監視",
@@ -2878,8 +2922,14 @@
       "none": "ボイスログの記録はありません。",
       "loadFailed": "ボイスログを読み込めませんでした。",
       "openMicrophone_one": "マイクが{{count}}分間開いたまま",
-      "openMicrophone_other": "マイクが{{count}}分間開いたまま"
-    }
+      "openMicrophone_other": "マイクが{{count}}分間開いたまま",
+      "title": "ボイスログ"
+    },
+    "linkedAccounts": "リンク済みアカウント",
+    "previousNames": "以前の名前",
+    "noRecentHistory": "最近の履歴はありません",
+    "showAllHistory": "すべて表示",
+    "noRecentTickets": "最近のチケットはありません"
   },
   "punishment": {
     "applied": "処罰が適用されました",
@@ -2911,7 +2961,6 @@
     "evidence": "証拠",
     "staffNotes": "スタッフメモ（内部用）",
     "applying": "適用中...",
-    "selectOptions": "処罰オプションを選択",
     "missingInfo": "情報が不足しています",
     "selectCategory": "処罰カテゴリを選択してください。",
     "selectSeverityLevel": "重大度レベルを選択してください。",
@@ -2929,12 +2978,8 @@
     "linkedBanSearchPlaceholder": "処罰IDまたはプレイヤー名を入力...",
     "selectedLinkedBan": "選択中: {{id}}",
     "evidencePlaceholder": "証拠の URL または説明...",
-    "applyWithPreview": "適用: {{preview}}",
     "offlineTimerNotice": "プレイヤーはオフラインのため、タイマーは次回ログイン時に開始されます。",
     "preview": {
-      "banUntilNameChange": "{{base}} - ユーザー名変更までBAN",
-      "banUntilSkinChange": "{{base}} - スキン変更までBAN",
-      "banUntilNameOrSkinChange": "{{base}} - ユーザー名またはスキンの変更までBAN",
       "seconds_one": "{{count}} 秒",
       "seconds_other": "{{count}} 秒",
       "minutes_one": "{{count}} 分",
@@ -2946,20 +2991,7 @@
       "weeks_one": "{{count}} 週間",
       "weeks_other": "{{count}} 週間",
       "months_one": "{{count}} か月",
-      "months_other": "{{count}} か月",
-      "durationWithUnit": "{{value}} {{unit}}",
-      "actionKick": "キック",
-      "actionMute": "ミュート",
-      "actionBan": "BAN",
-      "actionBlacklist": "ブラックリスト",
-      "qualified": "{{name}}（{{qualifier}}）",
-      "permanent": "{{base}} - 永久{{action}}",
-      "timed": "{{base}} - {{duration}}の{{action}}",
-      "untimed": "{{base}} - {{action}}",
-      "permanentKick": "{{base}} - 永久キック",
-      "permanentMute": "{{base}} - 永久ミュート",
-      "permanentBan": "{{base}} - 永久BAN",
-      "permanentBlacklist": "{{base}} - 永久ブラックリスト"
+      "months_other": "{{count}} か月"
     },
     "modificationRecord": {
       "manualPardon": "解除済み",
@@ -2979,6 +3011,21 @@
       "gameplay": "ゲームプレイ",
       "social": "ソーシャル",
       "administrative": "管理アクション"
+    },
+    "type": "種類",
+    "moreOptions": "その他のオプション",
+    "action": {
+      "kick": "キック",
+      "mute": "ミュート",
+      "muteFor": "{{duration}}ミュート",
+      "mutePermanently": "永久ミュート",
+      "ban": "BAN",
+      "banFor": "{{duration}}BAN",
+      "banPermanently": "永久BAN",
+      "blacklist": "ブラックリストに追加",
+      "banUntilNameChange": "ユーザー名変更までBAN",
+      "banUntilSkinChange": "スキン変更までBAN",
+      "banUntilNameOrSkinChange": "ユーザー名またはスキンの変更までBAN"
     }
   },
   "evidence": {
@@ -3016,12 +3063,11 @@
     "uploadFiles": "ファイルをアップロード",
     "attachmentRemoved": "添付ファイルを削除しました",
     "attachmentRemovedDesc": "{{name}} はこのセッションから削除されました。",
-    "attachments": "添付ファイル",
     "removeAttachment": "添付ファイルを外す",
     "maxFilesReached": "ファイル数の上限に達しました",
     "maxFilesReachedDesc_one": "アップロードできるファイルは最大 {{count}} 個です。一部のファイルは追加されませんでした。",
     "maxFilesReachedDesc_other": "アップロードできるファイルは最大 {{count}} 個です。一部のファイルは追加されませんでした。",
-    "unsupportedType": "ファイル形式 {{type}} はサポートされていません。使用できる形式: {{allowed}}",
+    "unsupportedType": "サポートされていないファイル形式です",
     "fileTooLarge": "ファイルサイズが上限の {{limit}} を超えています",
     "namedError": "{{name}}: {{error}}",
     "removeNamed": "{{name}} を外す",
@@ -3033,7 +3079,6 @@
     "loading": "記事を読み込み中...",
     "error": "エラー: {{message}}",
     "notFound": "記事が見つかりません。",
-    "backToHome": "ホームに戻る",
     "lastUpdated": "最終更新日：{{date}}",
     "loadFailed": "記事を読み込めませんでした。"
   },
@@ -3066,7 +3111,7 @@
     "completeChatReport": "チャット通報の記入",
     "completeSupportRequest": "サポートリクエストの記入",
     "completeTicket": "{{type}} チケットの記入",
-    "reportedBy": "通報者: {{name}}",
+    "openedBy": "作成者: {{name}}",
     "linkMinecraftAccount": "Minecraftアカウントを連携",
     "staffBadge": "スタッフ",
     "systemBadge": "システム",
@@ -3076,8 +3121,7 @@
     "linkRequiredDesc": "このチケットは非公開です。作成時に受け取ったリンクから開いてください。リンクをなくした場合は、スタッフに再送してもらえます。",
     "submitting": "送信中...",
     "noSubject": "件名なし",
-    "defaultCategory": "サポート",
-    "downloadFile": "{{name}} をダウンロード"
+    "defaultCategory": "サポート"
   },
   "appeals": {
     "validation": {
@@ -3140,6 +3184,16 @@
       "approved": "承認",
       "rejected": "却下",
       "closed": "クローズ"
+    },
+    "alreadyAppealed": "この処罰にはすでに異議申し立てが行われています。",
+    "code": {
+      "onBanScreen": "サーバーに参加してコードを受け取ってください。コードは BAN 画面に表示されます。",
+      "inChat": "サーバーに参加してコードを確認してください。すでにオンラインの場合は、チャットを確認してください。",
+      "afterRejoin": "サーバーに入り直すと、チャットにコードが表示されます。",
+      "label": "コード",
+      "wrong": "コードが間違っています。",
+      "expired": "コードの有効期限が切れました。",
+      "renew": "新しいコードを取得"
     }
   },
   "submitTicket": {
@@ -3181,7 +3235,8 @@
     "staffApplicationSubject": "{{name}} のスタッフ応募",
     "defaultApplicantName": "ユーザー",
     "emailOptionalDesc": "通知を受け取りたい場合は、メールアドレスを入力してください（任意）。",
-    "selectField": "{{label}}を選択"
+    "selectField": "{{label}}を選択",
+    "nameInvalid": "英字 (A-Z)、数字、アンダースコアを1～16文字で入力してください。"
   },
   "pageTitles": {
     "dashboard": "ダッシュボード",
@@ -3233,25 +3288,21 @@
     "playersOnline_other": "{{count}} 人がオンライン"
   },
   "ticketClaim": {
-    "runCommand": "Minecraftアカウントと連携するには、ゲーム内で次のコマンドを実行してください:",
-    "staffTitle": "未連携のアカウント",
+    "runCommand": "Minecraftアカウントと連携するには、ゲーム内でこのコマンドを実行してください:",
     "copyCommand": "コマンドをコピー",
     "copyFailed": "コマンドをコピーできませんでした。",
-    "openFromLink": "Minecraftアカウントと連携するコマンドを表示するには、このチケットをリンクから開いてください。",
-    "staffCommandIntro": "プレイヤーはゲーム内で次のコマンドを実行して連携できます:"
+    "openFromLink": "Minecraftアカウントと連携するコマンドを表示するには、このチケットをリンクから開いてください。"
   },
   "ui": {
     "dismiss": "閉じる"
   },
   "markdown": {
-    "unknownTime": "不明な時刻",
-    "media": "メディア",
-    "viewFullSize": "フルサイズで表示",
-    "openInNewTab": "新しいタブで開く",
     "enterContent": "内容を入力...",
     "editorLabel": "Markdown コンテンツエディター",
     "helpExample": "**太字のテキスト**と*斜体のテキスト*\n\n`インラインコード`とコードブロック:\n```\nconsole.log(\"Hello World\");\n```\n\n> これは引用です\n> 複数行にまたがることができます\n\n- 箇条書きリスト\n- に対応しています\n- 複数の項目を使用できます\n\n1. 番号付きリスト\n2. にも対応しています\n3. 番号は自動で振られます\n\n[リンク](https://example.com)も使えます。\n\n---\n\n水平線でコンテンツを区切ります。",
-    "formattingHelp": "フォーマットのヘルプ"
+    "formattingHelp": "フォーマットのヘルプ",
+    "openLink": "このリンクを開きますか？",
+    "openInNewTab": "新しいタブで開く"
   },
   "publicReply": {
     "threadFull": "この会話は上限に達しました。スタッフが引き続き対応します。",
@@ -3325,6 +3376,7 @@
   },
   "replayViewer": {
     "title": "リプレイ",
+    "download": "リプレイをダウンロード",
     "players": "プレイヤー",
     "follow": "{{name}} を追跡",
     "inventoryOf": "{{name}} のインベントリ",
@@ -3445,11 +3497,6 @@
         "targetOnly": "録音対象のプレイヤーのみ",
         "targetAndConversation": "録音対象のプレイヤーと会話相手のプレイヤー"
       }
-    },
-    "privacy": {
-      "title": "プライバシー",
-      "contact": "プライバシーの連絡先",
-      "contactTooLong": "{{max}} 文字以内で入力してください。"
     }
   },
   "media": {
@@ -3556,7 +3603,8 @@
       "unexempt": "除外を終了",
       "purged": "削除: {{deleted}}。書き換え: {{rewritten}}。保持: {{preserved}}。",
       "purgedPartly": "削除: {{deleted}}。書き換え: {{rewritten}}。保持: {{preserved}}。失敗: {{failed}}。",
-      "dialogTitle": "{{action}}：{{player}}"
+      "dialogTitle": "{{action}}：{{player}}",
+      "title": "音声データ"
     },
     "transcript": {
       "title": "文字起こし",
@@ -3625,9 +3673,26 @@
       "reportAnalysis": "通報されたボイスチャットのテキストは分析のために {{provider}} に送信されます。",
       "liveScreening": "ライブのボイスチャットのテキストは、ルール違反を見つけるため {{provider}} に送信されます。",
       "liveEscalation": "フラグが付いた場面のテキストは分析のために {{provider}} に送信されます。"
-    },
-    "contact": {
-      "title": "プライバシーの連絡先"
     }
+  },
+  "attachment": {
+    "download": "ダウンロード",
+    "downloadTitle": "{{name}}をダウンロードしますか？",
+    "downloadWarning": "このファイルは安全でない可能性があります。",
+    "previousFile": "前のファイル",
+    "nextFile": "次のファイル",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "fit": "ウィンドウに合わせる",
+    "actualSize": "実際のサイズ",
+    "pageNumber": "{{number}}ページ",
+    "mute": "ミュート",
+    "unmute": "ミュート解除",
+    "volume": "音量",
+    "unreadable": "このファイルを開けませんでした。",
+    "tooLarge": "このファイルは大きすぎてプレビューできません。",
+    "pageUnreadable": "このページを表示できませんでした。",
+    "truncated": "最初の{{size}}のみ表示しています。",
+    "missing": "このファイルはもう存在しません。"
   }
 }

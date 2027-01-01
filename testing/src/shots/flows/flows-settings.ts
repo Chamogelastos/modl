@@ -10,6 +10,7 @@ import { eventually, expect, failRequests, holdsFocus, requestDuring, rewriteAns
 import { hasInJson, JSON_OBJECT } from "../json";
 
 const OUTSIDE_THE_DIALOG = { x: 5, y: 5 } as const;
+const EDITED_TYPE = "/panel/settings/punishment-types/6";
 
 export const MAIL_REFUSED: Flow = {
   name: "settings/email: an unreachable mail server is refused with a message",
@@ -25,36 +26,30 @@ export const MAIL_REFUSED: Flow = {
 };
 
 export const DRAFT_ACROSS_LAYOUTS: Flow = {
-  name: "settings/profile: an unsaved draft survives the switch to the mobile layout",
+  name: "settings/homepage: an unsaved draft survives the switch to the mobile layout",
   async run(context) {
     const page = await context.page(true);
-    await context.open(page, "/panel/settings/profile");
-    const field = page.getByRole("textbox", { name: context.t("settings.panelDisplayName"), exact: true }).first();
-    await field.fill("Draft Admin");
+    await context.open(page, "/panel/settings/homepage");
+    const field = page.getByRole("textbox", { name: context.t("settings.homepage.tagline"), exact: true }).first();
+    await field.fill("Draft tagline");
     await visible(page.getByText(context.t("settings.saveBar.unsaved")));
     await page.setViewportSize(MOBILE);
     await visible(page.locator('a[href="/panel/settings"]', { hasText: context.t("settings.page.title") }));
-    expect((await field.inputValue()) === "Draft Admin", `the draft reads "${await field.inputValue()}" after the layout switch`);
+    expect((await field.inputValue()) === "Draft tagline", `the draft reads "${await field.inputValue()}" after the layout switch`);
     await visible(page.getByText(context.t("settings.saveBar.unsaved")));
   },
 };
 
-export const SOURCE_LINK_IN_NAVIGATION: Flow = {
-  name: "settings: the source code link sits at the bottom of the navigation on desktop and mobile",
+export const SOURCE_LINK_IN_SETTINGS: Flow = {
+  name: "settings: the source code link is shown in Settings on desktop, and not on phones",
   async run(context) {
     const page = await context.page(true);
-    const linkName = { name: context.t("footer.sourceCodeLink"), exact: true };
+    const link = page.getByRole("link", { name: context.t("footer.sourceCodeLink"), exact: true });
     await context.open(page, "/panel/settings");
-    await visible(page.getByRole("link", linkName));
+    await visible(link);
     await page.setViewportSize(MOBILE);
-    const navigationLink = page.getByRole("navigation").getByRole("link", linkName);
-    await visible(navigationLink);
-    expect((await page.getByRole("link", linkName).count()) === 1, "the source code link is shown more than once on mobile");
-    const box = await navigationLink.boundingBox();
-    expect(box !== null && box.y + box.height <= MOBILE.height, "the mobile source code link is not on screen in the navigation");
-    await page.locator('nav a[href="/panel/tickets"]').click();
-    await page.waitForURL((url) => url.pathname === "/panel/tickets");
-    await page.getByRole("link", linkName).waitFor({ state: "detached" });
+    await visible(page.locator('nav a[href="/panel/tickets"]'));
+    await link.waitFor({ state: "detached" });
   },
 };
 
@@ -96,7 +91,8 @@ export const PASSWORD_SIGN_IN_NEEDS_OWNER_PASSWORD: Flow = {
     expect(jsonField(security.json, "hasPassword") !== true, "the seeded owner already has a password");
     const page = await context.page(true);
     await context.open(page, "/panel/settings/sign-in");
-    await page.getByRole("radio", { name: context.t("settings.signIn.password"), exact: true }).click();
+    await page.getByRole("combobox", { name: context.t("settings.signIn.title"), exact: true }).click();
+    await page.getByRole("option", { name: context.t("settings.signIn.password"), exact: true }).click();
     await visible(page.getByText(context.t("settings.signIn.ownerPasswordRequired"), { exact: true }));
     const save = page.getByRole("button", { name: context.t("settings.saveBar.save"), exact: true });
     await visible(save);
@@ -121,9 +117,9 @@ export const KEYBOARD_FOCUS: Flow = {
   async run(context) {
     const page = await context.page(true);
     await context.open(page, "/panel/settings/roles");
-    const editRole = page.getByRole("button", { name: context.t("settings.roles.editRole"), exact: true }).first();
-    await returnsFocusAfterEscape(page, editRole, page.getByRole("dialog"), "the role editor");
-    const deleteRole = page.getByRole("button", { name: context.t("settings.roles.deleteRole"), exact: true }).and(page.locator(":enabled")).first();
+    const createRole = page.getByRole("button", { name: context.t("settings.roles.createRole"), exact: true });
+    await returnsFocusAfterEscape(page, createRole, page.getByRole("dialog"), "the new role dialog");
+    const deleteRole = page.getByRole("button", { name: context.t("settings.roles.deleteRole"), exact: true, disabled: false }).first();
     await returnsFocusAfterEscape(page, deleteRole, page.getByRole("alertdialog"), "the delete confirmation");
     await context.open(page, "/panel");
     const recent = page.locator("div", { has: page.getByText(context.t("dashboard.recentPunishments.title"), { exact: true }) }).filter({ has: page.locator("li > button") }).last();
@@ -172,7 +168,9 @@ async function voiceReportsSettings(context: FlowContext): Promise<void> {
   expect(jsonField(before, "transcriptionReady") === true, "no transcription provider is ready for the voice reports section");
   const page = await context.page(true);
   await context.open(page, "/panel/settings/ai-moderation");
+  const openReports = async (): Promise<void> => page.getByRole("tab", { name: context.t("settings.ai.tabs.reports"), exact: true }).click();
   const mode = page.getByRole("combobox", { name: context.t("settings.tickets.voice.mode.label"), exact: true });
+  await openReports();
   await mode.click();
   await page.getByRole("option", { name: context.t("settings.tickets.voice.mode.onOpen"), exact: true }).click();
   const save = page.getByRole("button", { name: context.t("settings.saveBar.save"), exact: true });
@@ -185,6 +183,7 @@ async function voiceReportsSettings(context: FlowContext): Promise<void> {
   expect(hasInJson(jsonField(saved, "acknowledgements"), (entry) => jsonString(entry, "kind") === "PROCESSING_ACKNOWLEDGEMENT_KIND_REPORT_TRANSCRIPTION"),
     "the report transcription acknowledgement was not recorded");
   await page.reload();
+  await openReports();
   await mode.click();
   await page.getByRole("option", { name: context.t("settings.tickets.voice.mode.off"), exact: true }).click();
   expect(await page.getByRole("checkbox", { name: context.t("settings.tickets.voice.acknowledge"), exact: true }).count() === 0,
@@ -255,18 +254,72 @@ export const PASSKEY_ASKS_AFTER_SAVE: Flow = {
 };
 
 export const EDITOR_KEEPS_TYPED_TEXT: Flow = {
-  name: "settings/punishment-types: a click beside the editor keeps the typed text",
+  name: "settings/punishment-types: a click beside the dialog keeps the typed text",
   async run(context) {
     const text = "Flow: not saved yet";
     const page = await context.page(true);
     await context.open(page, "/panel/settings/punishment-types");
-    await page.getByRole("button", { name: context.t("common.configure"), exact: true }).first().click();
+    await page.getByRole("button", { name: context.t("settings.punishment.addNewType"), exact: true }).click();
     const dialog = page.getByRole("dialog");
-    const description = dialog.getByRole("textbox", { name: context.t("settings.page.staffDescription"), exact: true });
-    await description.fill(text);
+    const name = dialog.getByRole("textbox", { name: context.t("settings.punishment.punishmentName"), exact: true });
+    await name.fill(text);
     await page.mouse.click(OUTSIDE_THE_DIALOG.x, OUTSIDE_THE_DIALOG.y);
-    expect((await dialog.getAttribute("data-state")) === "open", "a click beside the editor closed it");
-    expect((await description.inputValue()) === text, "a click beside the editor changed the typed text");
+    expect((await dialog.getAttribute("data-state")) === "open", "a click beside the dialog closed it");
+    expect((await name.inputValue()) === text, "a click beside the dialog changed the typed text");
+  },
+};
+
+export const LENGTH_EDITED_IN_ITS_CELL: Flow = {
+  name: "settings/punishment-types: a length edited in its cell is saved, and unsaved changes block the way back",
+  async run(context) {
+    const page = await context.page(true);
+    await context.open(page, "/panel/settings/punishment-types");
+    await page.locator(`a[href="${EDITED_TYPE}"]`).click();
+    const openLengths = async () => page.getByRole("tab", { name: context.t("settings.page.lengths"), exact: true }).click();
+    const cell = page.getByRole("row").filter({ hasText: context.t("settings.punishmentTypeDialog.firstOffense") }).getByRole("button").first();
+    await openLengths();
+    await cell.click();
+    const length = page.getByRole("table").getByRole("spinbutton");
+    await length.fill("5");
+    await length.press("Enter");
+    await visible(cell.filter({ hasText: "5" }));
+    await page.getByRole("link", { name: context.t("common.back"), exact: true }).click();
+    const warning = page.getByRole("alert").filter({ hasText: context.t("settings.saveBar.unsaved") });
+    await warning.waitFor({ state: "attached" });
+    expect(new URL(page.url()).pathname === EDITED_TYPE, "the editor closed with unsaved changes");
+    await warning.waitFor({ state: "detached" });
+    await saveSettings(page, context);
+    await page.reload();
+    await openLengths();
+    await visible(cell.filter({ hasText: "5" }));
+  },
+};
+
+export const ROLE_CREATED_AND_EDITED: Flow = {
+  name: "settings/roles: a new role opens its editor, and its permissions are found, saved, and kept",
+  async run(context) {
+    const page = await context.page(true);
+    const name = "Flow Builder";
+    await context.open(page, "/panel/settings/roles");
+    await page.getByRole("button", { name: context.t("settings.roles.createRole"), exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: context.t("settings.roles.roleName"), exact: true }).fill(name);
+    await dialog.getByRole("button", { name: context.t("settings.roles.createRole"), exact: true }).click();
+    await visible(page.getByRole("heading", { name, exact: true, level: 2 }));
+    const permission = (key: string) => page.getByRole("switch", { name: context.t(`settings.roles.permissionName.${key}`), exact: true });
+    const openPermissions = async () => page.getByRole("tab", { name: context.t("settings.roles.permissions"), exact: true }).click();
+    await openPermissions();
+    await page.getByRole("searchbox", { name: context.t("settings.roles.searchPermissions"), exact: true }).fill(context.t("settings.roles.permissionName.ticketManage"));
+    await permission("punishmentView").waitFor({ state: "detached" });
+    await permission("ticketManage").click();
+    expect(await permission("ticketManageTags").isDisabled(), "a permission under a granted one can still be switched");
+    expect((await permission("ticketManageTags").getAttribute("aria-checked")) === "true", "a permission under a granted one is shown as off");
+    await saveSettings(page, context);
+    await page.reload();
+    await openPermissions();
+    await visible(permission("ticketManage"));
+    expect((await permission("ticketManage").getAttribute("aria-checked")) === "true", "the saved permission is off after a reload");
+    expect((await permission("punishmentView").getAttribute("aria-checked")) === "false", "a permission nobody granted is on after a reload");
   },
 };
 
@@ -374,34 +427,38 @@ export const SERVER_ROLLOUT: Flow = {
 };
 
 type SettingsEdit =
-  | { page: string; role: "textbox" | "spinbutton"; label: string; value: string }
-  | { page: string; role: "switch" | "slider"; label: string }
-  | { page: string; role: "dialog"; open: string; label: string; value: string; saveBar: boolean };
+  | { page: string; item?: string; tab?: string; role: "textbox" | "spinbutton"; label: string; value: string }
+  | { page: string; role: "advanced"; tab?: string; label: string; value: string }
+  | { page: string; role: "cell"; tab: string; label: string; value: string }
+  | { page: string; role: "switch"; label: string }
+  | { page: string; role: "dialog"; open: string; label: string; value: string };
 
 export const SETTINGS_EDITS: readonly SettingsEdit[] = [
-  { page: "profile", role: "textbox", label: "settings.panelDisplayName", value: "Flow Admin" },
   { page: "webhooks", role: "textbox", label: "settings.webhook.botName", value: "modl flow" },
-  { page: "roles", role: "dialog", open: "settings.roles.editRole", label: "settings.tickets.descriptionOptional", value: "Flow role description", saveBar: false },
-  { page: "punishment-types", role: "dialog", open: "common.configure", label: "settings.page.staffDescription", value: "Flow staff description", saveBar: false },
-  { page: "escalation", role: "slider", label: "settings.punishment.pointExpiry" },
+  { page: "webhooks", item: "newTickets", role: "textbox", label: "settings.webhook.embedTitle", value: "Flow ticket" },
+  { page: "roles", item: "moderator", role: "textbox", label: "settings.tickets.descriptionOptional", value: "Flow role description" },
+  { page: "punishment-types", item: "6", role: "textbox", label: "settings.page.staffDescription", value: "Flow staff description" },
+  { page: "punishment-types", role: "cell", tab: "settings.groups.general", label: "settings.punishment.pointExpiry", value: "7" },
   { page: "player-addresses", role: "spinbutton", label: "settings.playerAddresses.sharedLimitLabel", value: "12" },
   { page: "replays", role: "switch", label: "settings.replays.enabled" },
   { page: "voice-chat", role: "switch", label: "voice.mutes.enforce" },
-  { page: "live-moderation", role: "spinbutton", label: "settings.live.outcomes.ticketsPerDay", value: "40" },
+  { page: "live-moderation", role: "advanced", tab: "settings.live.tabs.actions", label: "settings.live.outcomes.ticketsPerDay", value: "40" },
   { page: "forms", role: "switch", label: "settings.tickets.requireEmailForCreation" },
-  { page: "labels", role: "dialog", open: "settings.tickets.editLabel", label: "settings.tickets.name", value: "Flow label", saveBar: true },
-  { page: "quick-replies", role: "dialog", open: "settings.tickets.editCategory", label: "settings.tickets.categoryName", value: "Flow category", saveBar: true },
-  { page: "ai-moderation", role: "spinbutton", label: "settings.ai.limits.callsPerHour", value: "50" },
-  { page: "transcription", role: "spinbutton", label: "settings.transcription.limits.minutesPerHour", value: "45" },
+  { page: "appeals", role: "spinbutton", label: "settings.appeals.perPunishment", value: "3" },
+  { page: "labels", role: "dialog", open: "settings.tickets.editLabel", label: "settings.tickets.name", value: "Flow label" },
+  { page: "quick-replies", role: "dialog", open: "settings.tickets.editCategory", label: "settings.tickets.categoryName", value: "Flow category" },
+  { page: "ai-moderation", role: "advanced", tab: "settings.ai.provider", label: "settings.ai.limits.callsPerHour", value: "50" },
+  { page: "transcription", role: "advanced", label: "settings.transcription.limits.maxMinutesPerClip", value: "9" },
   { page: "homepage", role: "textbox", label: "settings.homepage.tagline", value: "Flow tagline" },
   { page: "theme", role: "textbox", label: "settings.theme.primaryColor", value: "#1e88e5" },
-  { page: "custom-css", role: "textbox", label: "settings.pages.customCss", value: ".flow{color:red}" },
+  { page: "theme", tab: "settings.pages.customCss", role: "textbox", label: "settings.pages.customCss", value: ".flow{color:red}" },
   { page: "storage", role: "spinbutton", label: "settings.storage.limits.maxUploadMb.label", value: "90" },
-  { page: "data-retention", role: "spinbutton", label: "settings.dataRetention.auditLog", value: "400" },
+  { page: "storage", tab: "settings.storage.tabs.retention", role: "spinbutton", label: "settings.dataRetention.auditLog", value: "400" },
   { page: "updates", role: "switch", label: "settings.updates.prereleases" },
 ];
 
 export const SETTINGS_WITHOUT_AN_EDIT: Readonly<Record<string, string>> = {
+  profile: "only the language and date format are saved there; the default language flow covers the language",
   security: "every control there changes how the owner signs in; the passkey and session flows open it",
   panel: "the default language flow edits it and puts the language back",
   "minecraft-servers": "a new server key is shown once, so nothing there is saved and read back",
@@ -409,7 +466,6 @@ export const SETTINGS_WITHOUT_AN_EDIT: Readonly<Record<string, string>> = {
   members: "members change by invitation; the staff flows invite, accept, and move them",
   "sign-in": "Password needs an owner password; its own flow checks that",
   knowledgebase: "articles are content, not a saved form; its own flow writes one",
-  database: "saving there moves the database and restarts the panel",
   status: "it only shows the state of the panel",
 };
 
@@ -421,8 +477,28 @@ async function editInDialog(page: Page, context: FlowContext, edit: Extract<Sett
   return field;
 }
 
-async function sliderValue(field: Locator): Promise<string | null> {
-  return field.getAttribute("aria-valuenow");
+async function editInAdvanced(page: Page, context: FlowContext, edit: Extract<SettingsEdit, { role: "advanced" }>): Promise<Locator> {
+  if (edit.tab !== undefined) await page.getByRole("tab", { name: context.t(edit.tab), exact: true }).click();
+  await page.getByRole("button", { name: context.t("common.advanced"), exact: true }).click();
+  return page.getByRole("spinbutton", { name: context.t(edit.label), exact: true });
+}
+
+async function openField(page: Page, context: FlowContext, edit: SettingsEdit): Promise<Locator> {
+  switch (edit.role) {
+    case "dialog":
+      return editInDialog(page, context, edit);
+    case "advanced":
+      return editInAdvanced(page, context, edit);
+    case "cell":
+      await page.getByRole("tab", { name: context.t(edit.tab), exact: true }).click();
+      return page.getByRole("row").filter({ hasText: context.t(edit.label) }).getByRole("button").first();
+    case "textbox":
+    case "spinbutton":
+      if (edit.tab !== undefined) await page.getByRole("tab", { name: context.t(edit.tab), exact: true }).click();
+      return page.getByRole(edit.role, { name: context.t(edit.label), exact: true }).first();
+    case "switch":
+      return page.getByRole(edit.role, { name: context.t(edit.label), exact: true }).first();
+  }
 }
 
 async function applyEdit(page: Page, context: FlowContext, edit: SettingsEdit, field: Locator): Promise<void> {
@@ -430,19 +506,28 @@ async function applyEdit(page: Page, context: FlowContext, edit: SettingsEdit, f
     case "switch":
       await field.click();
       break;
-    case "slider":
-      await field.focus();
-      await page.keyboard.press((await sliderValue(field)) === (await field.getAttribute("aria-valuemax")) ? "ArrowLeft" : "ArrowRight");
+    case "cell": {
+      const number = page.getByRole("table").getByRole("spinbutton");
+      const before = await field.innerText();
+      await field.click();
+      await number.fill(edit.value);
+      await number.press("Escape");
+      await visible(field);
+      expect((await field.innerText()) === before, `Escape changed ${context.t(edit.label)} from "${before}" to "${await field.innerText()}"`);
+      await field.click();
+      await number.fill(edit.value);
+      await number.press("Enter");
       break;
+    }
     case "textbox":
     case "spinbutton":
+    case "advanced":
       await field.fill(edit.value);
       break;
     case "dialog":
       await field.fill(edit.value);
       await page.getByRole("dialog").getByRole("button", { name: context.t("common.save"), exact: true }).click();
       await page.getByRole("dialog").waitFor({ state: "hidden" });
-      if (!edit.saveBar) return;
       break;
   }
   await saveSettings(page, context);
@@ -454,29 +539,27 @@ export function settingsFlow(edit: SettingsEdit): Flow {
     async run(context) {
       const name = context.t(edit.label);
       const page = await context.page(true);
-      await context.open(page, `/panel/settings/${edit.page}`);
-      const field = edit.role === "dialog" ? await editInDialog(page, context, edit) : page.getByRole(edit.role, { name, exact: true }).first();
+      await context.open(page, `/panel/settings/${edit.page}${"item" in edit ? `/${edit.item}` : ""}`);
+      const field = await openField(page, context, edit);
       await field.waitFor();
-      const before = edit.role === "switch" ? await field.getAttribute("aria-checked") : edit.role === "slider" ? await sliderValue(field) : null;
+      const before = edit.role === "switch" ? await field.getAttribute("aria-checked") : null;
       await applyEdit(page, context, edit, field);
-      const changed = edit.role === "slider" ? await sliderValue(field) : null;
       await page.reload();
       switch (edit.role) {
         case "switch":
           await field.waitFor();
           expect((await field.getAttribute("aria-checked")) !== before, `${name} did not stay changed`);
           break;
-        case "slider":
-          await field.waitFor();
-          expect(changed !== before && (await sliderValue(field)) === changed, `${name} reads ${String(await sliderValue(field))} after a reload, not ${String(changed)}`);
+        case "cell":
+          await openField(page, context, edit);
+          await visible(field.filter({ hasText: edit.value }));
           break;
         case "textbox":
         case "spinbutton":
-          await field.waitFor();
-          expect((await field.inputValue()) === edit.value, `${name} reads "${await field.inputValue()}" after a reload`);
-          break;
+        case "advanced":
         case "dialog": {
-          const reopened = await editInDialog(page, context, edit);
+          const reopened = await openField(page, context, edit);
+          await reopened.waitFor();
           expect((await reopened.inputValue()) === edit.value, `${name} reads "${await reopened.inputValue()}" after a reload`);
           break;
         }

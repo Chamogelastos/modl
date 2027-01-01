@@ -11,7 +11,6 @@
     "checkPassed": "Bestanden",
     "checkFailed": "Fehlgeschlagen",
     "save": "Speichern",
-    "saving": "Wird gespeichert...",
     "cancel": "Abbrechen",
     "delete": "Löschen",
     "close": "Schließen",
@@ -21,6 +20,7 @@
     "confirm": "Bestätigen",
     "reason": "Grund",
     "back": "Zurück",
+    "backToHome": "Zurück zur Startseite",
     "reset": "Zurücksetzen",
     "copied": "Kopiert",
     "none": "Keine",
@@ -34,8 +34,6 @@
     "noResults": "Keine Ergebnisse gefunden.",
     "remove": "Entfernen",
     "add": "Hinzufügen",
-    "hide": "Ausblenden",
-    "show": "Anzeigen",
     "configure": "Konfigurieren",
     "enabled": "Aktiviert",
     "unknown": "Unbekannt",
@@ -54,7 +52,9 @@
     "reorderItem": "{{item}} verschieben",
     "checkWarning": "Warnung",
     "itemMoved": "{{item}} an Position {{position}} von {{total}} verschoben",
-    "reorderItemInGroup": "{{item}} in {{group}} verschieben"
+    "reorderItemInGroup": "{{item}} in {{group}} verschieben",
+    "advanced": "Erweitert",
+    "edit": "Bearbeiten"
   },
   "table": {
     "type": "Typ",
@@ -122,7 +122,7 @@
   "settings": {
     "panelDisplayName": "Anzeigename im Panel",
     "profileRejected": {
-      "displayNameInvalid": "Ein Anzeigename darf keine Steuer- oder unsichtbaren Zeichen enthalten.",
+      "displayNameInvalid": "Verwende im Namen nur Buchstaben, Zahlen, einzelne Leerzeichen und _ - . Links und Wörter, die lateinische mit kyrillischen oder griechischen Buchstaben mischen, sind nicht erlaubt.",
       "displayNameTaken": "Ein anderes Teammitglied verwendet diesen Anzeigenamen bereits.",
       "displayNameReserved": "Dieser Anzeigename ist reserviert. Wähle einen anderen.",
       "languageUnsupported": "Diese Sprache wird nicht unterstützt.",
@@ -207,13 +207,11 @@
       "noCards": "Noch keine Karten.",
       "deleteCardTitle": "Karte löschen",
       "urlPlaceholder": "https://example.com oder /interne-seite",
-      "cardUrlSummary": "URL: {{url}}",
       "cardCategorySummary": "Kategorie: {{name}}",
       "hidden": "Ausgeblendet",
       "editCard": "Karte bearbeiten",
       "cards": "Karten",
       "enabled": "Startseite anzeigen",
-      "header": "Kopfbereich",
       "footerLinks": "Fußzeilen-Links",
       "tagline": "Slogan",
       "serverAddress": "Serveradresse",
@@ -249,7 +247,6 @@
       "articleLoadFailed": "Artikel konnte nicht zum Bearbeiten geladen werden.",
       "editArticle": "Artikel bearbeiten",
       "articleTitle": "Titel",
-      "articleContent": "Inhalt",
       "visibleToUsers": "Für Benutzer sichtbar",
       "deleteCategoryTitle": "Kategorie löschen",
       "deleteCategoryConfirm_one": "Bist du sicher, dass du '{{name}}' löschen möchtest? Dadurch wird auch {{count}} Artikel gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -301,7 +298,11 @@
       "addType": "Hinzufügen",
       "deletePunishmentType": "Straftyp löschen",
       "deletePunishmentTypeConfirm": "'{{name}}' löschen? Dies kann nicht rückgängig gemacht werden.",
-      "pointsAtLeast": "{{value}}+ Punkte"
+      "pointsAtLeast": "{{value}}+ Punkte",
+      "silentByDefaultHint": "Sie werden nicht im Chat angekündigt.",
+      "action": "Aktion",
+      "escalation": "Eskalation",
+      "types": "Typen"
     },
     "roles": {
       "createRole": "Rolle erstellen",
@@ -423,22 +424,23 @@
       "deleteRoleConfirm": "Bist du sicher, dass du '{{name}}' löschen möchtest?",
       "deleteRoleInUse": "Teammitglieder haben diese Rolle noch. Weise ihnen zuerst eine andere Rolle zu.",
       "deleteRole": "Rolle löschen",
-      "categorySummary": "{{category}} {{granted}}/{{total}}",
-      "usersCount_one": "{{count}} Benutzer",
-      "usersCount_other": "{{count}} Benutzer"
+      "searchPermissions": "Berechtigungen suchen",
+      "turnAllOn": "Alle einschalten",
+      "turnAllOff": "Alle ausschalten",
+      "notesPerMinute": "Notizen und Verwarnungen pro Minute für jedes Teammitglied",
+      "warningsOnJoin": "Wartende Verwarnungen, die beim Beitritt angezeigt werden"
     },
     "staff": {
       "invite": "Teammitglied einladen",
       "loadFailed": "Die Teamliste konnte nicht geladen werden.",
       "email": "E-Mail",
       "role": "Rolle",
+      "username": "Benutzername",
+      "editMember": "Mitglied bearbeiten",
+      "invitations": "Einladungen",
       "resendInvitation": "Einladung erneut senden",
       "cancelInvitation": "Einladung stornieren",
-      "changeMinecraftPlayer": "Minecraft-Spieler ändern",
-      "assignMinecraftPlayer": "Minecraft-Spieler zuweisen",
-      "changeRole": "Rolle ändern",
       "removeStaffMember": "Teammitglied entfernen",
-      "noStaffFound": "Keine Teammitglieder gefunden.",
       "removeStaffFailed": "Teammitglied konnte nicht entfernt werden.",
       "resendInvitationFailed": "Einladung konnte nicht erneut gesendet werden.",
       "invitationResent": "Einladung erneut gesendet.",
@@ -452,21 +454,11 @@
       "sendInvitationFailed": "Einladung konnte nicht gesendet werden.",
       "invitationSent": "Einladung gesendet.",
       "changeRoleFailed": "Rolle konnte nicht geändert werden.",
-      "changeRoleFor": "Rolle ändern für {{email}}",
-      "selectNewRole": "Wähle eine neue Rolle für dieses Teammitglied.",
-      "assignmentFailed": "Zuweisung fehlgeschlagen",
       "failedToAssignPlayer": "Spieler konnte nicht zugewiesen werden",
-      "clearFailed": "Aufhebung fehlgeschlagen",
-      "failedToClearAssignment": "Zuweisung konnte nicht aufgehoben werden",
-      "assignMinecraftPlayerDesc": "Weise {{email}} ({{role}}) einen Minecraft-Spieler zu",
-      "currentlyAssigned": "Aktuell zugewiesen:",
       "clearAssignment": "Aufheben",
-      "searchAndSelectPlayer": "Minecraft-Spieler suchen und auswählen",
       "searchByUsernameOrUuid": "Nach Benutzername oder UUID suchen...",
       "allPlayersAssigned": "Alle übereinstimmenden Spieler sind bereits Teammitgliedern zugewiesen.",
       "noPlayersFound": "Keine Spieler gefunden, die \"{{query}}\" entsprechen",
-      "unknownPlayer": "Unbekannt",
-      "assignPlayer": "Spieler zuweisen",
       "copyInviteLink": "Einladungslink kopieren",
       "copyInviteLinkFailed": "Der Einladungslink konnte nicht kopiert werden.",
       "inviteLinksDesc": "Dieser Server kann keine E-Mails senden. Sende jeden Einladungslink nur an die Person, für die er bestimmt ist: Wer ihn öffnet, wird im Panel angemeldet. Frühere Links für dieselbe Einladung funktionieren nicht mehr.",
@@ -480,11 +472,12 @@
       "invalidEmail": "Gib eine gültige E-Mail-Adresse ein.",
       "roleRequired": "Wähle eine Rolle aus.",
       "security": {
-        "title": "Anmeldesicherheit des Teams",
         "password": "Passwort",
         "noPassword": "Kein Passwort",
-        "twoFactor": "2FA",
-        "createResetLink": "Link zum Zurücksetzen des Passworts erstellen",
+        "twoFactor": "Zwei-Faktor-Authentifizierung",
+        "noTwoFactor": "Nicht eingerichtet",
+        "missingTwoFactor": "Keine Zwei-Faktor-Authentifizierung",
+        "createResetLink": "Link zum Zurücksetzen erstellen",
         "linkTitle": "Link zum Zurücksetzen des Passworts",
         "linkDesc": "1 Stunde und einmalig gültig. Sende ihn nur an {{email}}. Er wird nur jetzt angezeigt.",
         "copy": "Link kopieren",
@@ -492,7 +485,7 @@
         "resetFactor": "Zwei-Faktor-Authentifizierung zurücksetzen",
         "resetFactorDesc": "Entfernt Authenticator, Wiederherstellungscodes und Passkeys dieser Person und meldet sie ab. Falls das Passwort bekannt sein könnte, setze es ebenfalls zurück."
       },
-      "pendingInvitation": "Einladung ausstehend"
+      "renameFailed": "Name konnte nicht geändert werden."
     },
     "tickets": {
       "descriptionOptional": "Beschreibung (optional)",
@@ -503,15 +496,10 @@
       "deleteLabelConfirm": "Bist du sicher, dass du das Label \"{{name}}\" löschen möchtest?",
       "noCategoriesYet": "Noch keine Kategorien.",
       "addCategory": "Kategorie hinzufügen",
-      "enableAIPunishmentType": "KI-Straftyp aktivieren",
-      "configureAIDescFor": "KI-Moderation für {{name}} konfigurieren",
-      "configureAIDescSelected": "KI-Moderationseinstellungen konfigurieren",
-      "selectPunishmentTypeForAI": "Wähle einen Straftyp, um KI-Moderation zu aktivieren",
       "selectPunishmentType": "Straftyp auswählen",
       "choosePunishmentType": "Straftyp auswählen",
       "aiDescription": "KI-Beschreibung",
       "aiDescriptionPlaceholder": "Beschreibe, für welches Verhalten diese Strafe gilt...",
-      "enableForAI": "Für KI aktivieren",
       "deleteFormFieldTitle": "Formularfeld löschen",
       "deleteSectionTitle": "Abschnitt löschen",
       "deleteQuickResponseTitle": "Schnellantwort löschen",
@@ -542,6 +530,9 @@
       "editSection": "Abschnitt bearbeiten",
       "addSection": "Abschnitt hinzufügen",
       "sectionTitle": "Abschnittstitel",
+      "section": "Abschnitt",
+      "hiddenByDefault": "Standardmäßig ausgeblendet",
+      "hideByDefault": "Standardmäßig ausblenden",
       "hideByDefaultDesc": "Der Abschnitt bleibt ausgeblendet, bis er durch eine Feldoption eingeblendet wird.",
       "bugReport": "Fehlerbericht",
       "supportRequest": "Support-Anfrage",
@@ -549,18 +540,16 @@
       "requireEmailForCreation": "E-Mail-Adresse für Ticket-Erstellung erforderlich",
       "requireEmailAuthToAccess": "E-Mail-Authentifizierung für Ticket-Zugriff erforderlich",
       "allowEmailNotifications": "E-Mail-Benachrichtigungen erlauben",
-      "formSections": "Formularabschnitte",
       "noSectionsYet": "Noch keine Abschnitte.",
       "enableAIModeration": "KI-Moderation aktivieren",
       "enableAutomatedActions": "Automatisierte Aktionen aktivieren",
       "aiPunishmentTypes": "KI-Straftypen",
       "aiPunishmentTypeIneligible": "KI-Vorschläge können einen dieser Straftypen nicht verwenden: manuell, identitätsgebunden oder ohne Dauer für eine Schwere- und Vergehensstufe. Die Änderung wurde nicht gespeichert.",
-      "noAIPunishmentTypes": "Keine KI-Straftypen konfiguriert.",
       "addPunishmentType": "Straftyp hinzufügen",
-      "actionName": "Aktionsname",
+      "actionName": "Name",
       "actionNamePlaceholder": "z. B. Schließen - Gelöst",
-      "responseMessage": "Antwortnachricht",
-      "responseMessagePlaceholder": "Gib die Antwortnachricht ein...",
+      "responseMessage": "Nachricht",
+      "responseMessagePlaceholder": "Gib die Nachricht ein...",
       "closeTicketOnResponse": "Ticket bei Anwendung schließen",
       "showPunishmentInterface": "Straf-Oberfläche anzeigen",
       "appealDecision": "Einspruchsentscheidung",
@@ -574,10 +563,8 @@
       "ticketTypes": "Anwendbare Ticket-Typen",
       "dropFieldHere": "Feld hier ablegen",
       "addField": "Feld hinzufügen",
-      "optionNavigationOptional": "Optionsnavigation (Optional)",
-      "optionNavigationDesc": "Lege fest, welcher ausgeblendete Abschnitt angezeigt wird, wenn eine Option ausgewählt wird.",
       "noNavigation": "Kein Abschnitt",
-      "checkedOption": "Aktiviert",
+      "showsSection": "Zeigt Abschnitt",
       "badgeClose": "Schließt",
       "badgePunish": "Bestraft",
       "badgePardon": "Hebt auf",
@@ -586,16 +573,12 @@
       "deleteSectionConfirm": "Bist du sicher, dass du den Abschnitt \"{{title}}\" löschen möchtest?",
       "deleteQuickResponseConfirm": "Bist du sicher, dass du die Schnellantwort \"{{name}}\" löschen möchtest?",
       "removeAIPunishmentConfirm": "Bist du sicher, dass du \"{{name}}\" aus den KI-Straftypen entfernen möchtest?",
-      "fieldDescriptionPlaceholder": "Feldbeschreibung...",
-      "fieldDialogDesc": "Konfiguriere ein Feld für dieses Ticketformular.",
       "noLabels": "Noch keine Labels.",
       "labelColor": "Labelfarbe",
       "customColor": "Eigene Farbe",
-      "reviewTitle": "Prüfung von Chat-Meldungen",
       "editLabel": "Label bearbeiten",
       "deleteCategoryTitle": "Kategorie löschen",
       "deleteCategoryConfirm": "Bist du sicher, dass du die Kategorie \"{{name}}\" mit ihren Schnellantworten löschen möchtest?",
-      "punishmentTypeOption": "{{name}} ({{category}})",
       "voice": {
         "title": "Sprachmeldungen",
         "mode": {
@@ -608,7 +591,9 @@
         "acknowledge": "Meinen Spielern wird mitgeteilt, dass gemeldeter Sprachchat transkribiert wird",
         "analyze": "Sprachtranskripte analysieren",
         "automatedActions": "Automatische Maßnahmen aus Sprache erlauben"
-      }
+      },
+      "action": "Aktion",
+      "badgeReject": "Lehnt ab"
     },
     "webhook": {
       "loadFailed": "Die Webhook-Einstellungen konnten nicht geladen werden.",
@@ -616,9 +601,7 @@
       "enableWebhook": "Discord-Webhook",
       "test": "Test senden",
       "webhookUrl": "Webhook-URL",
-      "webhookUrlConfigured": "Eine Webhook-URL ist gespeichert (endet auf {{suffix}}). Sie wird nie wieder angezeigt; gib eine neue URL ein, um sie zu ersetzen.",
       "webhookUrlRemoved": "Die gespeicherte Webhook-URL wird entfernt.",
-      "webhookUrlReplaced": "Die neue Webhook-URL ersetzt die gespeicherte.",
       "removeWebhookUrl": "URL entfernen",
       "adminRoleId": "Admin-Rollen-ID",
       "adminRoleIdInvalid": "Eine Rollen-ID besteht nur aus Ziffern, höchstens 20.",
@@ -630,7 +613,6 @@
       "notifyAuditLogs": "Audit-Protokoll-Ereignisse",
       "variables": "Variablen",
       "example": "Beispiel: {{value}}",
-      "basicSettings": "Nachricht",
       "fields": "Felder",
       "preview": "Vorschau",
       "embedTitle": "Titel",
@@ -638,8 +620,6 @@
       "embedColor": "Farbe",
       "embedColorInvalid": "Gib eine Farbe mit sechs Hex-Ziffern ein, zum Beispiel #3498db.",
       "addField": "Feld hinzufügen",
-      "noFieldsConfigured": "Keine Felder.",
-      "fieldN": "Feld {{n}}",
       "inline": "Inline",
       "fieldName": "Name",
       "fieldValue": "Wert",
@@ -653,7 +633,7 @@
         "newTickets": "neues Ticket",
         "newPunishments": "neue Strafe",
         "auditLogs": "Audit-Protokoll",
-        "automod": "Automod-Alarm",
+        "automod": "AutoMod-Alarm",
         "test": "Testnachricht"
       },
       "failureReasons": {
@@ -667,7 +647,6 @@
       "showUrl": "Webhook-URL anzeigen",
       "hideUrl": "Webhook-URL ausblenden",
       "removeField": "Feld entfernen",
-      "useColor": "Farbe {{color}}",
       "sample": {
         "ticketTitle": "Anmeldeprobleme",
         "ticketType": "Support",
@@ -676,12 +655,12 @@
         "auditAction": "{{type}} für {{player}} verhängt"
       },
       "removeWebhookUrlTitle": "Webhook-URL entfernen?",
-      "removeWebhookUrlDesc": "Nach dem Speichern werden keine Discord-Nachrichten mehr gesendet."
+      "removeWebhookUrlDesc": "Nach dem Speichern werden keine Discord-Nachrichten mehr gesendet.",
+      "webhookUrlSaved": "Gespeichert, endet auf {{suffix}}"
     },
     "dataRetention": {
       "description": "Gelöschte Einträge können nicht wiederhergestellt werden.",
       "days": "Tage",
-      "invalidDays": "Gib eine ganze Zahl von {{min}} bis {{max}} ein.",
       "chatLogs": "Chat- und Befehlsprotokolle",
       "auditLog": "Audit-Protokoll",
       "limits": {
@@ -699,11 +678,14 @@
       "loadFailed": "Die Einstellungen zur Datenaufbewahrung konnten nicht geladen werden.",
       "replaysKeep": "Löschen nach",
       "voiceClips": "Sprachclips",
-      "voiceLogs": "Sprachaktivitätsprotokolle"
+      "voiceLogs": "Sprachaktivitätsprotokolle",
+      "files": "Ticket-, Einspruchs- und Beweisdateien",
+      "filesEnabled": "Alte Dateien automatisch löschen",
+      "filesExemption": "Dateien an offenen Tickets und Einsprüchen sowie an Strafen, die gelten oder noch nicht begonnen haben, bleiben erhalten. Die Tage zählen ab deren Ende.",
+      "filesDisabledWarning": "Dateien bleiben für immer erhalten und können so den Speicher füllen."
     },
     "page": {
       "title": "Einstellungen",
-      "configuration": "Konfiguration",
       "appealForm": "Einspruchsformular",
       "punishmentName": "Name",
       "category": "Kategorie",
@@ -711,17 +693,12 @@
       "staffDescriptionPlaceholder": "Wird dem Team beim Anwenden dieser Strafe angezeigt",
       "playerDescription": "Beschreibung für Spieler",
       "playerDescriptionPlaceholder": "Wird Spielern in Einsprüchen und Benachrichtigungen angezeigt",
-      "punishmentOptions": "Optionen",
       "canBeAltBlocking": "Kann Alt-Accounts sperren",
       "canBeStatWiping": "Kann Statistiken zurücksetzen",
       "silentByDefault": "Standardmäßig still",
-      "singleSeverityPunishment": "Einstufige Strafe",
       "permanentUntilUsernameChange": "Permanent bis zur Namensänderung",
       "permanentUntilSkinChange": "Permanent bis zur Skin-Änderung",
-      "durations": "Dauern",
-      "isAppealable": "Anfechtbar",
-      "addSection": "Abschnitt hinzufügen",
-      "appealsDisabled": "Für diesen Straftyp sind Einsprüche deaktiviert.",
+      "isAppealable": "Spieler können Einspruch einlegen",
       "defaultAppealFormNote": "Spieler verwenden das Standardformular für Einsprüche.",
       "updatePunishmentTypeFailed": "Straftyp konnte nicht aktualisiert werden",
       "uploadFailed": "Upload fehlgeschlagen",
@@ -733,15 +710,19 @@
       "modifyPermissionDenied": "Du hast keine Berechtigung, diese Einstellungen zu ändern.",
       "createPunishmentTypeFailed": "Straftyp konnte nicht erstellt werden",
       "deletePunishmentTypeFailed": "Straftyp konnte nicht gelöscht werden",
-      "lowSeverity": "Niedriger Schweregrad",
-      "regularSeverity": "Normaler Schweregrad",
-      "severeSeverity": "Hoher Schweregrad"
+      "silentByDefaultHint": "Wird nicht im Chat angekündigt.",
+      "canBeAltBlockingHint": "Teammitglieder können auch die anderen Accounts des Spielers sperren.",
+      "canBeStatWipingHint": "Teammitglieder können die Statistiken des Spielers zurücksetzen lassen, wenn sie endet.",
+      "length": "Dauer",
+      "lengths": "Dauern",
+      "lengthBySeverity": "Nach Schweregrad und früheren Vergehen",
+      "lengthByOffenses": "Nach früheren Vergehen"
     },
     "minecraftAccount": {
       "title": "Minecraft-Konto",
       "description": "Verknüpfe es, um dich im Spiel mit /modl panel anzumelden.",
       "link": "Konto verknüpfen",
-      "runCommand": "Führe diesen Befehl im Spiel aus, während du mit deinem Minecraft-Konto angemeldet bist:",
+      "runCommand": "Führe diesen Befehl im Spiel aus, während du mit deinem Minecraft-Konto angemeldet bist.",
       "copyCommand": "Befehl kopieren",
       "copyFailed": "Der Befehl konnte nicht kopiert werden.",
       "waiting": "Warte auf den Befehl, läuft ab in {{time}}",
@@ -817,7 +798,6 @@
         "notListed": "Der Anbieter führt das ausgewählte Modell nicht mehr auf."
       },
       "limits": {
-        "title": "Nutzungslimits",
         "callsPerHour": "Anfragen pro Stunde",
         "callsPerDay": "Anfragen pro Tag",
         "perReporter": "Analysen pro Meldendem und Stunde",
@@ -861,7 +841,10 @@
       },
       "apiKeyClearTitle": "Gespeicherten Schlüssel entfernen?",
       "apiKeyClearDesc": "Der gespeicherte Schlüssel für {{provider}} wird beim Speichern gelöscht.",
-      "acknowledge": "Verstanden"
+      "acknowledge": "Verstanden",
+      "tabs": {
+        "reports": "Meldungen"
+      }
     },
     "mail": {
       "statusConfig": "Der Mailserver wird durch die Serverkonfiguration festgelegt (MODL_SMTP_* oder embedded.smtp in connection.yml). Ändere ihn dort.",
@@ -928,7 +911,6 @@
       "sameMachineHint": "Wenn der Server auf demselben Rechner wie das Panel läuft, kannst du {{url}} als remote.url verwenden.",
       "loopbackWarning": "Diese Adresse funktioniert nur auf dem Rechner, auf dem das Panel läuft. Lege eine öffentliche URL fest, um andere Rechner zu verbinden.",
       "plainHttpWarning": "Diese Adresse nutzt unverschlüsseltes HTTP, der Schlüssel kann unterwegs mitgelesen werden. Verwende HTTPS.",
-      "keyLastSeen": "Zuletzt verwendet: {{time}}",
       "revoke": "Widerrufen",
       "revokeConfirm": "Das Widerrufen des Schlüssels von {{name}} trennt diesen Server sofort.",
       "revokeFailed": "Der Serverschlüssel konnte nicht widerrufen werden.",
@@ -941,50 +923,35 @@
       "listTitle": "Server",
       "notConnected": "Nicht verbunden",
       "playersOnline": "{{number}} online",
-      "pluginVersionValue": "modl {{version}}",
       "proxyServersNeedKeys": "Dein Proxy hat diese Server gefunden. Erstelle für jeden einen Schlüssel und installiere ihn dann auf diesem Server.",
       "voicePlugin": {
         "simpleVoiceChat": "Simple Voice Chat",
         "plasmoVoice": "Plasmo Voice"
       },
-      "voicePluginVersion": "{{name}} {{version}}"
+      "voicePluginVersion": "{{name}} {{version}}",
+      "type": "Art",
+      "address": "Adresse",
+      "status": "Status",
+      "lastUsed": "Zuletzt genutzt",
+      "modlVersion": "modl-Version"
     },
-    "displayNamePlaceholder": "Anzeigenamen eingeben",
     "emailCodePlaceholder": "Code eingeben",
     "verifyEmailCode": "Verifizieren",
     "punishmentTypeDialog": {
       "firstOffense": "Erstes Vergehen",
       "mediumOffense": "Mittleres Vergehen",
       "habitualOffense": "Gewohnheitsmäßiges Vergehen",
-      "unitSeconds": "Sek",
-      "unitMinutes": "Min",
-      "unitHours": "Std",
-      "unitDays": "T",
-      "unitWeeks": "W",
-      "unitMonths": "M",
       "kindMute": "Mute",
       "kindBan": "Bann",
       "kindPermanentMute": "Permanenter Mute",
       "kindPermanentBan": "Permanenter Bann",
       "pointsPlaceholder": "Punkte",
       "durationUnitLabel": "{{level}}: Einheit",
-      "durationKindLabel": "{{level}}: Art"
-    },
-    "appealFormEditor": {
-      "hiddenByDefault": "Standardmäßig ausgeblendet",
-      "addFieldTitle": "Feld zum Einspruchsformular hinzufügen",
-      "editFieldTitle": "Feld des Einspruchsformulars bearbeiten",
-      "fieldDialogDesc": "Konfiguriere ein eigenes Feld für das Einspruchsformular dieses Straftyps.",
-      "fieldLabelPlaceholder": "z. B. Grund für den Einspruch",
-      "fieldDescriptionPlaceholder": "Hilfetext für dieses Feld",
-      "section": "Abschnitt",
-      "selectSection": "Abschnitt auswählen",
-      "optionNavigationDesc": "Lege fest, welcher Abschnitt angezeigt wird, wenn eine Option ausgewählt wird.",
-      "noNavigation": "Keine Navigation",
-      "updateField": "Feld aktualisieren",
-      "sectionTitlePlaceholder": "Abschnittstitel eingeben",
-      "sectionDescriptionPlaceholder": "Abschnittsbeschreibung eingeben",
-      "hideByDefault": "Standardmäßig ausblenden"
+      "durationKindLabel": "{{level}}: Art",
+      "kindKick": "Kick",
+      "lengthBan": "{{length}} Bann",
+      "lengthMute": "{{length}} Mute",
+      "lengthNotSet": "Nicht festgelegt"
     },
     "password": {
       "title": "Passwort",
@@ -1113,26 +1080,23 @@
       }
     },
     "playerAddresses": {
-      "providerLabel": "Anbieter",
       "keyPlaceholder": "Neuen Schlüssel einfügen",
       "removeKey": "Schlüssel entfernen",
       "getKey": "Kostenlosen Schlüssel holen",
       "keyInvalid": "Der Schlüssel muss 1 bis 256 druckbare Zeichen ohne Leerzeichen haben.",
       "sharedLimitLabel": "Grenze für geteilte Adressen",
-      "sharedLimitInvalid": "Gib eine ganze Zahl zwischen {{min}} und {{max}} ein.",
       "accounts": "Konten",
       "saveFailed": "Einstellungen für Spieleradressen konnten nicht gespeichert werden",
       "loadFailed": "Einstellungen für Spieleradressen konnten nicht geladen werden",
       "forwardingTitle": "Echte Spieler-IPs werden nicht weitergeleitet",
       "forwardingNonPublic": "Spieler verbinden sich von privaten oder lokalen Adressen (zuerst auf {{server}} gesehen), daher verknüpft modl Konten nicht über diese Adressen.",
       "forwardingNonPublicUnknown": "Spieler verbinden sich von privaten oder lokalen Adressen, daher verknüpft modl Konten nicht über diese Adressen.",
-      "forwardingShared": "Eine Adresse wird von mehr Konten genutzt, als das Limit für geteilte Adressen erlaubt, daher ist das Verknüpfen darüber pausiert. Meist verbirgt ein Proxy, Tunnel oder DDoS-Schutz die echten Spieler-IPs.",
+      "forwardingShared": "Fast alle Spieler der letzten Tage kommen über wenige geteilte Adressen, daher verknüpft modl darüber keine Konten. Meist verbirgt ein Proxy, Tunnel oder DDoS-Schutz die echten Spieler-IPs.",
       "forwardingFix": "Aktiviere die Weiterleitung der echten IP (PROXY-Protokoll oder IP-Weiterleitung) in deinem Proxy, Tunnel oder DDoS-Schutz.",
       "openSettings": "Einstellungen für Spieleradressen öffnen",
-      "choiceTitle": "Wie soll modl Spieleradressen auf VPNs prüfen?",
-      "choiceOff": "Keine Abfragen",
+      "choiceTitle": "VPN-Abfragen",
+      "choiceOff": "Aus",
       "choiceKeyless": "proxycheck.io ohne Schlüssel",
-      "choiceKeyed": "Ein Anbieter mit kostenlosem Schlüssel",
       "providerPlaceholder": "Anbieter wählen",
       "test": "Testen",
       "testKeyNotChecked": "proxycheck.io beantwortet auch Anfragen mit einem unbekannten Schlüssel, daher kann dieser Test den Schlüssel selbst nicht bestätigen.",
@@ -1156,11 +1120,6 @@
       "copyReport": "Support-Bericht kopieren",
       "copyFailed": "Der Bericht konnte nicht kopiert werden.",
       "loadFailed": "Der Status konnte nicht geladen werden.",
-      "level": {
-        "ok": "OK",
-        "warning": "Warnung",
-        "problem": "Problem"
-      },
       "section": {
         "instance": "Instanz",
         "network": "Netzwerk",
@@ -1226,9 +1185,18 @@
         "ai": {
           "punishmentTypes": "Straftypen, die die KI vorschlagen kann"
         }
+      },
+      "level": {
+        "warning": "Warnung",
+        "problem": "Problem"
       }
     },
     "storage": {
+      "tabs": {
+        "uploads": "Uploads",
+        "database": "Datenbank",
+        "retention": "Aufbewahrung"
+      },
       "whereTitle": "Wo Uploads gespeichert werden",
       "usedOf": "{{used}} von {{total}} belegt",
       "usedOnly": "{{used}} belegt",
@@ -1310,32 +1278,37 @@
         "S3_NOT_OWNED": "Der Bucket enthält bereits Dateien, die nicht zu dieser Installation gehören.",
         "S3_FAILED": "Der S3-Dienst hat den Test abgelehnt."
       },
-      "limitsTitle": "Grenzen und Backups",
+      "limitsTitle": "Grenzen",
       "limits": {
         "maxUploadMb": {
-          "label": "Größter Upload (MB)"
+          "label": "Größter Upload"
         },
         "maxStorageGb": {
-          "label": "Gesamter Upload-Speicher (GB)"
+          "label": "Gesamter Upload-Speicher"
         },
         "backupKeep": {
           "label": "Behaltene nächtliche Backups"
         },
         "backupHour": {
           "label": "Stunde des nächtlichen Backups"
+        },
+        "maxVisitorGb": {
+          "label": "Dateien von Besuchern"
         }
       },
-      "invalidNumber": "Gib eine ganze Zahl von {{min}} bis {{max}} ein.",
       "saveFailed": "Die Änderung konnte nicht gespeichert werden.",
       "loadFailed": "Die Speichereinstellungen konnten nicht geladen werden.",
       "blocked": {
         "updateInstalling": "modl installiert ein Update. Ändere den Speicher, sobald modl neu gestartet ist.",
         "databaseMoving": "modl zieht in eine andere Datenbank um. Ändere den Speicher, sobald der Umzug fertig ist.",
         "importRunning": "Ein Import läuft. Ändere den Speicher, sobald er fertig ist."
-      }
+      },
+      "move": "Verschieben",
+      "gigabytes": "GB",
+      "zeroIsUnlimited": "0 bedeutet keine Grenze."
     },
     "database": {
-      "currentTitle": "Datenbank",
+      "currentTitle": "Aktuelle Datenbank",
       "moveSectionTitle": "In eine andere Datenbank verschieben",
       "managed": "Die Datenbank ist durch MODL_DATABASE_URL oder embedded.database in connection.yml festgelegt und kann hier nicht geändert werden.",
       "loadFailed": "Die Datenbankeinstellungen konnten nicht geladen werden.",
@@ -1426,7 +1399,6 @@
       "roles": "Rollen",
       "signIn": "Anmeldung",
       "punishmentTypes": "Straftypen",
-      "escalation": "Eskalation",
       "playerAddresses": "Spieleradressen",
       "forms": "Formulare",
       "labels": "Labels",
@@ -1435,7 +1407,6 @@
       "homepage": "Startseite",
       "knowledgebase": "Wissensdatenbank",
       "storage": "Speicher",
-      "database": "Datenbank",
       "dataRetention": "Datenaufbewahrung",
       "updates": "Updates",
       "status": "Status",
@@ -1444,7 +1415,8 @@
       "replays": "Replays",
       "transcription": "Transkription",
       "voiceChat": "Sprachchat",
-      "liveModeration": "Live-Moderation"
+      "liveModeration": "Live-Moderation",
+      "appeals": "Einsprüche"
     },
     "saveBar": {
       "unsaved": "Ungespeicherte Änderungen",
@@ -1454,6 +1426,8 @@
       "conflict": "Diese Einstellungen wurden an anderer Stelle geändert. Setze sie zurück, um die neueste Version zu laden."
     },
     "theme": {
+      "colors": "Farben",
+      "style": "Stil",
       "primaryColor": "Markenfarbe",
       "accentColor": "Akzentfarbe",
       "backgroundColor": "Hintergrundfarbe",
@@ -1494,7 +1468,19 @@
       "invalidCharacter": "Eigenes CSS darf keine NUL-Zeichen enthalten.",
       "import": "@import ist nicht erlaubt.",
       "markup": "</style ist nicht erlaubt.",
-      "script": "javascript:- und vbscript:-URLs, expression(), behavior und -moz-binding sind nicht erlaubt."
+      "script": "javascript:- und vbscript:-URLs, expression(), behavior und -moz-binding sind nicht erlaubt.",
+      "enabled": "Eigenes CSS verwenden",
+      "examples": "Beispiele",
+      "replaceTitle": "CSS ersetzen?",
+      "replaceDescription": "{{preset}} ersetzt alles im Textfeld.",
+      "replace": "Ersetzen",
+      "presetLoadFailed": "Das Beispiel konnte nicht geladen werden.",
+      "presets": {
+        "split": "Geteilt",
+        "tiles": "Kacheln",
+        "list": "Einfache Liste",
+        "minecraft": "Minecraft"
+      }
     },
     "replays": {
       "enabled": "Replays aufzeichnen",
@@ -1517,7 +1503,6 @@
       "stateOn": "an",
       "stateOff": "aus",
       "loadFailed": "Die Replay-Einstellungen konnten nicht geladen werden.",
-      "retention": "Aufbewahrung",
       "recording": "Aufnahme"
     },
     "transcription": {
@@ -1551,9 +1536,6 @@
         "acknowledgementRequired": "Bestätige zuerst den Hinweis."
       },
       "limits": {
-        "reportTitle": "Limits für Meldungen",
-        "liveTitle": "Live-Limits",
-        "priceTitle": "Preis",
         "minutesPerHour": "Audiominuten pro Stunde",
         "minutesPerDay": "Audiominuten pro Tag",
         "concurrentJobs": "Gleichzeitige Transkriptionen",
@@ -1562,7 +1544,9 @@
         "manualPerStaffPerHour": "Manuelle Transkriptionen pro Teammitglied und Stunde",
         "pricePerAudioMinute": "Preis pro Audiominute",
         "priceRange": "Gib eine Zahl von 0 bis {{max}} ein oder lass das Feld leer.",
-        "saveFailed": "Die Transkriptionslimits konnten nicht gespeichert werden."
+        "saveFailed": "Die Transkriptionslimits konnten nicht gespeichert werden.",
+        "reports": "Meldungen",
+        "live": "Live"
       },
       "hints": {
         "title": "Wortschatz",
@@ -1578,10 +1562,11 @@
       "removeTitle": "Die Prüfverbindung entfernen?",
       "removeConfirm": "Die gespeicherten Schlüssel, die Adresse und das Modell werden gelöscht.",
       "kind": {
-        "label": "Prüfung",
+        "label": "Anbieter",
         "none": "Aus",
         "moderationApi": "OpenAI-Moderation",
-        "guardModel": "Guard-Modell"
+        "guardModel": "Guard-Modell",
+        "aiModel": "Modell der KI-Moderation"
       },
       "error": {
         "notReady": "Füge zuerst den erforderlichen Schlüssel, die Adresse und das Modell hinzu.",
@@ -1596,10 +1581,7 @@
     },
     "live": {
       "loadFailed": "Die Einstellungen der Live-Moderation konnten nicht geladen werden.",
-      "outOfRange": "Gib eine ganze Zahl von {{min}} bis {{max}} ein.",
       "seconds": "Sekunden",
-      "minutes": "Minuten",
-      "hours": "Stunden",
       "percent": "%",
       "errors": {
         "notReady": "Dieses Ergebnis hat die zum Handeln nötige Übereinstimmung noch nicht erreicht.",
@@ -1625,8 +1607,8 @@
         "screened": "{{share}} der Zeilen in der letzten Stunde geprüft.",
         "dropped_one": "{{count}} Zeile in der letzten Stunde verworfen.",
         "dropped_other": "{{count}} Zeilen in der letzten Stunde verworfen.",
-        "tickets_one": "{{count}} Automod-Ticket heute.",
-        "tickets_other": "{{count}} Automod-Tickets heute.",
+        "tickets_one": "{{count}} AutoMod-Ticket heute.",
+        "tickets_other": "{{count}} AutoMod-Tickets heute.",
         "projection": "Etwa {{escalations}} Eskalationen und {{lines}} geprüfte Zeilen pro Tag.",
         "tokens": "Etwa {{screening}} Prüf-Tokens und {{escalation}} Eskalations-Tokens pro Tag.",
         "cost": "Etwa {{cost}} pro Tag zu den eingegebenen Preisen.",
@@ -1641,8 +1623,8 @@
         "minutes_other": "Etwa {{count}} transkribierte Minuten pro Tag."
       },
       "rules": {
-        "termLists": "Begriffslisten",
-        "addList": "Liste hinzufügen",
+        "termLists": "Wortlisten",
+        "addList": "Wortliste hinzufügen",
         "match": "Treffer",
         "matchWholeWord": "Ganzes Wort",
         "matchAnywhere": "Überall",
@@ -1655,13 +1637,12 @@
         "actionBlock": "Blockieren",
         "outcome": "Ergebnis",
         "noOutcome": "Keins",
-        "terms": "Begriffe, einer pro Zeile",
-        "allowTerms": "Erlaubte Begriffe, einer pro Zeile",
+        "terms": "Wörter, eins pro Zeile",
+        "allowTerms": "Erlaubte Wörter, eins pro Zeile",
         "regexRules": "Muster",
         "addRegex": "Muster hinzufügen",
         "pattern": "Muster",
-        "patternRequired": "Gib ein Muster ein.",
-        "heuristics": "Heuristiken",
+        "heuristics": "Spam-Prüfungen",
         "heuristicMessageRate": "Nachrichtenrate",
         "heuristicRepetition": "Wiederholte Nachrichten",
         "heuristicSimilarity": "Ähnliche Nachrichten",
@@ -1669,11 +1650,7 @@
         "heuristicLinks": "Links",
         "heuristicIpAddresses": "IP-Adressen",
         "heuristicNewAccounts": "Neue Konten",
-        "threshold": "Schwelle",
-        "thresholdMessages": "Nachrichten",
-        "thresholdRepeats": "Wiederholungen",
-        "thresholdCaps": "Großbuchstaben",
-        "thresholdAccountAge": "Kontoalter unter",
+        "threshold": "Grenze",
         "window": "Zeitfenster",
         "linkAllowlist": "Erlaubte Link-Hosts, einer pro Zeile",
         "tooManyEntries": "Höchstens {{max}} Einträge.",
@@ -1682,7 +1659,18 @@
         "testLine": "Zeile",
         "test": "Testen",
         "testFailed": "Die Regeln konnten nicht getestet werden.",
-        "hit": "{{rule}}: {{action}}"
+        "hit": "{{rule}}: {{action}}",
+        "noTerms": "Keine Wörter",
+        "editList": "Wortliste bearbeiten",
+        "deleteList": "Wortliste löschen",
+        "deleteListConfirm": "Möchtest du diese Wortliste wirklich löschen?",
+        "exceptions": "Ausnahmen",
+        "allowedTerms": "Erlaubte Wörter",
+        "allowedHosts": "Erlaubte Link-Hosts",
+        "editRegex": "Muster bearbeiten",
+        "deleteRegex": "Muster löschen",
+        "deleteRegexConfirm": "Möchtest du das Muster \"{{pattern}}\" wirklich löschen?",
+        "noHit": "Keine Regel greift"
       },
       "screen": {
         "title": "Prüfung",
@@ -1728,10 +1716,11 @@
         "notTicketed_other": "{{count}} Markierungen ohne Ticket in den letzten 24 Stunden",
         "alertSelfHarm": "Bei Selbstverletzung alarmieren",
         "alertThreats": "Bei Drohungen alarmieren",
-        "ticketsPerDay": "Automod-Tickets pro Tag",
+        "ticketsPerDay": "AutoMod-Tickets pro Tag",
         "ticketWithoutEscalation": "Tickets ohne Eskalation eröffnen",
         "ticketScore": "Prüfwert",
-        "webhook": "Automod-Tickets an Webhooks senden"
+        "webhook": "AutoMod-Tickets an Webhooks senden",
+        "staffAgreed": "Zustimmung"
       },
       "raid": {
         "title": "Raid-Erkennung",
@@ -1760,7 +1749,50 @@
         "until": "Bis {{time}}",
         "stop": "Beenden",
         "stopFailed": "Die Beobachtung des Spielers konnte nicht beendet werden."
+      },
+      "tabs": {
+        "rules": "Regeln",
+        "ai": "KI",
+        "actions": "Aktionen"
       }
+    },
+    "needs": {
+      "transcription": "Richte zuerst die Transkription ein.",
+      "aiProvider": "Verbinde zuerst einen KI-Anbieter.",
+      "liveModel": "Wähle zuerst ein Live-Modell.",
+      "chatLogging": "Kein verbundener Server protokolliert den Chat.",
+      "voiceActions": "Dein Transkriptionsanbieter unterstützt das nicht.",
+      "owner": "Nur der Besitzer kann das ändern.",
+      "roleMembers": "Weise den Mitgliedern zuerst eine andere Rolle zu.",
+      "savedOrder": "Speichere zuerst die neue Reihenfolge.",
+      "ownPermission": "Du kannst nur Berechtigungen ändern, die du selbst hast.",
+      "s3": "Richte zuerst S3 ein.",
+      "savedS3": "Speichere zuerst die S3-Einstellungen.",
+      "oldCopies": "Entferne zuerst die alten Kopien.",
+      "selfUpdate": "Diese Installation kann sich nicht selbst aktualisieren.",
+      "lastingType": "Dieser Typ gilt bereits, bis sich Name oder Skin ändert.",
+      "webhookSaved": "Speichere deine Änderungen, um ihn zu testen.",
+      "webhookOn": "Schalte ihn ein, um ihn zu testen.",
+      "webhookUrl": "Füge eine Webhook-URL hinzu, um ihn zu testen.",
+      "limit": "Das Limit von {{max}} ist erreicht.",
+      "moreTypes": "Es können keine weiteren Straftypen hinzugefügt werden.",
+      "connectionTest": "Teste zuerst die Verbindung.",
+      "viewOnly": "Du kannst diese Seite nur ansehen.",
+      "includedIn": "In „{{name}}“ enthalten.",
+      "s3ByOwner": "Der Besitzer muss zuerst S3 einrichten.",
+      "oldCopiesByOwner": "Der Besitzer muss zuerst die alten Kopien entfernen.",
+      "defaultTheme": "Das ist bereits das Standarddesign.",
+      "fields": "Fülle zuerst die Felder aus.",
+      "turnOn": "Schalte zuerst „{{name}}“ ein.",
+      "newOption": "Gib zuerst eine neue Option ein.",
+      "noComma": "Optionen für Kontrollkästchen dürfen kein Komma enthalten.",
+      "duplicateOption": "Diese Option steht schon in der Liste."
+    },
+    "appeals": {
+      "codeRequired": "Einspruchscode aus dem Spiel",
+      "codeRequiredHint": "Spieler treten dem Server bei, um einen Code zu bekommen, bevor sie Einspruch einlegen können.",
+      "unlimited": "Unbegrenzte Einsprüche",
+      "perPunishment": "Einsprüche pro Strafe"
     }
   },
   "dashboard": {
@@ -1843,15 +1875,10 @@
       "voice": "Sprachclip"
     },
     "source": "Quelle",
-    "automod": "Automod"
+    "automod": "AutoMod"
   },
   "ticket": {
     "backToTickets": "Zurück zu Tickets",
-    "shareLink": "Link teilen",
-    "shareLinkDesc": "Jeder mit diesem Link kann mitlesen und antworten. Sende ihn nur an den Spieler, der das Ticket eröffnet hat.",
-    "publicLinkLabel": "Spielerlink",
-    "copyLink": "Link kopieren",
-    "copyLinkFailed": "Der Link konnte nicht kopiert werden.",
     "aiApplied": "Die von der KI vorgeschlagene Strafe wurde angewendet.",
     "aiApplyFailed": "Der KI-Vorschlag konnte nicht angewendet werden.",
     "aiConfirmFailed": "Die automatische Strafe konnte nicht bestätigt werden.",
@@ -1870,9 +1897,6 @@
     "replyFailed": "Die Antwort konnte nicht gesendet werden.",
     "uploadFailedDesc": "Die Anhänge konnten nicht hochgeladen werden, daher wurde die Antwort nicht gesendet.",
     "uploadingFile": "{{name}} ({{size}} MB) wird hochgeladen...",
-    "actions": {
-      "comment": "Kommentar"
-    },
     "ai": {
       "analyzedOn": "Analysiert am {{date}}",
       "apply": "Anwenden",
@@ -1916,12 +1940,9 @@
       "reductionNotShorter": "Eine Verkürzung muss die Strafe früher enden lassen."
     },
     "assignment": {
-      "assigned": "Zugewiesen",
-      "assignMe": "Mir zuweisen",
       "label": "Zugewiesen",
-      "unassigned": "Zuweisung entfernt",
-      "unassignMe": "Zuweisung aufheben",
-      "failed": "Die Zuweisung konnte nicht aktualisiert werden."
+      "failed": "Die Zuweisung konnte nicht aktualisiert werden.",
+      "search": "Teammitglieder suchen"
     },
     "avatarAlt": "Avatar von {{name}}",
     "badge": {
@@ -1952,12 +1973,10 @@
     "notFoundDesc": "Das Ticket mit der ID \"{{id}}\" wurde nicht gefunden.",
     "pendingFile": "(Ausstehend)",
     "punishment": {
-      "attachmentsNeedReply": "Füge einen Antworttext hinzu, um die Anhänge zu senden.",
       "attachmentsNotUploaded": "Die Anhänge konnten nicht hochgeladen werden, daher wurde nichts verhängt.",
-      "description": "Wende eine Strafe als Teil dieser Antwort an",
-      "noPlayerUuid": "Für dieses Ticket wurde keine Spieler-UUID gefunden. Nur der Benutzername ist verfügbar: {{player}}",
       "reportedPlayer": "gemeldeten Spieler",
-      "title": "{{player}} bestrafen"
+      "title": "{{player}} bestrafen",
+      "andClose": "{{punishment}} und Ticket schließen"
     },
     "reduce": {
       "invalidDuration": "Gib eine Dauer größer als null ein."
@@ -1999,7 +2018,6 @@
       "application": "Bewerbung"
     },
     "playerLabel": "Spieler",
-    "replyAction": "Antwort als",
     "replyLabel": "Antwort",
     "voice": {
       "title": "Sprachbeweis",
@@ -2008,8 +2026,7 @@
       "tracks_other": "{{count}} Spuren"
     },
     "automod": {
-      "title_one": "{{count}} Automod-Episode",
-      "title_other": "{{count}} Automod-Episoden",
+      "title": "AutoMod-Vorschlag",
       "agreed": "Bestätigt",
       "disagreed": "Abgelehnt",
       "unreviewed": "Nicht geprüft",
@@ -2023,6 +2040,27 @@
       "selfHarm": "Selbstverletzung",
       "threats": "Drohungen",
       "voiceSegment": "Sprachabschnitt"
+    },
+    "quickReply": "Schnellantwort",
+    "noQuickReply": "Keine Schnellantwort",
+    "sendAndClose": "Senden und schließen",
+    "close": "Ticket schließen",
+    "message": {
+      "menu": "Nachrichtenoptionen",
+      "quote": "Mit Zitat antworten",
+      "copyText": "Text kopieren",
+      "copyLink": "Link kopieren",
+      "copyFailed": "Die Nachricht konnte nicht kopiert werden."
+    },
+    "noMessages": "Noch keine Nachrichten",
+    "newMessages": "Neue Nachrichten",
+    "record": {
+      "label": "Strafen",
+      "none": "Keine",
+      "active_one": "{{count}} aktiv",
+      "active_other": "{{count}} aktiv",
+      "past_one": "{{count}} frühere",
+      "past_other": "{{count}} frühere"
     }
   },
   "audit": {
@@ -2174,7 +2212,6 @@
     "rateLimitWait": "Versuche es in {{time}} erneut."
   },
   "refusals": {
-    "changedElsewhere": "Das wurde an anderer Stelle geändert. Schließe es und öffne es erneut, um die neueste Version zu laden.",
     "verificationCooldown": "Du kannst noch keinen neuen Code anfordern. Versuche es in {{time}} erneut.",
     "verificationLocked": "Zu viele falsche Codes. Versuche es in {{time}} erneut.",
     "uploadNotAllowed": "Diese Datei kann hier nicht hochgeladen werden.",
@@ -2182,15 +2219,21 @@
     "uploadMissing": "Die Datei ist nicht angekommen oder ihr Upload-Link ist abgelaufen. Lade sie erneut hoch.",
     "temporaryUploadLimit": "In letzter Zeit wurden zu viele Dateien hochgeladen. Versuche es in ein paar Stunden erneut.",
     "recordUploadLimit": "Dieses Ticket oder dieser Einspruch kann keine weiteren Dateien aufnehmen.",
+    "staffUploadLimit": "Du hast zu viele unfertige Uploads. Versuche es in einer Stunde erneut.",
     "storageFull": "Der Server hat keinen Platz mehr für Uploads.",
     "evidenceLimit": "Dieser Upload-Link hat sein Limit erreicht. Bitte um einen neuen Link.",
     "alreadySubmitted": "Dieses Ticket wurde bereits eingereicht.",
     "assigneeNotStaff": "Eine der ausgewählten Personen ist kein Teammitglied mehr. Wähle erneut aus.",
+    "replyAlreadySent": "Deine frühere Version wurde bereits gesendet. Sieh dir das Gespräch an, bevor du erneut sendest.",
     "databaseMoving": "modl zieht in eine andere Datenbank um. Änderungen sind bis zum Neustart pausiert.",
     "inviteOwner": "Diese Adresse gehört dem Besitzer.",
     "inviteAlreadyStaff": "Diese Adresse gehört bereits zu einem Teammitglied.",
     "invitePending": "Für diese Adresse steht bereits eine Einladung aus.",
-    "inviteNoneSent": "Es wurde keine Einladung gesendet."
+    "inviteNoneSent": "Es wurde keine Einladung gesendet.",
+    "formChanged": "Dieses Formular wurde geändert. Prüfe \"{{label}}\" und sende es erneut ab.",
+    "visitorStorageFull": "Gerade können keine Dateien angehängt werden, weil der Platz dafür voll ist. Du kannst deine Nachricht trotzdem ohne Dateien senden.",
+    "staffTextFull": "In diesem Ticket ist kein Platz mehr für weitere Teamantworten oder Notizen.",
+    "staffNoteLimit": "Du hast in einer Minute zu viele Notizen und Verwarnungen geschrieben. Warte kurz und versuche es dann erneut."
   },
   "search": {
     "searchPlayers": "Spieler suchen...",
@@ -2748,16 +2791,13 @@
     "lastServer": "Letzter Server",
     "tabs": {
       "history": "Verlauf",
-      "linked": "Verknüpft",
       "notes": "Notizen",
       "tickets": "Tickets",
       "replays": "Replays",
-      "names": "Namen",
       "punish": "Bestrafen",
-      "addresses": "Adressen",
       "label": "Bereich",
       "voice": "Sprache",
-      "voiceLogs": "Sprachprotokoll"
+      "accounts": "Konten"
     },
     "unstarted": "Nicht gestartet",
     "noEvidence": "Keine Beweise hinzugefügt",
@@ -2854,9 +2894,13 @@
       "vpn": "VPN: {{status}}",
       "vpnYes": "Ja",
       "vpnNo": "Nein",
-      "vpnUnknown": "Unbekannt",
       "hosting": "Hosting",
-      "seen": "Zuerst gesehen {{first}} · zuletzt gesehen {{last}} · Anmeldungen: {{logins}}"
+      "crowded": "Von vielen genutzt, nicht verknüpft",
+      "seen": "Zuerst gesehen {{first}} · zuletzt gesehen {{last}} · Anmeldungen: {{logins}}",
+      "title": "Adressen",
+      "firstSeen": "Zuerst gesehen",
+      "lastSeen": "Zuletzt gesehen",
+      "logins": "Logins"
     },
     "location": "Standort",
     "offenderLevel": "{{category}}: {{level}}",
@@ -2864,7 +2908,7 @@
     "loadFailed": "Der Spieler konnte nicht geladen werden.",
     "linkedSearchFailed": "Die Suche nach verknüpften Konten ist fehlgeschlagen.",
     "watch": {
-      "action": "Beobachten",
+      "action": "Sprachchat beobachten",
       "hours": "Stunden",
       "hoursRange": "Gib eine ganze Zahl von {{min}} bis {{max}} ein.",
       "confirm": "Beobachten",
@@ -2878,8 +2922,14 @@
       "none": "Keine Einträge im Sprachprotokoll.",
       "loadFailed": "Das Sprachprotokoll konnte nicht geladen werden.",
       "openMicrophone_one": "Offenes Mikrofon für {{count}} Minute",
-      "openMicrophone_other": "Offenes Mikrofon für {{count}} Minuten"
-    }
+      "openMicrophone_other": "Offenes Mikrofon für {{count}} Minuten",
+      "title": "Sprachprotokoll"
+    },
+    "linkedAccounts": "Verknüpfte Konten",
+    "previousNames": "Frühere Namen",
+    "noRecentHistory": "Kein aktueller Verlauf",
+    "showAllHistory": "Alle anzeigen",
+    "noRecentTickets": "Keine aktuellen Tickets"
   },
   "punishment": {
     "applied": "Strafe angewendet",
@@ -2911,7 +2961,6 @@
     "evidence": "Beweise",
     "staffNotes": "Teamnotizen",
     "applying": "Wird angewendet...",
-    "selectOptions": "Strafoptionen auswählen",
     "missingInfo": "Fehlende Informationen",
     "selectCategory": "Wähle eine Strafkategorie aus.",
     "selectSeverityLevel": "Wähle einen Schweregrad aus.",
@@ -2929,12 +2978,8 @@
     "linkedBanSearchPlaceholder": "Strafen-ID oder Spielername eingeben...",
     "selectedLinkedBan": "Ausgewählt: {{id}}",
     "evidencePlaceholder": "Beweis-URL oder Beschreibung...",
-    "applyWithPreview": "Anwenden: {{preview}}",
     "offlineTimerNotice": "Der Spieler ist offline, daher startet der Timer bei seinem nächsten Login.",
     "preview": {
-      "banUntilNameChange": "{{base}} - Bann bis zur Namensänderung",
-      "banUntilSkinChange": "{{base}} - Bann bis zur Skin-Änderung",
-      "banUntilNameOrSkinChange": "{{base}} - Bann bis zur Namens- oder Skin-Änderung",
       "seconds_one": "{{count}} Sekunde",
       "seconds_other": "{{count}} Sekunden",
       "minutes_one": "{{count}} Minute",
@@ -2946,20 +2991,7 @@
       "weeks_one": "{{count}} Woche",
       "weeks_other": "{{count}} Wochen",
       "months_one": "{{count}} Monat",
-      "months_other": "{{count}} Monate",
-      "durationWithUnit": "{{value}} {{unit}}",
-      "actionKick": "Kick",
-      "actionMute": "Mute",
-      "actionBan": "Bann",
-      "actionBlacklist": "Blacklist",
-      "qualified": "{{name}} ({{qualifier}})",
-      "permanent": "{{base}} - {{action}} (permanent)",
-      "timed": "{{base}} - {{action}} für {{duration}}",
-      "untimed": "{{base}} - {{action}}",
-      "permanentKick": "{{base}} - Permanenter Kick",
-      "permanentMute": "{{base}} - Permanenter Mute",
-      "permanentBan": "{{base}} - Permanenter Bann",
-      "permanentBlacklist": "{{base}} - Permanente Blacklist"
+      "months_other": "{{count}} Monate"
     },
     "modificationRecord": {
       "manualPardon": "Aufgehoben",
@@ -2979,6 +3011,21 @@
       "gameplay": "Gameplay",
       "social": "Sozial",
       "administrative": "Administrativ"
+    },
+    "type": "Typ",
+    "moreOptions": "Weitere Optionen",
+    "action": {
+      "kick": "Kicken",
+      "mute": "Muten",
+      "muteFor": "Für {{duration}} muten",
+      "mutePermanently": "Permanent muten",
+      "ban": "Bannen",
+      "banFor": "Für {{duration}} bannen",
+      "banPermanently": "Permanent bannen",
+      "blacklist": "Auf die Blacklist setzen",
+      "banUntilNameChange": "Bis zur Namensänderung bannen",
+      "banUntilSkinChange": "Bis zur Skin-Änderung bannen",
+      "banUntilNameOrSkinChange": "Bis zur Namens- oder Skin-Änderung bannen"
     }
   },
   "evidence": {
@@ -3016,12 +3063,11 @@
     "uploadFiles": "Dateien hochladen",
     "attachmentRemoved": "Anhang entfernt",
     "attachmentRemovedDesc": "{{name}} wurde aus dieser Sitzung entfernt.",
-    "attachments": "Anhänge",
     "removeAttachment": "Anhang entfernen",
     "maxFilesReached": "Maximale Dateianzahl erreicht",
     "maxFilesReachedDesc_one": "Du kannst höchstens {{count}} Datei hochladen. Einige Dateien wurden nicht hinzugefügt.",
     "maxFilesReachedDesc_other": "Du kannst höchstens {{count}} Dateien hochladen. Einige Dateien wurden nicht hinzugefügt.",
-    "unsupportedType": "Der Dateityp {{type}} wird nicht unterstützt. Erlaubte Typen: {{allowed}}",
+    "unsupportedType": "Nicht unterstützter Dateityp",
     "fileTooLarge": "Die Dateigröße überschreitet das Limit von {{limit}}",
     "namedError": "{{name}}: {{error}}",
     "removeNamed": "{{name}} entfernen",
@@ -3033,7 +3079,6 @@
     "loading": "Artikel wird geladen...",
     "error": "Fehler: {{message}}",
     "notFound": "Artikel nicht gefunden.",
-    "backToHome": "Zurück zur Startseite",
     "lastUpdated": "Zuletzt aktualisiert: {{date}}",
     "loadFailed": "Artikel konnte nicht geladen werden."
   },
@@ -3066,7 +3111,7 @@
     "completeChatReport": "Chat-Meldung vervollständigen",
     "completeSupportRequest": "Support-Anfrage vervollständigen",
     "completeTicket": "{{type}}-Ticket vervollständigen",
-    "reportedBy": "Gemeldet von {{name}}",
+    "openedBy": "Eröffnet von {{name}}",
     "linkMinecraftAccount": "Minecraft-Konto verknüpfen",
     "staffBadge": "Team",
     "systemBadge": "System",
@@ -3076,8 +3121,7 @@
     "linkRequiredDesc": "Dieses Ticket ist privat. Öffne es über den Link, den du beim Erstellen erhalten hast. Falls du ihn verloren hast, kann das Team dir den Link erneut senden.",
     "submitting": "Wird eingereicht...",
     "noSubject": "Kein Betreff",
-    "defaultCategory": "Support",
-    "downloadFile": "{{name}} herunterladen"
+    "defaultCategory": "Support"
   },
   "appeals": {
     "validation": {
@@ -3140,6 +3184,16 @@
       "approved": "Angenommen",
       "rejected": "Abgelehnt",
       "closed": "Geschlossen"
+    },
+    "alreadyAppealed": "Gegen diese Strafe wurde bereits Einspruch eingelegt.",
+    "code": {
+      "onBanScreen": "Tritt dem Server bei, um deinen Code zu bekommen. Er steht auf dem Bann-Bildschirm.",
+      "inChat": "Tritt dem Server bei, um deinen Code zu sehen. Schon online? Sieh in den Chat.",
+      "afterRejoin": "Tritt dem Server erneut bei, um deinen Code im Chat zu sehen.",
+      "label": "Code",
+      "wrong": "Dieser Code ist falsch.",
+      "expired": "Der Code ist abgelaufen.",
+      "renew": "Neuen Code holen"
     }
   },
   "submitTicket": {
@@ -3181,7 +3235,8 @@
     "staffApplicationSubject": "Team-Bewerbung von {{name}}",
     "defaultApplicantName": "Benutzer",
     "emailOptionalDesc": "Gib optional deine E-Mail-Adresse an, um Benachrichtigungen zu erhalten.",
-    "selectField": "{{label}} auswählen"
+    "selectField": "{{label}} auswählen",
+    "nameInvalid": "Verwende 1 bis 16 Buchstaben (A-Z), Zahlen oder Unterstriche."
   },
   "pageTitles": {
     "dashboard": "Dashboard",
@@ -3234,24 +3289,20 @@
   },
   "ticketClaim": {
     "runCommand": "Führe diesen Befehl im Spiel aus, um es mit deinem Minecraft-Konto zu verknüpfen:",
-    "staffTitle": "Nicht verknüpftes Konto",
     "copyCommand": "Befehl kopieren",
     "copyFailed": "Der Befehl konnte nicht kopiert werden.",
-    "openFromLink": "Öffne dieses Ticket über seinen Link, um den Befehl zu sehen, der es mit deinem Minecraft-Konto verknüpft.",
-    "staffCommandIntro": "Der Spieler kann es mit diesem Befehl im Spiel verknüpfen:"
+    "openFromLink": "Öffne dieses Ticket über seinen Link, um den Befehl zu sehen, der es mit deinem Minecraft-Konto verknüpft."
   },
   "ui": {
     "dismiss": "Schließen"
   },
   "markdown": {
-    "unknownTime": "Unbekannte Zeit",
-    "media": "Medien",
-    "viewFullSize": "In voller Größe anzeigen",
-    "openInNewTab": "In neuem Tab öffnen",
     "enterContent": "Inhalt eingeben...",
     "editorLabel": "Markdown-Inhaltseditor",
     "helpExample": "**Fetter Text** und *kursiver Text*\n\n`Inline-Code` und Codeblöcke:\n```\nconsole.log(\"Hello World\");\n```\n\n> Das ist ein Zitat\n> Es kann mehrere Zeilen umfassen\n\n- Aufzählungen\n- werden unterstützt\n- mit mehreren Einträgen\n\n1. Nummerierte Listen\n2. werden ebenfalls unterstützt\n3. und automatisch nummeriert\n\n[Links](https://example.com) funktionieren auch.\n\n---\n\nHorizontale Linien trennen Inhalte.",
-    "formattingHelp": "Formatierungshilfe"
+    "formattingHelp": "Formatierungshilfe",
+    "openLink": "Diesen Link öffnen?",
+    "openInNewTab": "In neuem Tab öffnen"
   },
   "publicReply": {
     "threadFull": "Diese Unterhaltung ist voll. Das Team setzt sie mit dir fort.",
@@ -3325,6 +3376,7 @@
   },
   "replayViewer": {
     "title": "Replay",
+    "download": "Replay herunterladen",
     "players": "Spieler",
     "follow": "{{name}} folgen",
     "inventoryOf": "Inventar von {{name}}",
@@ -3445,11 +3497,6 @@
         "targetOnly": "Nur der aufgenommene Spieler",
         "targetAndConversation": "Der aufgenommene Spieler und die Spieler, mit denen er spricht"
       }
-    },
-    "privacy": {
-      "title": "Datenschutz",
-      "contact": "Datenschutzkontakt",
-      "contactTooLong": "Verwende höchstens {{max}} Zeichen."
     }
   },
   "media": {
@@ -3556,7 +3603,8 @@
       "unexempt": "Ausnahme beenden",
       "purged": "Gelöscht: {{deleted}}. Neu geschrieben: {{rewritten}}. Aufbewahrt: {{preserved}}.",
       "purgedPartly": "Gelöscht: {{deleted}}. Neu geschrieben: {{rewritten}}. Aufbewahrt: {{preserved}}. Fehlgeschlagen: {{failed}}.",
-      "dialogTitle": "{{action}}: {{player}}"
+      "dialogTitle": "{{action}}: {{player}}",
+      "title": "Sprachdaten"
     },
     "transcript": {
       "title": "Transkript",
@@ -3625,9 +3673,26 @@
       "reportAnalysis": "Der Text von gemeldetem Sprachchat wird zur Analyse an {{provider}} gesendet.",
       "liveScreening": "Der Text des Live-Sprachchats wird an {{provider}} gesendet, um Regelverstöße zu finden.",
       "liveEscalation": "Der Text markierter Momente wird zur Analyse an {{provider}} gesendet."
-    },
-    "contact": {
-      "title": "Datenschutzkontakt"
     }
+  },
+  "attachment": {
+    "download": "Herunterladen",
+    "downloadTitle": "{{name}} herunterladen?",
+    "downloadWarning": "Diese Datei könnte unsicher sein.",
+    "previousFile": "Vorherige Datei",
+    "nextFile": "Nächste Datei",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "fit": "An Fenster anpassen",
+    "actualSize": "Originalgröße",
+    "pageNumber": "Seite {{number}}",
+    "mute": "Stummschalten",
+    "unmute": "Ton einschalten",
+    "volume": "Lautstärke",
+    "unreadable": "Diese Datei konnte nicht geöffnet werden.",
+    "tooLarge": "Diese Datei ist zu groß für die Vorschau.",
+    "pageUnreadable": "Diese Seite konnte nicht angezeigt werden.",
+    "truncated": "Es werden nur die ersten {{size}} angezeigt.",
+    "missing": "Diese Datei existiert nicht mehr."
   }
 }

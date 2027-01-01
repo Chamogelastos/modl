@@ -20,6 +20,9 @@ https://github.com/user-attachments/assets/86094b75-3b7e-4f5d-bbb5-5a3705dfe535
 6. Sign in with a passkey next time ([Email and Sign-in](Email-and-Sign-in)).
 
 - The invited person opens the link, chooses the display name players see, and clicks Join; with email and password sign-in they also choose a password.
+- Nobody can rename themselves after that. Staff with `admin.staff.manage.members` (Admin and Super Admin by default) change the display name of members ranked below them, and their own, with Edit member in Settings > Staff > Members. The audit log keeps the old and the new name.
+- A display name has 1 to 64 characters: letters of any alphabet, numbers, single spaces, `_`, `-`, and `.`. Links, role names, and names another staff member already has are refused. A single word cannot mix Latin with Cyrillic or Greek letters, but `Иван Smith` is fine. Names from before this rule keep working.
+- Ticket replies and notes belong to the staff account, so they show its current name.
 - An invitation works only while the person who sent it could still send it; after they lose their role, send it again.
 - An account another staff manager assigns gets the in-game permissions, but `/modl panel` works only after the member links it with `/modl link`.
 
@@ -30,14 +33,14 @@ https://github.com/user-attachments/assets/86094b75-3b7e-4f5d-bbb5-5a3705dfe535
 | `admin.settings.view` | View settings (all `view.*` below) | yes | yes | | |
 | `admin.settings.view.punishments` | View punishment types and thresholds | yes | yes | | |
 | `admin.settings.view.content` | View knowledgebase, homepage cards, public site theme, media | yes | yes | | |
-| `admin.settings.view.storage` | View Settings > System > Storage | yes | yes | | |
-| `admin.settings.modify` | Change settings: webhooks, ticket forms, labels, quick responses, AI moderation (all `modify.*` below) | yes | | | |
+| `admin.settings.view.storage` | View uploads in Settings > System > Storage | yes | yes | | |
+| `admin.settings.modify` | Change settings: webhooks, ticket forms, appeals, labels, quick replies, AI moderation (all `modify.*` below) | yes | | | |
 | `admin.settings.modify.punishments` | Change punishment types and thresholds | yes | | | |
 | `admin.settings.modify.content` | Change knowledgebase, homepage cards, public site theme, media | yes | | | |
-| `admin.settings.modify.storage` | Change upload limits and backups, move uploads, retry a move | yes | | | |
+| `admin.settings.modify.storage` | Change upload limits, move uploads, retry a move | yes | | | |
 | `admin.staff.manage` | Staff tab (both below) | yes | yes | | |
-| `admin.staff.manage.members` | Invite, remove, and reassign staff | yes | yes | | |
-| `admin.staff.manage.roles` | Create, edit, and delete roles, in the panel and in game | yes | yes | | |
+| `admin.staff.manage.members` | Invite, rename, remove, and reassign staff | yes | yes | | |
+| `admin.staff.manage.roles` | Create, edit, and delete roles, in the panel and in game; the limits for notes and warnings | yes | yes | | |
 | `admin.audit.view` | All three below | yes | yes | | |
 | `admin.audit.view.dashboard` | Dashboard; its recent tickets also need `ticket.view.all`, its recent punishments the player view rule | yes | yes | | |
 | `admin.audit.view.analytics` | Audit page: Overview, Tickets, and Players tabs, and the punishment charts | yes | yes | | |
@@ -55,11 +58,11 @@ https://github.com/user-attachments/assets/86094b75-3b7e-4f5d-bbb5-5a3705dfe535
 | `player.note` | Notes on player profiles | yes | yes | yes | yes |
 | `player.warn` | `/warn` | yes | yes | yes | yes |
 | `replay.share` | Create and revoke public replay links ([Replays](Replays#share-links)); also needs the player view rule | yes | yes | | |
-| `voice.listen` | Listen to and download voice clips ([Voice Chat](Voice-Chat#listening)); also needs the player view rule | yes | | | |
+| `voice.listen` | Listen to and download voice clips, and see on a ticket whose clips they are and how long ([Voice Chat](Voice-Chat#listening)); also needs the player view rule | yes | | | |
 | `voice.share` | Create and revoke public voice clip links ([Voice Chat](Voice-Chat#sharing)); also needs the player view rule | yes | | | |
 | `ticket.view.all` | View tickets and appeals, without internal notes; the panel's Tickets page and the dashboard's updates on assigned tickets; receive ticket and report alerts in game; open the in-game Reports and Tickets menus, linked tickets, and `/reports` | yes | yes | yes | yes |
 | `ticket.view.all.notes` | View internal staff notes on tickets (granted on its own) | yes | yes | yes | yes |
-| `ticket.reply.all` | Reply to tickets, dismiss AI suggestions | yes | yes | yes | yes |
+| `ticket.reply.all` | Reply to tickets, assign them to any staff member (shows the names of all staff), dismiss AI suggestions | yes | yes | yes | yes |
 | `ticket.reply.all.notes` | Add internal staff notes to tickets (granted on its own) | yes | yes | yes | yes |
 | `appeal.modify` | Decide appeals, together with the punishment permission of the decision: `pardon` to approve, `pardon` and `duration` to reduce, `punishment.modify` to reject; `ticket.reply.all` or `punishment.modify` serve instead of it | yes | yes | yes | yes |
 | `ticket.close.all` | Close, reopen, and lock tickets; resolve and dismiss reports in game; apply AI suggestions | yes | yes | yes | |
@@ -73,8 +76,8 @@ https://github.com/user-attachments/assets/86094b75-3b7e-4f5d-bbb5-5a3705dfe535
 | `staff.intercept` | `/interceptnetworkchat` | yes | yes | | |
 | `staff.chatlogs` | `/chatlogs` | yes | yes | yes | |
 | `staff.commandlogs` | `/commandlogs` | yes | yes | yes | |
-| `staff.voicelogs` | The player window's Voice log tab ([Live Moderation](Live-Moderation#live-voice)); also needs the player view rule | yes | | | |
-| `voice.watch` | `/watchplayer` and the player window's Watch; the watch list of [Live Moderation](Live-Moderation#watch-list) | yes | | | |
+| `staff.voicelogs` | The Voice log in the player window's Voice tab ([Live Moderation](Live-Moderation#live-voice)); also needs the player view rule | yes | | | |
+| `voice.watch` | `/watchplayer` and Watch voice chat in the player window's Voice tab; the watch list of [Live Moderation](Live-Moderation#watch-list) | yes | | | |
 | `voice.capture` | `/voiceclip status`, `/voiceclip capture`, and `/voiceclip attach` ([Voice Chat](Voice-Chat#staff-captures)); also needs the player view rule | yes | | | |
 
 Owner only, whatever the role:
@@ -85,7 +88,7 @@ Owner only, whatever the role:
 | Staff | Sign-in settings, password reset links, and second-factor resets |
 | System | Database, updates, status, retention changes, the S3 connection and its test, and removing old storage copies |
 | AI | The AI, transcription, and screening connections, report transcription and voice report analysis, and the live moderation modes and voice scope |
-| Voice | Voice evidence settings (who is buffered, the window, and the privacy contact), keeping a clip, and exporting, deleting, or exempting a player's voice data |
+| Voice | Voice evidence settings (who is buffered, the window, and the speakers in staff captures), keeping a clip, and exporting, deleting, or exempting a player's voice data |
 | Audit | Rolling back punishments, bulk pardon, and bulk expiry |
 | Public site | Custom CSS |
 
@@ -127,12 +130,12 @@ Notes:
 
 A silent punishment is not announced publicly; staff are still notified. In Settings > Moderation > Punishment types:
 
-- Punishments are silent by default (off by default) makes every punishment on your network silent.
+- Punishments are silent by default, on the General tab (off by default), makes every punishment on your network silent.
 - Silent by default, in the settings of a type, does it for that type only. It is on for Security Ban and Linked Ban, so automatic linked bans are not announced until you turn it off, and off for every other type.
 
 Both cover commands, the in-game menu, the panel, the API, and automatic punishments, but not `/warn`. Staff can still announce a single punishment with [`-public`](Commands#punishment-arguments), or by turning Silent off in the menu or the panel. Punishments issued before a change stay as they are.
 
-In Settings > Moderation > Punishment types, types 6 and up can be renamed, edited, and deleted, and types 1 to 4 configured but not renamed or deleted; Kick and Blacklist cannot be changed. A new type gets the ordinal after the highest ever used; deleted ordinals are not reused. Every Mute or Ban duration a type uses needs a length of at least 1; only Permanent mute and Permanent ban have none. In Settings > Moderation > Escalation, habitual is at or above medium (0 to 10,000 points) and points expire after 1 to 60 months; other values are refused. A punishment's points count from the moment it is issued, also while it waits behind another ban or mute, until the expiry period after it ends; kicks and pardoned or rolled-back punishments earn none.
+In Settings > Moderation > Punishment types, types 6 and up can be renamed, edited, and deleted, and types 1 to 4 configured but not renamed or deleted; Kick and Blacklist cannot be changed. A new type gets the ordinal after the highest ever used; deleted ordinals are not reused. Every Mute or Ban duration a type uses needs a length of at least 1; only Permanent mute and Permanent ban have none. On the General tab, under Escalation, medium starts at 1 to 9,999 points, habitual is always higher (up to 10,000), and points expire after 1 to 60 months. A punishment's points count from the moment it is issued, also while it waits behind another ban or mute, until the expiry period after it ends; kicks and pardoned or rolled-back punishments earn none.
 
 Every type whose durations include a mute, and Manual Mute, has a Mutes setting: Chat, Chat and voice (the default), or Voice. Chat and voice mutes voice chat too unless staff turn the Voice option off when they apply the mute; Chat mutes only chat unless staff turn the option on; Voice never blocks chat or muted commands. Staff with `punishment.modify.options` switch voice on or off on a mute later. Existing mutes follow their type, so they start muting voice chat as soon as a voice plugin is installed ([Voice Chat](Voice-Chat#voice-mutes)). A plugin older than 3.0.0 enforces a Voice mute as a chat mute.
 

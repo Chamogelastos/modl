@@ -8,15 +8,15 @@ Where each setting lives. A value set in `connection.yml` or an environment vari
 | Cloudflare Tunnel | `embedded.tunnel` | `MODL_TUNNEL`, `MODL_TUNNEL_TOKEN` | |
 | Server name | | `MODL_SERVER_NAME` | Settings > General > Panel |
 | Owner email | `embedded.admin-email` | `MODL_ADMIN_EMAIL` | |
-| API key | | `MODL_API_KEY` | Settings > General > Minecraft servers |
+| API key | | `MODL_API_KEY` | Settings > General > Panel |
 | Email | `embedded.smtp` | `MODL_SMTP_*` | Settings > General > Email |
 | AI | `embedded.ai` | `MODL_AI_*` | Settings > Tickets > AI moderation |
 | Transcription | `embedded.transcription` | `MODL_TRANSCRIPTION_*` | Settings > Moderation > Transcription |
 | Live screening | `embedded.screening` | `MODL_SCREENING_*` | Settings > Moderation > Live moderation |
-| Database | `embedded.database` | `MODL_DATABASE_*` | Settings > System > Database |
+| Database | `embedded.database` | `MODL_DATABASE_*` | Settings > System > Storage > Database |
 | Release mirror | `embedded.download-url` | `MODL_UPDATE_BASE_URL` | |
 | Upload storage, S3, upload limits, backups | | `MODL_STORAGE`, `MODL_S3_*`, `MODL_MAX_*`, `MODL_BACKUP_*` | Settings > System > Storage |
-| IP history, notifications, log, and replay retention | | `MODL_IP_HISTORY_DAYS`, `MODL_NOTIFICATION_EXPIRY_DAYS` | Settings > System > Data retention |
+| IP history, notifications, log, replay, and file retention | | `MODL_IP_HISTORY_DAYS`, `MODL_NOTIFICATION_EXPIRY_DAYS` | Settings > System > Storage > Retention |
 | IP lookups, shared address limit | | | Settings > Moderation > Player addresses |
 | Everything else | defaults below | environment variables | |
 
@@ -53,9 +53,9 @@ embedded:                    # only for mode: embedded
     model: ""
     base-url: ""
   screening:
-    kind: ""                 # moderation-api or guard-model
+    kind: ""                 # moderation-api, ai-model, or guard-model
     api-key: ""
-    model: ""                # guard model id
+    model: ""                # model id for ai-model or guard-model
     base-url: ""             # guard model address (OpenAI-compatible)
   smtp:
     host: ""
@@ -87,7 +87,7 @@ A fresh Paper, Folia, or Spigot server with proxy forwarding enabled, or a fresh
 
 ## Environment variables
 
-For `modl-server.jar` and Docker, in `.env` in the working directory or in the environment; `.env` wins over the environment. In `.env`, put a value with `$`, `#`, quotes, or spaces in single quotes. Empty values count as unset. `MODL_MAX_UPLOAD_MB`, `MODL_MAX_STORAGE_GB`, `MODL_BACKUP_KEEP`, and `MODL_BACKUP_HOUR` (Settings > System > Storage) and `MODL_IP_HISTORY_DAYS` and `MODL_NOTIFICATION_EXPIRY_DAYS` (Settings > System > Data retention) are also panel settings; a variable that is set wins and locks its field. `MODL_STORAGE` fixes the whole storage backend; `MODL_S3_*` apply only with it. Files uploaded under it stay in that storage when it is removed ([Database and Storage](Database-and-Storage#s3-compatible-storage)).
+For `modl-server.jar` and Docker, in `.env` in the working directory or in the environment; `.env` wins over the environment. In `.env`, put a value with `$`, `#`, quotes, or spaces in single quotes. Empty values count as unset. `MODL_MAX_UPLOAD_MB`, `MODL_MAX_STORAGE_GB`, and `MODL_MAX_VISITOR_GB` (Settings > System > Storage), `MODL_BACKUP_KEEP` and `MODL_BACKUP_HOUR` (Settings > System > Storage > Database), and `MODL_IP_HISTORY_DAYS` and `MODL_NOTIFICATION_EXPIRY_DAYS` (Settings > System > Storage > Retention) are also panel settings; a variable that is set wins and locks its field. `MODL_STORAGE` fixes the whole storage backend; `MODL_S3_*` apply only with it. Files uploaded under it stay in that storage when it is removed ([Database and Storage](Database-and-Storage#s3-compatible-storage)).
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -128,9 +128,9 @@ For `modl-server.jar` and Docker, in `.env` in the working directory or in the e
 | `MODL_TRANSCRIPTION_API_KEY` | | |
 | `MODL_TRANSCRIPTION_MODEL` | | Model id at the provider. |
 | `MODL_TRANSCRIPTION_BASE_URL` | | Override the provider address. |
-| `MODL_SCREENING_KIND` | | Live chat screening: `moderation-api` (OpenAI moderation) or `guard-model` (an OpenAI-compatible guard model). Each variable fixes its field; a key also fixes the kind and base URL. |
+| `MODL_SCREENING_KIND` | | Live chat screening: `moderation-api` (OpenAI moderation), `ai-model` (the provider and key of `MODL_AI_*`, set only the kind and model), or `guard-model` (an OpenAI-compatible guard model). Each variable fixes its field; a key also fixes the kind and base URL. |
 | `MODL_SCREENING_API_KEY` | | |
-| `MODL_SCREENING_MODEL` | | Guard model id. |
+| `MODL_SCREENING_MODEL` | | Model id for `ai-model` or `guard-model`. |
 | `MODL_SCREENING_BASE_URL` | | Guard model address, or another moderation endpoint. |
 | `MODL_STORAGE` | `local` | `local` or `s3`. |
 | `MODL_S3_ENDPOINT` | AWS | S3 endpoint URL. |
@@ -142,6 +142,7 @@ For `modl-server.jar` and Docker, in `.env` in the working directory or in the e
 | `MODL_MAX_UPLOAD_MB` | `100` | Largest single upload, 1 to 10240. |
 | `MODL_IMPORT_MAX_UPLOAD_MB` | `500` | Largest import file from another plugin. |
 | `MODL_MAX_STORAGE_GB` | `0` | Total upload storage, `0` = no limit. Set it on hosts with a disk quota. |
+| `MODL_MAX_VISITOR_GB` | `10` | Space for all files visitors attach to tickets and appeals, `0` = no limit. |
 | `MODL_STORAGE_UNATTACHED_UPLOAD_TTL` | `PT24H` | How long an upload never submitted, or an article file no article uses any more, is kept (ISO 8601, `PT1H` to `P30D`). |
 | `MODL_UPDATE_CHECK` | panel setting | `false` sends no update request. |
 | `MODL_PRE_UPDATE_BACKUP` | `true` | `false` skips the backup before an update. |
@@ -163,10 +164,10 @@ Settings > Moderation > Player addresses (owner only) sets the IP lookup used fo
 
 | Lookup | Notes |
 |---|---|
-| No lookups | Player IPs never leave the panel. |
+| Off | Player IPs never leave the panel. |
 | proxycheck.io without a key | 100 new addresses a day per server address; then new addresses stay unknown until UTC midnight. |
 | proxycheck.io, vpnapi.io, IPHub, or ipapi.is with a key | The Test button checks a key with `1.1.1.1`; it cannot confirm a proxycheck.io key, which answers unknown keys like keyless queries. |
 
 The panel sends each address once and refreshes it after 30 days.
 
-Accounts are linked by shared public addresses. Private, loopback, carrier-grade NAT, and VPN addresses never link, and an address used by more accounts than the shared address limit (default 10) is skipped. An alt-blocking ban follows only accounts that share an address the provider reported as not a VPN, checked whenever the ban is enforced; with lookups off, or for an address still unknown, it does not follow them.
+Accounts are linked by shared public addresses. Private, loopback, carrier-grade NAT, and VPN addresses never link, and an address used by more accounts than the shared address limit (default 10), such as a school or dorm, is skipped and marked in the player's Accounts tab. The panel warns that real IPs are hidden only when at least 90% of the most recent players of the last 7 days (20 or more) come from such addresses. An alt-blocking ban follows only accounts that share an address the provider reported as not a VPN, checked whenever the ban is enforced; with lookups off, or for an address still unknown, it does not follow them.

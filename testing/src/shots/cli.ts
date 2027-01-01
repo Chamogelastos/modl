@@ -5,10 +5,11 @@ import { REPORTS_DIR } from "../lib/paths";
 import type { FlowPanel } from "./flows/flow-context";
 import { runWaitingFlows, selectedFlows, writeFlowReport, type Flow } from "./flows/flows";
 import { flowPanelCount, flowsPassed, flowsToRepeat, type FlowResult } from "./flows/flow-panels";
-import { recordReplayAnimations } from "./replay-gif";
+import { recordReplayTakes } from "./replay-gif/record";
 import { cancellable, currentSignal, throwIfCancelled, uncancelled } from "../lib/cancellation";
 import { flagPositiveInteger, flagSet, flagText, parseArgs, type FlagTable, type ParsedArgs } from "../lib/cli-args";
 import { dockerResources } from "../lib/docker/docker";
+import { Endpoints } from "../lib/contract/contract";
 import { jsonString, type HttpResult, type SessionCredentials } from "../lib/panel/http";
 import { interruptOnSignal, SignalInterruption } from "../lib/interruption";
 import { AUTOMOD_SUBJECT } from "../lib/ai/live-contract";
@@ -28,6 +29,7 @@ import { EXAMPLE_PLAYER } from "../seed/dataset";
 const REVIEW_PORT = 18300;
 const FLOW_REPORTS = join(REPORTS_DIR, "flows");
 const SERVE_IDLE_MS = 60_000;
+const DEFAULT_REPLAY_TAKES = 3;
 const PANEL_WARM_UP = [
   "/v1/public/settings",
   "/v1/panel/auth/me",
@@ -62,8 +64,12 @@ async function panelGet(backend: ShotsBackend, path: string): Promise<HttpResult
   return backend.request(async () => backend.instance().api(path));
 }
 
-function publicPathOf(ticket: HttpResult): string | null {
-  const url = jsonString(ticket.json, "publicUrl") ?? "";
+async function publicPathOf(backend: ShotsBackend, ticket: HttpResult): Promise<string | null> {
+  const [id, playerUuid, playerName] = ["id", "creatorUuid", "creatorName"].map((field) => jsonString(ticket.json, field));
+  if (!id || !playerUuid || !playerName) return null;
+  const claimed = await backend.request(async () =>
+    backend.instance().apiWithCredentials(Endpoints.minecraftTicketClaim(id), { method: "POST", json: { playerUuid, playerName }, auth: "api-key" }));
+  const url = jsonString(claimed.json, "publicUrl") ?? "";
   if (url === "") return null;
   const parsed = new URL(url);
   return `${parsed.pathname}${parsed.search}`;
@@ -74,13 +80,14 @@ async function screenContext(backend: ShotsBackend): Promise<ScreenContext> {
   const report = findInJson(tickets.json, (candidate) => (jsonString(candidate, "subject") ?? "").includes(EXAMPLE_PLAYER.name));
   const appeal = findInJson(tickets.json, (candidate) => (jsonString(candidate, "type") ?? "").toLowerCase().includes("appeal"));
   const automod = findInJson(tickets.json, (candidate) => jsonString(candidate, "subject") === AUTOMOD_SUBJECT(APPLIED_SUSPECT.name));
+  const article = findInJson((await panelGet(backend, "/v1/panel/knowledgebase/categories")).json, (candidate) => jsonString(candidate, "categoryId") !== null);
   const reportTicketId = jsonString(report, "id");
   const appealId = jsonString(appeal, "id");
   const publicSource = appealId ?? reportTicketId;
-  const publicTicketPath = publicSource === null ? null : publicPathOf(await panelGet(backend, `/v1/panel/tickets/${encodeURIComponent(publicSource)}`));
+  const publicTicketPath = publicSource === null ? null : await publicPathOf(backend, await panelGet(backend, `/v1/panel/tickets/${encodeURIComponent(publicSource)}`));
   const reportTicket = reportTicketId === null ? null : await panelGet(backend, `/v1/panel/tickets/${encodeURIComponent(reportTicketId)}`);
   const voiceMedia = reportTicket === null ? null : findInJson(reportTicket.json, (candidate) => jsonString(candidate, "kind") === "MEDIA_KIND_VOICE");
-  return { reportTicketId, publicTicketPath, voiceClipId: jsonString(voiceMedia, "id"), automodTicketId: jsonString(automod, "id") };
+  return { reportTicketId, publicTicketPath, voiceClipId: jsonString(voiceMedia, "id"), automodTicketId: jsonString(automod, "id"), articleId: jsonString(article, "id") };
 }
 
 function wantsSetup(flags: RunFlags): boolean {
@@ -292,10 +299,11 @@ const COMMANDS: ReadonlyMap<string, Command> = new Map<string, Command>([
     },
   }],
   ["replay-gif", {
-    flags: {},
+    flags: { takes: "value" },
     interruptible: true,
-    execute: async (_flags, logger) => {
-      logger.info(`replay animations: ${(await recordReplayAnimations(logger)).join(", ")}`);
+    execute: async (flags, logger) => {
+      const takes = flagPositiveInteger(flags, "takes") ?? DEFAULT_REPLAY_TAKES;
+      logger.info(`replay takes: ${(await recordReplayTakes(takes, logger)).join(", ")}`);
       return 0;
     },
   }],

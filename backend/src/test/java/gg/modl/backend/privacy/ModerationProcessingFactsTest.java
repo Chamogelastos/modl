@@ -23,7 +23,6 @@ import gg.modl.backend.livemoderation.settings.LiveVoiceMode;
 import gg.modl.backend.privacy.ModerationProcessingFacts.AiProcessing;
 import gg.modl.backend.retention.settings.DataRetentionSettings;
 import gg.modl.backend.retention.settings.DataRetentionSettingsService;
-import gg.modl.backend.screening.settings.ScreeningKind;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.settings.service.VersionedSettings;
 import gg.modl.backend.support.TestServers;
@@ -62,7 +61,7 @@ class ModerationProcessingFactsTest {
         when(retention.getDataRetentionSettings(any())).thenReturn(DataRetentionSettings.builder().build());
         when(transcription.usable()).thenReturn(Optional.of(TRANSCRIPTION));
         when(liveModeration.current()).thenReturn(LiveModerationSettings.DEFAULTS);
-        when(screening.activeKind()).thenReturn(ScreeningKind.NONE);
+        when(screening.activeProviderName()).thenReturn(Optional.empty());
         facts = new ModerationProcessingFacts(voiceChat, retention, transcription, aiConnections, aiModeration, liveModeration,
             screening, escalator);
     }
@@ -116,7 +115,7 @@ class ModerationProcessingFactsTest {
     void screeningIsNamedOnlyWhileItIsUsedForChatOrVoice() {
         voiceEvidence(false);
         aiReview(false, AiConnectionState.Readiness.KEY_MISSING);
-        when(screening.activeKind()).thenReturn(ScreeningKind.MODERATION_API);
+        when(screening.activeProviderName()).thenReturn(Optional.of("OpenAI moderation"));
         assertThat(facts.of(server).screeningProvider()).isNull();
 
         live(LiveChatMode.MEASURE, LiveVoiceMode.OFF, false);
@@ -126,7 +125,7 @@ class ModerationProcessingFactsTest {
         live(LiveChatMode.OFF, LiveVoiceMode.MEASURE, false);
         assertThat(facts.of(server).screeningProvider()).isEqualTo("OpenAI moderation");
 
-        when(screening.activeKind()).thenReturn(ScreeningKind.NONE);
+        when(screening.activeProviderName()).thenReturn(Optional.empty());
         assertThat(facts.of(server).screeningProvider()).isNull();
     }
 
@@ -193,7 +192,7 @@ class ModerationProcessingFactsTest {
     private void voiceEvidence(boolean enabled, VoiceContextSpeakers context, int maxContextSpeakers) {
         VoiceChatSettings defaults = VoiceChatSettings.DEFAULTS;
         VoiceChatSettings settings = new VoiceChatSettings(defaults.voiceMutes(), enabled, defaults.bufferEveryone(),
-            defaults.windowSeconds(), context, maxContextSpeakers, defaults.memoryShareMb(), defaults.clipSeconds(), "", null, null);
+            defaults.windowSeconds(), context, maxContextSpeakers, defaults.memoryShareMb(), defaults.clipSeconds(), null, null);
         when(voiceChat.view()).thenReturn(new VersionedSettings<>(settings, 1L, null));
     }
 

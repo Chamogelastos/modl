@@ -15,10 +15,10 @@ import { Checkbox } from '@/components/ui/Checkbox';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select';
-import { useStaff } from '@/features/settings/staff/members/staff';
 import { useTicketLabels, type TicketLabel } from '@/features/ticket/ticket-settings';
 import {
   useAddTicketTag,
+  useAssignableStaff,
   useBulkUpdateTickets,
   useRemoveTicketTag,
   useTickets,
@@ -29,10 +29,11 @@ import PageContainer from '@/components/ui/PageContainer';
 import { FilterDropdown } from '@/features/ticket/list/FilterDropdown';
 import { OPENED_FROM_TICKET_LIST } from '@/features/ticket/list/ticket-list-return';
 import { ticketRoutePath } from '@/features/ticket/ticket-view';
+import { SEARCH_TEXT_MAX_LENGTH } from '@/features/ticket/ticket-limits';
 import { useTicketListFilters } from '@/features/ticket/list/use-ticket-list-filters';
 import { useTicketSearchText } from '@/features/ticket/list/use-ticket-search-text';
 import { BulkActionBar } from '@/features/ticket/list/BulkActionBar';
-import { assignableStaffNames, bulkTicketActions } from '@/features/ticket/list/ticket-bulk-actions';
+import { bulkTicketActions } from '@/features/ticket/list/ticket-bulk-actions';
 import { isMediaKindId } from '@/features/media/media-kind';
 import { TICKET_CATEGORIES, ticketCategoryLabelKey } from '@/features/ticket/ticket-categories';
 import { TICKET_SORTS } from '@/features/ticket/list/ticket-list-filters';
@@ -167,9 +168,7 @@ const TicketRow = memo(({
         </div>
       </TableCell>
       <TableCell className="text-right text-sm text-muted-foreground">
-        {assigneeDisplay !== '' && (
-          <span>{assigneeDisplay}</span>
-        )}
+        {assigneeDisplay || '-'}
       </TableCell>
       <TableCell className="text-right text-sm text-muted-foreground whitespace-nowrap">
         {repliesCountLabel}
@@ -227,11 +226,7 @@ const TicketCard = memo(({
       <div className="flex-1 min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <TicketSubjectLink ticket={ticket} />
-          {ticket.hidden && (
-            <span className="px-1.5 py-0.5 rounded-md text-xs font-medium bg-warning/10 text-warning">
-              {hiddenLabel}
-            </span>
-          )}
+          {ticket.hidden && <StatusBadge intent="warning">{hiddenLabel}</StatusBadge>}
           <TicketLabelControls
             ticket={ticket}
             labels={labels}
@@ -272,7 +267,7 @@ const Tickets = () => {
   const [, setLocation] = useLocation();
   const isMobile = useIsMobile();
   const { t } = useTranslation();
-  const { canListStaff, canTagTickets, hasPermission } = usePermissions();
+  const { canTagTickets, hasPermission } = usePermissions();
 
   const { filters, change } = useTicketListFilters();
   const [selectedTickets, setSelectedTickets] = useState<ReadonlySet<string>>(() => new Set());
@@ -291,7 +286,7 @@ const Tickets = () => {
   const { data: ticketsResponse, isLoading, isLoadingError, isFetching, refetch: refetchTickets } = useTickets(filters);
 
   const { data: labelsData } = useTicketLabels();
-  const { data: staffData } = useStaff({ enabled: canListStaff });
+  const staffNames = useAssignableStaff();
   const bulkUpdateMutation = useBulkUpdateTickets();
   const { mutate: addTicketTag } = useAddTicketTag();
   const { mutate: removeTicketTag } = useRemoveTicketTag();
@@ -322,8 +317,8 @@ const Tickets = () => {
   );
 
   const staffMembers = useMemo(
-    () => assignableStaffNames(staffData?.staff ?? []).map((name) => ({ value: name, label: name })),
-    [staffData]
+    () => staffNames.map(({ name }) => ({ value: name, label: name })),
+    [staffNames]
   );
 
   const assigneeFilterOptions = useMemo(
@@ -447,6 +442,7 @@ const Tickets = () => {
               placeholder={t('tickets.searchTickets')}
               aria-label={t('tickets.searchTickets')}
               value={search.text}
+              maxLength={SEARCH_TEXT_MAX_LENGTH}
               onChange={(e) => { search.type(e.target.value); }}
               className="pl-10"
             />
@@ -543,7 +539,7 @@ const Tickets = () => {
           />
         )}
 
-        <Card className="shadow-card">
+        <Card className="border shadow-card">
           <CardContent className="p-0">
             {isLoading ? (
               <TableLoadingSkeleton />
@@ -557,7 +553,7 @@ const Tickets = () => {
               <div className="flex flex-col items-center justify-center gap-3 py-8 text-sm text-muted-foreground">
                 <span>{t('tickets.noTickets')}</span>
                 {hasActiveFilters && (
-                  <Button variant="outline" size="sm" onClick={clearAllFilters}>
+                  <Button variant="secondary" size="sm" onClick={clearAllFilters}>
                     {t('tickets.clearFilters')}
                   </Button>
                 )}
@@ -636,7 +632,7 @@ const Tickets = () => {
             </div>
             <div className="flex justify-center space-x-1">
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 disabled={!pagination.hasPrev}
                 onClick={() => { changeFilters({ page: pagination.current - 1 }); }}
@@ -647,7 +643,7 @@ const Tickets = () => {
               {pageWindow(pagination.current, pagination.total).map((page) => (
                 <Button
                   key={page}
-                  variant={page === pagination.current ? 'default' : 'outline'}
+                  variant={page === pagination.current ? 'default' : 'secondary'}
                   size="sm"
                   onClick={() => { changeFilters({ page }); }}
                   aria-current={page === pagination.current ? 'page' : undefined}
@@ -656,7 +652,7 @@ const Tickets = () => {
                 </Button>
               ))}
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 disabled={!pagination.hasNext}
                 onClick={() => { changeFilters({ page: pagination.current + 1 }); }}

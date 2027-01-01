@@ -35,6 +35,8 @@ The words behind `{target}` for the player, `{tense}`, `{temp}`, and the expiry 
 
 ### Other messages
 
+`punishments.appeal_code` is the line with an [appeal code](Appeals#appeal-codes), below the ban message or in chat. It takes `{id}` (punishment id) and `{code}`; keep both.
+
 Other messages take the placeholders their default text in `en_US.yml` uses. Staff join, leave, switch, and verified notices, chat management broadcasts, the staff list, and the freeze, staff mode, and vanish broadcasts also accept `{in-game-name}`.
 
 ## Plugin files
@@ -57,7 +59,7 @@ Other messages take the placeholders their default text in `en_US.yml` uses. Sta
 | Discord webhook, new ticket (Settings > General > Webhooks) | `{{id}}`, `{{type}}`, `{{title}}`, `{{priority}}`, `{{category}}`, `{{submittedBy}}`, `{{ticketUrl}}`, `{{panelUrl}}` |
 | Discord webhook, new punishment | `{{id}}`, `{{playerName}}`, `{{playerUuid}}`, `{{type}}`, `{{severity}}`, `{{reason}}`, `{{duration}}`, `{{issuer}}`, `{{ticketId}}`, `{{playerUrl}}`, `{{panelUrl}}` |
 | Discord webhook, audit log | `{{user}}`, `{{action}}`, `{{target}}`, `{{details}}`, `{{auditUrl}}`, `{{panelUrl}}` |
-| Quick responses (Settings > Tickets > Quick replies) | `{reported-player}`, filled in when staff pick the response in the reply box |
+| Quick replies (Settings > Tickets > Quick replies) | `{reported-player}`, filled in when staff pick the reply in the reply box |
 
 A placeholder without a value, such as `{{reason}}` for a punishment given without a reason, becomes empty, and an embed field that ends up empty is left out; keep labels like "Reason" in the field name rather than in the value. Values are shown as plain text: Discord formatting in a ticket subject or a reason has no effect. Formatting in your own template works.
 

@@ -5,6 +5,7 @@ import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.protocol.player.User;
 import gg.modl.evidence.budget.EvidenceShare;
 import gg.modl.replay.format.ReplayFileFormat;
@@ -63,6 +64,7 @@ public final class ReplayRecorder implements AutoCloseable {
     private final ThreadPoolExecutor ingest;
     private final ThreadPoolExecutor writer;
     private final ScheduledExecutorService maintenance;
+    private final ChatPackets chat = new ChatPackets();
     private final PacketTap tap;
     private final ChunkIngest chunks;
     private final boolean refreshesArePartial;
@@ -98,8 +100,12 @@ public final class ReplayRecorder implements AutoCloseable {
         new WorldPackets(context, chunks).register(handlers);
         new TargetPackets(context).register(handlers);
         new PlayerInfoPackets().register(handlers);
-        new ChatPackets().register(handlers);
+        chat.register(handlers);
         this.tap = new PacketTap(recordings, handlers, failures, this::disconnected, this::joining);
+    }
+
+    public void keepOutOfChat(String text) {
+        chat.keepOut(text);
     }
 
     PacketTap tap() {
@@ -160,6 +166,16 @@ public final class ReplayRecorder implements AutoCloseable {
     public void inventory(UUID target, Map<Integer, ItemStack> menuSlots) {
         Recording recording = recordings.get(target);
         if (recording != null) recording.inventoryRead(context.inventory(menuSlots));
+    }
+
+    public void serverSwings(UUID target, boolean readable) {
+        Recording recording = recordings.get(target);
+        if (recording != null) recording.serverSwings(readable);
+    }
+
+    public void serverSwing(UUID target, InteractionHand hand) {
+        Recording recording = recordings.get(target);
+        if (recording != null) recording.serverSwing(hand);
     }
 
     public void expectRefresh(UUID target, int chunkX, int chunkZ) {

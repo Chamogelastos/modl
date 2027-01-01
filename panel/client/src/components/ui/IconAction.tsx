@@ -1,14 +1,15 @@
 import type { ComponentProps } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { LOCKED_CLASSES, lockedProps } from '@/components/ui/locked-action';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/Tooltip';
 import { cn } from '@/lib/utils';
 
-type IconActionVariant = 'ghost' | 'outline';
+type IconActionVariant = 'ghost' | 'secondary';
 
 const VARIANT_CLASSES: Record<IconActionVariant, string> = {
-  ghost: 'h-8 w-8 text-muted-foreground hover:text-foreground',
-  outline: '',
+  ghost: 'h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground',
+  secondary: 'h-9 w-9 shrink-0',
 };
 
 interface IconActionProps extends Omit<ComponentProps<typeof Button>, 'variant' | 'size' | 'children' | 'asChild'> {
@@ -17,9 +18,10 @@ interface IconActionProps extends Omit<ComponentProps<typeof Button>, 'variant' 
   variant?: IconActionVariant;
   destructive?: boolean;
   iconClassName?: string | undefined;
+  lockedReason?: string | undefined;
 }
 
-export function IconAction({ icon: Icon, label, variant = 'ghost', destructive = false, className, iconClassName, ...props }: IconActionProps) {
+export function IconAction({ icon: Icon, label, variant = 'ghost', destructive = false, className, iconClassName, lockedReason, ...props }: IconActionProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -28,13 +30,14 @@ export function IconAction({ icon: Icon, label, variant = 'ghost', destructive =
           variant={variant}
           size="icon"
           aria-label={label}
-          className={cn(VARIANT_CLASSES[variant], destructive && 'hover:text-destructive-text', className)}
+          className={cn(VARIANT_CLASSES[variant], destructive && 'hover:text-destructive-text', className, lockedReason !== undefined && LOCKED_CLASSES)}
           {...props}
+          {...(lockedReason === undefined ? {} : lockedProps(lockedReason))}
         >
           <Icon className={cn('h-4 w-4', iconClassName)} aria-hidden="true" />
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent>{lockedReason ?? label}</TooltipContent>
     </Tooltip>
   );
 }

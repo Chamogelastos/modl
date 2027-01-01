@@ -11,7 +11,6 @@
     "checkPassed": "Пройдено",
     "checkFailed": "Не пройдено",
     "save": "Сохранить",
-    "saving": "Сохранение...",
     "cancel": "Отмена",
     "delete": "Удалить",
     "close": "Закрыть",
@@ -21,6 +20,7 @@
     "confirm": "Подтвердить",
     "reason": "Причина",
     "back": "Назад",
+    "backToHome": "Назад на главную",
     "reset": "Сбросить",
     "copied": "Скопировано",
     "none": "Нет",
@@ -36,8 +36,6 @@
     "noResults": "Результатов не найдено.",
     "remove": "Удалить",
     "add": "Добавить",
-    "hide": "Скрыть",
-    "show": "Показать",
     "configure": "Настроить",
     "enabled": "Включено",
     "unknown": "Неизвестно",
@@ -56,7 +54,9 @@
     "reorderItem": "Переместить {{item}}",
     "checkWarning": "Предупреждение",
     "itemMoved": "{{item}} теперь на позиции {{position}} из {{total}}",
-    "reorderItemInGroup": "Переместить {{item}} в {{group}}"
+    "reorderItemInGroup": "Переместить {{item}} в {{group}}",
+    "advanced": "Дополнительно",
+    "edit": "Изменить"
   },
   "table": {
     "type": "Тип",
@@ -124,7 +124,7 @@
   "settings": {
     "panelDisplayName": "Отображаемое имя",
     "profileRejected": {
-      "displayNameInvalid": "Отображаемое имя не может содержать управляющие или невидимые символы.",
+      "displayNameInvalid": "Используйте в имени только буквы, цифры, одиночные пробелы и _ - . Ссылки и слова, в которых латинские буквы смешаны с кириллицей или греческими, запрещены.",
       "displayNameTaken": "Это отображаемое имя уже использует другой сотрудник.",
       "displayNameReserved": "Это отображаемое имя зарезервировано. Выберите другое.",
       "languageUnsupported": "Этот язык не поддерживается.",
@@ -209,13 +209,11 @@
       "noCards": "Карточек пока нет.",
       "deleteCardTitle": "Удалить карточку",
       "urlPlaceholder": "https://example.com или /internal-page",
-      "cardUrlSummary": "URL-адрес: {{url}}",
       "cardCategorySummary": "Категория: {{name}}",
       "hidden": "Скрыто",
       "editCard": "Изменить карточку",
       "cards": "Карточки",
       "enabled": "Показывать главную страницу",
-      "header": "Шапка",
       "footerLinks": "Ссылки в подвале",
       "tagline": "Слоган",
       "serverAddress": "Адрес сервера",
@@ -251,7 +249,6 @@
       "articleLoadFailed": "Не удалось загрузить статью для редактирования.",
       "editArticle": "Изменить статью",
       "articleTitle": "Заголовок",
-      "articleContent": "Содержание",
       "visibleToUsers": "Видимо для пользователей",
       "deleteCategoryTitle": "Удалить категорию",
       "deleteCategoryConfirm_one": "Вы уверены, что хотите удалить «{{name}}»? Вместе с категорией будет удалена {{count}} статья. Это действие нельзя отменить.",
@@ -305,7 +302,11 @@
       "addType": "Добавить тип",
       "deletePunishmentType": "Удалить тип наказания",
       "deletePunishmentTypeConfirm": "Вы уверены, что хотите удалить '{{name}}'? Это действие нельзя отменить.",
-      "pointsAtLeast": "{{value}}+ очков"
+      "pointsAtLeast": "{{value}}+ очков",
+      "silentByDefaultHint": "Они не объявляются в чате.",
+      "action": "Действие",
+      "escalation": "Эскалация",
+      "types": "Типы"
     },
     "roles": {
       "createRole": "Создать роль",
@@ -427,24 +428,23 @@
       "deleteRoleConfirm": "Вы уверены, что хотите удалить '{{name}}'?",
       "deleteRoleInUse": "У сотрудников ещё есть эта роль. Сначала назначьте им другую роль.",
       "deleteRole": "Удалить роль",
-      "categorySummary": "{{category}} {{granted}}/{{total}}",
-      "usersCount_one": "{{count}} пользователь",
-      "usersCount_few": "{{count}} пользователя",
-      "usersCount_many": "{{count}} пользователей",
-      "usersCount_other": "{{count}} пользователей"
+      "searchPermissions": "Поиск прав",
+      "turnAllOn": "Включить все",
+      "turnAllOff": "Выключить все",
+      "notesPerMinute": "Заметок и предупреждений в минуту на каждого сотрудника",
+      "warningsOnJoin": "Ожидающих предупреждений, показываемых при входе игрока"
     },
     "staff": {
       "invite": "Пригласить сотрудника",
       "loadFailed": "Не удалось загрузить список персонала.",
       "email": "Email",
       "role": "Роль",
+      "username": "Имя пользователя",
+      "editMember": "Редактировать участника",
+      "invitations": "Приглашения",
       "resendInvitation": "Отправить приглашение повторно",
       "cancelInvitation": "Отменить приглашение",
-      "changeMinecraftPlayer": "Изменить игрока Minecraft",
-      "assignMinecraftPlayer": "Назначить игрока Minecraft",
-      "changeRole": "Изменить роль",
       "removeStaffMember": "Удалить сотрудника",
-      "noStaffFound": "Сотрудники не найдены.",
       "removeStaffFailed": "Не удалось удалить сотрудника.",
       "resendInvitationFailed": "Не удалось повторно отправить приглашение.",
       "invitationResent": "Приглашение отправлено повторно.",
@@ -458,21 +458,11 @@
       "sendInvitationFailed": "Не удалось отправить приглашение.",
       "invitationSent": "Приглашение отправлено.",
       "changeRoleFailed": "Не удалось изменить роль.",
-      "changeRoleFor": "Изменить роль для {{email}}",
-      "selectNewRole": "Выберите новую роль для этого сотрудника.",
-      "assignmentFailed": "Назначение не удалось",
       "failedToAssignPlayer": "Не удалось назначить игрока",
-      "clearFailed": "Сброс не удался",
-      "failedToClearAssignment": "Не удалось сбросить назначение",
-      "assignMinecraftPlayerDesc": "Назначить игрока Minecraft для {{email}} ({{role}})",
-      "currentlyAssigned": "Сейчас назначен:",
       "clearAssignment": "Очистить",
-      "searchAndSelectPlayer": "Найти и выбрать игрока Minecraft",
       "searchByUsernameOrUuid": "Поиск по имени или UUID...",
       "allPlayersAssigned": "Все подходящие игроки уже назначены сотрудникам.",
       "noPlayersFound": "Игроки, соответствующие запросу \"{{query}}\", не найдены",
-      "unknownPlayer": "Неизвестно",
-      "assignPlayer": "Назначить игрока",
       "copyInviteLink": "Копировать ссылку-приглашение",
       "copyInviteLinkFailed": "Не удалось скопировать ссылку-приглашение.",
       "inviteLinksDesc": "Этот сервер не может отправлять электронную почту. Отправляйте каждую ссылку-приглашение только тому, кому она предназначена: открыв ее, человек входит в панель. Прежние ссылки для того же приглашения перестают работать.",
@@ -486,11 +476,12 @@
       "invalidEmail": "Введите действительный адрес электронной почты.",
       "roleRequired": "Выберите роль.",
       "security": {
-        "title": "Безопасность входа команды",
         "password": "Пароль",
         "noPassword": "Без пароля",
-        "twoFactor": "2FA",
-        "createResetLink": "Создать ссылку для сброса пароля",
+        "twoFactor": "Двухфакторная аутентификация",
+        "noTwoFactor": "Не настроена",
+        "missingTwoFactor": "Нет двухфакторной аутентификации",
+        "createResetLink": "Создать ссылку для сброса",
         "linkTitle": "Ссылка для сброса пароля",
         "linkDesc": "Действует 1 час и один раз. Отправьте ее только на {{email}}. Она показана только сейчас.",
         "copy": "Копировать ссылку",
@@ -498,7 +489,7 @@
         "resetFactor": "Сбросить двухфакторную аутентификацию",
         "resetFactorDesc": "Удаляет аутентификатор, коды восстановления и ключи доступа сотрудника и завершает его сеансы. Если пароль мог стать известен, сбросьте и его."
       },
-      "pendingInvitation": "Приглашение ожидает"
+      "renameFailed": "Не удалось изменить имя."
     },
     "tickets": {
       "descriptionOptional": "Описание (необязательно)",
@@ -509,15 +500,10 @@
       "deleteLabelConfirm": "Вы уверены, что хотите удалить метку \"{{name}}\"?",
       "noCategoriesYet": "Категорий пока нет.",
       "addCategory": "Добавить категорию",
-      "enableAIPunishmentType": "Включить тип наказания для ИИ",
-      "configureAIDescFor": "Настроить ИИ-модерацию для {{name}}",
-      "configureAIDescSelected": "Настроить параметры ИИ-модерации",
-      "selectPunishmentTypeForAI": "Выберите тип наказания для включения ИИ-модерации",
       "selectPunishmentType": "Выберите тип наказания",
       "choosePunishmentType": "Выберите тип наказания",
       "aiDescription": "Описание ИИ",
       "aiDescriptionPlaceholder": "Опишите, для какого поведения предназначено это наказание...",
-      "enableForAI": "Включить для ИИ",
       "deleteFormFieldTitle": "Удалить поле формы",
       "deleteSectionTitle": "Удалить раздел",
       "deleteQuickResponseTitle": "Удалить быстрый ответ",
@@ -548,6 +534,9 @@
       "editSection": "Редактировать раздел",
       "addSection": "Добавить раздел",
       "sectionTitle": "Название раздела",
+      "section": "Раздел",
+      "hiddenByDefault": "Скрыт по умолчанию",
+      "hideByDefault": "Скрывать по умолчанию",
       "hideByDefaultDesc": "Раздел остается скрытым, пока не будет раскрыт опцией поля.",
       "bugReport": "Отчет о баге",
       "supportRequest": "Запрос поддержки",
@@ -555,18 +544,16 @@
       "requireEmailForCreation": "Требовать Email для создания тикета",
       "requireEmailAuthToAccess": "Требовать авторизацию по Email для доступа",
       "allowEmailNotifications": "Разрешить уведомления по Email",
-      "formSections": "Разделы формы",
       "noSectionsYet": "Разделов пока нет.",
       "enableAIModeration": "Включить ИИ-модерацию",
       "enableAutomatedActions": "Включить автоматические действия",
       "aiPunishmentTypes": "Типы наказаний ИИ",
       "aiPunishmentTypeIneligible": "ИИ не может предлагать один из этих типов наказаний: ручной, привязанный к личности или без длительности для какого-либо уровня тяжести и нарушения. Изменение не сохранено.",
-      "noAIPunishmentTypes": "Типы наказаний ИИ не настроены.",
       "addPunishmentType": "Добавить тип наказания",
-      "actionName": "Название действия",
+      "actionName": "Название",
       "actionNamePlaceholder": "например, Закрыть - Решено",
-      "responseMessage": "Сообщение ответа",
-      "responseMessagePlaceholder": "Введите сообщение ответа...",
+      "responseMessage": "Сообщение",
+      "responseMessagePlaceholder": "Введите сообщение...",
       "closeTicketOnResponse": "Закрывать тикет при применении",
       "showPunishmentInterface": "Показывать интерфейс наказания",
       "appealDecision": "Решение по апелляции",
@@ -580,10 +567,8 @@
       "ticketTypes": "Применимые типы тикетов",
       "dropFieldHere": "Перетащите поле сюда",
       "addField": "Добавить поле",
-      "optionNavigationOptional": "Навигация по опциям (необязательно)",
-      "optionNavigationDesc": "Настройте, какой скрытый раздел раскрывать при выборе каждой опции.",
       "noNavigation": "Нет раздела",
-      "checkedOption": "Отмечено",
+      "showsSection": "Показывает раздел",
       "badgeClose": "Закрывает",
       "badgePunish": "Наказывает",
       "badgePardon": "Снимает наказание",
@@ -592,16 +577,12 @@
       "deleteSectionConfirm": "Вы уверены, что хотите удалить раздел \"{{title}}\"?",
       "deleteQuickResponseConfirm": "Вы уверены, что хотите удалить быстрый ответ \"{{name}}\"?",
       "removeAIPunishmentConfirm": "Вы уверены, что хотите удалить \"{{name}}\" из типов наказаний ИИ?",
-      "fieldDescriptionPlaceholder": "Описание поля...",
-      "fieldDialogDesc": "Настройте поле для этой формы тикета.",
       "noLabels": "Меток пока нет.",
       "labelColor": "Цвет метки",
       "customColor": "Свой цвет",
-      "reviewTitle": "Проверка жалоб на чат",
       "editLabel": "Изменить метку",
       "deleteCategoryTitle": "Удалить категорию",
       "deleteCategoryConfirm": "Вы уверены, что хотите удалить категорию \"{{name}}\" вместе с её быстрыми ответами?",
-      "punishmentTypeOption": "{{name}} ({{category}})",
       "voice": {
         "title": "Голосовые жалобы",
         "mode": {
@@ -614,7 +595,9 @@
         "acknowledge": "Мои игроки знают, что голосовой чат из жалоб расшифровывается",
         "analyze": "Анализировать расшифровки голоса",
         "automatedActions": "Разрешить автоматические действия по голосу"
-      }
+      },
+      "action": "Действие",
+      "badgeReject": "Отклоняет"
     },
     "webhook": {
       "loadFailed": "Не удалось загрузить настройки вебхука.",
@@ -622,9 +605,7 @@
       "enableWebhook": "Вебхук Discord",
       "test": "Проверить вебхук",
       "webhookUrl": "URL вебхука",
-      "webhookUrlConfigured": "URL вебхука сохранён (заканчивается на {{suffix}}). Он больше никогда не показывается; введите новый URL, чтобы заменить его.",
       "webhookUrlRemoved": "Сохранённый URL вебхука будет удалён.",
-      "webhookUrlReplaced": "Новый URL вебхука заменит сохранённый.",
       "removeWebhookUrl": "Удалить URL",
       "adminRoleId": "ID роли администратора",
       "adminRoleIdInvalid": "ID роли состоит только из цифр, не более 20.",
@@ -636,7 +617,6 @@
       "notifyAuditLogs": "События журнала аудита",
       "variables": "Переменные",
       "example": "Пример: {{value}}",
-      "basicSettings": "Сообщение",
       "fields": "Поля",
       "preview": "Предпросмотр",
       "embedTitle": "Заголовок Embed",
@@ -644,8 +624,6 @@
       "embedColor": "Цвет Embed",
       "embedColorInvalid": "Введите цвет из шести шестнадцатеричных цифр, например #3498db.",
       "addField": "Добавить поле",
-      "noFieldsConfigured": "Нет полей.",
-      "fieldN": "Поле {{n}}",
       "inline": "В одну строку",
       "fieldName": "Имя поля",
       "fieldValue": "Значение поля",
@@ -673,7 +651,6 @@
       "showUrl": "Показать URL вебхука",
       "hideUrl": "Скрыть URL вебхука",
       "removeField": "Удалить поле",
-      "useColor": "Цвет {{color}}",
       "sample": {
         "ticketTitle": "Проблемы со входом",
         "ticketType": "Поддержка",
@@ -682,12 +659,12 @@
         "auditAction": "Выдано наказание {{type}} игроку {{player}}"
       },
       "removeWebhookUrlTitle": "Удалить URL вебхука?",
-      "removeWebhookUrlDesc": "После сохранения сообщения в Discord отправляться не будут."
+      "removeWebhookUrlDesc": "После сохранения сообщения в Discord отправляться не будут.",
+      "webhookUrlSaved": "Сохранён, оканчивается на {{suffix}}"
     },
     "dataRetention": {
       "description": "Удалённые записи нельзя восстановить.",
       "days": "дн.",
-      "invalidDays": "Введите целое число от {{min}} до {{max}}.",
       "chatLogs": "Логи чата и команд",
       "auditLog": "Журнал аудита",
       "limits": {
@@ -705,11 +682,14 @@
       "loadFailed": "Не удалось загрузить настройки хранения данных.",
       "replaysKeep": "Удалять через",
       "voiceClips": "Голосовые клипы",
-      "voiceLogs": "Журналы голосовой активности"
+      "voiceLogs": "Журналы голосовой активности",
+      "files": "Файлы тикетов, апелляций и доказательств",
+      "filesEnabled": "Автоматически удалять старые файлы",
+      "filesExemption": "Файлы открытых тикетов и апелляций, а также наказаний, которые действуют или ещё не начались, сохраняются. Дни считаются с момента их окончания.",
+      "filesDisabledWarning": "Файлы хранятся бессрочно, поэтому они могут заполнить диск."
     },
     "page": {
       "title": "Настройки",
-      "configuration": "Конфигурация",
       "appealForm": "Форма апелляции",
       "punishmentName": "Название наказания",
       "category": "Категория",
@@ -717,17 +697,12 @@
       "staffDescriptionPlaceholder": "Описание, показываемое персоналу при применении наказания (необязательно)",
       "playerDescription": "Описание для игрока",
       "playerDescriptionPlaceholder": "Описание, показываемое игрокам в апелляциях, уведомлениях и т.д. (необязательно)",
-      "punishmentOptions": "Параметры наказания",
       "canBeAltBlocking": "Может блокировать твинки",
       "canBeStatWiping": "Может очищать статистику",
       "silentByDefault": "По умолчанию тихое",
-      "singleSeverityPunishment": "Наказание фиксированной тяжести",
-      "permanentUntilUsernameChange": "Навсегда до смены имени пользователя",
+      "permanentUntilUsernameChange": "Навсегда до смены имени",
       "permanentUntilSkinChange": "Навсегда до смены скина",
-      "durations": "Сроки наказания",
-      "isAppealable": "Возможна апелляция?",
-      "addSection": "Добавить раздел",
-      "appealsDisabled": "Апелляции для этого типа наказания отключены",
+      "isAppealable": "Игроки могут подать апелляцию",
       "defaultAppealFormNote": "Игроки будут использовать форму апелляции по умолчанию",
       "updatePunishmentTypeFailed": "Не удалось обновить тип наказания",
       "uploadFailed": "Загрузка не удалась",
@@ -739,15 +714,19 @@
       "modifyPermissionDenied": "У вас нет прав на изменение этих настроек.",
       "createPunishmentTypeFailed": "Не удалось создать тип наказания",
       "deletePunishmentTypeFailed": "Не удалось удалить тип наказания",
-      "lowSeverity": "Низкая тяжесть",
-      "regularSeverity": "Обычная тяжесть",
-      "severeSeverity": "Высокая тяжесть"
+      "silentByDefaultHint": "Не объявляется в чате.",
+      "canBeAltBlockingHint": "Персонал может заблокировать и другие аккаунты игрока.",
+      "canBeStatWipingHint": "Персонал может очистить статистику игрока, когда наказание закончится.",
+      "length": "Срок",
+      "lengths": "Сроки",
+      "lengthBySeverity": "По тяжести и прошлым нарушениям",
+      "lengthByOffenses": "По прошлым нарушениям"
     },
     "minecraftAccount": {
       "title": "Аккаунт Minecraft",
       "description": "Привяжите его, чтобы входить из игры командой /modl panel.",
       "link": "Привязать аккаунт",
-      "runCommand": "Выполните эту команду в игре, войдя под своим аккаунтом Minecraft:",
+      "runCommand": "Выполните эту команду в игре, войдя под своим аккаунтом Minecraft.",
       "copyCommand": "Копировать команду",
       "copyFailed": "Не удалось скопировать команду.",
       "waiting": "Ожидание команды, истекает через {{time}}",
@@ -823,7 +802,6 @@
         "notListed": "Провайдер больше не указывает выбранную модель в списке."
       },
       "limits": {
-        "title": "Лимиты использования",
         "callsPerHour": "Запросов в час",
         "callsPerDay": "Запросов в день",
         "perReporter": "Анализов на автора жалобы в час",
@@ -867,7 +845,10 @@
       },
       "apiKeyClearTitle": "Удалить сохранённый ключ?",
       "apiKeyClearDesc": "Сохранённый ключ {{provider}} будет удалён при сохранении.",
-      "acknowledge": "Понятно"
+      "acknowledge": "Понятно",
+      "tabs": {
+        "reports": "Жалобы"
+      }
     },
     "mail": {
       "statusConfig": "Почтовый сервер задан в конфигурации сервера (MODL_SMTP_* или embedded.smtp в connection.yml). Измените его там.",
@@ -934,7 +915,6 @@
       "sameMachineHint": "Если сервер работает на одной машине с панелью, можно указать {{url}} как remote.url.",
       "loopbackWarning": "Этот адрес работает только на машине с панелью. Задайте публичный URL, чтобы подключать другие машины.",
       "plainHttpWarning": "Этот адрес использует незашифрованный HTTP, ключ можно перехватить. Используйте HTTPS.",
-      "keyLastSeen": "Последнее использование: {{time}}",
       "revoke": "Отозвать",
       "revokeConfirm": "Отзыв ключа {{name}} сразу отключает этот сервер.",
       "revokeFailed": "Не удалось отозвать ключ сервера.",
@@ -947,50 +927,35 @@
       "listTitle": "Серверы",
       "notConnected": "Не подключён",
       "playersOnline": "{{number}} онлайн",
-      "pluginVersionValue": "modl {{version}}",
       "proxyServersNeedKeys": "Ваш прокси нашёл эти серверы. Создайте ключ для каждого и установите его на этот сервер.",
       "voicePlugin": {
         "simpleVoiceChat": "Simple Voice Chat",
         "plasmoVoice": "Plasmo Voice"
       },
-      "voicePluginVersion": "{{name}} {{version}}"
+      "voicePluginVersion": "{{name}} {{version}}",
+      "type": "Тип",
+      "address": "Адрес",
+      "status": "Состояние",
+      "lastUsed": "Последнее использование",
+      "modlVersion": "Версия modl"
     },
-    "displayNamePlaceholder": "Введите отображаемое имя",
     "emailCodePlaceholder": "Введите код",
     "verifyEmailCode": "Подтвердить",
     "punishmentTypeDialog": {
       "firstOffense": "Первое нарушение",
       "mediumOffense": "Среднее нарушение",
       "habitualOffense": "Систематическое нарушение",
-      "unitSeconds": "с",
-      "unitMinutes": "мин",
-      "unitHours": "ч",
-      "unitDays": "д",
-      "unitWeeks": "нед",
-      "unitMonths": "мес",
       "kindMute": "Мут",
       "kindBan": "Бан",
       "kindPermanentMute": "Бессрочный мут",
       "kindPermanentBan": "Бессрочный бан",
       "pointsPlaceholder": "Очки",
       "durationUnitLabel": "{{level}}: единица времени",
-      "durationKindLabel": "{{level}}: тип"
-    },
-    "appealFormEditor": {
-      "hiddenByDefault": "Скрыт по умолчанию",
-      "addFieldTitle": "Добавить поле формы апелляции",
-      "editFieldTitle": "Редактировать поле формы апелляции",
-      "fieldDialogDesc": "Настройте пользовательское поле для формы апелляции этого типа наказания.",
-      "fieldLabelPlaceholder": "например, Причина апелляции",
-      "fieldDescriptionPlaceholder": "Подсказка для этого поля",
-      "section": "Раздел",
-      "selectSection": "Выберите раздел",
-      "optionNavigationDesc": "Настройте, какой раздел показывать при выборе каждой опции.",
-      "noNavigation": "Без перехода",
-      "updateField": "Обновить поле",
-      "sectionTitlePlaceholder": "Введите название раздела",
-      "sectionDescriptionPlaceholder": "Введите описание раздела",
-      "hideByDefault": "Скрывать по умолчанию"
+      "durationKindLabel": "{{level}}: тип",
+      "kindKick": "Кик",
+      "lengthBan": "Бан: {{length}}",
+      "lengthMute": "Мут: {{length}}",
+      "lengthNotSet": "Не задано"
     },
     "password": {
       "title": "Пароль",
@@ -1121,26 +1086,23 @@
       }
     },
     "playerAddresses": {
-      "providerLabel": "Провайдер",
       "keyPlaceholder": "Вставьте новый ключ",
       "removeKey": "Удалить ключ",
       "getKey": "Получить бесплатный ключ",
       "keyInvalid": "Ключ должен содержать от 1 до 256 печатных символов без пробелов.",
       "sharedLimitLabel": "Лимит общего адреса",
-      "sharedLimitInvalid": "Введите целое число от {{min}} до {{max}}.",
       "accounts": "аккаунтов",
       "saveFailed": "Не удалось сохранить настройки адресов игроков",
       "loadFailed": "Не удалось загрузить настройки адресов игроков",
       "forwardingTitle": "Реальные IP игроков не передаются",
       "forwardingNonPublic": "Игроки подключаются с частных или локальных адресов (впервые замечено на {{server}}), поэтому modl не связывает аккаунты по этим адресам.",
       "forwardingNonPublicUnknown": "Игроки подключаются с частных или локальных адресов, поэтому modl не связывает аккаунты по этим адресам.",
-      "forwardingShared": "Одним адресом пользуется больше аккаунтов, чем позволяет лимит, поэтому связывание по нему приостановлено. Обычно это значит, что прокси, туннель или защита от DDoS скрывает реальные IP.",
+      "forwardingShared": "Почти все недавние игроки заходят с нескольких общих адресов, поэтому modl не связывает по ним аккаунты. Обычно это значит, что прокси, туннель или защита от DDoS скрывает реальные IP.",
       "forwardingFix": "Включите передачу реального IP (протокол PROXY или пересылку IP) в вашем прокси, туннеле или защите от DDoS.",
       "openSettings": "Открыть настройки адресов игроков",
-      "choiceTitle": "Как modl должен проверять адреса игроков на VPN?",
-      "choiceOff": "Без проверок",
+      "choiceTitle": "Проверка VPN",
+      "choiceOff": "Выключена",
       "choiceKeyless": "proxycheck.io без ключа",
-      "choiceKeyed": "Провайдер с бесплатным ключом",
       "providerPlaceholder": "Выберите провайдера",
       "test": "Проверить",
       "testKeyNotChecked": "proxycheck.io отвечает и на запросы с неизвестным ключом, поэтому эта проверка не может подтвердить сам ключ.",
@@ -1164,11 +1126,6 @@
       "copyReport": "Скопировать отчёт для поддержки",
       "copyFailed": "Не удалось скопировать отчёт.",
       "loadFailed": "Не удалось загрузить состояние.",
-      "level": {
-        "ok": "OK",
-        "warning": "Предупреждение",
-        "problem": "Проблема"
-      },
       "section": {
         "instance": "Экземпляр",
         "network": "Сеть",
@@ -1234,9 +1191,18 @@
         "ai": {
           "punishmentTypes": "Типы наказаний, которые может предложить ИИ"
         }
+      },
+      "level": {
+        "warning": "Предупреждение",
+        "problem": "Проблема"
       }
     },
     "storage": {
+      "tabs": {
+        "uploads": "Загрузки",
+        "database": "База данных",
+        "retention": "Хранение"
+      },
       "whereTitle": "Где хранятся загрузки",
       "usedOf": "Занято {{used}} из {{total}}",
       "usedOnly": "Занято {{used}}",
@@ -1322,32 +1288,37 @@
         "S3_NOT_OWNED": "В бакете уже есть файлы, которые не принадлежат этой установке.",
         "S3_FAILED": "Сервис S3 отклонил проверку."
       },
-      "limitsTitle": "Ограничения и резервные копии",
+      "limitsTitle": "Ограничения",
       "limits": {
         "maxUploadMb": {
-          "label": "Самая большая загрузка (МБ)"
+          "label": "Самая большая загрузка"
         },
         "maxStorageGb": {
-          "label": "Общий объём загрузок (ГБ)"
+          "label": "Общий объём загрузок"
         },
         "backupKeep": {
           "label": "Сколько ночных копий хранить"
         },
         "backupHour": {
           "label": "Час ночной копии"
+        },
+        "maxVisitorGb": {
+          "label": "Файлы посетителей"
         }
       },
-      "invalidNumber": "Введите целое число от {{min}} до {{max}}.",
       "saveFailed": "Не удалось сохранить изменение.",
       "loadFailed": "Не удалось загрузить настройки хранилища.",
       "blocked": {
         "updateInstalling": "modl устанавливает обновление. Измените хранилище после его перезапуска.",
         "databaseMoving": "modl переезжает на другую базу данных. Измените хранилище, когда переезд закончится.",
         "importRunning": "Идёт импорт. Измените хранилище, когда он закончится."
-      }
+      },
+      "move": "Перенести",
+      "gigabytes": "ГБ",
+      "zeroIsUnlimited": "0 означает без ограничения."
     },
     "database": {
-      "currentTitle": "База данных",
+      "currentTitle": "Текущая база данных",
       "moveSectionTitle": "Перенести в другую базу данных",
       "managed": "База данных задана через MODL_DATABASE_URL или embedded.database в connection.yml, поэтому её нельзя изменить здесь.",
       "loadFailed": "Не удалось загрузить настройки базы данных.",
@@ -1438,7 +1409,6 @@
       "roles": "Роли",
       "signIn": "Вход",
       "punishmentTypes": "Типы наказаний",
-      "escalation": "Эскалация",
       "playerAddresses": "Адреса игроков",
       "forms": "Формы",
       "labels": "Метки",
@@ -1447,7 +1417,6 @@
       "homepage": "Главная страница",
       "knowledgebase": "База знаний",
       "storage": "Хранилище",
-      "database": "База данных",
       "dataRetention": "Хранение данных",
       "updates": "Обновления",
       "status": "Статус",
@@ -1456,7 +1425,8 @@
       "replays": "Повторы",
       "transcription": "Расшифровка",
       "voiceChat": "Голосовой чат",
-      "liveModeration": "Модерация в реальном времени"
+      "liveModeration": "Модерация в реальном времени",
+      "appeals": "Апелляции"
     },
     "saveBar": {
       "unsaved": "Несохранённые изменения",
@@ -1466,6 +1436,8 @@
       "conflict": "Эти настройки были изменены в другом месте. Сбросьте, чтобы загрузить последнюю версию."
     },
     "theme": {
+      "colors": "Цвета",
+      "style": "Стиль",
       "primaryColor": "Цвет бренда",
       "accentColor": "Акцентный цвет",
       "backgroundColor": "Цвет фона",
@@ -1506,7 +1478,19 @@
       "invalidCharacter": "Свой CSS не может содержать символы NUL.",
       "import": "@import запрещён.",
       "markup": "</style запрещён.",
-      "script": "URL javascript: и vbscript:, expression(), behavior и -moz-binding запрещены."
+      "script": "URL javascript: и vbscript:, expression(), behavior и -moz-binding запрещены.",
+      "enabled": "Использовать свой CSS",
+      "examples": "Примеры",
+      "replaceTitle": "Заменить CSS?",
+      "replaceDescription": "{{preset}} заменит всё в текстовом поле.",
+      "replace": "Заменить",
+      "presetLoadFailed": "Не удалось загрузить пример.",
+      "presets": {
+        "split": "Две части",
+        "tiles": "Плитка",
+        "list": "Простой список",
+        "minecraft": "Minecraft"
+      }
     },
     "replays": {
       "enabled": "Записывать повторы",
@@ -1529,7 +1513,6 @@
       "stateOn": "вкл.",
       "stateOff": "выкл.",
       "loadFailed": "Не удалось загрузить настройки повторов.",
-      "retention": "Хранение",
       "recording": "Запись"
     },
     "transcription": {
@@ -1563,9 +1546,6 @@
         "acknowledgementRequired": "Сначала подтвердите предупреждение."
       },
       "limits": {
-        "reportTitle": "Лимиты для жалоб",
-        "liveTitle": "Лимиты в реальном времени",
-        "priceTitle": "Цена",
         "minutesPerHour": "Минут аудио в час",
         "minutesPerDay": "Минут аудио в день",
         "concurrentJobs": "Одновременных расшифровок",
@@ -1574,7 +1554,9 @@
         "manualPerStaffPerHour": "Ручных расшифровок на сотрудника в час",
         "pricePerAudioMinute": "Цена за минуту аудио",
         "priceRange": "Введите число от 0 до {{max}} или оставьте поле пустым.",
-        "saveFailed": "Не удалось сохранить лимиты расшифровки."
+        "saveFailed": "Не удалось сохранить лимиты расшифровки.",
+        "reports": "Жалобы",
+        "live": "В реальном времени"
       },
       "hints": {
         "title": "Словарь",
@@ -1590,10 +1572,11 @@
       "removeTitle": "Удалить подключение проверки?",
       "removeConfirm": "Сохранённые ключи, адрес и модель будут удалены.",
       "kind": {
-        "label": "Проверка",
+        "label": "Провайдер",
         "none": "Выключено",
         "moderationApi": "Модерация OpenAI",
-        "guardModel": "Модель-страж"
+        "guardModel": "Модель-страж",
+        "aiModel": "Модель ИИ-модерации"
       },
       "error": {
         "notReady": "Сначала добавьте нужные ключ, адрес и модель.",
@@ -1608,10 +1591,7 @@
     },
     "live": {
       "loadFailed": "Не удалось загрузить настройки модерации в реальном времени.",
-      "outOfRange": "Введите целое число от {{min}} до {{max}}.",
       "seconds": "секунд",
-      "minutes": "минут",
-      "hours": "часов",
       "percent": "%",
       "errors": {
         "notReady": "По этому исходу ещё не набрана доля согласия, необходимая для действий.",
@@ -1664,7 +1644,7 @@
       },
       "rules": {
         "termLists": "Списки слов",
-        "addList": "Добавить список",
+        "addList": "Добавить список слов",
         "match": "Совпадение",
         "matchWholeWord": "Целое слово",
         "matchAnywhere": "В любом месте",
@@ -1682,8 +1662,7 @@
         "regexRules": "Шаблоны",
         "addRegex": "Добавить шаблон",
         "pattern": "Шаблон",
-        "patternRequired": "Введите шаблон.",
-        "heuristics": "Эвристики",
+        "heuristics": "Проверки на спам",
         "heuristicMessageRate": "Частота сообщений",
         "heuristicRepetition": "Повторяющиеся сообщения",
         "heuristicSimilarity": "Похожие сообщения",
@@ -1691,11 +1670,7 @@
         "heuristicLinks": "Ссылки",
         "heuristicIpAddresses": "IP-адреса",
         "heuristicNewAccounts": "Новые аккаунты",
-        "threshold": "Порог",
-        "thresholdMessages": "Сообщений",
-        "thresholdRepeats": "Повторов",
-        "thresholdCaps": "Заглавных букв",
-        "thresholdAccountAge": "Возраст аккаунта меньше",
+        "threshold": "Лимит",
         "window": "Окно",
         "linkAllowlist": "Разрешённые хосты ссылок, по одному на строку",
         "tooManyEntries": "Не более {{max}} записей.",
@@ -1704,7 +1679,18 @@
         "testLine": "Строка",
         "test": "Проверить",
         "testFailed": "Не удалось проверить правила.",
-        "hit": "{{rule}}: {{action}}"
+        "hit": "{{rule}}: {{action}}",
+        "noTerms": "Нет слов",
+        "editList": "Изменить список слов",
+        "deleteList": "Удалить список слов",
+        "deleteListConfirm": "Вы уверены, что хотите удалить этот список слов?",
+        "exceptions": "Исключения",
+        "allowedTerms": "Разрешённые слова",
+        "allowedHosts": "Разрешённые хосты ссылок",
+        "editRegex": "Изменить шаблон",
+        "deleteRegex": "Удалить шаблон",
+        "deleteRegexConfirm": "Вы уверены, что хотите удалить шаблон \"{{pattern}}\"?",
+        "noHit": "Ни одно правило не сработало"
       },
       "screen": {
         "title": "Проверка",
@@ -1755,7 +1741,8 @@
         "ticketsPerDay": "Тикетов автомодерации в день",
         "ticketWithoutEscalation": "Создавать тикеты без эскалации",
         "ticketScore": "Оценка проверки",
-        "webhook": "Отправлять тикеты автомодерации в вебхуки"
+        "webhook": "Отправлять тикеты автомодерации в вебхуки",
+        "staffAgreed": "Согласие"
       },
       "raid": {
         "title": "Обнаружение рейдов",
@@ -1784,7 +1771,50 @@
         "until": "До {{time}}",
         "stop": "Остановить",
         "stopFailed": "Не удалось прекратить наблюдение за игроком."
+      },
+      "tabs": {
+        "rules": "Правила",
+        "ai": "ИИ",
+        "actions": "Действия"
       }
+    },
+    "needs": {
+      "transcription": "Сначала настройте расшифровку.",
+      "aiProvider": "Сначала подключите провайдера ИИ.",
+      "liveModel": "Сначала выберите модель реального времени.",
+      "chatLogging": "Ни один подключённый сервер не записывает чат.",
+      "voiceActions": "Ваш провайдер расшифровки это не поддерживает.",
+      "owner": "Изменить это может только владелец.",
+      "roleMembers": "Сначала назначьте участникам другую роль.",
+      "savedOrder": "Сначала сохраните новый порядок.",
+      "ownPermission": "Вы можете менять только те права, которые есть у вас.",
+      "s3": "Сначала настройте S3.",
+      "savedS3": "Сначала сохраните настройки S3.",
+      "oldCopies": "Сначала удалите старые копии.",
+      "selfUpdate": "Эта установка не может обновляться сама.",
+      "lastingType": "Этот тип уже действует до смены имени или скина.",
+      "webhookSaved": "Сохраните изменения, чтобы проверить его.",
+      "webhookOn": "Включите его, чтобы проверить.",
+      "webhookUrl": "Добавьте URL вебхука, чтобы проверить его.",
+      "limit": "Достигнут лимит: {{max}}.",
+      "moreTypes": "Других типов наказаний добавить нельзя.",
+      "connectionTest": "Сначала проверьте подключение.",
+      "viewOnly": "Вы можете только просматривать эту страницу.",
+      "includedIn": "Входит в «{{name}}».",
+      "s3ByOwner": "Сначала владелец должен настроить S3.",
+      "oldCopiesByOwner": "Сначала владелец должен удалить старые копии.",
+      "defaultTheme": "Это уже тема по умолчанию.",
+      "fields": "Сначала заполните поля.",
+      "turnOn": "Сначала включите «{{name}}».",
+      "newOption": "Сначала введите новый вариант.",
+      "noComma": "Варианты для флажков не могут содержать запятую.",
+      "duplicateOption": "Этот вариант уже есть в списке."
+    },
+    "appeals": {
+      "codeRequired": "Код апелляции из игры",
+      "codeRequiredHint": "Игроки заходят на сервер за кодом, прежде чем смогут подать апелляцию.",
+      "unlimited": "Апелляции без ограничений",
+      "perPunishment": "Апелляций на одно наказание"
     }
   },
   "dashboard": {
@@ -1879,11 +1909,6 @@
   },
   "ticket": {
     "backToTickets": "Назад к тикетам",
-    "shareLink": "Поделиться ссылкой",
-    "shareLinkDesc": "Поделитесь этой ссылкой с игроком. Любой, у кого есть ссылка, может просматривать тикет и отвечать в нем, поэтому отправляйте ее только игроку, которому принадлежит тикет.",
-    "publicLinkLabel": "Ссылка для игрока",
-    "copyLink": "Копировать ссылку",
-    "copyLinkFailed": "Не удалось скопировать ссылку.",
     "aiApplied": "Наказание, предложенное ИИ, применено.",
     "aiApplyFailed": "Не удалось применить предложение ИИ.",
     "aiConfirmFailed": "Не удалось подтвердить автоматическое наказание.",
@@ -1902,9 +1927,6 @@
     "replyFailed": "Не удалось отправить ответ.",
     "uploadFailedDesc": "Не удалось загрузить вложения, поэтому ответ не был отправлен.",
     "uploadingFile": "Загрузка {{name}} ({{size}} МБ)...",
-    "actions": {
-      "comment": "Комментарий"
-    },
     "ai": {
       "analyzedOn": "Проанализировано {{date}}",
       "apply": "Применить",
@@ -1948,12 +1970,9 @@
       "reductionNotShorter": "Сокращение должно приводить к более раннему окончанию наказания."
     },
     "assignment": {
-      "assigned": "Назначено",
-      "assignMe": "Назначить мне",
       "label": "Назначены",
-      "unassigned": "Назначение снято",
-      "unassignMe": "Снять с меня",
-      "failed": "Не удалось обновить назначение."
+      "failed": "Не удалось обновить назначение.",
+      "search": "Поиск по персоналу"
     },
     "avatarAlt": "Аватар {{name}}",
     "badge": {
@@ -1986,12 +2005,10 @@
     "notFoundDesc": "Тикет с ID \"{{id}}\" не найден.",
     "pendingFile": "(Ожидает)",
     "punishment": {
-      "attachmentsNeedReply": "Добавьте текст ответа, чтобы отправить вложения.",
       "attachmentsNotUploaded": "Не удалось загрузить вложения, поэтому ничего не было применено.",
-      "description": "Примените наказание в рамках этого ответа",
-      "noPlayerUuid": "Для этого тикета не найден UUID игрока. Доступен только ник: {{player}}",
       "reportedPlayer": "игрока из жалобы",
-      "title": "Наказать {{player}}"
+      "title": "Наказать {{player}}",
+      "andClose": "{{punishment}} и закрыть тикет"
     },
     "reduce": {
       "invalidDuration": "Укажите длительность больше нуля."
@@ -2033,7 +2050,6 @@
       "application": "Заявка"
     },
     "playerLabel": "Игрок",
-    "replyAction": "Тип ответа",
     "replyLabel": "Ответ",
     "voice": {
       "title": "Голосовое доказательство",
@@ -2044,10 +2060,7 @@
       "tracks_other": "{{count}} дорожки"
     },
     "automod": {
-      "title_one": "{{count}} эпизод автомодерации",
-      "title_few": "{{count}} эпизода автомодерации",
-      "title_many": "{{count}} эпизодов автомодерации",
-      "title_other": "{{count}} эпизода автомодерации",
+      "title": "Предложение AutoMod",
       "agreed": "Подтверждено",
       "disagreed": "Отклонено",
       "unreviewed": "Не проверено",
@@ -2063,6 +2076,31 @@
       "selfHarm": "Самоповреждение",
       "threats": "Угрозы",
       "voiceSegment": "Голосовой фрагмент"
+    },
+    "quickReply": "Быстрый ответ",
+    "noQuickReply": "Без быстрого ответа",
+    "sendAndClose": "Отправить и закрыть",
+    "close": "Закрыть тикет",
+    "message": {
+      "menu": "Действия с сообщением",
+      "quote": "Ответить с цитатой",
+      "copyText": "Копировать текст",
+      "copyLink": "Копировать ссылку",
+      "copyFailed": "Не удалось скопировать сообщение."
+    },
+    "noMessages": "Сообщений пока нет",
+    "newMessages": "Новые сообщения",
+    "record": {
+      "label": "Наказания",
+      "none": "Нет",
+      "active_one": "{{count}} активное",
+      "active_few": "{{count}} активных",
+      "active_many": "{{count}} активных",
+      "active_other": "{{count}} активных",
+      "past_one": "{{count}} прошлое",
+      "past_few": "{{count}} прошлых",
+      "past_many": "{{count}} прошлых",
+      "past_other": "{{count}} прошлых"
     }
   },
   "audit": {
@@ -2228,7 +2266,6 @@
     "rateLimitWait": "Попробуйте снова через {{time}}."
   },
   "refusals": {
-    "changedElsewhere": "Это было изменено в другом месте. Закройте окно и откройте его снова, чтобы загрузить последнюю версию.",
     "verificationCooldown": "Новый код пока нельзя запросить. До следующей попытки: {{time}}.",
     "verificationLocked": "Слишком много неверных кодов. До следующей попытки: {{time}}.",
     "uploadNotAllowed": "Этот файл нельзя загрузить сюда.",
@@ -2236,15 +2273,21 @@
     "uploadMissing": "Файл не дошёл, или срок действия ссылки для загрузки истёк. Загрузите его ещё раз.",
     "temporaryUploadLimit": "Недавно было загружено слишком много файлов. Попробуйте снова через несколько часов.",
     "recordUploadLimit": "К этому тикету или апелляции больше нельзя добавить файлы.",
+    "staffUploadLimit": "У вас слишком много незавершённых загрузок. Повторите попытку через час.",
     "storageFull": "На сервере не осталось места для загрузок.",
     "evidenceLimit": "Лимит этой ссылки для загрузки исчерпан. Попросите новую ссылку.",
     "alreadySubmitted": "Этот тикет уже отправлен.",
     "assigneeNotStaff": "Один из выбранных людей больше не является сотрудником. Выберите снова.",
+    "replyAlreadySent": "Предыдущая версия уже отправлена. Проверьте переписку, прежде чем отправлять снова.",
     "databaseMoving": "modl переезжает на другую базу данных. Изменения приостановлены до его перезапуска.",
     "inviteOwner": "Этот адрес принадлежит владельцу.",
     "inviteAlreadyStaff": "Этот адрес уже принадлежит сотруднику.",
     "invitePending": "Приглашение для этого адреса уже ожидает ответа.",
-    "inviteNoneSent": "Ни одно приглашение не отправлено."
+    "inviteNoneSent": "Ни одно приглашение не отправлено.",
+    "formChanged": "Эта форма изменилась. Проверьте «{{label}}» и отправьте её ещё раз.",
+    "visitorStorageFull": "Сейчас нельзя прикрепить файлы, потому что место для них закончилось. Вы всё равно можете отправить сообщение без файлов.",
+    "staffTextFull": "В этом тикете больше нет места для ответов или заметок персонала.",
+    "staffNoteLimit": "Вы написали слишком много заметок и предупреждений за одну минуту. Подождите немного и попробуйте снова."
   },
   "search": {
     "searchPlayers": "Поиск игроков...",
@@ -2896,16 +2939,13 @@
     "lastServer": "Последний сервер",
     "tabs": {
       "history": "История",
-      "linked": "Связанные",
       "notes": "Заметки",
       "tickets": "Тикеты",
       "replays": "Реплеи",
-      "names": "Имена",
       "punish": "Наказать",
-      "addresses": "Адреса",
       "label": "Раздел",
       "voice": "Голос",
-      "voiceLogs": "Журнал голоса"
+      "accounts": "Аккаунты"
     },
     "unstarted": "Не начато",
     "noEvidence": "Доказательства не добавлены",
@@ -3006,9 +3046,13 @@
       "vpn": "VPN: {{status}}",
       "vpnYes": "Да",
       "vpnNo": "Нет",
-      "vpnUnknown": "Неизвестно",
       "hosting": "Хостинг",
-      "seen": "Впервые {{first}}, последний раз {{last}}, входов: {{logins}}"
+      "crowded": "Общий для многих, не связывается",
+      "seen": "Впервые {{first}}, последний раз {{last}}, входов: {{logins}}",
+      "title": "Адреса",
+      "firstSeen": "Впервые",
+      "lastSeen": "Последний раз",
+      "logins": "Входы"
     },
     "location": "Местоположение",
     "offenderLevel": "{{category}}: {{level}}",
@@ -3016,7 +3060,7 @@
     "loadFailed": "Не удалось загрузить игрока.",
     "linkedSearchFailed": "Не удалось найти связанные аккаунты.",
     "watch": {
-      "action": "Наблюдать",
+      "action": "Следить за голосовым чатом",
       "hours": "Часы",
       "hoursRange": "Введите целое число от {{min}} до {{max}}.",
       "confirm": "Наблюдать",
@@ -3032,8 +3076,14 @@
       "openMicrophone_one": "Микрофон был открыт {{count}} минуту",
       "openMicrophone_few": "Микрофон был открыт {{count}} минуты",
       "openMicrophone_many": "Микрофон был открыт {{count}} минут",
-      "openMicrophone_other": "Микрофон был открыт {{count}} минуты"
-    }
+      "openMicrophone_other": "Микрофон был открыт {{count}} минуты",
+      "title": "Журнал голоса"
+    },
+    "linkedAccounts": "Связанные аккаунты",
+    "previousNames": "Прежние имена",
+    "noRecentHistory": "Недавней истории нет",
+    "showAllHistory": "Показать все",
+    "noRecentTickets": "Недавних тикетов нет"
   },
   "punishment": {
     "applied": "Наказание применено",
@@ -3065,7 +3115,6 @@
     "evidence": "Доказательства",
     "staffNotes": "Заметки персонала",
     "applying": "Применение...",
-    "selectOptions": "Выберите параметры наказания",
     "missingInfo": "Отсутствует информация",
     "selectCategory": "Выберите категорию наказания.",
     "selectSeverityLevel": "Выберите уровень тяжести.",
@@ -3083,12 +3132,8 @@
     "linkedBanSearchPlaceholder": "Введите ID наказания или имя игрока...",
     "selectedLinkedBan": "Выбрано: {{id}}",
     "evidencePlaceholder": "URL или описание доказательства...",
-    "applyWithPreview": "Применить: {{preview}}",
     "offlineTimerNotice": "Игрок не в сети, поэтому отсчёт начнётся при его следующем входе.",
     "preview": {
-      "banUntilNameChange": "{{base}} - бан до смены имени пользователя",
-      "banUntilSkinChange": "{{base}} - бан до смены скина",
-      "banUntilNameOrSkinChange": "{{base}} - бан до смены имени пользователя или скина",
       "seconds_one": "{{count}} секунда",
       "seconds_few": "{{count}} секунды",
       "seconds_many": "{{count}} секунд",
@@ -3112,20 +3157,7 @@
       "months_one": "{{count}} месяц",
       "months_few": "{{count}} месяца",
       "months_many": "{{count}} месяцев",
-      "months_other": "{{count}} месяца",
-      "durationWithUnit": "{{value}} {{unit}}",
-      "actionKick": "исключение",
-      "actionMute": "мут",
-      "actionBan": "бан",
-      "actionBlacklist": "чёрный список",
-      "qualified": "{{name}} ({{qualifier}})",
-      "permanent": "{{base}} - {{action}} (бессрочно)",
-      "timed": "{{base}} - {{action}} на {{duration}}",
-      "untimed": "{{base}} - {{action}}",
-      "permanentKick": "{{base}} - Бессрочное исключение",
-      "permanentMute": "{{base}} - Бессрочный мут",
-      "permanentBan": "{{base}} - Бессрочный бан",
-      "permanentBlacklist": "{{base}} - Бессрочный чёрный список"
+      "months_other": "{{count}} месяца"
     },
     "modificationRecord": {
       "manualPardon": "Снято",
@@ -3145,6 +3177,21 @@
       "gameplay": "Игровой процесс",
       "social": "Общение",
       "administrative": "Административные действия"
+    },
+    "type": "Тип",
+    "moreOptions": "Другие параметры",
+    "action": {
+      "kick": "Кикнуть",
+      "mute": "Замутить",
+      "muteFor": "Замутить ({{duration}})",
+      "mutePermanently": "Замутить навсегда",
+      "ban": "Забанить",
+      "banFor": "Забанить ({{duration}})",
+      "banPermanently": "Забанить навсегда",
+      "blacklist": "Добавить в чёрный список",
+      "banUntilNameChange": "Забанить до смены имени пользователя",
+      "banUntilSkinChange": "Забанить до смены скина",
+      "banUntilNameOrSkinChange": "Забанить до смены имени пользователя или скина"
     }
   },
   "evidence": {
@@ -3186,14 +3233,13 @@
     "uploadFiles": "Загрузить файлы",
     "attachmentRemoved": "Вложение удалено",
     "attachmentRemovedDesc": "{{name}} было удалено из этого сеанса.",
-    "attachments": "Вложения",
     "removeAttachment": "Убрать вложение",
     "maxFilesReached": "Достигнут лимит файлов",
     "maxFilesReachedDesc_one": "Можно загрузить не более {{count}} файла. Некоторые файлы не были добавлены.",
     "maxFilesReachedDesc_few": "Можно загрузить не более {{count}} файлов. Некоторые файлы не были добавлены.",
     "maxFilesReachedDesc_many": "Можно загрузить не более {{count}} файлов. Некоторые файлы не были добавлены.",
     "maxFilesReachedDesc_other": "Можно загрузить не более {{count}} файлов. Некоторые файлы не были добавлены.",
-    "unsupportedType": "Тип файла {{type}} не поддерживается. Разрешённые типы: {{allowed}}",
+    "unsupportedType": "Неподдерживаемый тип файла",
     "fileTooLarge": "Размер файла превышает лимит {{limit}}",
     "namedError": "{{name}}: {{error}}",
     "removeNamed": "Убрать {{name}}",
@@ -3205,7 +3251,6 @@
     "loading": "Загрузка статьи...",
     "error": "Ошибка: {{message}}",
     "notFound": "Статья не найдена.",
-    "backToHome": "Назад на главную",
     "lastUpdated": "Последнее обновление: {{date}}",
     "loadFailed": "Не удалось загрузить статью."
   },
@@ -3238,7 +3283,7 @@
     "completeChatReport": "Составить жалобу на чат",
     "completeSupportRequest": "Составить запрос в поддержку",
     "completeTicket": "Заполнить тикет типа {{type}}",
-    "reportedBy": "Автор жалобы: {{name}}",
+    "openedBy": "Автор: {{name}}",
     "linkMinecraftAccount": "Привязать аккаунт Minecraft",
     "staffBadge": "Персонал",
     "systemBadge": "Система",
@@ -3248,8 +3293,7 @@
     "linkRequiredDesc": "Это закрытый тикет. Откройте его по ссылке, которую вы получили при создании. Если вы потеряли ссылку, персонал может отправить ее вам повторно.",
     "submitting": "Отправка...",
     "noSubject": "Без темы",
-    "defaultCategory": "Поддержка",
-    "downloadFile": "Скачать {{name}}"
+    "defaultCategory": "Поддержка"
   },
   "appeals": {
     "validation": {
@@ -3318,6 +3362,16 @@
       "approved": "Одобрена",
       "rejected": "Отклонена",
       "closed": "Закрыта"
+    },
+    "alreadyAppealed": "Это наказание уже обжаловано.",
+    "code": {
+      "onBanScreen": "Зайдите на сервер, чтобы получить код. Он показан на экране бана.",
+      "inChat": "Зайдите на сервер, чтобы увидеть код. Уже в игре? Посмотрите в чат.",
+      "afterRejoin": "Перезайдите на сервер, чтобы увидеть код в чате.",
+      "label": "Код",
+      "wrong": "Неверный код.",
+      "expired": "Срок действия кода истёк.",
+      "renew": "Получить новый код"
     }
   },
   "submitTicket": {
@@ -3361,7 +3415,8 @@
     "staffApplicationSubject": "Заявка в персонал от {{name}}",
     "defaultApplicantName": "Пользователь",
     "emailOptionalDesc": "При желании укажите адрес электронной почты, чтобы получать уведомления.",
-    "selectField": "Выберите {{label}}"
+    "selectField": "Выберите {{label}}",
+    "nameInvalid": "Используйте от 1 до 16 латинских букв (A-Z), цифр или знаков подчёркивания."
   },
   "pageTitles": {
     "dashboard": "Панель управления",
@@ -3416,24 +3471,20 @@
   },
   "ticketClaim": {
     "runCommand": "Выполните эту команду в игре, чтобы привязать тикет к своему аккаунту Minecraft:",
-    "staffTitle": "Аккаунт не привязан",
     "copyCommand": "Копировать команду",
     "copyFailed": "Не удалось скопировать команду.",
-    "openFromLink": "Откройте этот тикет по его ссылке, чтобы увидеть команду для привязки к вашему аккаунту Minecraft.",
-    "staffCommandIntro": "Игрок может привязать его, выполнив в игре эту команду:"
+    "openFromLink": "Откройте этот тикет по его ссылке, чтобы увидеть команду для привязки к вашему аккаунту Minecraft."
   },
   "ui": {
     "dismiss": "Закрыть"
   },
   "markdown": {
-    "unknownTime": "Время неизвестно",
-    "media": "Медиа",
-    "viewFullSize": "Открыть в полном размере",
-    "openInNewTab": "Открыть в новой вкладке",
     "enterContent": "Введите содержимое...",
     "editorLabel": "Редактор Markdown",
     "helpExample": "**Жирный текст** и *курсив*\n\n`встроенный код` и блоки кода:\n```\nconsole.log(\"Hello World\");\n```\n\n> Это цитата\n> Она может занимать несколько строк\n\n- Маркированные списки\n- поддерживаются\n- с несколькими пунктами\n\n1. Нумерованные списки\n2. тоже поддерживаются\n3. и нумеруются автоматически\n\n[Ссылки](https://example.com) тоже работают.\n\n---\n\nГоризонтальные линии разделяют содержимое.",
-    "formattingHelp": "Справка по форматированию"
+    "formattingHelp": "Справка по форматированию",
+    "openLink": "Открыть эту ссылку?",
+    "openInNewTab": "Открыть в новой вкладке"
   },
   "publicReply": {
     "threadFull": "Этот диалог заполнен. Персонал продолжит его с вами.",
@@ -3507,6 +3558,7 @@
   },
   "replayViewer": {
     "title": "Повтор",
+    "download": "Скачать повтор",
     "players": "Игроки",
     "follow": "Следить за {{name}}",
     "inventoryOf": "Инвентарь {{name}}",
@@ -3627,11 +3679,6 @@
         "targetOnly": "Только записываемый игрок",
         "targetAndConversation": "Записываемый игрок и игроки, с которыми он говорит"
       }
-    },
-    "privacy": {
-      "title": "Конфиденциальность",
-      "contact": "Контакт по вопросам конфиденциальности",
-      "contactTooLong": "Используйте не более {{max}} символов."
     }
   },
   "media": {
@@ -3740,7 +3787,8 @@
       "unexempt": "Отменить исключение",
       "purged": "Удалено: {{deleted}}. Перезаписано: {{rewritten}}. Сохранено: {{preserved}}.",
       "purgedPartly": "Удалено: {{deleted}}. Перезаписано: {{rewritten}}. Сохранено: {{preserved}}. Не удалось: {{failed}}.",
-      "dialogTitle": "{{action}}: {{player}}"
+      "dialogTitle": "{{action}}: {{player}}",
+      "title": "Голосовые данные"
     },
     "transcript": {
       "title": "Расшифровка",
@@ -3819,9 +3867,26 @@
       "reportAnalysis": "Текст голосового чата из жалоб отправляется в {{provider}} для анализа.",
       "liveScreening": "Текст голосового чата в реальном времени отправляется в {{provider}}, чтобы находить нарушения правил.",
       "liveEscalation": "Текст отмеченных моментов отправляется в {{provider}} для анализа."
-    },
-    "contact": {
-      "title": "Контакт по вопросам конфиденциальности"
     }
+  },
+  "attachment": {
+    "download": "Скачать",
+    "downloadTitle": "Скачать {{name}}?",
+    "downloadWarning": "Этот файл может быть небезопасным.",
+    "previousFile": "Предыдущий файл",
+    "nextFile": "Следующий файл",
+    "zoomIn": "Увеличить",
+    "zoomOut": "Уменьшить",
+    "fit": "По размеру окна",
+    "actualSize": "Реальный размер",
+    "pageNumber": "Страница {{number}}",
+    "mute": "Выключить звук",
+    "unmute": "Включить звук",
+    "volume": "Громкость",
+    "unreadable": "Не удалось открыть этот файл.",
+    "tooLarge": "Этот файл слишком большой для просмотра.",
+    "pageUnreadable": "Не удалось показать эту страницу.",
+    "truncated": "Показаны только первые {{size}}.",
+    "missing": "Этого файла больше нет."
   }
 }

@@ -8,7 +8,6 @@ import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ResizableWindow } from '@/features/player/window/ResizableWindow';
 import { PlayerProfileHeader } from '@/features/player/profile/PlayerProfileHeader';
 import { PlayerProfileTabs } from '@/features/player/profile/PlayerProfileTabs';
-import { PlayerWatchAction } from '@/features/player/window/PlayerWatchAction';
 import { usePlayerProfile, type PlayerProfileState } from '@/features/player/profile/use-player-profile';
 import { usePlayerWindow, type OpenPlayerWindow } from '@/features/player/window/PlayerWindowContext';
 
@@ -48,7 +47,6 @@ function PlayerWindowBody({ playerWindow, state, onClose }: {
       return (
         <div className="space-y-6">
           <PlayerProfileHeader playerId={playerWindow.playerId} profile={state.profile} />
-          <PlayerWatchAction minecraftUuid={playerWindow.playerId} />
           <PlayerProfileTabs
             state={state}
             profile={state.profile}
@@ -70,7 +68,7 @@ function PlayerWindowBody({ playerWindow, state, onClose }: {
       return (
         <div className="flex h-64 flex-col items-center justify-center gap-4">
           <p className="text-sm text-muted-foreground">{t('player.notFoundDesc')}</p>
-          <Button variant="outline" onClick={onClose}>{t('common.close')}</Button>
+          <Button variant="secondary" onClick={onClose}>{t('common.close')}</Button>
         </div>
       );
   }

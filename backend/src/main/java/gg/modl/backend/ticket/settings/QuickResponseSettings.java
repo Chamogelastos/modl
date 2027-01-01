@@ -17,11 +17,13 @@ import org.jspecify.annotations.Nullable;
 @AllArgsConstructor
 @Builder
 public class QuickResponseSettings {
+    static final String PARDON = "pardon";
+    static final String REDUCE = "reduce";
+    static final String REJECT = "reject";
     public static final int MAX_CATEGORIES = 100;
     private static final int MAX_ACTIONS_PER_CATEGORY = 100;
     private static final int MAX_TICKET_TYPES = 50;
     private static final int NAME_MAX_LENGTH = 128;
-    private static final int MESSAGE_MAX_LENGTH = 10_000;
 
     @Builder.Default
     private List<Category> categories = new ArrayList<>();
@@ -54,12 +56,15 @@ public class QuickResponseSettings {
         @Size(max = NAME_MAX_LENGTH)
         private String name;
         @NotBlank
-        @Size(max = MESSAGE_MAX_LENGTH)
         private String message;
         private @Nullable Integer order;
         private @Nullable Boolean closeTicket;
         private @Nullable Boolean showPunishment;
         @Size(max = RequestValidationLimits.QUICK_RESPONSE_APPEAL_ACTION_MAX_LENGTH)
         private @Nullable String appealAction;
+
+        public boolean decidesAppeal() {
+            return PARDON.equals(appealAction) || REDUCE.equals(appealAction) || REJECT.equals(appealAction);
+        }
     }
 }

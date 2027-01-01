@@ -4,6 +4,7 @@ import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestHeader;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
 import gg.modl.backend.infrastructure.web.ClientIpResolver;
+import gg.modl.backend.infrastructure.web.ClientNetworkResolver;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.ticket.access.PublicRecordAccessService;
@@ -13,6 +14,7 @@ import gg.modl.backend.ticket.access.PublicVerificationProtoMapper;
 import gg.modl.backend.ticket.access.VerificationCodeSent;
 import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.data.TicketReply;
+import gg.modl.backend.ticket.dto.response.OpenedTicket;
 import gg.modl.backend.ticket.dto.response.TicketResponse;
 import gg.modl.backend.ticket.service.TicketReplyService;
 import gg.modl.backend.ticket.service.TicketService;
@@ -50,6 +52,7 @@ public class PublicTicketController {
     private final PublicRecordVerificationService recordVerificationService;
     private final RealtimeEventPublisher realtimeEventPublisher;
     private final ClientIpResolver clientIpResolver;
+    private final ClientNetworkResolver clientNetworkResolver;
 
     @PostMapping
     public ResponseEntity<CreateTicketResponse> createTicket(
@@ -58,9 +61,9 @@ public class PublicTicketController {
     ) {
         Server server = RequestUtil.getRequestServer(request);
 
-        TicketResponse ticket = ticketService.createTicket(server, PublicTicketProtoMapper.fromPublicCreateTicketRequest(createRequest));
+        OpenedTicket opened = ticketService.createTicket(server, PublicTicketProtoMapper.fromPublicCreateTicketRequest(createRequest));
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(PublicTicketProtoMapper.toCreateTicketResponse(ticket, "Ticket created successfully"));
+            .body(PublicTicketProtoMapper.toCreateTicketResponse(opened, "Ticket created successfully"));
     }
 
     @GetMapping("/{id}")
@@ -120,7 +123,7 @@ public class PublicTicketController {
         Ticket ticket = requireVerifiableTicket(server, id);
 
         VerificationCodeSent sent = recordVerificationService.sendVerificationCode(
-            server, ticket, request.getHeader(RequestHeader.RECORD_TOKEN), clientIpResolver.resolveNetwork(request));
+            server, ticket, request.getHeader(RequestHeader.RECORD_TOKEN), clientNetworkResolver.publicNetwork(request));
         return ResponseEntity.ok(PublicVerificationProtoMapper.toRequestVerificationResponse(sent));
     }
 

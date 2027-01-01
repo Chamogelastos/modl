@@ -439,7 +439,7 @@ class VoiceUploadContractTest {
                 database.insertIfAbsent());
             JooqStorageReservationRepository reservations = new JooqStorageReservationRepository(database.dsl(), database.unitOfWork());
             ConfirmedStorageTotal total = new ConfirmedStorageTotal(files);
-            UploadLimits uploadLimits = UploadLimits.of(100, 0);
+            UploadLimits uploadLimits = UploadLimits.of(100, 0, 0);
             StorageLimitPolicy limits = new StorageLimitPolicy(uploadLimits, total, files, reservations, storage, database.unitOfWork(),
                 database.clock(), new BucketPool(), DataSize.ofMegabytes(512), Duration.ofHours(6));
             StorageMetadataService metadata = new StorageMetadataService(files, reservations, total, database.unitOfWork(),
@@ -579,7 +579,7 @@ class VoiceUploadContractTest {
         private static VoiceChatSettings evidenceOn() {
             VoiceChatSettings defaults = VoiceChatSettings.DEFAULTS;
             return new VoiceChatSettings(defaults.voiceMutes(), true, defaults.bufferEveryone(), defaults.windowSeconds(),
-                defaults.contextSpeakers(), defaults.maxContextSpeakers(), defaults.memoryShareMb(), defaults.clipSeconds(), "", null, null);
+                defaults.contextSpeakers(), defaults.maxContextSpeakers(), defaults.memoryShareMb(), defaults.clipSeconds(), null, null);
         }
     }
 }

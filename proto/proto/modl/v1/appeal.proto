@@ -9,14 +9,14 @@ import "modl/v1/ticket_panel.proto";
 // --- Requests ---
 
 message CreateAppealRequest {
-  string punishment_id = 1 [json_name = "punishmentId", (buf.validate.field).string.min_len = 1];
+  string punishment_id = 1 [json_name = "punishmentId", (buf.validate.field).string = {min_len: 1, max_len: 64}];
   string player_uuid = 2 [json_name = "playerUuid", (buf.validate.field).string = {
     min_len: 1,
     pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
   }];
   string email = 3 [(buf.validate.field).string.max_len = 254];
-  optional string reason = 4 [(buf.validate.field).string.max_len = 10000];
-  optional string evidence = 5 [(buf.validate.field).string.max_len = 10000];
+  optional string reason = 4 [(buf.validate.field).string.max_len = 4000];
+  optional string evidence = 5 [(buf.validate.field).string.max_len = 4000];
   optional google.protobuf.Struct additional_data = 6 [json_name = "additionalData"];
   repeated google.protobuf.Value attachments = 7 [(buf.validate.field).repeated.max_items = 20];
   map<string, string> field_labels = 8 [json_name = "fieldLabels", (buf.validate.field).map = {
@@ -25,15 +25,23 @@ message CreateAppealRequest {
       string: {max_len: 1000}
     }
   }];
+  optional string code = 9 [(buf.validate.field).string.max_len = 32];
+}
+
+message RequestAppealCodeRequest {
+  string punishment_id = 1 [
+    json_name = "punishmentId",
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    }
+  ];
 }
 
 message AddAppealReplyRequest {
   reserved 1, 3, 4, 5, 6;
   reserved "name", "type", "staff", "action", "avatar";
-  string content = 2 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 10000
-  }];
+  string content = 2 [(buf.validate.field).string.max_len = 4000];
   repeated google.protobuf.Value attachments = 7 [(buf.validate.field).repeated.max_items = 20];
 }
 
@@ -53,6 +61,12 @@ message PublicAppealResponse {
   repeated TicketReply messages = 10;
   google.protobuf.Struct data = 13;
   bool creator_linked = 14 [json_name = "creatorLinked"];
+}
+
+message RequestAppealCodeResponse {
+  int64 valid_for_seconds = 1 [json_name = "validForSeconds"];
+  bool shown_in_chat = 2 [json_name = "shownInChat"];
+  bool rejoin_needed = 3 [json_name = "rejoinNeeded"];
 }
 
 message CreatePublicAppealResponse {
