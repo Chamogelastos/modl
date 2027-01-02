@@ -18,6 +18,7 @@ pluginManagement {
 plugins {
     id("modl.repositories")
     id("modl.mod-projects")
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
 rootProject.name = "modl"
