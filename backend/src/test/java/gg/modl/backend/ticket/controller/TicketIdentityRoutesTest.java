@@ -18,7 +18,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import gg.modl.backend.ai.service.AITicketAnalysisService;
 import gg.modl.backend.appeal.controller.PublicAppealController;
+import gg.modl.backend.appeal.service.AppealCodeService;
 import gg.modl.backend.appeal.service.AppealService;
+import gg.modl.backend.appeal.service.AppealServices;
 import gg.modl.backend.auth.session.AuthSessionData;
 import gg.modl.backend.infrastructure.exception.GlobalExceptionHandler;
 import gg.modl.backend.infrastructure.proto.ProtoBinaryHttpMessageConverter;
@@ -26,22 +28,24 @@ import gg.modl.backend.infrastructure.proto.ProtoJsonHttpMessageConverter;
 import gg.modl.backend.infrastructure.proto.ProtoValidationAdvice;
 import gg.modl.backend.infrastructure.proto.ProtobufErrorResponseWriter;
 import gg.modl.backend.infrastructure.proto.ProtobufMediaTypes;
+import gg.modl.backend.infrastructure.ratelimit.BucketPool;
+import gg.modl.backend.infrastructure.ratelimit.RateLimitConfig;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RESTMappingV3;
 import gg.modl.backend.infrastructure.rest.RequestAttribute;
 import gg.modl.backend.infrastructure.rest.RequestHeader;
 import gg.modl.backend.infrastructure.util.IdGenerator;
 import gg.modl.backend.infrastructure.web.ClientIpResolver;
+import gg.modl.backend.infrastructure.web.ClientNetworkResolver;
+import gg.modl.backend.instance.InstanceProperties;
 import gg.modl.backend.punishment.data.Punishment;
 import gg.modl.backend.punishment.repository.PunishmentRecord;
 import gg.modl.backend.punishment.repository.PunishmentRepository;
 import gg.modl.backend.punishment.view.IssuerNameResolver;
-import gg.modl.backend.punishment.enforcement.PlayerStatusCalculator;
 import gg.modl.backend.punishment.service.PunishmentMutationService;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.serverkey.service.MemberRequestPolicy;
-import gg.modl.backend.punishment.enforcement.OffenderThresholdSettingsService;
 import gg.modl.backend.punishment.type.PunishmentTypeService;
 import gg.modl.backend.staff.data.Staff;
 import gg.modl.backend.support.ApplicationJson;
@@ -55,13 +59,14 @@ import gg.modl.backend.ticket.data.TicketNote;
 import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.data.TicketStatus;
 import gg.modl.backend.ticket.dto.response.TicketResponse;
-import gg.modl.backend.ticket.access.ContactEmailPolicy;
+import gg.modl.backend.ticket.form.FormExamples;
 import gg.modl.backend.ticket.service.MinecraftTicketService;
 import gg.modl.backend.ticket.access.PublicRecordAccessService;
 import gg.modl.backend.ticket.access.PublicRecordVerificationService;
 import gg.modl.backend.ticket.access.TicketAccessKeys;
 import gg.modl.backend.ticket.service.TicketChangeAuthorizer;
-import gg.modl.backend.ticket.service.TicketNoteVisibility;
+import gg.modl.backend.ticket.service.TicketNoteRateLimit;
+import gg.modl.backend.ticket.service.TicketVisibility;
 import gg.modl.backend.ticket.service.TicketSearchService;
 import gg.modl.backend.ticket.media.TicketMediaQuery;
 import gg.modl.backend.transcription.job.ReportTranscriptionTrigger;
@@ -144,6 +149,7 @@ class TicketIdentityRoutesTest {
     @SqlContractTest
     void publicSubmissionCannotSetAStaffIdentity(DialectTarget target) throws Exception {
         try (TicketHarness harness = seeded(target)) {
+            harness.offerForm("support", FormExamples.textForm("details"));
             send(harness, post(RESTMappingV1.PUBLIC_TICKETS + "/DRAFT-1/submit").header(RequestHeader.RECORD_TOKEN, ACCESS_KEY), """
                 {"subject":"Help","staff":true,"name":"Owner","formData":{"details":"text","staff":"true","name":"Owner"}}""", 200);
 
@@ -166,7 +172,7 @@ class TicketIdentityRoutesTest {
         try (TicketHarness harness = seeded(target)) {
             String body = send(harness, post(RESTMappingV1.PUBLIC_APPEALS),
                 "{\"punishmentId\":\"" + PUNISHMENT + "\",\"playerUuid\":\"" + PLAYER_UUID
-                    + "\",\"email\":\"\",\"reason\":\"please\",\"name\":\"Owner\",\"staff\":true}", 201);
+                    + "\",\"email\":\"\",\"additionalData\":{\"reason\":\"please unban me\"},\"name\":\"Owner\",\"staff\":true}", 201);
 
             String id = ApplicationJson.MAPPER.readTree(body).get("appealId").asString();
             assertPlayer(harness.stored(id).getReplies().getFirst(), "Player");
@@ -234,6 +240,7 @@ class TicketIdentityRoutesTest {
 
     private static void assertSessionAuthor(TicketReply reply) {
         assertEquals(SESSION_NAME, reply.getName());
+        assertEquals("staff-1", reply.getAuthorId());
         assertTrue(reply.isStaff());
         assertNull(reply.getAvatar());
         assertNull(reply.getCreatorIdentifier());
@@ -241,6 +248,7 @@ class TicketIdentityRoutesTest {
 
     private static void assertSessionIssuer(TicketNote note) {
         assertEquals(SESSION_NAME, note.getIssuerName());
+        assertEquals("staff-1", note.getIssuerId());
         assertNull(note.getIssuerAvatar());
     }
 
@@ -297,15 +305,17 @@ class TicketIdentityRoutesTest {
             new PublicRecordVerificationService(harness.verificationService(), () -> false, TicketHarness.visibility(), accessKeys);
         MinecraftTicketService minecraft = harness.minecraftService();
         AppealService appeals = appeals(harness);
+        ClientNetworkResolver clientNetworks = new ClientNetworkResolver(new ClientIpResolver(), new InstanceProperties(null, null, null, null, null, null));
 
         return MockMvcBuilders.standaloneSetup(
                 new PanelTicketController(harness.ticketService(), new TicketSearchService(harness.tickets()),
                     harness.replyService(), harness.assignments(mock(TicketChangeAuthorizer.class)), harness.subscriptions(),
-                    realtime, identities, showingNotes(), analysis,
+                    realtime, identities, showingNotes(), new TicketNoteRateLimit(new RateLimitConfig(new BucketPool())),
+                    new ClientIpResolver(), analysis,
                     mock(ReportTranscriptionTrigger.class), mock(TicketMediaQuery.class)),
                 new PublicTicketController(harness.ticketService(), harness.replyService(), access, verification, realtime,
-                    new ClientIpResolver()),
-                new PublicAppealController(appeals, access, verification, realtime, new ClientIpResolver()),
+                    new ClientIpResolver(), clientNetworks),
+                new PublicAppealController(appeals, mock(AppealCodeService.class), access, verification, realtime, new ClientIpResolver(), clientNetworks),
                 new MinecraftTicketsController(minecraft, new MemberRequestPolicy()),
                 new MinecraftTicketsV3Controller(minecraft, new MemberRequestPolicy()),
                 new MinecraftReportsController(minecraft),
@@ -328,13 +338,7 @@ class TicketIdentityRoutesTest {
         PunishmentRepository punishments = mock(PunishmentRepository.class);
         when(punishments.findById(PUNISHMENT))
             .thenReturn(Optional.of(new PunishmentRecord("player-1", PLAYER_UUID, "Player", punishment, 0)));
-        PunishmentTypeService types = appealableTypes();
-        PlayerStatusCalculator statusCalculator = new PlayerStatusCalculator(
-            types, mock(OffenderThresholdSettingsService.class), harness.database().clock());
-        return new AppealService(harness.tickets(), punishments, mock(PunishmentMutationService.class), statusCalculator,
-            harness.inserter(), harness.announcer(), harness.transitions(),
-            harness.content(), harness.messages(), harness.appender(), harness.uploads(), harness.assembler(),
-            new ContactEmailPolicy(() -> false), types, harness.database().unitOfWork(), harness.database().clock());
+        return new AppealServices(harness, punishments, mock(PunishmentMutationService.class), appealableTypes()).appeals;
     }
 
     private static PunishmentTypeService appealableTypes() {
@@ -343,8 +347,8 @@ class TicketIdentityRoutesTest {
         return types;
     }
 
-    private static TicketNoteVisibility showingNotes() {
-        TicketNoteVisibility visibility = mock(TicketNoteVisibility.class);
+    private static TicketVisibility showingNotes() {
+        TicketVisibility visibility = mock(TicketVisibility.class);
         when(visibility.visibleTo(any(), any(), any(TicketResponse.class))).thenAnswer(call -> call.getArgument(2));
         return visibility;
     }

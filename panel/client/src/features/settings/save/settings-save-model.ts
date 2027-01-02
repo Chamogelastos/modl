@@ -1,3 +1,5 @@
+import type { SettingsPageId } from '@/features/settings/settings-access';
+
 export function sameValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   if (Array.isArray(left)) {
@@ -48,22 +50,28 @@ export function settleDraft<Snapshot, Value>(
 export interface SaveSourceStatus {
   isDirty: boolean;
   isValid: boolean;
+  group?: string | undefined;
+  waitsFor?: SettingsPageId | undefined;
 }
 
 export interface SaveSummary {
   isDirty: boolean;
   isValid: boolean;
+  invalidGroups: ReadonlySet<string>;
 }
 
 export function summarizeSources(statuses: Iterable<SaveSourceStatus>): SaveSummary {
   let isDirty = false;
   let isValid = true;
+  const invalidGroups = new Set<string>();
   for (const status of statuses) {
     if (!status.isDirty) continue;
     isDirty = true;
-    isValid &&= status.isValid;
+    if (status.isValid) continue;
+    isValid = false;
+    if (status.group !== undefined) invalidGroups.add(status.group);
   }
-  return { isDirty, isValid };
+  return { isDirty, isValid, invalidGroups };
 }
 
 export interface SavableSource {

@@ -50,7 +50,7 @@ class ValidationGuardsApiTest {
     @Test
     void aNonFiniteNumberInFormDataIsRefused() throws Exception {
         JsonHelper.assertStatus(api.publicPost("/v1/public/tickets",
-            "{\"type\":\"bug_report\",\"subject\":\"Non-finite\",\"formData\":{\"size\":1e400}}"), 400);
+            "{\"type\":\"bug_report\",\"formData\":{\"size\":1e400}}"), 400);
     }
 
     @Test
@@ -64,8 +64,13 @@ class ValidationGuardsApiTest {
     }
 
     @Test
-    void aBlankProfileUsernameIsRefused() throws Exception {
-        JsonHelper.assertStatus(api.panelPatch("/v1/panel/auth/profile", Map.of("username", " ")), 400);
+    void aBlankStaffUsernameIsRefused() throws Exception {
+        JsonHelper.assertStatus(api.panelPatch("/v1/panel/staff/nova@example.com/username", Map.of("username", " ")), 400);
+    }
+
+    @Test
+    void aUsernameIsNeverChangedThroughTheProfile() throws Exception {
+        JsonHelper.assertStatus(api.panelPatch("/v1/panel/auth/profile", Map.of("username", "Renamed")), 403);
     }
 
     @Test

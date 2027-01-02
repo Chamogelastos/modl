@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { HomeLink } from '@/app/HomeLink';
 import { useLocation } from 'wouter';
-import { AppealForm } from '@/features/appeal/AppealForm';
+import { AppealSubmission } from '@/features/appeal/AppealSubmission';
 import { ExistingAppealCard } from '@/features/appeal/ExistingAppealCard';
 import { PunishmentLookup } from '@/features/appeal/PunishmentLookup';
 import { PunishmentSummary } from '@/features/appeal/PunishmentSummary';
@@ -14,10 +15,6 @@ interface FoundPunishment {
   readonly lookup: number;
   readonly info: PublicPunishmentAppealInfo;
   readonly offersForm: boolean;
-}
-
-function acceptsAppeal({ existingAppeal, appealable, active }: PublicPunishmentAppealInfo): boolean {
-  return existingAppeal === null && appealable && active;
 }
 
 const AppealsPage = () => {
@@ -37,12 +34,14 @@ const AppealsPage = () => {
   };
 
   const show = (info: PublicPunishmentAppealInfo) => {
-    setFound((previous) => ({ lookup: (previous?.lookup ?? 0) + 1, info, offersForm: acceptsAppeal(info) }));
-    if (info.existingAppeal !== null) return;
+    setFound((previous) => ({ lookup: (previous?.lookup ?? 0) + 1, info, offersForm: info.canAppeal }));
+    if (info.canAppeal || info.existingAppeal !== null) return;
     if (!info.appealable) {
       toast({ title: t('appeals.cannotAppeal'), description: t('appeals.cannotAppealDesc'), variant: 'destructive' });
     } else if (!info.active) {
       explainEnded();
+    } else {
+      toast({ title: t('appeals.cannotAppeal'), description: t('appeals.alreadyAppealed'), variant: 'destructive' });
     }
   };
 
@@ -86,37 +85,40 @@ const AppealsPage = () => {
 
   return (
     <div className="min-h-screen p-4 sm:p-6">
-      <div className="max-w-2xl mx-auto space-y-6">
-        <h1 data-modl="page-title" className="text-xl font-semibold">{t('appeals.title')}</h1>
+      <div className="max-w-2xl mx-auto">
+        <HomeLink />
+        <div className="space-y-6">
+          <h1 data-modl="page-title" className="text-xl font-semibold">{t('appeals.title')}</h1>
 
-        <PunishmentLookup
-          failure={lookupFailure}
-          found={found !== null}
-          isLoading={isLoading}
-          onEdit={() => { setLookupFailure(null); }}
-          onLookUp={lookUp}
-        />
-
-        {found !== null && <PunishmentSummary info={found.info} />}
-
-        {existingAppeal !== null && <ExistingAppealCard appeal={existingAppeal} />}
-
-        {found?.offersForm === true && (
-          <AppealForm
-            key={found.lookup}
-            info={found.info}
-            initialEmail={email}
-            onEmailChange={setEmail}
-            onCreated={(publicUrl) => {
-              setFound({ ...found, offersForm: false });
-              openCreatedAppeal(found.info.id, publicUrl);
-            }}
-            onPunishmentEnded={() => {
-              setFound({ ...found, offersForm: false });
-              explainEnded();
-            }}
+          <PunishmentLookup
+            failure={lookupFailure}
+            found={found !== null}
+            isLoading={isLoading}
+            onEdit={() => { setLookupFailure(null); }}
+            onLookUp={lookUp}
           />
-        )}
+
+          {found !== null && <PunishmentSummary info={found.info} />}
+
+          {existingAppeal !== null && found?.offersForm !== true && <ExistingAppealCard appeal={existingAppeal} />}
+
+          {found?.offersForm === true && (
+            <AppealSubmission
+              key={found.lookup}
+              info={found.info}
+              initialEmail={email}
+              onEmailChange={setEmail}
+              onCreated={(publicUrl) => {
+                setFound({ ...found, offersForm: false });
+                openCreatedAppeal(found.info.id, publicUrl);
+              }}
+              onPunishmentEnded={() => {
+                setFound({ ...found, offersForm: false });
+                explainEnded();
+              }}
+            />
+          )}
+        </div>
       </div>
     </div>
   );

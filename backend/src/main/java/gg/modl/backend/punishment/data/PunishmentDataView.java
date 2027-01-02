@@ -108,10 +108,6 @@ public final class PunishmentDataView {
         return data != null && data.get(PunishmentData.OFFENSE_LEVEL) instanceof String value ? value : null;
     }
 
-    public boolean hasOffenseLevel() {
-        return data != null && data.containsKey(PunishmentData.OFFENSE_LEVEL);
-    }
-
     public void setOffenseLevel(String offenseLevel) {
         mutable().put(PunishmentData.OFFENSE_LEVEL, offenseLevel);
     }
@@ -160,6 +156,14 @@ public final class PunishmentDataView {
 
     public boolean silent() {
         return data != null && Boolean.TRUE.equals(data.get(PunishmentData.SILENT));
+    }
+
+    public boolean decidesSilence() {
+        return data != null && data.get(PunishmentData.SILENT) instanceof Boolean;
+    }
+
+    public void setSilent(boolean silent) {
+        mutable().put(PunishmentData.SILENT, silent);
     }
 
     public boolean statWipeCompleted() {

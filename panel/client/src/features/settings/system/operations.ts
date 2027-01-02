@@ -29,14 +29,15 @@ import type { QueryGate } from '@/api/query-gate';
 
 const STORAGE_PATH = '/v1/panel/settings/storage';
 const STATUS_PATH = '/v1/panel/settings/status';
-const RETENTION_LIMITS_PATH = '/v1/panel/settings/data-retention/limits';
+const LIMITS_PATH = '/v1/panel/settings/limits';
 const STORAGE_QUERY_KEY = [STORAGE_PATH] as const;
-const RETENTION_LIMITS_QUERY_KEY = [RETENTION_LIMITS_PATH] as const;
+const LIMITS_QUERY_KEY = [LIMITS_PATH] as const;
 const TRANSFER_REFRESH_MS = 3_000;
 
 export type OperatorLimitId =
   | 'maxUploadMb'
   | 'maxStorageGb'
+  | 'maxVisitorGb'
   | 'backupKeep'
   | 'backupHour'
   | 'ipHistoryDays'
@@ -188,27 +189,27 @@ function toPatchRequest({ expectedVersion, values }: LimitChanges) {
   });
 }
 
-export function usePatchOperatorLimits() {
+export function usePatchUploadLimits() {
   return useStorageMutation(async (changes: LimitChanges) => protoSend('PATCH', `${STORAGE_PATH}/limits`,
     PatchOperatorLimitsRequestSchema, toPatchRequest(changes), StorageSettingsResponseSchema));
 }
 
-export function useRetentionLimits({ enabled = true }: QueryGate = {}) {
+export function useOperatorLimits({ enabled = true }: QueryGate = {}) {
   return useQuery<VersionedLimits>({
-    queryKey: RETENTION_LIMITS_QUERY_KEY,
+    queryKey: LIMITS_QUERY_KEY,
     enabled,
-    queryFn: async () => toVersionedLimits(await protoFetch(OperatorLimitsResponseSchema, RETENTION_LIMITS_PATH)),
+    queryFn: async () => toVersionedLimits(await protoFetch(OperatorLimitsResponseSchema, LIMITS_PATH)),
     refetchOnWindowFocus: false,
   });
 }
 
-export function usePatchRetentionLimits() {
+export function usePatchOperatorLimits() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (changes: LimitChanges) => toVersionedLimits(await protoSend('PATCH', RETENTION_LIMITS_PATH,
+    mutationFn: async (changes: LimitChanges) => toVersionedLimits(await protoSend('PATCH', LIMITS_PATH,
       PatchOperatorLimitsRequestSchema, toPatchRequest(changes), OperatorLimitsResponseSchema)),
     onSuccess: (limits) => {
-      queryClient.setQueryData(RETENTION_LIMITS_QUERY_KEY, limits);
+      queryClient.setQueryData(LIMITS_QUERY_KEY, limits);
       void invalidateTargets(queryClient, SETTINGS_TARGETS);
     },
     onError: (error) => {
@@ -365,6 +366,7 @@ function toLimit(limit: OperatorLimit): OperatorLimitSetting[] {
 const LIMIT_KEYS = {
   maxUploadMb: OperatorLimitKey.MAX_UPLOAD_MB,
   maxStorageGb: OperatorLimitKey.MAX_STORAGE_GB,
+  maxVisitorGb: OperatorLimitKey.MAX_VISITOR_GB,
   backupKeep: OperatorLimitKey.BACKUP_KEEP,
   backupHour: OperatorLimitKey.BACKUP_HOUR,
   ipHistoryDays: OperatorLimitKey.IP_HISTORY_DAYS,
@@ -385,6 +387,8 @@ function fromLimitKey(key: OperatorLimitKey): OperatorLimitId | null {
       return 'maxUploadMb';
     case OperatorLimitKey.MAX_STORAGE_GB:
       return 'maxStorageGb';
+    case OperatorLimitKey.MAX_VISITOR_GB:
+      return 'maxVisitorGb';
     case OperatorLimitKey.BACKUP_KEEP:
       return 'backupKeep';
     case OperatorLimitKey.BACKUP_HOUR:

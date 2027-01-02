@@ -11,7 +11,6 @@
     "checkPassed": "通过",
     "checkFailed": "失败",
     "save": "保存",
-    "saving": "保存中...",
     "cancel": "取消",
     "delete": "删除",
     "close": "关闭",
@@ -21,6 +20,7 @@
     "confirm": "确认",
     "reason": "原因",
     "back": "返回",
+    "backToHome": "返回首页",
     "reset": "重置",
     "copied": "已复制",
     "none": "无",
@@ -34,8 +34,6 @@
     "noResults": "未找到结果。",
     "remove": "移除",
     "add": "添加",
-    "hide": "隐藏",
-    "show": "显示",
     "configure": "配置",
     "enabled": "已启用",
     "unknown": "未知",
@@ -54,7 +52,9 @@
     "reorderItem": "移动 {{item}}",
     "checkWarning": "警告",
     "itemMoved": "{{item}} 已移至第 {{position}} 位，共 {{total}} 项",
-    "reorderItemInGroup": "移动 {{group}} 中的 {{item}}"
+    "reorderItemInGroup": "移动 {{group}} 中的 {{item}}",
+    "advanced": "高级",
+    "edit": "编辑"
   },
   "table": {
     "type": "类型",
@@ -122,7 +122,7 @@
   "settings": {
     "panelDisplayName": "显示名称",
     "profileRejected": {
-      "displayNameInvalid": "显示名称不能包含控制字符或不可见字符。",
+      "displayNameInvalid": "名称只能包含字母、数字、单个空格和 _ - . 不允许使用链接，也不允许在同一个词中混用拉丁字母与西里尔字母或希腊字母。",
       "displayNameTaken": "其他工作人员已在使用此显示名称。",
       "displayNameReserved": "此显示名称已被保留。请选择其他名称。",
       "languageUnsupported": "不支持此语言。",
@@ -207,13 +207,11 @@
       "noCards": "暂无卡片。",
       "deleteCardTitle": "删除卡片",
       "urlPlaceholder": "https://example.com 或 /internal-page",
-      "cardUrlSummary": "网址：{{url}}",
       "cardCategorySummary": "分类：{{name}}",
       "hidden": "已隐藏",
       "editCard": "编辑卡片",
       "cards": "卡片",
       "enabled": "显示主页",
-      "header": "页首",
       "footerLinks": "页脚链接",
       "tagline": "标语",
       "serverAddress": "服务器地址",
@@ -249,7 +247,6 @@
       "articleLoadFailed": "无法加载要编辑的文章。",
       "editArticle": "编辑文章",
       "articleTitle": "标题",
-      "articleContent": "内容",
       "visibleToUsers": "对用户可见",
       "deleteCategoryTitle": "删除分类",
       "deleteCategoryConfirm_one": "你确定要删除“{{name}}”吗？这将同时删除 {{count}} 篇文章。此操作无法撤销。",
@@ -292,6 +289,7 @@
       "mediumOffender": "中度违规者",
       "habitualOffender": "惯犯",
       "pointExpiry": "积分过期时间",
+      "silentByDefault": "默认静默处罚",
       "coreAdminPunishments": "核心类型",
       "addNewType": "添加处罚类型",
       "punishmentName": "名称",
@@ -300,7 +298,11 @@
       "addType": "添加",
       "deletePunishmentType": "删除处罚类型",
       "deletePunishmentTypeConfirm": "你确定要删除“{{name}}”吗？此操作无法撤销。",
-      "pointsAtLeast": "{{value}}+ 积分"
+      "pointsAtLeast": "{{value}}+ 积分",
+      "silentByDefaultHint": "不会在聊天中公告。",
+      "action": "操作",
+      "escalation": "升级规则",
+      "types": "类型"
     },
     "roles": {
       "createRole": "创建角色",
@@ -422,22 +424,23 @@
       "deleteRoleConfirm": "你确定要删除“{{name}}”吗？",
       "deleteRoleInUse": "仍有工作人员拥有此角色。请先为他们分配其他角色。",
       "deleteRole": "删除角色",
-      "categorySummary": "{{category}} {{granted}}/{{total}}",
-      "usersCount_one": "{{count}} 个用户",
-      "usersCount_other": "{{count}} 个用户"
+      "searchPermissions": "搜索权限",
+      "turnAllOn": "全部开启",
+      "turnAllOff": "全部关闭",
+      "notesPerMinute": "每位工作人员每分钟的备注和警告数量",
+      "warningsOnJoin": "玩家加入时显示的待处理警告数量"
     },
     "staff": {
       "invite": "邀请工作人员",
       "loadFailed": "无法加载工作人员列表。",
       "email": "电子邮件",
       "role": "角色",
+      "username": "用户名",
+      "editMember": "编辑成员",
+      "invitations": "邀请",
       "resendInvitation": "重新发送邀请",
       "cancelInvitation": "取消邀请",
-      "changeMinecraftPlayer": "更改 Minecraft 玩家",
-      "assignMinecraftPlayer": "分配 Minecraft 玩家",
-      "changeRole": "更改角色",
       "removeStaffMember": "移除工作人员",
-      "noStaffFound": "未找到工作人员。",
       "removeStaffFailed": "无法移除工作人员。",
       "resendInvitationFailed": "无法重新发送邀请。",
       "invitationResent": "邀请已重新发送。",
@@ -451,21 +454,11 @@
       "sendInvitationFailed": "无法发送邀请。",
       "invitationSent": "邀请已发送。",
       "changeRoleFailed": "无法更改角色。",
-      "changeRoleFor": "更改 {{email}} 的角色",
-      "selectNewRole": "为该工作人员选择一个新角色。",
-      "assignmentFailed": "分配失败",
       "failedToAssignPlayer": "无法分配玩家",
-      "clearFailed": "清除失败",
-      "failedToClearAssignment": "无法清除分配",
-      "assignMinecraftPlayerDesc": "为 {{email}} ({{role}}) 分配 Minecraft 玩家",
-      "currentlyAssigned": "当前已分配：",
       "clearAssignment": "清除",
-      "searchAndSelectPlayer": "搜索并选择 Minecraft 玩家",
       "searchByUsernameOrUuid": "通过用户名或 UUID 搜索...",
       "allPlayersAssigned": "所有匹配的玩家均已分配给工作人员。",
       "noPlayersFound": "未找到匹配“{{query}}”的玩家",
-      "unknownPlayer": "未知",
-      "assignPlayer": "分配玩家",
       "copyInviteLink": "复制邀请链接",
       "copyInviteLinkFailed": "无法复制邀请链接。",
       "inviteLinksDesc": "此服务器无法发送电子邮件。请只将每个邀请链接发送给对应的受邀者：打开链接即会登录面板。同一邀请之前生成的链接将失效。",
@@ -479,11 +472,12 @@
       "invalidEmail": "请输入有效的电子邮件地址。",
       "roleRequired": "请选择一个角色。",
       "security": {
-        "title": "工作人员登录安全",
         "password": "密码",
         "noPassword": "未设置密码",
-        "twoFactor": "2FA",
-        "createResetLink": "创建密码重置链接",
+        "twoFactor": "双重身份验证",
+        "noTwoFactor": "未设置",
+        "missingTwoFactor": "无双重身份验证",
+        "createResetLink": "创建重置链接",
         "linkTitle": "密码重置链接",
         "linkDesc": "有效期 1 小时，仅可使用一次。只发送给 {{email}}。仅在此时显示。",
         "copy": "复制链接",
@@ -491,7 +485,7 @@
         "resetFactor": "重置双重身份验证",
         "resetFactorDesc": "删除其身份验证器、恢复代码和通行密钥并使其退出登录。如果密码可能已泄露，也请一并重置。"
       },
-      "pendingInvitation": "邀请待接受"
+      "renameFailed": "无法更改名称。"
     },
     "tickets": {
       "descriptionOptional": "描述（可选）",
@@ -502,22 +496,17 @@
       "deleteLabelConfirm": "你确定要删除标签“{{name}}”吗？",
       "noCategoriesYet": "暂无分类。",
       "addCategory": "添加分类",
-      "enableAIPunishmentType": "启用 AI 处罚类型",
-      "configureAIDescFor": "为 {{name}} 配置 AI 审核",
-      "configureAIDescSelected": "配置 AI 审核设置",
-      "selectPunishmentTypeForAI": "选择处罚类型以启用 AI 审核",
       "selectPunishmentType": "选择处罚类型",
       "choosePunishmentType": "选择一种处罚类型",
       "aiDescription": "AI 描述",
       "aiDescriptionPlaceholder": "描述此处罚针对的行为...",
-      "enableForAI": "对 AI 启用",
       "deleteFormFieldTitle": "删除表单字段",
       "deleteSectionTitle": "删除版块",
-      "deleteQuickResponseTitle": "删除快速回复",
+      "deleteQuickResponseTitle": "删除快捷回复",
       "removeAIPunishmentTitle": "移除 AI 处罚类型",
       "editAIPunishmentConfig": "编辑 AI 处罚配置",
-      "editQuickResponse": "编辑快速回复",
-      "addQuickResponse": "添加快速回复",
+      "editQuickResponse": "编辑快捷回复",
+      "addQuickResponse": "添加快捷回复",
       "editCategory": "编辑分类",
       "addFormField": "添加表单字段",
       "editFormField": "编辑表单字段",
@@ -541,6 +530,9 @@
       "editSection": "编辑版块",
       "addSection": "添加版块",
       "sectionTitle": "版块标题",
+      "section": "版块",
+      "hiddenByDefault": "默认隐藏",
+      "hideByDefault": "默认隐藏",
       "hideByDefaultDesc": "版块保持隐藏状态，直到通过字段选项显现出来。",
       "bugReport": "Bug 报告",
       "supportRequest": "支持请求",
@@ -548,18 +540,16 @@
       "requireEmailForCreation": "创建工单需要电子邮件",
       "requireEmailAuthToAccess": "访问工单需要电子邮件验证",
       "allowEmailNotifications": "允许电子邮件通知",
-      "formSections": "表单版块",
       "noSectionsYet": "暂无版块。",
       "enableAIModeration": "启用 AI 审核",
       "enableAutomatedActions": "启用自动操作",
       "aiPunishmentTypes": "AI 处罚类型",
       "aiPunishmentTypeIneligible": "AI 建议无法使用以下某个处罚类型：手动类型、与身份绑定的类型，或某个严重程度和违规级别缺少时长。更改未保存。",
-      "noAIPunishmentTypes": "未配置 AI 处罚类型。",
       "addPunishmentType": "添加处罚类型",
-      "actionName": "操作名称",
+      "actionName": "名称",
       "actionNamePlaceholder": "例如 关闭 - 已解决",
-      "responseMessage": "回复消息",
-      "responseMessagePlaceholder": "输入回复消息...",
+      "responseMessage": "消息",
+      "responseMessagePlaceholder": "输入消息...",
       "closeTicketOnResponse": "应用时关闭工单",
       "showPunishmentInterface": "显示处罚界面",
       "appealDecision": "申诉决定",
@@ -573,28 +563,22 @@
       "ticketTypes": "适用的工单类型",
       "dropFieldHere": "拖放字段到此处",
       "addField": "添加字段",
-      "optionNavigationOptional": "选项跳转（可选）",
-      "optionNavigationDesc": "配置选中每个选项时要显现的隐藏版块。",
       "noNavigation": "无版块",
-      "checkedOption": "已勾选",
+      "showsSection": "显示版块",
       "badgeClose": "关闭",
       "badgePunish": "处罚",
       "badgePardon": "撤销",
       "badgeReduce": "减轻",
       "deleteFormFieldConfirm": "你确定要删除表单字段“{{label}}”吗？",
       "deleteSectionConfirm": "你确定要删除版块“{{title}}”吗？",
-      "deleteQuickResponseConfirm": "你确定要删除快速回复“{{name}}”吗？",
+      "deleteQuickResponseConfirm": "你确定要删除快捷回复“{{name}}”吗？",
       "removeAIPunishmentConfirm": "你确定要将“{{name}}”从 AI 处罚类型中移除吗？",
-      "fieldDescriptionPlaceholder": "字段描述...",
-      "fieldDialogDesc": "为此工单表单配置一个字段。",
       "noLabels": "暂无标签。",
       "labelColor": "标签颜色",
       "customColor": "自定义颜色",
-      "reviewTitle": "聊天举报审核",
       "editLabel": "编辑标签",
       "deleteCategoryTitle": "删除分类",
-      "deleteCategoryConfirm": "你确定要删除分类“{{name}}”及其快速回复吗？",
-      "punishmentTypeOption": "{{name}}（{{category}}）",
+      "deleteCategoryConfirm": "你确定要删除分类“{{name}}”及其快捷回复吗？",
       "voice": {
         "title": "语音举报",
         "mode": {
@@ -607,7 +591,9 @@
         "acknowledge": "我的玩家已被告知，被举报的语音聊天会被转录",
         "analyze": "分析语音转录",
         "automatedActions": "允许根据语音自动处罚"
-      }
+      },
+      "action": "操作",
+      "badgeReject": "驳回"
     },
     "webhook": {
       "loadFailed": "无法加载 Webhook 设置。",
@@ -615,9 +601,7 @@
       "enableWebhook": "Discord Webhook",
       "test": "发送测试",
       "webhookUrl": "Webhook URL",
-      "webhookUrlConfigured": "已保存一个 Webhook URL（结尾为 {{suffix}}）。它不会再次显示；输入新的 URL 即可替换。",
       "webhookUrlRemoved": "已保存的 Webhook URL 将被删除。",
-      "webhookUrlReplaced": "新的 Webhook URL 将替换已保存的 URL。",
       "removeWebhookUrl": "删除 URL",
       "adminRoleId": "管理员身份组 ID",
       "adminRoleIdInvalid": "身份组 ID 只能包含数字，最多 20 位。",
@@ -629,7 +613,6 @@
       "notifyAuditLogs": "审计日志事件",
       "variables": "变量",
       "example": "示例：{{value}}",
-      "basicSettings": "消息",
       "fields": "字段",
       "preview": "预览",
       "embedTitle": "嵌入标题",
@@ -637,8 +620,6 @@
       "embedColor": "嵌入颜色",
       "embedColorInvalid": "请输入六位十六进制颜色，例如 #3498db。",
       "addField": "添加字段",
-      "noFieldsConfigured": "没有字段。",
-      "fieldN": "字段 {{n}}",
       "inline": "行内显示",
       "fieldName": "字段名称",
       "fieldValue": "字段值",
@@ -666,7 +647,6 @@
       "showUrl": "显示 Webhook URL",
       "hideUrl": "隐藏 Webhook URL",
       "removeField": "删除字段",
-      "useColor": "颜色 {{color}}",
       "sample": {
         "ticketTitle": "登录问题",
         "ticketType": "支持",
@@ -675,12 +655,12 @@
         "auditAction": "已对 {{player}} 执行 {{type}}"
       },
       "removeWebhookUrlTitle": "移除 Webhook URL？",
-      "removeWebhookUrlDesc": "保存后将停止发送 Discord 消息。"
+      "removeWebhookUrlDesc": "保存后将停止发送 Discord 消息。",
+      "webhookUrlSaved": "已保存，结尾为 {{suffix}}"
     },
     "dataRetention": {
       "description": "已删除的记录无法恢复。",
       "days": "天",
-      "invalidDays": "请输入 {{min}} 到 {{max}} 之间的整数。",
       "chatLogs": "聊天和命令日志",
       "auditLog": "审计日志",
       "limits": {
@@ -698,11 +678,14 @@
       "loadFailed": "无法加载数据保留设置。",
       "replaysKeep": "删除时间",
       "voiceClips": "语音片段",
-      "voiceLogs": "语音活动日志"
+      "voiceLogs": "语音活动日志",
+      "files": "工单、申诉和证据文件",
+      "filesEnabled": "自动删除旧文件",
+      "filesExemption": "未关闭的工单和申诉，以及仍在生效或尚未开始的处罚，其文件会被保留。天数从它们结束时算起。",
+      "filesDisabledWarning": "文件会永久保留，因此可能占满磁盘。"
     },
     "page": {
       "title": "设置",
-      "configuration": "配置",
       "appealForm": "申诉表单",
       "punishmentName": "名称",
       "category": "分类",
@@ -710,16 +693,12 @@
       "staffDescriptionPlaceholder": "应用此处罚时显示给工作人员",
       "playerDescription": "玩家描述",
       "playerDescriptionPlaceholder": "在申诉和通知中显示给玩家",
-      "punishmentOptions": "选项",
       "canBeAltBlocking": "可封禁小号",
       "canBeStatWiping": "可清除数据",
-      "singleSeverityPunishment": "单一严重程度处罚",
-      "permanentUntilUsernameChange": "永久限制直至更改用户名",
-      "permanentUntilSkinChange": "永久限制直至更改皮肤",
-      "durations": "时长",
-      "isAppealable": "可申诉",
-      "addSection": "添加版块",
-      "appealsDisabled": "该处罚类型已禁用申诉。",
+      "silentByDefault": "默认静默",
+      "permanentUntilUsernameChange": "永久，直至更改名称",
+      "permanentUntilSkinChange": "永久，直至更改皮肤",
+      "isAppealable": "玩家可以申诉",
       "defaultAppealFormNote": "玩家使用默认的申诉表单。",
       "updatePunishmentTypeFailed": "无法更新处罚类型",
       "uploadFailed": "上传失败",
@@ -731,15 +710,19 @@
       "modifyPermissionDenied": "你没有修改这些设置的权限。",
       "createPunishmentTypeFailed": "无法创建处罚类型",
       "deletePunishmentTypeFailed": "无法删除处罚类型",
-      "lowSeverity": "低严重程度",
-      "regularSeverity": "常规严重程度",
-      "severeSeverity": "高严重程度"
+      "silentByDefaultHint": "不会在聊天中公告。",
+      "canBeAltBlockingHint": "工作人员还可以封禁该玩家的其他账号。",
+      "canBeStatWipingHint": "处罚结束时，工作人员可以清除该玩家的数据。",
+      "length": "时长",
+      "lengths": "时长",
+      "lengthBySeverity": "按严重程度和过往违规",
+      "lengthByOffenses": "按过往违规"
     },
     "minecraftAccount": {
       "title": "Minecraft 账号",
       "description": "关联后即可在游戏中使用 /modl panel 登录。",
       "link": "关联账号",
-      "runCommand": "请使用你的 Minecraft 账号进入游戏，并在游戏中运行以下命令：",
+      "runCommand": "请使用你的 Minecraft 账号进入游戏，并在游戏中运行此命令。",
       "copyCommand": "复制命令",
       "copyFailed": "无法复制命令。",
       "waiting": "正在等待命令，剩余时间 {{time}}",
@@ -815,7 +798,6 @@
         "notListed": "提供商不再列出所选模型。"
       },
       "limits": {
-        "title": "用量限制",
         "callsPerHour": "每小时请求数",
         "callsPerDay": "每天请求数",
         "perReporter": "每位举报人每小时分析次数",
@@ -859,7 +841,10 @@
       },
       "apiKeyClearTitle": "移除已保存的密钥？",
       "apiKeyClearDesc": "保存时将删除已保存的 {{provider}} 密钥。",
-      "acknowledge": "我已了解"
+      "acknowledge": "我已了解",
+      "tabs": {
+        "reports": "举报"
+      }
     },
     "mail": {
       "statusConfig": "邮件服务器由服务器配置设置（MODL_SMTP_* 或 connection.yml 中的 embedded.smtp）。请在那里修改。",
@@ -926,7 +911,6 @@
       "sameMachineHint": "如果服务器与面板在同一台机器上运行，可以将 {{url}} 用作 remote.url。",
       "loopbackWarning": "此地址仅在运行面板的机器上有效。请设置公共 URL 以连接其他机器。",
       "plainHttpWarning": "此地址使用未加密的 HTTP，密钥可能在传输中被读取。请使用 HTTPS。",
-      "keyLastSeen": "上次使用：{{time}}",
       "revoke": "吊销",
       "revokeConfirm": "吊销 {{name}} 的密钥会立即断开该服务器。",
       "revokeFailed": "无法吊销服务器密钥。",
@@ -939,50 +923,35 @@
       "listTitle": "服务器",
       "notConnected": "未连接",
       "playersOnline": "{{number}} 人在线",
-      "pluginVersionValue": "modl {{version}}",
       "proxyServersNeedKeys": "你的代理发现了这些服务器。为每个服务器创建一个密钥，然后将其安装到该服务器上。",
       "voicePlugin": {
         "simpleVoiceChat": "Simple Voice Chat",
         "plasmoVoice": "Plasmo Voice"
       },
-      "voicePluginVersion": "{{name}} {{version}}"
+      "voicePluginVersion": "{{name}} {{version}}",
+      "type": "类型",
+      "address": "地址",
+      "status": "状态",
+      "lastUsed": "上次使用",
+      "modlVersion": "modl 版本"
     },
-    "displayNamePlaceholder": "输入显示名称",
     "emailCodePlaceholder": "输入验证码",
     "verifyEmailCode": "验证",
     "punishmentTypeDialog": {
       "firstOffense": "首次违规",
       "mediumOffense": "中度违规",
       "habitualOffense": "惯犯违规",
-      "unitSeconds": "秒",
-      "unitMinutes": "分",
-      "unitHours": "时",
-      "unitDays": "天",
-      "unitWeeks": "周",
-      "unitMonths": "月",
       "kindMute": "禁言",
       "kindBan": "封禁",
       "kindPermanentMute": "永久禁言",
       "kindPermanentBan": "永久封禁",
       "pointsPlaceholder": "积分",
       "durationUnitLabel": "{{level}}的单位",
-      "durationKindLabel": "{{level}}的类型"
-    },
-    "appealFormEditor": {
-      "hiddenByDefault": "默认隐藏",
-      "addFieldTitle": "添加申诉表单字段",
-      "editFieldTitle": "编辑申诉表单字段",
-      "fieldDialogDesc": "为此处罚类型的申诉表单配置自定义字段。",
-      "fieldLabelPlaceholder": "例如：申诉理由",
-      "fieldDescriptionPlaceholder": "此字段的帮助文本",
-      "section": "版块",
-      "selectSection": "选择版块",
-      "optionNavigationDesc": "配置选中每个选项时要显示的版块。",
-      "noNavigation": "无跳转",
-      "updateField": "更新字段",
-      "sectionTitlePlaceholder": "输入版块标题",
-      "sectionDescriptionPlaceholder": "输入版块描述",
-      "hideByDefault": "默认隐藏"
+      "durationKindLabel": "{{level}}的类型",
+      "kindKick": "踢出",
+      "lengthBan": "封禁 {{length}}",
+      "lengthMute": "禁言 {{length}}",
+      "lengthNotSet": "未设置"
     },
     "password": {
       "title": "密码",
@@ -1111,26 +1080,23 @@
       }
     },
     "playerAddresses": {
-      "providerLabel": "提供商",
       "keyPlaceholder": "粘贴新密钥",
       "removeKey": "移除密钥",
       "getKey": "获取免费密钥",
       "keyInvalid": "密钥必须是 1 到 256 个不含空格的可打印字符。",
       "sharedLimitLabel": "共享地址上限",
-      "sharedLimitInvalid": "请输入 {{min}} 到 {{max}} 之间的整数。",
       "accounts": "个账号",
       "saveFailed": "无法保存玩家地址设置",
       "loadFailed": "无法加载玩家地址设置",
       "forwardingTitle": "未转发玩家的真实 IP",
       "forwardingNonPublic": "玩家正从私有或本地地址连接 (首次出现在 {{server}})，因此 modl 不会通过这些地址关联账号。",
       "forwardingNonPublicUnknown": "玩家正从私有或本地地址连接，因此 modl 不会通过这些地址关联账号。",
-      "forwardingShared": "某个地址被超过上限的账号使用，因此已暂停通过它关联账号。这通常意味着代理、隧道或 DDoS 防护隐藏了真实 IP。",
+      "forwardingShared": "最近几乎所有玩家都来自少数几个共用地址，因此 modl 不会通过这些地址关联账号。这通常意味着代理、隧道或 DDoS 防护隐藏了真实 IP。",
       "forwardingFix": "请在你的代理、隧道或 DDoS 防护中开启真实 IP 转发 (PROXY 协议或 IP 转发)。",
       "openSettings": "打开玩家地址设置",
-      "choiceTitle": "modl 应如何检查玩家地址是否为 VPN？",
-      "choiceOff": "不查询",
+      "choiceTitle": "VPN 查询",
+      "choiceOff": "关闭",
       "choiceKeyless": "不使用密钥的 proxycheck.io",
-      "choiceKeyed": "使用免费密钥的提供商",
       "providerPlaceholder": "选择提供商",
       "test": "测试",
       "testKeyNotChecked": "proxycheck.io 对使用未知密钥的请求也会响应，因此此测试无法确认密钥本身。",
@@ -1154,11 +1120,6 @@
       "copyReport": "复制支持报告",
       "copyFailed": "无法复制报告。",
       "loadFailed": "无法加载状态。",
-      "level": {
-        "ok": "正常",
-        "warning": "警告",
-        "problem": "问题"
-      },
       "section": {
         "instance": "实例",
         "network": "网络",
@@ -1224,9 +1185,18 @@
         "ai": {
           "punishmentTypes": "AI 可建议的处罚类型"
         }
+      },
+      "level": {
+        "warning": "警告",
+        "problem": "问题"
       }
     },
     "storage": {
+      "tabs": {
+        "uploads": "上传文件",
+        "database": "数据库",
+        "retention": "保留"
+      },
       "whereTitle": "上传文件的存放位置",
       "usedOf": "已用 {{used}}，共 {{total}}",
       "usedOnly": "已用 {{used}}",
@@ -1308,32 +1278,37 @@
         "S3_NOT_OWNED": "存储桶中已有不属于此安装的文件。",
         "S3_FAILED": "S3 服务拒绝了测试。"
       },
-      "limitsTitle": "限制和备份",
+      "limitsTitle": "限制",
       "limits": {
         "maxUploadMb": {
-          "label": "单个上传上限（MB）"
+          "label": "单个上传上限"
         },
         "maxStorageGb": {
-          "label": "上传总容量（GB）"
+          "label": "上传总容量"
         },
         "backupKeep": {
           "label": "保留的夜间备份数"
         },
         "backupHour": {
           "label": "夜间备份时间（小时）"
+        },
+        "maxVisitorGb": {
+          "label": "访客文件"
         }
       },
-      "invalidNumber": "请输入 {{min}} 到 {{max}} 之间的整数。",
       "saveFailed": "无法保存更改。",
       "loadFailed": "无法加载存储设置。",
       "blocked": {
         "updateInstalling": "modl 正在安装更新。请在其重启后再更改存储。",
         "databaseMoving": "modl 正在迁移到其他数据库。请在迁移完成后再更改存储。",
         "importRunning": "正在进行导入。请在导入完成后再更改存储。"
-      }
+      },
+      "move": "移动",
+      "gigabytes": "GB",
+      "zeroIsUnlimited": "0 表示不限制。"
     },
     "database": {
-      "currentTitle": "数据库",
+      "currentTitle": "当前数据库",
       "moveSectionTitle": "迁移到其他数据库",
       "managed": "数据库由 MODL_DATABASE_URL 或 connection.yml 中的 embedded.database 设置，因此无法在此更改。",
       "loadFailed": "无法加载数据库设置。",
@@ -1424,7 +1399,6 @@
       "roles": "角色",
       "signIn": "登录",
       "punishmentTypes": "处罚类型",
-      "escalation": "升级规则",
       "playerAddresses": "玩家地址",
       "forms": "表单",
       "labels": "标签",
@@ -1433,7 +1407,6 @@
       "homepage": "主页",
       "knowledgebase": "知识库",
       "storage": "存储",
-      "database": "数据库",
       "dataRetention": "数据保留",
       "updates": "更新",
       "status": "状态",
@@ -1442,7 +1415,8 @@
       "replays": "回放",
       "transcription": "转录",
       "voiceChat": "语音聊天",
-      "liveModeration": "实时审核"
+      "liveModeration": "实时审核",
+      "appeals": "申诉"
     },
     "saveBar": {
       "unsaved": "未保存的更改",
@@ -1452,6 +1426,8 @@
       "conflict": "这些设置已在别处更改。请重置以加载最新版本。"
     },
     "theme": {
+      "colors": "颜色",
+      "style": "样式",
       "primaryColor": "品牌色",
       "accentColor": "强调色",
       "backgroundColor": "背景色",
@@ -1492,7 +1468,19 @@
       "invalidCharacter": "自定义 CSS 不能包含 NUL 字符。",
       "import": "不允许使用 @import。",
       "markup": "不允许使用 </style。",
-      "script": "不允许使用 javascript: 和 vbscript: URL、expression()、behavior 和 -moz-binding。"
+      "script": "不允许使用 javascript: 和 vbscript: URL、expression()、behavior 和 -moz-binding。",
+      "enabled": "使用自定义 CSS",
+      "examples": "示例",
+      "replaceTitle": "替换 CSS？",
+      "replaceDescription": "{{preset}} 会替换文本框中的全部内容。",
+      "replace": "替换",
+      "presetLoadFailed": "无法加载示例。",
+      "presets": {
+        "split": "分栏",
+        "tiles": "方块",
+        "list": "简洁列表",
+        "minecraft": "Minecraft"
+      }
     },
     "replays": {
       "enabled": "录制回放",
@@ -1515,7 +1503,6 @@
       "stateOn": "开启",
       "stateOff": "关闭",
       "loadFailed": "无法加载回放设置。",
-      "retention": "保留",
       "recording": "录制"
     },
     "transcription": {
@@ -1549,9 +1536,6 @@
         "acknowledgementRequired": "请先确认警告。"
       },
       "limits": {
-        "reportTitle": "举报限制",
-        "liveTitle": "实时限制",
-        "priceTitle": "价格",
         "minutesPerHour": "每小时音频分钟数",
         "minutesPerDay": "每天音频分钟数",
         "concurrentJobs": "同时进行的转录",
@@ -1560,7 +1544,9 @@
         "manualPerStaffPerHour": "每位工作人员每小时手动转录次数",
         "pricePerAudioMinute": "每分钟音频价格",
         "priceRange": "请输入 0 到 {{max}} 之间的数字，或留空。",
-        "saveFailed": "无法保存转录限制。"
+        "saveFailed": "无法保存转录限制。",
+        "reports": "举报",
+        "live": "实时"
       },
       "hints": {
         "title": "词汇",
@@ -1576,10 +1562,11 @@
       "removeTitle": "移除筛查连接？",
       "removeConfirm": "已保存的密钥、地址和模型将被删除。",
       "kind": {
-        "label": "筛查",
+        "label": "提供商",
         "none": "关闭",
         "moderationApi": "OpenAI 审核",
-        "guardModel": "守卫模型"
+        "guardModel": "守卫模型",
+        "aiModel": "AI 审核模型"
       },
       "error": {
         "notReady": "请先添加所需的密钥、地址和模型。",
@@ -1594,10 +1581,7 @@
     },
     "live": {
       "loadFailed": "无法加载实时审核设置。",
-      "outOfRange": "请输入 {{min}} 到 {{max}} 之间的整数。",
       "seconds": "秒",
-      "minutes": "分钟",
-      "hours": "小时",
       "percent": "%",
       "errors": {
         "notReady": "该结果尚未达到执行操作所需的一致率。",
@@ -1640,7 +1624,7 @@
       },
       "rules": {
         "termLists": "词语列表",
-        "addList": "添加列表",
+        "addList": "添加词语列表",
         "match": "匹配",
         "matchWholeWord": "整词",
         "matchAnywhere": "任意位置",
@@ -1658,8 +1642,7 @@
         "regexRules": "匹配模式",
         "addRegex": "添加匹配模式",
         "pattern": "匹配模式",
-        "patternRequired": "请输入匹配模式。",
-        "heuristics": "启发式规则",
+        "heuristics": "垃圾消息检查",
         "heuristicMessageRate": "消息频率",
         "heuristicRepetition": "重复消息",
         "heuristicSimilarity": "相似消息",
@@ -1667,11 +1650,7 @@
         "heuristicLinks": "链接",
         "heuristicIpAddresses": "IP 地址",
         "heuristicNewAccounts": "新账户",
-        "threshold": "阈值",
-        "thresholdMessages": "消息数",
-        "thresholdRepeats": "重复次数",
-        "thresholdCaps": "大写字母占比",
-        "thresholdAccountAge": "账户时长少于",
+        "threshold": "限制",
         "window": "时间窗口",
         "linkAllowlist": "允许的链接主机，每行一个",
         "tooManyEntries": "最多 {{max}} 个条目。",
@@ -1680,7 +1659,18 @@
         "testLine": "消息",
         "test": "测试",
         "testFailed": "无法测试规则。",
-        "hit": "{{rule}}：{{action}}"
+        "hit": "{{rule}}：{{action}}",
+        "noTerms": "没有词语",
+        "editList": "编辑词语列表",
+        "deleteList": "删除词语列表",
+        "deleteListConfirm": "确定要删除这个词语列表吗？",
+        "exceptions": "例外",
+        "allowedTerms": "允许的词语",
+        "allowedHosts": "允许的链接主机",
+        "editRegex": "编辑匹配模式",
+        "deleteRegex": "删除匹配模式",
+        "deleteRegexConfirm": "确定要删除匹配模式“{{pattern}}”吗？",
+        "noHit": "没有匹配的规则"
       },
       "screen": {
         "title": "筛查",
@@ -1729,7 +1719,8 @@
         "ticketsPerDay": "每天自动审核工单数",
         "ticketWithoutEscalation": "不经升级直接创建工单",
         "ticketScore": "筛查分数",
-        "webhook": "将自动审核工单发送到 Webhook"
+        "webhook": "将自动审核工单发送到 Webhook",
+        "staffAgreed": "一致情况"
       },
       "raid": {
         "title": "突袭检测",
@@ -1758,7 +1749,50 @@
         "until": "直到 {{time}}",
         "stop": "停止",
         "stopFailed": "无法停止关注该玩家。"
+      },
+      "tabs": {
+        "rules": "规则",
+        "ai": "AI",
+        "actions": "操作"
       }
+    },
+    "needs": {
+      "transcription": "请先设置转录。",
+      "aiProvider": "请先连接 AI 提供商。",
+      "liveModel": "请先选择实时模型。",
+      "chatLogging": "没有已连接的服务器记录聊天。",
+      "voiceActions": "你的转录提供商不支持此功能。",
+      "owner": "只有所有者可以更改此项。",
+      "roleMembers": "请先将其成员移到其他角色。",
+      "savedOrder": "请先保存新的顺序。",
+      "ownPermission": "你只能更改自己拥有的权限。",
+      "s3": "请先设置 S3。",
+      "savedS3": "请先保存 S3 设置。",
+      "oldCopies": "请先移除旧副本。",
+      "selfUpdate": "此安装无法自行更新。",
+      "lastingType": "此类型本来就会持续到名称或皮肤更改为止。",
+      "webhookSaved": "保存更改后才能测试。",
+      "webhookOn": "开启后才能测试。",
+      "webhookUrl": "添加 Webhook URL 后才能测试。",
+      "limit": "已达到 {{max}} 个的上限。",
+      "moreTypes": "没有其他可添加的处罚类型。",
+      "connectionTest": "请先测试连接。",
+      "viewOnly": "你只能查看此页面。",
+      "includedIn": "已包含在“{{name}}”中。",
+      "s3ByOwner": "需要所有者先设置 S3。",
+      "oldCopiesByOwner": "需要所有者先移除旧副本。",
+      "defaultTheme": "当前已是默认主题。",
+      "fields": "请先填写各字段。",
+      "turnOn": "请先开启“{{name}}”。",
+      "newOption": "请先输入新选项。",
+      "noComma": "复选框的选项不能包含逗号。",
+      "duplicateOption": "该选项已在列表中。"
+    },
+    "appeals": {
+      "codeRequired": "游戏内申诉验证码",
+      "codeRequiredHint": "玩家需要先加入服务器获取验证码，然后才能申诉。",
+      "unlimited": "不限申诉次数",
+      "perPunishment": "每个处罚的申诉次数"
     }
   },
   "dashboard": {
@@ -1845,11 +1879,6 @@
   },
   "ticket": {
     "backToTickets": "返回工单列表",
-    "shareLink": "分享链接",
-    "shareLinkDesc": "将此链接分享给玩家。任何拥有此链接的人都可以查看和回复此工单，因此请只发送给该工单所属的玩家。",
-    "publicLinkLabel": "玩家链接",
-    "copyLink": "复制链接",
-    "copyLinkFailed": "无法复制链接。",
     "aiApplied": "已应用 AI 建议的处罚。",
     "aiApplyFailed": "无法应用 AI 建议。",
     "aiConfirmFailed": "无法确认自动处罚。",
@@ -1868,9 +1897,6 @@
     "replyFailed": "无法发送回复。",
     "uploadFailedDesc": "附件上传失败，因此回复未发送。",
     "uploadingFile": "正在上传 {{name}}（{{size}} MB）...",
-    "actions": {
-      "comment": "评论"
-    },
     "ai": {
       "analyzedOn": "分析于 {{date}}",
       "apply": "应用",
@@ -1914,12 +1940,9 @@
       "reductionNotShorter": "减轻处罚必须让处罚更早结束。"
     },
     "assignment": {
-      "assigned": "已分配",
-      "assignMe": "分配给我",
       "label": "负责人",
-      "unassigned": "已取消分配",
-      "unassignMe": "取消分配给我",
-      "failed": "无法更新分配。"
+      "failed": "无法更新分配。",
+      "search": "搜索工作人员"
     },
     "avatarAlt": "{{name}} 的头像",
     "badge": {
@@ -1950,12 +1973,10 @@
     "notFoundDesc": "未找到 ID 为“{{id}}”的工单。",
     "pendingFile": "（待上传）",
     "punishment": {
-      "attachmentsNeedReply": "请添加回复内容以发送附件。",
       "attachmentsNotUploaded": "附件上传失败，因此未执行任何处罚。",
-      "description": "在此回复中同时执行处罚",
-      "noPlayerUuid": "未找到此工单的玩家 UUID，只有用户名可用：{{player}}",
       "reportedPlayer": "被举报的玩家",
-      "title": "处罚 {{player}}"
+      "title": "处罚 {{player}}",
+      "andClose": "{{punishment}}并关闭工单"
     },
     "reduce": {
       "invalidDuration": "请输入大于零的时长。"
@@ -1997,7 +2018,6 @@
       "application": "申请"
     },
     "playerLabel": "玩家",
-    "replyAction": "回复类型",
     "replyLabel": "回复",
     "voice": {
       "title": "语音证据",
@@ -2006,8 +2026,7 @@
       "tracks_other": "{{count}} 条音轨"
     },
     "automod": {
-      "title_one": "{{count}} 个自动审核事件",
-      "title_other": "{{count}} 个自动审核事件",
+      "title": "AutoMod 建议",
       "agreed": "一致",
       "disagreed": "不一致",
       "unreviewed": "未审核",
@@ -2021,6 +2040,27 @@
       "selfHarm": "自残",
       "threats": "威胁",
       "voiceSegment": "语音片段"
+    },
+    "quickReply": "快捷回复",
+    "noQuickReply": "不使用快捷回复",
+    "sendAndClose": "发送并关闭",
+    "close": "关闭工单",
+    "message": {
+      "menu": "消息选项",
+      "quote": "引用回复",
+      "copyText": "复制文本",
+      "copyLink": "复制链接",
+      "copyFailed": "无法复制消息。"
+    },
+    "noMessages": "暂无消息",
+    "newMessages": "新消息",
+    "record": {
+      "label": "处罚",
+      "none": "无",
+      "active_one": "{{count}} 个生效中",
+      "active_other": "{{count}} 个生效中",
+      "past_one": "{{count}} 个过往",
+      "past_other": "{{count}} 个过往"
     }
   },
   "audit": {
@@ -2172,7 +2212,6 @@
     "rateLimitWait": "请在 {{time}} 后重试。"
   },
   "refusals": {
-    "changedElsewhere": "此内容已在别处更改。请关闭后重新打开，以加载最新版本。",
     "verificationCooldown": "暂时无法再次请求验证码。请在 {{time}} 后重试。",
     "verificationLocked": "错误的验证码过多。请在 {{time}} 后重试。",
     "uploadNotAllowed": "此文件无法上传到此处。",
@@ -2180,15 +2219,21 @@
     "uploadMissing": "文件未送达，或其上传链接已过期。请重新上传。",
     "temporaryUploadLimit": "最近上传的文件过多。请几小时后重试。",
     "recordUploadLimit": "此工单或申诉无法再添加文件。",
+    "staffUploadLimit": "你未完成的上传过多。请一小时后重试。",
     "storageFull": "服务器已没有可用于上传的空间。",
     "evidenceLimit": "此上传链接已达到上限。请索取新链接。",
     "alreadySubmitted": "此工单已提交过。",
     "assigneeNotStaff": "所选人员中有人已不再是工作人员。请重新选择。",
+    "replyAlreadySent": "之前的版本已发送。再次发送前请先查看对话。",
     "databaseMoving": "modl 正在迁移到其他数据库。在其重启之前，更改会暂停。",
     "inviteOwner": "此地址属于所有者。",
     "inviteAlreadyStaff": "此地址已属于一名工作人员。",
     "invitePending": "此地址已有待接受的邀请。",
-    "inviteNoneSent": "未发送任何邀请。"
+    "inviteNoneSent": "未发送任何邀请。",
+    "formChanged": "此表单已更改。请检查“{{label}}”，然后重新提交。",
+    "visitorStorageFull": "目前无法添加附件，因为附件空间已满。你仍然可以发送不带文件的消息。",
+    "staffTextFull": "此工单已没有空间添加更多工作人员回复或备注。",
+    "staffNoteLimit": "你在一分钟内写的备注和警告太多了。请稍等片刻再试。"
   },
   "search": {
     "searchPlayers": "搜索玩家...",
@@ -2746,16 +2791,13 @@
     "lastServer": "上次所在服务器",
     "tabs": {
       "history": "历史记录",
-      "linked": "关联账号",
       "notes": "备注",
       "tickets": "工单",
       "replays": "回放",
-      "names": "历史曾用名",
       "punish": "处罚",
-      "addresses": "地址",
       "label": "部分",
       "voice": "语音",
-      "voiceLogs": "语音日志"
+      "accounts": "账号"
     },
     "unstarted": "未开始",
     "noEvidence": "未添加证据",
@@ -2852,9 +2894,13 @@
       "vpn": "VPN：{{status}}",
       "vpnYes": "是",
       "vpnNo": "否",
-      "vpnUnknown": "未知",
       "hosting": "托管",
-      "seen": "首次 {{first}}，最近 {{last}}，登录 {{logins}} 次"
+      "crowded": "多人共用，不关联",
+      "seen": "首次 {{first}}，最近 {{last}}，登录 {{logins}} 次",
+      "title": "地址",
+      "firstSeen": "首次",
+      "lastSeen": "最近",
+      "logins": "登录"
     },
     "location": "位置",
     "offenderLevel": "{{category}}：{{level}}",
@@ -2862,7 +2908,7 @@
     "loadFailed": "无法加载该玩家。",
     "linkedSearchFailed": "无法搜索关联账户。",
     "watch": {
-      "action": "关注",
+      "action": "监听语音聊天",
       "hours": "小时",
       "hoursRange": "请输入 {{min}} 到 {{max}} 之间的整数。",
       "confirm": "关注",
@@ -2876,8 +2922,14 @@
       "none": "没有语音日志记录。",
       "loadFailed": "无法加载语音日志。",
       "openMicrophone_one": "麦克风持续开启 {{count}} 分钟",
-      "openMicrophone_other": "麦克风持续开启 {{count}} 分钟"
-    }
+      "openMicrophone_other": "麦克风持续开启 {{count}} 分钟",
+      "title": "语音日志"
+    },
+    "linkedAccounts": "关联账号",
+    "previousNames": "曾用名",
+    "noRecentHistory": "没有近期记录",
+    "showAllHistory": "显示全部",
+    "noRecentTickets": "没有近期工单"
   },
   "punishment": {
     "applied": "已应用处罚",
@@ -2909,7 +2961,6 @@
     "evidence": "证据",
     "staffNotes": "工作人员备注",
     "applying": "正在应用...",
-    "selectOptions": "选择处罚选项",
     "missingInfo": "信息缺失",
     "selectCategory": "请选择处罚类别。",
     "selectSeverityLevel": "请选择严重程度级别。",
@@ -2927,12 +2978,8 @@
     "linkedBanSearchPlaceholder": "输入处罚 ID 或玩家名称...",
     "selectedLinkedBan": "已选择：{{id}}",
     "evidencePlaceholder": "证据 URL 或描述...",
-    "applyWithPreview": "应用：{{preview}}",
     "offlineTimerNotice": "玩家当前离线，因此计时将在其下次登录时开始。",
     "preview": {
-      "banUntilNameChange": "{{base}} - 封禁直至更改用户名",
-      "banUntilSkinChange": "{{base}} - 封禁直至更改皮肤",
-      "banUntilNameOrSkinChange": "{{base}} - 封禁直至更改用户名或皮肤",
       "seconds_one": "{{count}} 秒",
       "seconds_other": "{{count}} 秒",
       "minutes_one": "{{count}} 分钟",
@@ -2944,20 +2991,7 @@
       "weeks_one": "{{count}} 周",
       "weeks_other": "{{count}} 周",
       "months_one": "{{count}} 个月",
-      "months_other": "{{count}} 个月",
-      "durationWithUnit": "{{value}} {{unit}}",
-      "actionKick": "踢出",
-      "actionMute": "禁言",
-      "actionBan": "封禁",
-      "actionBlacklist": "黑名单",
-      "qualified": "{{name}}（{{qualifier}}）",
-      "permanent": "{{base}} - 永久{{action}}",
-      "timed": "{{base}} - {{duration}}{{action}}",
-      "untimed": "{{base}} - {{action}}",
-      "permanentKick": "{{base}} - 永久踢出",
-      "permanentMute": "{{base}} - 永久禁言",
-      "permanentBan": "{{base}} - 永久封禁",
-      "permanentBlacklist": "{{base}} - 永久黑名单"
+      "months_other": "{{count}} 个月"
     },
     "modificationRecord": {
       "manualPardon": "已撤销",
@@ -2977,6 +3011,21 @@
       "gameplay": "游戏行为",
       "social": "社交行为",
       "administrative": "行政操作"
+    },
+    "type": "类型",
+    "moreOptions": "更多选项",
+    "action": {
+      "kick": "踢出",
+      "mute": "禁言",
+      "muteFor": "禁言 {{duration}}",
+      "mutePermanently": "永久禁言",
+      "ban": "封禁",
+      "banFor": "封禁 {{duration}}",
+      "banPermanently": "永久封禁",
+      "blacklist": "加入黑名单",
+      "banUntilNameChange": "封禁直至更改用户名",
+      "banUntilSkinChange": "封禁直至更改皮肤",
+      "banUntilNameOrSkinChange": "封禁直至更改用户名或皮肤"
     }
   },
   "evidence": {
@@ -3014,12 +3063,11 @@
     "uploadFiles": "上传文件",
     "attachmentRemoved": "附件已移除",
     "attachmentRemovedDesc": "{{name}} 已从本次会话中移除。",
-    "attachments": "附件",
     "removeAttachment": "移除附件",
     "maxFilesReached": "已达到文件数量上限",
     "maxFilesReachedDesc_one": "最多只能上传 {{count}} 个文件，部分文件未添加。",
     "maxFilesReachedDesc_other": "最多只能上传 {{count}} 个文件，部分文件未添加。",
-    "unsupportedType": "不支持文件类型 {{type}}。允许的类型：{{allowed}}",
+    "unsupportedType": "不支持的文件类型",
     "fileTooLarge": "文件大小超过 {{limit}} 的限制",
     "namedError": "{{name}}：{{error}}",
     "removeNamed": "移除 {{name}}",
@@ -3031,7 +3079,6 @@
     "loading": "正在加载文章...",
     "error": "错误：{{message}}",
     "notFound": "未找到文章。",
-    "backToHome": "返回首页",
     "lastUpdated": "最后更新：{{date}}",
     "loadFailed": "无法加载文章。"
   },
@@ -3064,7 +3111,7 @@
     "completeChatReport": "填写你的聊天举报",
     "completeSupportRequest": "填写你的支持请求",
     "completeTicket": "填写你的 {{type}} 工单",
-    "reportedBy": "举报人：{{name}}",
+    "openedBy": "创建者：{{name}}",
     "linkMinecraftAccount": "关联你的 Minecraft 账号",
     "staffBadge": "工作人员",
     "systemBadge": "系统",
@@ -3074,8 +3121,7 @@
     "linkRequiredDesc": "此工单为私密工单。请使用你创建工单时获得的链接打开。如果链接丢失，工作人员可以重新发送给你。",
     "submitting": "正在提交...",
     "noSubject": "无主题",
-    "defaultCategory": "支持",
-    "downloadFile": "下载 {{name}}"
+    "defaultCategory": "支持"
   },
   "appeals": {
     "validation": {
@@ -3138,6 +3184,16 @@
       "approved": "已批准",
       "rejected": "已拒绝",
       "closed": "已关闭"
+    },
+    "alreadyAppealed": "此处罚已被申诉过。",
+    "code": {
+      "onBanScreen": "加入服务器以获取验证码。它会显示在封禁界面上。",
+      "inChat": "加入服务器以查看验证码。已经在线？请查看聊天。",
+      "afterRejoin": "重新加入服务器，即可在聊天中看到验证码。",
+      "label": "验证码",
+      "wrong": "验证码错误。",
+      "expired": "验证码已过期。",
+      "renew": "获取新验证码"
     }
   },
   "submitTicket": {
@@ -3179,7 +3235,8 @@
     "staffApplicationSubject": "{{name}} 的工作人员申请",
     "defaultApplicantName": "用户",
     "emailOptionalDesc": "可选填写你的电子邮箱，以便接收通知。",
-    "selectField": "选择{{label}}"
+    "selectField": "选择{{label}}",
+    "nameInvalid": "请使用 1 到 16 个字母 (A-Z)、数字或下划线。"
   },
   "pageTitles": {
     "dashboard": "仪表盘",
@@ -3232,24 +3289,20 @@
   },
   "ticketClaim": {
     "runCommand": "在游戏中运行此命令，将其关联到你的 Minecraft 账号：",
-    "staffTitle": "未关联的账号",
     "copyCommand": "复制命令",
     "copyFailed": "无法复制该命令。",
-    "openFromLink": "请通过此工单的链接打开它，以查看将其关联到你的 Minecraft 账号的命令。",
-    "staffCommandIntro": "玩家可以在游戏中运行此命令来关联它："
+    "openFromLink": "请通过此工单的链接打开它，以查看将其关联到你的 Minecraft 账号的命令。"
   },
   "ui": {
     "dismiss": "关闭"
   },
   "markdown": {
-    "unknownTime": "未知时间",
-    "media": "媒体",
-    "viewFullSize": "查看原图",
-    "openInNewTab": "在新标签页中打开",
     "enterContent": "输入内容...",
     "editorLabel": "Markdown 内容编辑器",
     "helpExample": "**粗体文本**和*斜体文本*\n\n`行内代码`和代码块：\n```\nconsole.log(\"Hello World\");\n```\n\n> 这是一段引用\n> 可以跨越多行\n\n- 无序列表\n- 受支持\n- 可包含多个项目\n\n1. 有序列表\n2. 同样受支持\n3. 并会自动编号\n\n[链接](https://example.com)同样可用。\n\n---\n\n水平线用于分隔内容。",
-    "formattingHelp": "格式化帮助"
+    "formattingHelp": "格式化帮助",
+    "openLink": "打开此链接？",
+    "openInNewTab": "在新标签页中打开"
   },
   "publicReply": {
     "threadFull": "此对话已满，工作人员会继续与你沟通。",
@@ -3323,6 +3376,7 @@
   },
   "replayViewer": {
     "title": "回放",
+    "download": "下载回放",
     "players": "玩家",
     "follow": "跟随 {{name}}",
     "inventoryOf": "{{name}} 的物品栏",
@@ -3443,11 +3497,6 @@
         "targetOnly": "仅被录制的玩家",
         "targetAndConversation": "被录制的玩家及与其交谈的玩家"
       }
-    },
-    "privacy": {
-      "title": "隐私",
-      "contact": "隐私联系方式",
-      "contactTooLong": "最多使用 {{max}} 个字符。"
     }
   },
   "media": {
@@ -3554,7 +3603,8 @@
       "unexempt": "结束豁免",
       "purged": "已删除：{{deleted}}。已重写：{{rewritten}}。已保留：{{preserved}}。",
       "purgedPartly": "已删除：{{deleted}}。已重写：{{rewritten}}。已保留：{{preserved}}。失败：{{failed}}。",
-      "dialogTitle": "{{action}}：{{player}}"
+      "dialogTitle": "{{action}}：{{player}}",
+      "title": "语音数据"
     },
     "transcript": {
       "title": "转录文本",
@@ -3623,9 +3673,26 @@
       "reportAnalysis": "被举报的语音聊天的文本会发送到 {{provider}} 进行分析。",
       "liveScreening": "实时语音聊天的文本会发送到 {{provider}}，以查找违规内容。",
       "liveEscalation": "被标记时刻的文本会发送到 {{provider}} 进行分析。"
-    },
-    "contact": {
-      "title": "隐私联系方式"
     }
+  },
+  "attachment": {
+    "download": "下载",
+    "downloadTitle": "下载 {{name}}？",
+    "downloadWarning": "此文件可能不安全。",
+    "previousFile": "上一个文件",
+    "nextFile": "下一个文件",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "fit": "适应窗口",
+    "actualSize": "实际大小",
+    "pageNumber": "第 {{number}} 页",
+    "mute": "静音",
+    "unmute": "取消静音",
+    "volume": "音量",
+    "unreadable": "无法打开此文件。",
+    "tooLarge": "此文件太大，无法预览。",
+    "pageUnreadable": "无法显示此页面。",
+    "truncated": "仅显示前 {{size}}。",
+    "missing": "此文件已不存在。"
   }
 }

@@ -34,23 +34,20 @@ export const SETTINGS_PAGE_IDS = [
   'roles',
   'sign-in',
   'punishment-types',
-  'escalation',
   'player-addresses',
   'replays',
   'transcription',
   'voice-chat',
   'live-moderation',
   'forms',
+  'appeals',
   'labels',
   'quick-replies',
   'ai-moderation',
   'homepage',
   'knowledgebase',
   'theme',
-  'custom-css',
   'storage',
-  'database',
-  'data-retention',
   'updates',
   'status',
 ] as const;
@@ -101,7 +98,6 @@ export const SETTINGS_GROUPS: readonly SettingsGroupDefinition[] = [
     id: 'moderation',
     pages: [
       { id: 'punishment-types', canAccess: punishmentConfigViewers, canModify: punishmentConfigEditors },
-      { id: 'escalation', canAccess: punishmentConfigViewers, canModify: punishmentConfigEditors },
       { id: 'player-addresses', canAccess: superAdminOnly, canModify: superAdminOnly },
       { id: 'replays', canAccess: settingsViewers, canModify: settingsEditors },
       { id: 'transcription', canAccess: superAdminOnly, canModify: superAdminOnly },
@@ -113,6 +109,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroupDefinition[] = [
     id: 'tickets',
     pages: [
       { id: 'forms', canAccess: settingsViewers, canModify: settingsEditors },
+      { id: 'appeals', canAccess: settingsViewers, canModify: settingsEditors },
       { id: 'labels', canAccess: settingsViewers, canModify: settingsEditors },
       { id: 'quick-replies', canAccess: settingsViewers, canModify: settingsEditors },
       { id: 'ai-moderation', canAccess: settingsViewers, canModify: settingsEditors },
@@ -124,20 +121,19 @@ export const SETTINGS_GROUPS: readonly SettingsGroupDefinition[] = [
       { id: 'homepage', canAccess: contentViewers, canModify: contentEditors },
       { id: 'knowledgebase', canAccess: contentViewers, canModify: contentEditors },
       { id: 'theme', canAccess: contentViewers, canModify: contentEditors },
-      { id: 'custom-css', canAccess: superAdminOnly, canModify: superAdminOnly },
     ],
   },
   {
     id: 'system',
     pages: [
       { id: 'storage', canAccess: storageViewers, canModify: storageEditors },
-      { id: 'database', canAccess: superAdminOnly, canModify: superAdminOnly },
-      { id: 'data-retention', canAccess: settingsViewers, canModify: superAdminOnly },
       { id: 'updates', canAccess: superAdminOnly, canModify: superAdminOnly },
       { id: 'status', canAccess: superAdminOnly, canModify: superAdminOnly },
     ],
   },
 ];
+
+export const canViewDataRetention = settingsViewers;
 
 export const DEFAULT_SETTINGS_PAGE: SettingsPageId = 'profile';
 
@@ -154,6 +150,10 @@ export function isSettingsPageId(value: string): value is SettingsPageId {
 
 export function settingsPagePath(pageId: SettingsPageId): string {
   return `${SETTINGS_ROOT_PATH}/${pageId}`;
+}
+
+export function settingsItemPath(pageId: SettingsPageId, item: string | number): string {
+  return `${settingsPagePath(pageId)}/${encodeURIComponent(item)}`;
 }
 
 function pageDefinition(pageId: SettingsPageId): SettingsPageDefinition | undefined {
@@ -198,7 +198,7 @@ export function resolveSettingsPage(route: SettingsRoute, access: SettingsAccess
 export const SETTINGS_DATA_CONSUMERS = {
   general: ['panel', 'webhooks'],
   punishmentTypes: ['punishment-types', 'quick-replies', 'ai-moderation'],
-  statusThresholds: ['escalation'],
+  statusThresholds: ['punishment-types'],
   quickResponses: ['quick-replies'],
   ticketLabels: ['labels'],
   ticketForms: ['forms'],

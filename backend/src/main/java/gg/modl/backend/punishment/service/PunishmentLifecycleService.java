@@ -39,6 +39,7 @@ import gg.modl.backend.server.data.Server;
 import gg.modl.backend.punishment.enforcement.OffenderLevel;
 import gg.modl.backend.punishment.type.PunishmentType;
 import gg.modl.backend.punishment.type.PunishmentTypeService;
+import gg.modl.backend.ticket.data.TicketAuthor;
 import gg.modl.backend.ticket.service.TicketChange;
 import gg.modl.backend.ticket.service.TicketService;
 import java.time.Clock;
@@ -248,11 +249,12 @@ public class PunishmentLifecycleService {
             if (waitsToStart || (awaitsAcknowledgement && !startsAtCreation)) {
                 view.setStatus(PunishmentStatus.UNSTARTED);
             }
-            PunishmentRecord issued = issuing.insert(player.getId(), punishment, category);
+            PunishmentRecord issued = issuing.insert(server, player.getId(), punishment, category);
             evidenceFiles.markAttached(storageKeys);
             String issuerName = issuerNameResolver.resolve(request.issuerId(), request.issuerName(), server);
             if (issuance.reports() == AttachedReports.ACCEPT) {
-                closeReports(server, ticketIds, issued.playerMinecraftUuid(), issuerName, reportReply);
+                closeReports(server, ticketIds, issued.playerMinecraftUuid(),
+                    TicketAuthor.of(new PunishmentIssuer(issuerName, request.issuerId(), request.issuerKind())), reportReply);
             }
             issuing.recordInLogs(server, issued, issuerName, ticketIds);
             issuing.announce(server, issued, waitsToStart);
@@ -376,13 +378,13 @@ public class PunishmentLifecycleService {
         }
     }
 
-    private void closeReports(Server server, List<String> ticketIds, String punishedPlayerUuid, String issuerName,
+    private void closeReports(Server server, List<String> ticketIds, String punishedPlayerUuid, TicketAuthor author,
                               @Nullable ReportReplyRequest reportReply) {
         ticketIds.stream().distinct().sorted().forEach(ticketId -> {
             if (reportReply != null && reportReply.repliesTo(ticketId)) {
                 ticketService.closeReportWithReply(server, ticketId, punishedPlayerUuid, reportReply.reply());
             } else {
-                ticketService.closeTicketForPunishment(server, ticketId, punishedPlayerUuid, issuerName);
+                ticketService.closeTicketForPunishment(server, ticketId, punishedPlayerUuid, author);
             }
         });
     }

@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { execFileSync } from "node:child_process";
+import { pdfViewerAssets } from "./pdf-viewer-assets.ts";
 
 interface VendorChunkRule {
   chunk: string;
@@ -42,6 +43,7 @@ function fromAnyPackage(...packagePrefixes: string[]): (moduleId: string) => boo
 }
 
 const VENDOR_CHUNK_RULES: readonly VendorChunkRule[] = [
+  { chunk: "pdf-vendor", matches: fromAnyPackage("pdfjs-dist/") },
   { chunk: "three-vendor", matches: fromAnyPackage("three/") },
   {
     chunk: "charts-vendor",
@@ -77,7 +79,6 @@ const VENDOR_CHUNK_RULES: readonly VendorChunkRule[] = [
   { chunk: "dnd-vendor", matches: fromAnyPackage("react-dnd", "dnd-core", "@react-dnd/", "redux/") },
   { chunk: "form-vendor", matches: fromAnyPackage("react-hook-form", "@hookform/", "zod") },
   { chunk: "i18n-vendor", matches: fromAnyPackage("i18next", "react-i18next") },
-  { chunk: "date-vendor", matches: fromAnyPackage("date-fns") },
   { chunk: "react-vendor", matches: (moduleId) => REACT_CORE_MODULE.test(moduleId) },
   { chunk: "icons-vendor", matches: fromAnyPackage("lucide-react") },
   { chunk: "query-vendor", matches: fromAnyPackage("@tanstack/") },
@@ -92,7 +93,7 @@ function vendorChunkFor(moduleId: string): string | null {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pdfViewerAssets()],
   resolve: {
     tsconfigPaths: true,
     dedupe: ["react", "react-dom", "@bufbuild/protobuf"],

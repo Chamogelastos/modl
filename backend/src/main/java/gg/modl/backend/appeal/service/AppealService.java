@@ -1,10 +1,11 @@
 package gg.modl.backend.appeal.service;
 
+import gg.modl.backend.appeal.data.TypedAppealCode;
 import gg.modl.backend.appeal.dto.request.CreateAppealRequest;
 import gg.modl.backend.database.EntityIds;
+import gg.modl.backend.database.text.VisibleText;
 import gg.modl.backend.database.unit.UnitOfWork;
 import gg.modl.backend.infrastructure.exception.ResourceNotFoundException;
-import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.infrastructure.util.IdGenerator;
 import gg.modl.backend.infrastructure.util.UuidUtils;
 import gg.modl.backend.punishment.data.GeneratedNotes;
@@ -12,10 +13,11 @@ import gg.modl.backend.punishment.data.PunishmentNote;
 import gg.modl.backend.punishment.repository.PunishmentPatch;
 import gg.modl.backend.punishment.repository.PunishmentRecord;
 import gg.modl.backend.punishment.repository.PunishmentRepository;
-import gg.modl.backend.punishment.enforcement.PlayerStatusCalculator;
 import gg.modl.backend.punishment.service.PunishmentMutationService;
 import gg.modl.backend.server.data.Server;
+import gg.modl.backend.punishment.type.PunishmentType;
 import gg.modl.backend.punishment.type.PunishmentTypeService;
+import gg.modl.backend.ticket.dto.response.OpenedTicket;
 import gg.modl.backend.ticket.repository.TicketSummary;
 import gg.modl.backend.ticket.data.AppealSubject;
 import gg.modl.backend.ticket.data.AppealWorkflowStatus;
@@ -25,17 +27,19 @@ import gg.modl.backend.ticket.data.TicketReply;
 import gg.modl.backend.ticket.data.TicketStatus;
 import gg.modl.backend.ticket.dto.response.TicketResponse;
 import gg.modl.backend.ticket.repository.TicketRepository;
-import gg.modl.backend.ticket.service.AppealWorkflowTransitionService;
 import gg.modl.backend.ticket.access.ContactEmailPolicy;
-import gg.modl.backend.ticket.content.TicketContentService;
 import gg.modl.backend.ticket.content.TicketDataKeys;
 import gg.modl.backend.ticket.content.TicketInputLimits;
 import gg.modl.backend.ticket.service.TicketInserter;
 import gg.modl.backend.ticket.notification.TicketOpenedAnnouncer;
 import gg.modl.backend.ticket.content.TicketMessages;
+import gg.modl.backend.ticket.service.TicketPublicLinks;
 import gg.modl.backend.ticket.service.TicketReplyAppender;
 import gg.modl.backend.ticket.service.TicketResponseAssembler;
-import gg.modl.backend.ticket.media.TicketUploads;
+import gg.modl.backend.ticket.form.AcceptedForm;
+import gg.modl.backend.ticket.form.FormIntake;
+import gg.modl.backend.ticket.form.OfferedForm;
+import gg.modl.backend.ticket.media.VisitorUploadFolders;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -54,20 +58,19 @@ public class AppealService {
     private static final String LOCKED_MESSAGE = "Appeal is locked and cannot accept new replies";
     private static final String SYSTEM_ISSUER = "System";
     private static final String UNKNOWN_PLAYER = "Unknown";
-    static final String NOT_APPEALABLE = "PUNISHMENT_NOT_APPEALABLE";
 
     private final TicketRepository ticketRepository;
     private final PunishmentRepository punishmentRepository;
     private final PunishmentMutationService punishmentMutationService;
-    private final PlayerStatusCalculator statusCalculator;
+    private final AppealRules appealRules;
+    private final AppealCodeService appealCodes;
     private final TicketInserter ticketInserter;
     private final TicketOpenedAnnouncer openedAnnouncer;
-    private final AppealWorkflowTransitionService workflowTransitionService;
-    private final TicketContentService contentService;
     private final TicketMessages ticketMessages;
     private final TicketReplyAppender replyAppender;
-    private final TicketUploads ticketUploads;
+    private final FormIntake formIntake;
     private final TicketResponseAssembler ticketResponseAssembler;
+    private final TicketPublicLinks publicLinks;
     private final ContactEmailPolicy contactEmailPolicy;
     private final PunishmentTypeService punishmentTypeService;
     private final UnitOfWork unitOfWork;
@@ -81,47 +84,37 @@ public class AppealService {
         return ticketResponseAssembler.toTicketResponse(server, appeal);
     }
 
-    public TicketResponse createAppeal(Server server, CreateAppealRequest request) {
+    public OpenedTicket createAppeal(Server server, CreateAppealRequest request, TypedAppealCode code) {
         requireWithinLimits(request);
-        Ticket created = unitOfWork.write(() -> submitAppeal(server, request));
-        return ticketResponseAssembler.toTicketResponse(server, created);
+        String punishmentId = requireAppealed(request).punishment().getId();
+        Ticket created = appealCodes.countingWrongCodes(server, punishmentId, code,
+            () -> unitOfWork.write(() -> submitAppeal(server, request, code)));
+        return new OpenedTicket(ticketResponseAssembler.toTicketResponse(server, created), publicLinks.of(created));
     }
 
     private static void requireWithinLimits(CreateAppealRequest request) {
-        TicketInputLimits.requireText("reason", request.reason());
-        TicketInputLimits.requireText("evidence", request.evidence());
+        TicketInputLimits.requireMessage("reason", request.reason());
+        TicketInputLimits.requireMessage("evidence", request.evidence());
         TicketInputLimits.requireForm("additionalData", request.additionalData());
-        TicketInputLimits.requireLabels("fieldLabels", request.fieldLabels());
+        TicketInputLimits.requireAnswers(request.additionalData());
         TicketInputLimits.requireAttachments(request.attachments());
     }
 
-    private Ticket submitAppeal(Server server, CreateAppealRequest request) {
-        String playerUuid = UuidUtils.normalize(request.playerUuid());
-        PunishmentRecord appealed = punishmentRepository.findById(request.punishmentId())
-            .filter(punishment -> playerUuid.equals(UuidUtils.normalize(punishment.playerMinecraftUuid())))
-            .orElseThrow(() -> new ResourceNotFoundException("Punishment not found for the specified player"));
-        if (appealed.punishment().getStarted() == null) {
-            throw new PunishmentNotStartedException();
-        }
-        if (!statusCalculator.isPunishmentActive(appealed.punishment())) {
-            throw new PunishmentNotActiveException();
-        }
-        if (!punishmentTypeService.isAppealable(server, appealed.punishment().getTypeOrdinal())) {
-            throw new ValidationException("This punishment cannot be appealed", NOT_APPEALABLE);
-        }
+    private Ticket submitAppeal(Server server, CreateAppealRequest request, TypedAppealCode code) {
+        PunishmentRecord appealed = requireAppealed(request);
+        String playerUuid = UuidUtils.normalize(appealed.playerMinecraftUuid());
+        appealRules.requireAppealable(server, appealed.punishment());
         String contactEmail = contactEmailPolicy.accept(request.email(), contactEmailPolicy.forAppeals());
 
         String punishmentId = appealed.punishment().getId();
         punishmentRepository.patch(punishmentId, appealed.version(), PunishmentPatch.NONE);
-        workflowTransitionService.requireNoOtherAppealInProgress(punishmentId, null);
+        appealRules.requireAnotherAppeal(server, punishmentId);
+        appealCodes.useUp(server, punishmentId, playerUuid, code);
 
         Instant now = clock.instant();
-        TicketUploads.Attached uploads = ticketUploads.attach(
-            contentService.normalizeAttachments(request.attachments()),
-            request.additionalData() != null ? request.additionalData() : Map.of());
-        Map<String, Object> answers = new LinkedHashMap<>(uploads.formData());
-        TicketContentService.FormDataProcessingResult processedAnswers = contentService.processFormDataForContent(answers);
-        List<Object> attachments = contentService.mergeAttachments(uploads.attachments(), processedAnswers.attachments());
+        AcceptedForm form = formIntake.accept(
+            offeredForm(server, appealed.punishment().getTypeOrdinal()), request.additionalData(), request.attachments(),
+            VisitorUploadFolders.forOpening(TicketCategory.APPEAL));
         String username = appealed.playerUsername() != null ? appealed.playerUsername() : UNKNOWN_PLAYER;
 
         Map<String, Object> data = new LinkedHashMap<>();
@@ -133,11 +126,11 @@ public class AppealService {
         TicketReply initialReply = TicketReply.builder()
             .id(EntityIds.next())
             .name(username)
-            .content(buildInitialContent(request, processedAnswers.formData()))
+            .content(buildInitialContent(request, form.message()))
             .type("player")
             .created(now)
             .staff(false)
-            .attachments(attachments)
+            .attachments(form.attachments())
             .build();
 
         Ticket appeal = Ticket.builder()
@@ -149,7 +142,7 @@ public class AppealService {
             .creatorUuid(playerUuid)
             .replies(new ArrayList<>(List.of(initialReply)))
             .data(data)
-            .formData(answers)
+            .formData(form.answers())
             .locked(false)
             .created(now)
             .updatedAt(now)
@@ -162,20 +155,31 @@ public class AppealService {
         return saved;
     }
 
-    private String buildInitialContent(CreateAppealRequest request, Map<String, Object> answers) {
+    private PunishmentRecord requireAppealed(CreateAppealRequest request) {
+        String playerUuid = UuidUtils.normalize(request.playerUuid());
+        return punishmentRepository.findById(request.punishmentId())
+            .filter(punishment -> playerUuid.equals(UuidUtils.normalize(punishment.playerMinecraftUuid())))
+            .orElseThrow(() -> new ResourceNotFoundException("Punishment not found for the specified player"));
+    }
+
+    private OfferedForm offeredForm(Server server, int typeOrdinal) {
+        return OfferedAppealForm.of(
+            punishmentTypeService.getPunishmentTypeByOrdinal(server, typeOrdinal).map(PunishmentType::getAppealForm).orElse(null));
+    }
+
+    private String buildInitialContent(CreateAppealRequest request, String formMessage) {
         StringBuilder content = new StringBuilder();
 
-        if (request.reason() != null && !request.reason().isBlank()) {
+        if (VisibleText.isIn(request.reason())) {
             content.append(request.reason()).append("\n");
         }
 
-        if (request.evidence() != null && !request.evidence().isBlank()) {
+        if (VisibleText.isIn(request.evidence())) {
             content.append("Evidence: ").append(request.evidence()).append("\n");
         }
 
-        String answerContent = contentService.buildFormDataContent(answers, request.fieldLabels());
-        if (!answerContent.isEmpty()) {
-            content.append("\n").append(answerContent).append("\n");
+        if (!formMessage.isEmpty()) {
+            content.append("\n").append(formMessage).append("\n");
         }
 
         String body = content.toString().trim();
@@ -192,7 +196,8 @@ public class AppealService {
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND_MESSAGE));
             Instant now = clock.instant();
-            TicketReply reply = ticketMessages.playerReply(appeal.getCreatorName(), content, attachments, now);
+            TicketReply reply = ticketMessages.playerReply(appeal.getCreatorName(), content, attachments,
+                VisitorUploadFolders.forReply(appeal.getType(), appeal.getId()), now);
             return replyAppender.appendPlayerReply(appeal.getId(), reply, LOCKED_MESSAGE, now);
         });
     }

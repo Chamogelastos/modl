@@ -8,9 +8,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import gg.modl.backend.infrastructure.web.ClientNetwork;
+import gg.modl.backend.appeal.data.AppealCodeOffer;
+import gg.modl.backend.appeal.data.TypedAppealCode;
+import gg.modl.backend.appeal.service.AppealCodeService;
 import gg.modl.backend.appeal.service.AppealService;
 import gg.modl.backend.infrastructure.exception.ConflictException;
 import gg.modl.backend.infrastructure.exception.ForbiddenException;
@@ -23,6 +28,8 @@ import gg.modl.backend.infrastructure.rest.RequestAttribute;
 import gg.modl.backend.infrastructure.rest.RequestHeader;
 import gg.modl.backend.infrastructure.util.IdGenerator;
 import gg.modl.backend.infrastructure.web.ClientIpResolver;
+import gg.modl.backend.infrastructure.web.ClientNetworkResolver;
+import gg.modl.backend.instance.InstanceProperties;
 import gg.modl.backend.instance.PublicUrls;
 import gg.modl.backend.realtime.publish.RealtimeEventPublisher;
 import gg.modl.backend.server.data.Server;
@@ -38,12 +45,14 @@ import gg.modl.backend.ticket.access.VerificationCodeSent;
 import gg.modl.backend.ticket.data.Ticket;
 import gg.modl.backend.ticket.data.TicketCategory;
 import gg.modl.backend.ticket.data.TicketStatus;
+import gg.modl.backend.ticket.dto.response.OpenedTicket;
 import gg.modl.backend.ticket.dto.response.TicketResponse;
 import gg.modl.backend.ticket.media.TicketMediaRepository;
 import gg.modl.backend.ticket.media.TicketMediaViews;
 import gg.modl.backend.ticket.service.PlayerTicketVisibility;
 import gg.modl.backend.ticket.service.TicketPublicLinks;
 import gg.modl.backend.ticket.service.TicketResponseAssembler;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +62,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -60,20 +70,24 @@ class PublicAppealControllerTest {
     private static final String ACCESS_KEY = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
 
     private AppealService appealService;
+    private AppealCodeService appealCodeService;
     private TicketEmailVerificationService verificationService;
     private TicketResponseAssembler assembler;
+    private TicketPublicLinks links;
     private MockMvc mockMvc;
     private Server server;
 
     @BeforeEach
     void setUp() {
         appealService = mock(AppealService.class);
+        appealCodeService = mock(AppealCodeService.class);
         verificationService = mock(TicketEmailVerificationService.class);
         RealtimeEventPublisher realtimeEventPublisher = mock(RealtimeEventPublisher.class);
         PublicUrls publicUrls = mock(PublicUrls.class);
         when(publicUrls.ticket(any(), any())).thenAnswer(invocation ->
             "https://panel.example.com/ticket/" + invocation.getArgument(0) + "?key=" + invocation.getArgument(1));
-        assembler = new TicketResponseAssembler(mock(StaffRepository.class), new TicketPublicLinks(publicUrls, mock(TicketMediaViews.class)),
+        links = new TicketPublicLinks(publicUrls, mock(TicketMediaViews.class));
+        assembler = new TicketResponseAssembler(mock(StaffRepository.class), links,
             new StoredMediaLinks(mock(ObjectStorage.class)), new TicketMediaViews(mock(TicketMediaRepository.class), List.of()),
             tickets -> Set.of());
         TicketAccessKeys accessKeys = new TicketAccessKeys(new IdGenerator());
@@ -85,8 +99,9 @@ class PublicAppealControllerTest {
         server = TestServers.server("Demo", "admin@example.com");
 
         mockMvc = MockMvcBuilders
-            .standaloneSetup(new PublicAppealController(appealService, recordAccessService, recordVerificationService, realtimeEventPublisher,
-                new ClientIpResolver()))
+            .standaloneSetup(new PublicAppealController(appealService, appealCodeService, recordAccessService, recordVerificationService, realtimeEventPublisher,
+                new ClientIpResolver(),
+                new ClientNetworkResolver(new ClientIpResolver(), new InstanceProperties(null, null, null, null, null, null))))
             .setControllerAdvice(new GlobalExceptionHandler(new ProtobufErrorResponseWriter()))
             .setMessageConverters(new ProtoJsonHttpMessageConverter(), new ProtoBinaryHttpMessageConverter(), new JacksonJsonHttpMessageConverter())
             .defaultRequest(get("/").requestAttr(RequestAttribute.SERVER, server))
@@ -162,15 +177,26 @@ class PublicAppealControllerTest {
     @Test
     void createAppealReturnsTheKeyedPublicLink() throws Exception {
         Ticket appeal = appealWithContactEmail();
-        TicketResponse appealResponse = assembler.toTicketResponse(server, appeal);
-        when(appealService.createAppeal(eq(server), any())).thenReturn(appealResponse);
+        OpenedTicket appealResponse = new OpenedTicket(assembler.toTicketResponse(server, appeal), links.of(appeal));
+        when(appealService.createAppeal(eq(server), any(), eq(new TypedAppealCode("k7m2qx", ClientNetwork.unidentifiedBehind("127.0.0.1"))))).thenReturn(appealResponse);
 
         mockMvc.perform(post(RESTMappingV1.PUBLIC_APPEALS)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"punishmentId\":\"ban-1\",\"playerUuid\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"email\":\"\"}"))
+                .content("{\"punishmentId\":\"ban-1\",\"playerUuid\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"email\":\"\",\"code\":\"k7m2qx\"}"))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.appealId").value("APPEAL-1"))
             .andExpect(jsonPath("$.publicUrl").value("https://panel.example.com/ticket/APPEAL-1?key=" + ACCESS_KEY));
+    }
+
+    @Test
+    void askingForACodeAnswersHowLongItIsValidAndWhereItIsShownButNotTheCode() throws Exception {
+        when(appealCodeService.offer(server, "ban-1")).thenReturn(new AppealCodeOffer(Duration.ofMinutes(15), true, false));
+
+        mockMvc.perform(post(RESTMappingV1.PUBLIC_APPEALS + "/codes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"punishmentId\":\"ban-1\"}"))
+            .andExpect(status().isOk())
+            .andExpect(content().json("{\"validForSeconds\":\"900\",\"shownInChat\":true,\"rejoinNeeded\":false}", JsonCompareMode.STRICT));
     }
 
     @Test
@@ -193,7 +219,7 @@ class PublicAppealControllerTest {
     void requestVerificationSendsCodeAndReturnsEmailHint() throws Exception {
         Ticket appeal = appealWithContactEmail();
         when(appealService.getAppealRaw(server, "APPEAL-1")).thenReturn(Optional.of(appeal));
-        when(verificationService.sendVerificationCode(eq(server), eq(appeal), eq(false), anyString())).thenReturn(new VerificationCodeSent("p***@e***.com", 6));
+        when(verificationService.sendVerificationCode(eq(server), eq(appeal), eq(false), any())).thenReturn(new VerificationCodeSent("p***@e***.com", 6));
 
         mockMvc.perform(post(RESTMappingV1.PUBLIC_APPEALS + "/APPEAL-1/request-verification"))
             .andExpect(status().isOk())

@@ -31,6 +31,10 @@ Players cannot join until this is fixed.
 | `The built-in panel made no startup progress for 180 seconds` | Read `server.log`; usually a slow disk or network. Restart. |
 | `The built-in panel cannot start: Another process is using <folder>` | Two servers share one `plugins/modl` folder; give each its own. |
 | `Restart the Minecraft server to finish or roll back the update` | Restart the Minecraft server. |
+| `The built-in panel stopped answering. Restarting it...` | Nothing. modl restarts only the panel, at most 3 times an hour; players cannot join until it is back. If it happens often, give the server more memory or [run the panel separately](Separate-Panel). |
+| `The built-in panel stopped answering again after 3 restarts within an hour. Restart the Minecraft server to bring it back.` | Restart the server, read `server.log` for the reason, and give it more memory. |
+| `The built-in panel did not start again after it stopped answering (<reason>).` | modl tries again by itself. If it gives up, restart the server. |
+| `The built-in panel still has not stopped after 60 seconds. modl leaves it behind.` | The old panel hung, and a new one starts anyway. Restart the server when it suits you to free its memory. |
 | `The Cloudflare Tunnel needs the panel's https address` | Set `embedded.public-url` (`MODL_PUBLIC_URL`) to the tunnel's `https://` hostname ([Panel Port and Tunnels](Panel-Port-and-Tunnels#built-in-cloudflare-tunnel)). |
 | `The Cloudflare Tunnel needs its token` or `is not a Cloudflare Tunnel token` | Copy only the token after `--token` from the Cloudflare dashboard. |
 | `Fabric Loader <version> does not let mods add libraries to the class path` | Run a Fabric Loader version this modl release supports ([Fabric](Fabric#versions)), or update modl. |
@@ -63,6 +67,7 @@ A NeoForge or Forge server that stops at start with `Missing or unsupported mand
 | `[Realtime] No answer from the backend within <n>s; reconnecting` | The panel accepted the live-update connection but did not answer it. Check that a reverse proxy passes websocket traffic on `/v1/realtime/ws`, and read the panel's `server.log`. |
 | `[Realtime] The modl server ended live updates (<reason>)` | The panel ended the live-update connection for good (realtime disabled or protocol mismatch). Bans and mutes still sync once a minute; fix the reason and restart the server or proxy. |
 | `[network] Staff tools on this server stay off: the modl server ended live updates (<reason>)` | The same on a server behind a proxy: freezes, staff mode, and vanish end there. Fix the reason and restart this server. |
+| `[network] Velocity passes a player's commands that come within 50 ms of each other straight to the server, ...` | Set `forward-commands-if-rate-limited = false` in `velocity.toml` ([Proxy Network](Proxy-Network#commands-velocity-does-not-show-modl)). |
 | `[server-features] server-name is empty in server-features.yml` | Set it to the server's name in the proxy config. |
 | `[server-features] Failed to reload <file>: not valid YAML at line <n>, column <n>` or `Failed to reload <file>: <setting> must be a section` | Fix the file at that place and run `/modlserver reload` again. The previous settings stay active until then. |
 | `[config] Failed to reload <file>: not valid YAML at line <n>, column <n>` (`/modl reload` answers `Error reloading: <file>: ...`) | `config.yml`, `punish_gui.yml`, or `report_gui.yml` is broken at that place. Fix it and run `/modl reload` again. The previous settings stay active until then. |
@@ -74,6 +79,8 @@ A NeoForge or Forge server that stops at start with `Missing or unsupported mand
 | `[network] Refused /<command> from <server> console: this command does not run for another server's console.` | `/modl status` and `/modl import` run only in the proxy's own console; run them there. |
 | `<n> warnings/errors, see <file>` | The panel wrote warnings or errors to its own log. Open the file for the details. |
 | `This server has a maximum heap of <n> MiB` | Give the server at least 2 GB (`-Xmx2G`). |
+| `modl ran out of memory and starts again in 10 seconds` | The full server starts itself again. Give it more memory (`-Xmx2G`). |
+| `modl ran out of memory again after 3 restarts within an hour and stops. Give it more memory with -Xmx and start it again.` | Raise `-Xmx` and start it again. |
 | `The built-in panel is listening on port <n>`, but the page does not open | The host does not forward that port ([Panel Port and Tunnels](Panel-Port-and-Tunnels)). |
 | `This server could not open the panel at <url>` | Same cause, or a tunnel that is down. Networks that cannot reach their own public address show it even when the page works. |
 | `This server could not open the panel at <url>. Nothing answers at that address on this machine` | The Panel URL is a local address: start the panel or the proxy in front of it, or fix the Panel URL. |
@@ -117,7 +124,7 @@ A separate panel that refuses to start prints `APPLICATION FAILED TO START` with
 | `MODL_DATABASE_URL (connection.yml embedded.database.url) must not set useAffectedRows` | Remove `useAffectedRows` from the URL. |
 | `modl copied its data to <database>. Restart modl to finish the move; changes are paused until then.` | Restart modl. Changes answer 503 `DATABASE_MOVING` until then. |
 | `modl copied its data to <database> and exits now; its container restart policy starts it again on the new database.` | Nothing with the compose file. A container without a restart policy stays stopped: start it again. |
-| `Moving the database to <database> stopped: <reason>. modl keeps using <current>.` | Fix the reason, then press Move database again in Settings > System > Database. `The copy does not hold every row` names the first tables whose counts differ. |
+| `Moving the database to <database> stopped: <reason>. modl keeps using <current>.` | Fix the reason, then press Move database again in Settings > System > Storage > Database. `The copy does not hold every row` names the first tables whose counts differ. |
 | `modl could not reach <database> (<reason>), so it keeps using <previous>.` | The move did not finish. Fix the connection, then move again. `another modl server is using it` means another server holds that database. |
 | `<database> does not hold the copy modl made (<reason>), so modl keeps using <previous>.` | The new database was emptied, restored, or replaced before the restart. Move again. `its modl tables are missing`: the tables were dropped; `it holds no record of this move`: it was restored or copied without the move; `it holds the copy of another move`: it holds the data of a different move. |
 | `modl cannot start: this database was moved to <database> at <time>.` | modl moved its data away from this database, which no longer receives changes. Use the database it names, or move back in the panel. To use this old copy anyway, start once with the `MODL_DATABASE_REOPEN=<move id>` the line names, then remove it. |
@@ -163,13 +170,13 @@ On Velocity 3 with Java 24 or newer, loading SQLite prints four harmless `WARNIN
 | `modl cannot start: the storage set by MODL_STORAGE cannot be used: <reason>.` | The bucket belongs to another modl installation (its `modl_instance/.modl-instance` differs) or holds files without that marker. Give each installation its own bucket; if the files are this installation's, store the text the line names as `modl_instance/.modl-instance`. |
 | `This modl installation cannot use the storage for uploaded files: <reason>.` | The ownership marker of the storage uploads go to no longer matches this installation. Fix it as above, or move the uploads to storage of their own in Settings > System > Storage. |
 | `modl cannot read the versioning state of the S3 bucket <bucket>` | Allow `s3:GetBucketVersioning` for the modl keys ([Database and Storage](Database-and-Storage)). Until then, deleted files may stay in the bucket as old versions. |
-| `Voice clips are being removed early: storage is full (<used> of <limit>).` | The total storage limit is reached, so the oldest voice clips nothing holds are deleted before their period ends. Raise the limit in Settings > System > Storage or shorten the voice clip period in Settings > System > Data retention ([Voice Chat](Voice-Chat#retention)). |
+| `Voice clips are being removed early: storage is full (<used> of <limit>).` | The total storage limit is reached, so the oldest voice clips nothing holds are deleted before their period ends. Raise the limit in Settings > System > Storage or shorten the voice clip period in Settings > System > Storage > Retention ([Voice Chat](Voice-Chat#retention)). |
 
 ## Sign-in
 
 | Symptom | Fix |
 |---|---|
-| No email arrives | Without SMTP, codes are in the console. With SMTP, use the test in Settings > General > Email. |
+| No email arrives | Without SMTP, codes are in the console. With SMTP, use the test in Settings > General > Email. A ticket or appeal that closes without any staff reply sends no email. |
 | `Codes are not sent to <address> for the next <time>` | 200 wrong codes in 24 hours; wait, or sign in another way. |
 | Setup code expired or locked | Restart the server that hosts the panel ([First Run](First-Run)). |
 | Passkey option missing or failing | Open the panel at its Panel URL, over HTTPS (or `localhost`) on a domain name; a Panel URL that is an IP address, such as `http://127.0.0.1:8080`, has no passkeys. |
@@ -181,6 +188,7 @@ On Velocity 3 with Java 24 or newer, loading SQLite prints four harmless `WARNIN
 | Symptom | Fix |
 |---|---|
 | `You don't have permission to use this command.` | Link the Minecraft account to a staff account and check the role ([Permissions](Permissions)). |
+| A player lost the link to their ticket | Staff cannot see or share it. It is in the emails about the ticket, and in the chat message the player gets in game when staff reply. |
 | `You must verify your identity before using staff commands. Use /verify` | Staff 2FA is on; run `/verify`. |
 | `modl cannot recognize commands typed in this server's console, so ... are refused until modl is updated.` (or `... is refused ...`) | modl does not know how this server or proxy build reads its console, so the console-only commands, and `/modlserver reload` from the console of a Paper server, are refused there. Update modl; until then other modl commands from the console still run as the console, and `/modlserver reload` works in game. |
 | `modl cannot recognize sign commands on this server, so players can run modl commands only by typing them until modl is updated.` | modl cannot tell a sign click apart from a typed command on this server build, so modl commands that a sign, another plugin, or `/execute` runs for a player are refused. Update modl. |
@@ -206,7 +214,7 @@ On Velocity 3 with Java 24 or newer, loading SQLite prints four harmless `WARNIN
 | `There is not enough free disk space to copy the <source> database` | Free disk space on the server; the copy is deleted after the import. |
 | `<source> is running and keeps its database file open` | Remove that plugin's jar (keep its folder), restart, and import again ([Migrating from Other Plugins](Migrating-from-Other-Plugins)). |
 | `Uploaded files are being moved to another storage` | Wait for the move in Settings > System > Storage, then import. |
-| `modl is moving to another database` | Wait for the move in Settings > System > Database, then import. |
+| `modl is moving to another database` | Wait for the move in Settings > System > Storage > Database, then import. |
 | `The import from modl.gg is waiting: <reason>. modl keeps trying for up to <n> minutes.` | Free disk space or make the database reachable; the import continues on its own. After that time it pauses; resume it on the import page that the pause line names. |
 | `The import from modl.gg paused: <reason>. Open <page> to resume it.` | Fix the reason, then resume it on that page. When the line says to abandon or finish it instead (the archive file is missing or changed), the import cannot resume: abandon it before staff access is restored, or finish it with the imported data after that. |
 | `Missing locale: <key>` | A bundled message is missing; report it with the key. Your own `locale/<locale>.yml` cannot cause it. |

@@ -3,12 +3,15 @@ package gg.modl.backend.settings.controller;
 import gg.modl.backend.ai.settings.AIModerationSettings;
 import gg.modl.backend.ai.settings.AIModerationSettingsService;
 import gg.modl.backend.ai.settings.AiModerationSettingsChange;
+import gg.modl.backend.appeal.settings.AppealSettings;
+import gg.modl.backend.appeal.settings.AppealSettingsService;
 import gg.modl.backend.infrastructure.authorization.PanelAccessRule;
 import gg.modl.backend.infrastructure.authorization.RequiresPanelPermission;
 import gg.modl.backend.infrastructure.exception.ValidationException;
 import gg.modl.backend.infrastructure.rest.RESTMappingV1;
 import gg.modl.backend.infrastructure.rest.RequestUtil;
 import gg.modl.backend.infrastructure.validation.BeanValidationRunner;
+import gg.modl.backend.player.settings.StaffNoteSettingsService;
 import gg.modl.backend.punishment.enforcement.OffenderThresholdSettings;
 import gg.modl.backend.punishment.enforcement.OffenderThresholdSettingsService;
 import gg.modl.backend.replay.settings.ReplayRetentionSettings;
@@ -35,18 +38,22 @@ import gg.modl.backend.webhook.settings.WebhookSettings;
 import gg.modl.backend.webhook.settings.WebhookSettingsChange;
 import gg.modl.backend.webhook.settings.WebhookSettingsService;
 import gg.modl.backend.webhook.settings.WebhookSettingsUpdater;
+import gg.modl.proto.modl.v1.AppealSettingsEnvelope;
 import gg.modl.proto.modl.v1.DataRetentionSettingsEnvelope;
 import gg.modl.proto.modl.v1.GeneralSettingsEnvelope;
 import gg.modl.proto.modl.v1.OffenderThresholdSettingsEnvelope;
+import gg.modl.proto.modl.v1.PatchAppealSettingsRequest;
 import gg.modl.proto.modl.v1.PatchDataRetentionSettingsRequest;
 import gg.modl.proto.modl.v1.PatchGeneralSettingsRequest;
 import gg.modl.proto.modl.v1.PatchQuickResponsesRequest;
 import gg.modl.proto.modl.v1.PatchReplayRetentionSettingsRequest;
+import gg.modl.proto.modl.v1.PatchStaffNoteSettingsRequest;
 import gg.modl.proto.modl.v1.PatchStatusThresholdSettingsRequest;
 import gg.modl.proto.modl.v1.PatchTicketFormSettingsRequest;
 import gg.modl.proto.modl.v1.PatchTicketLabelSettingsRequest;
 import gg.modl.proto.modl.v1.QuickResponseSettingsEnvelope;
 import gg.modl.proto.modl.v1.ReplayRetentionSettingsEnvelope;
+import gg.modl.proto.modl.v1.StaffNoteSettingsEnvelope;
 import gg.modl.proto.modl.v1.TicketFormSettingsEnvelope;
 import gg.modl.proto.modl.v1.TicketLabelSettingsEnvelope;
 import gg.modl.proto.modl.v1.UpdateAIModerationSettingsRequest;
@@ -81,6 +88,8 @@ public class PanelSettingsController {
     private final OffenderThresholdSettingsService offenderThresholdSettingsService;
     private final ReplayRetentionSettingsService replayRetentionSettingsService;
     private final DataRetentionSettingsService dataRetentionSettingsService;
+    private final AppealSettingsService appealSettingsService;
+    private final StaffNoteSettingsService staffNoteSettingsService;
     private final BeanValidationRunner validationRunner;
 
     @GetMapping("/general")
@@ -127,6 +136,51 @@ public class PanelSettingsController {
             PanelSettingsProtoMapper.fromPatchTicketLabelSettingsRequest(body)
         );
         return PanelSettingsProtoMapper.toTicketLabelSettingsEnvelope(updated);
+    }
+
+    @GetMapping("/appeals")
+    public AppealSettingsEnvelope getAppealSettings(HttpServletRequest request) {
+        Server server = RequestUtil.getRequestServer(request);
+        return PanelSettingsProtoMapper.toAppealSettingsEnvelope(appealSettingsService.getAppealSettingsState(server));
+    }
+
+    @PatchMapping("/appeals")
+    public AppealSettingsEnvelope patchAppealSettings(
+        @RequestBody PatchAppealSettingsRequest body,
+        HttpServletRequest request
+    ) {
+        Server server = RequestUtil.getRequestServer(request);
+        VersionedSettings<AppealSettings> updated = appealSettingsService.patchAppealSettings(
+            server,
+            RequestUtil.requireSessionEmail(request),
+            body.getExpectedVersion(),
+            body.hasCodeRequired() ? body.getCodeRequired() : null,
+            body.hasAppealsPerPunishment() ? body.getAppealsPerPunishment() : null
+        );
+        return PanelSettingsProtoMapper.toAppealSettingsEnvelope(updated);
+    }
+
+    @GetMapping("/staff-notes")
+    @RequiresPanelPermission(PermissionService.ADMIN_STAFF_MANAGE_ROLES)
+    public StaffNoteSettingsEnvelope getStaffNoteSettings(HttpServletRequest request) {
+        Server server = RequestUtil.getRequestServer(request);
+        return PanelSettingsProtoMapper.toStaffNoteSettingsEnvelope(staffNoteSettingsService.state(server));
+    }
+
+    @PatchMapping("/staff-notes")
+    @RequiresPanelPermission(PermissionService.ADMIN_STAFF_MANAGE_ROLES)
+    public StaffNoteSettingsEnvelope patchStaffNoteSettings(
+        @RequestBody PatchStaffNoteSettingsRequest body,
+        HttpServletRequest request
+    ) {
+        Server server = RequestUtil.getRequestServer(request);
+        return PanelSettingsProtoMapper.toStaffNoteSettingsEnvelope(staffNoteSettingsService.patch(
+            server,
+            RequestUtil.requireSessionEmail(request),
+            body.getExpectedVersion(),
+            body.hasNotesPerMinute() ? body.getNotesPerMinute() : null,
+            body.hasWarningsOnJoin() ? body.getWarningsOnJoin() : null
+        ));
     }
 
     @GetMapping("/status-thresholds")
@@ -199,7 +253,9 @@ public class PanelSettingsController {
                 body.hasChatLogDays() ? body.getChatLogDays() : null,
                 body.hasAuditLogDays() ? body.getAuditLogDays() : null,
                 body.hasVoiceClipDays() ? body.getVoiceClipDays() : null,
-                body.hasVoiceLogDays() ? body.getVoiceLogDays() : null)
+                body.hasVoiceLogDays() ? body.getVoiceLogDays() : null,
+                body.hasAttachedFilesExpire() ? body.getAttachedFilesExpire() : null,
+                body.hasAttachedFileDays() ? body.getAttachedFileDays() : null)
         );
         return PanelSettingsProtoMapper.toDataRetentionSettingsEnvelope(updated);
     }

@@ -8,6 +8,7 @@ import {
   accessibleSettingsGroups,
   canAccessSettingsPage,
   canModifySettingsPage,
+  canViewDataRetention,
   isSettingsPageId,
   resolveSettingsPage,
   settingsPagePath,
@@ -33,10 +34,10 @@ await test('the owner sees every group and page in the agreed order', () => {
     { id: 'account', pages: ['profile', 'security'] },
     { id: 'general', pages: ['panel', 'minecraft-servers', 'email', 'webhooks'] },
     { id: 'staff', pages: ['members', 'roles', 'sign-in'] },
-    { id: 'moderation', pages: ['punishment-types', 'escalation', 'player-addresses', 'replays', 'transcription', 'voice-chat', 'live-moderation'] },
-    { id: 'tickets', pages: ['forms', 'labels', 'quick-replies', 'ai-moderation'] },
-    { id: 'public-site', pages: ['homepage', 'knowledgebase', 'theme', 'custom-css'] },
-    { id: 'system', pages: ['storage', 'database', 'data-retention', 'updates', 'status'] },
+    { id: 'moderation', pages: ['punishment-types', 'player-addresses', 'replays', 'transcription', 'voice-chat', 'live-moderation'] },
+    { id: 'tickets', pages: ['forms', 'appeals', 'labels', 'quick-replies', 'ai-moderation'] },
+    { id: 'public-site', pages: ['homepage', 'knowledgebase', 'theme'] },
+    { id: 'system', pages: ['storage', 'updates', 'status'] },
   ]);
 });
 
@@ -52,11 +53,11 @@ await test('owner-only pages are hidden from settings admins', () => {
     'security',
     'webhooks',
     'punishment-types',
-    'escalation',
     'replays',
     'voice-chat',
     'live-moderation',
     'forms',
+    'appeals',
     'labels',
     'quick-replies',
     'ai-moderation',
@@ -64,7 +65,6 @@ await test('owner-only pages are hidden from settings admins', () => {
     'knowledgebase',
     'theme',
     'storage',
-    'data-retention',
   ]);
 });
 
@@ -74,8 +74,14 @@ await test('groups without an accessible page are hidden', () => {
   assert.deepEqual(visiblePages(grants(false, 'admin.settings.view.storage')), ['profile', 'security', 'storage']);
 });
 
+await test('storage viewers see the storage page without data retention', () => {
+  assert.equal(canViewDataRetention(grants(false, 'admin.settings.view.storage')), false);
+  assert.equal(canViewDataRetention(SETTINGS_ADMIN), true);
+  assert.equal(canViewDataRetention(SUPER_ADMIN), true);
+});
+
 await test('punishment and content viewers see only their pages', () => {
-  assert.deepEqual(visiblePages(grants(false, 'admin.settings.view.punishments')), ['profile', 'security', 'punishment-types', 'escalation']);
+  assert.deepEqual(visiblePages(grants(false, 'admin.settings.view.punishments')), ['profile', 'security', 'punishment-types']);
   assert.deepEqual(visiblePages(grants(false, 'admin.settings.view.content')), ['profile', 'security', 'homepage', 'knowledgebase', 'theme']);
 });
 
@@ -97,7 +103,6 @@ await test('each page is changed with its own modify permission', () => {
   assert.equal(canModifySettingsPage('homepage', grants(false, 'admin.settings.view.content', 'admin.settings.modify.content')), true);
   assert.equal(canModifySettingsPage('homepage', grants(false, 'admin.settings.modify.punishments')), false);
   assert.equal(canModifySettingsPage('members', grants(false, 'admin.staff.manage.members')), true);
-  assert.equal(canModifySettingsPage('data-retention', grants(false, 'admin.settings.modify')), false);
   assert.ok(SETTINGS_PAGE_IDS.every((pageId) => canModifySettingsPage(pageId, SUPER_ADMIN)));
 });
 

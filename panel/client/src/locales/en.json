@@ -11,7 +11,6 @@
     "checkPassed": "Passed",
     "checkFailed": "Failed",
     "save": "Save",
-    "saving": "Saving...",
     "cancel": "Cancel",
     "delete": "Delete",
     "close": "Close",
@@ -21,6 +20,7 @@
     "confirm": "Confirm",
     "reason": "Reason",
     "back": "Back",
+    "backToHome": "Back to home",
     "reset": "Reset",
     "copied": "Copied",
     "none": "None",
@@ -34,8 +34,6 @@
     "noResults": "No results found.",
     "remove": "Remove",
     "add": "Add",
-    "hide": "Hide",
-    "show": "Show",
     "configure": "Configure",
     "enabled": "Enabled",
     "unknown": "Unknown",
@@ -54,7 +52,9 @@
     "reorderItem": "Move {{item}}",
     "checkWarning": "Warning",
     "itemMoved": "{{item}} moved to position {{position}} of {{total}}",
-    "reorderItemInGroup": "Move {{item}} in {{group}}"
+    "reorderItemInGroup": "Move {{item}} in {{group}}",
+    "advanced": "Advanced",
+    "edit": "Edit"
   },
   "table": {
     "type": "Type",
@@ -122,7 +122,7 @@
   "settings": {
     "panelDisplayName": "Display name",
     "profileRejected": {
-      "displayNameInvalid": "A display name cannot contain control or invisible characters.",
+      "displayNameInvalid": "Use only letters, numbers, single spaces, and _ - . in a name. Links and words that mix Latin with Cyrillic or Greek letters are not allowed.",
       "displayNameTaken": "Another staff member already uses this display name.",
       "displayNameReserved": "This display name is reserved. Choose another one.",
       "languageUnsupported": "This language is not supported.",
@@ -207,13 +207,11 @@
       "noCards": "No cards yet.",
       "deleteCardTitle": "Delete card",
       "urlPlaceholder": "https://example.com or /internal-page",
-      "cardUrlSummary": "URL: {{url}}",
       "cardCategorySummary": "Category: {{name}}",
       "hidden": "Hidden",
       "editCard": "Edit card",
       "cards": "Cards",
       "enabled": "Show homepage",
-      "header": "Header",
       "footerLinks": "Footer links",
       "tagline": "Tagline",
       "serverAddress": "Server address",
@@ -249,7 +247,6 @@
       "articleLoadFailed": "Could not load the article for editing.",
       "editArticle": "Edit article",
       "articleTitle": "Title",
-      "articleContent": "Content",
       "visibleToUsers": "Visible to users",
       "deleteCategoryTitle": "Delete category",
       "deleteCategoryConfirm_one": "Are you sure you want to delete '{{name}}'? This will also delete {{count}} article. This action cannot be undone.",
@@ -292,6 +289,7 @@
       "mediumOffender": "Medium offender",
       "habitualOffender": "Habitual offender",
       "pointExpiry": "Point expiry",
+      "silentByDefault": "Punishments are silent by default",
       "coreAdminPunishments": "Core types",
       "addNewType": "Add punishment type",
       "punishmentName": "Name",
@@ -300,7 +298,11 @@
       "addType": "Add",
       "deletePunishmentType": "Delete punishment type",
       "deletePunishmentTypeConfirm": "Delete '{{name}}'? This cannot be undone.",
-      "pointsAtLeast": "{{value}}+ points"
+      "pointsAtLeast": "{{value}}+ points",
+      "silentByDefaultHint": "They are not announced in chat.",
+      "action": "Action",
+      "escalation": "Escalation",
+      "types": "Types"
     },
     "roles": {
       "createRole": "Create role",
@@ -422,22 +424,23 @@
       "deleteRoleConfirm": "Are you sure you want to delete '{{name}}'?",
       "deleteRoleInUse": "Staff members still have this role. Give them another role first.",
       "deleteRole": "Delete role",
-      "categorySummary": "{{category}} {{granted}}/{{total}}",
-      "usersCount_one": "{{count}} user",
-      "usersCount_other": "{{count}} users"
+      "searchPermissions": "Search permissions",
+      "turnAllOn": "Turn all on",
+      "turnAllOff": "Turn all off",
+      "notesPerMinute": "Notes and warnings per minute for each staff member",
+      "warningsOnJoin": "Waiting warnings shown when a player joins"
     },
     "staff": {
       "invite": "Invite staff",
       "loadFailed": "Could not load the staff list.",
       "email": "Email",
       "role": "Role",
+      "username": "Username",
+      "editMember": "Edit member",
+      "invitations": "Invitations",
       "resendInvitation": "Resend invitation",
       "cancelInvitation": "Cancel invitation",
-      "changeMinecraftPlayer": "Change Minecraft player",
-      "assignMinecraftPlayer": "Assign Minecraft player",
-      "changeRole": "Change role",
       "removeStaffMember": "Remove staff member",
-      "noStaffFound": "No staff members found.",
       "removeStaffFailed": "Could not remove the staff member.",
       "resendInvitationFailed": "Could not resend the invitation.",
       "invitationResent": "Invitation resent.",
@@ -451,21 +454,11 @@
       "sendInvitationFailed": "Could not send the invitation.",
       "invitationSent": "Invitation sent.",
       "changeRoleFailed": "Could not change the role.",
-      "changeRoleFor": "Change role for {{email}}",
-      "selectNewRole": "Select a new role for this staff member.",
-      "assignmentFailed": "Assignment failed",
       "failedToAssignPlayer": "Could not assign the player",
-      "clearFailed": "Clear failed",
-      "failedToClearAssignment": "Could not clear the assignment",
-      "assignMinecraftPlayerDesc": "Assign a Minecraft player to {{email}} ({{role}})",
-      "currentlyAssigned": "Currently Assigned:",
       "clearAssignment": "Clear",
-      "searchAndSelectPlayer": "Search and select Minecraft player",
       "searchByUsernameOrUuid": "Search by username or UUID...",
       "allPlayersAssigned": "All matching players are already assigned to staff members.",
       "noPlayersFound": "No players found matching \"{{query}}\"",
-      "unknownPlayer": "Unknown",
-      "assignPlayer": "Assign player",
       "copyInviteLink": "Copy invitation link",
       "copyInviteLinkFailed": "Could not copy the invitation link.",
       "inviteLinksDesc": "This server cannot send email. Send each invitation link only to the person it is for: opening it signs them in to the panel. Earlier links for the same invitation stop working.",
@@ -479,11 +472,12 @@
       "invalidEmail": "Enter a valid email address.",
       "roleRequired": "Select a role.",
       "security": {
-        "title": "Staff sign-in security",
         "password": "Password",
         "noPassword": "No password",
-        "twoFactor": "2FA",
-        "createResetLink": "Create password reset link",
+        "twoFactor": "Two-factor authentication",
+        "noTwoFactor": "Not set up",
+        "missingTwoFactor": "No two-factor",
+        "createResetLink": "Create reset link",
         "linkTitle": "Password reset link",
         "linkDesc": "Valid for 1 hour and one use. Send it only to {{email}}. It is shown only now.",
         "copy": "Copy link",
@@ -491,7 +485,7 @@
         "resetFactor": "Reset two-factor authentication",
         "resetFactorDesc": "Removes their authenticator, recovery codes, and passkeys and signs them out. If their password may be known, reset it too."
       },
-      "pendingInvitation": "Invitation pending"
+      "renameFailed": "Could not change the name."
     },
     "tickets": {
       "descriptionOptional": "Description (optional)",
@@ -502,22 +496,17 @@
       "deleteLabelConfirm": "Are you sure you want to delete the label \"{{name}}\"?",
       "noCategoriesYet": "No categories yet.",
       "addCategory": "Add category",
-      "enableAIPunishmentType": "Enable AI punishment type",
-      "configureAIDescFor": "Configure AI moderation for {{name}}",
-      "configureAIDescSelected": "Configure AI moderation settings",
-      "selectPunishmentTypeForAI": "Select a punishment type to enable AI moderation",
       "selectPunishmentType": "Select punishment type",
       "choosePunishmentType": "Choose a punishment type",
       "aiDescription": "AI description",
       "aiDescriptionPlaceholder": "Describe what behavior this punishment is for...",
-      "enableForAI": "Enable for AI",
       "deleteFormFieldTitle": "Delete form field",
       "deleteSectionTitle": "Delete section",
-      "deleteQuickResponseTitle": "Delete quick response",
+      "deleteQuickResponseTitle": "Delete quick reply",
       "removeAIPunishmentTitle": "Remove AI punishment type",
       "editAIPunishmentConfig": "Edit AI punishment configuration",
-      "editQuickResponse": "Edit quick response",
-      "addQuickResponse": "Add quick response",
+      "editQuickResponse": "Edit quick reply",
+      "addQuickResponse": "Add quick reply",
       "editCategory": "Edit category",
       "addFormField": "Add form field",
       "editFormField": "Edit form field",
@@ -541,6 +530,9 @@
       "editSection": "Edit section",
       "addSection": "Add section",
       "sectionTitle": "Section title",
+      "section": "Section",
+      "hiddenByDefault": "Hidden by default",
+      "hideByDefault": "Hide by default",
       "hideByDefaultDesc": "Section stays hidden until revealed by a field option.",
       "bugReport": "Bug report",
       "supportRequest": "Support request",
@@ -548,18 +540,16 @@
       "requireEmailForCreation": "Require email for ticket creation",
       "requireEmailAuthToAccess": "Require email auth to access ticket",
       "allowEmailNotifications": "Allow email notifications",
-      "formSections": "Form sections",
       "noSectionsYet": "No sections yet.",
       "enableAIModeration": "Enable AI moderation",
       "enableAutomatedActions": "Enable automated actions",
       "aiPunishmentTypes": "AI punishment types",
       "aiPunishmentTypeIneligible": "AI suggestions cannot use one of these punishment types: manual, identity-restricted, or missing a length for some severity and offense level. The change was not saved.",
-      "noAIPunishmentTypes": "No AI punishment types configured.",
       "addPunishmentType": "Add punishment type",
-      "actionName": "Action name",
+      "actionName": "Name",
       "actionNamePlaceholder": "e.g. Close - Resolved",
-      "responseMessage": "Response message",
-      "responseMessagePlaceholder": "Enter the response message...",
+      "responseMessage": "Message",
+      "responseMessagePlaceholder": "Enter the message...",
       "closeTicketOnResponse": "Close ticket when applied",
       "showPunishmentInterface": "Show punishment interface",
       "appealDecision": "Appeal decision",
@@ -573,28 +563,22 @@
       "ticketTypes": "Applicable ticket types",
       "dropFieldHere": "Drop field here",
       "addField": "Add field",
-      "optionNavigationOptional": "Option navigation (optional)",
-      "optionNavigationDesc": "Configure which hidden section to reveal when each option is selected.",
       "noNavigation": "No section",
-      "checkedOption": "Checked",
+      "showsSection": "Shows section",
       "badgeClose": "Closes",
       "badgePunish": "Punishes",
       "badgePardon": "Pardons",
       "badgeReduce": "Reduces",
       "deleteFormFieldConfirm": "Are you sure you want to delete the form field \"{{label}}\"?",
       "deleteSectionConfirm": "Are you sure you want to delete the section \"{{title}}\"?",
-      "deleteQuickResponseConfirm": "Are you sure you want to delete the quick response \"{{name}}\"?",
+      "deleteQuickResponseConfirm": "Are you sure you want to delete the quick reply \"{{name}}\"?",
       "removeAIPunishmentConfirm": "Are you sure you want to remove \"{{name}}\" from AI punishment types?",
-      "fieldDescriptionPlaceholder": "Field description...",
-      "fieldDialogDesc": "Configure a field for this ticket form.",
       "noLabels": "No labels yet.",
       "labelColor": "Label color",
       "customColor": "Custom color",
-      "reviewTitle": "Chat report review",
       "editLabel": "Edit label",
       "deleteCategoryTitle": "Delete category",
-      "deleteCategoryConfirm": "Are you sure you want to delete the category \"{{name}}\" and its quick responses?",
-      "punishmentTypeOption": "{{name}} ({{category}})",
+      "deleteCategoryConfirm": "Are you sure you want to delete the category \"{{name}}\" and its quick replies?",
       "voice": {
         "title": "Voice reports",
         "mode": {
@@ -607,7 +591,9 @@
         "acknowledge": "My players are told that reported voice chat is transcribed",
         "analyze": "Analyze voice transcripts",
         "automatedActions": "Allow automated actions from voice"
-      }
+      },
+      "action": "Action",
+      "badgeReject": "Rejects"
     },
     "webhook": {
       "loadFailed": "Could not load the webhook settings.",
@@ -615,9 +601,7 @@
       "enableWebhook": "Discord webhook",
       "test": "Send test",
       "webhookUrl": "Webhook URL",
-      "webhookUrlConfigured": "A webhook URL is saved (ends in {{suffix}}). It is never shown again; enter a new URL to replace it.",
       "webhookUrlRemoved": "The saved webhook URL will be removed.",
-      "webhookUrlReplaced": "The new webhook URL replaces the saved one.",
       "removeWebhookUrl": "Remove URL",
       "adminRoleId": "Admin role ID",
       "adminRoleIdInvalid": "A role ID has only digits, at most 20.",
@@ -629,7 +613,6 @@
       "notifyAuditLogs": "Audit log events",
       "variables": "Variables",
       "example": "Example: {{value}}",
-      "basicSettings": "Message",
       "fields": "Fields",
       "preview": "Preview",
       "embedTitle": "Title",
@@ -637,8 +620,6 @@
       "embedColor": "Color",
       "embedColorInvalid": "Enter a color of six hex digits, such as #3498db.",
       "addField": "Add field",
-      "noFieldsConfigured": "No fields.",
-      "fieldN": "Field {{n}}",
       "inline": "Inline",
       "fieldName": "Name",
       "fieldValue": "Value",
@@ -652,7 +633,7 @@
         "newTickets": "new ticket",
         "newPunishments": "new punishment",
         "auditLogs": "audit log",
-        "automod": "automod alert",
+        "automod": "AutoMod alert",
         "test": "test message"
       },
       "failureReasons": {
@@ -666,7 +647,6 @@
       "showUrl": "Show webhook URL",
       "hideUrl": "Hide webhook URL",
       "removeField": "Remove field",
-      "useColor": "Color {{color}}",
       "sample": {
         "ticketTitle": "Login issues",
         "ticketType": "Support",
@@ -675,12 +655,12 @@
         "auditAction": "{{type}} issued for {{player}}"
       },
       "removeWebhookUrlTitle": "Remove the webhook URL?",
-      "removeWebhookUrlDesc": "Discord messages stop once you save."
+      "removeWebhookUrlDesc": "Discord messages stop once you save.",
+      "webhookUrlSaved": "Saved, ends in {{suffix}}"
     },
     "dataRetention": {
       "description": "Deleted records cannot be recovered.",
       "days": "days",
-      "invalidDays": "Enter a whole number from {{min}} to {{max}}.",
       "chatLogs": "Chat and command logs",
       "auditLog": "Audit log",
       "limits": {
@@ -698,11 +678,14 @@
       "loadFailed": "Could not load the data retention settings.",
       "replaysKeep": "Delete after",
       "voiceClips": "Voice clips",
-      "voiceLogs": "Voice activity logs"
+      "voiceLogs": "Voice activity logs",
+      "files": "Ticket, appeal, and evidence files",
+      "filesEnabled": "Delete old files automatically",
+      "filesExemption": "Files of open tickets and appeals, and of punishments in force or not started, are kept. The days count from when those end.",
+      "filesDisabledWarning": "Files are kept forever, so they can fill the disk."
     },
     "page": {
       "title": "Settings",
-      "configuration": "Configuration",
       "appealForm": "Appeal form",
       "punishmentName": "Name",
       "category": "Category",
@@ -710,16 +693,12 @@
       "staffDescriptionPlaceholder": "Shown to staff when they apply this punishment",
       "playerDescription": "Player description",
       "playerDescriptionPlaceholder": "Shown to players in appeals and notifications",
-      "punishmentOptions": "Options",
       "canBeAltBlocking": "Can be alt-blocking",
       "canBeStatWiping": "Can be stat-wiping",
-      "singleSeverityPunishment": "Single-severity punishment",
-      "permanentUntilUsernameChange": "Permanent until username change",
-      "permanentUntilSkinChange": "Permanent until skin change",
-      "durations": "Durations",
-      "isAppealable": "Appealable",
-      "addSection": "Add section",
-      "appealsDisabled": "Appeals are off for this punishment type.",
+      "silentByDefault": "Silent by default",
+      "permanentUntilUsernameChange": "Permanent until the name changes",
+      "permanentUntilSkinChange": "Permanent until the skin changes",
+      "isAppealable": "Players can appeal",
       "defaultAppealFormNote": "Players use the default appeal form.",
       "updatePunishmentTypeFailed": "Could not update the punishment type",
       "uploadFailed": "Upload failed",
@@ -731,15 +710,19 @@
       "modifyPermissionDenied": "You do not have permission to modify these settings.",
       "createPunishmentTypeFailed": "Could not create the punishment type",
       "deletePunishmentTypeFailed": "Could not delete the punishment type",
-      "lowSeverity": "Low severity",
-      "regularSeverity": "Regular severity",
-      "severeSeverity": "High severity"
+      "silentByDefaultHint": "Not announced in chat.",
+      "canBeAltBlockingHint": "Staff can also block the player's other accounts.",
+      "canBeStatWipingHint": "Staff can wipe the player's stats when it ends.",
+      "length": "Length",
+      "lengths": "Lengths",
+      "lengthBySeverity": "By severity and past offenses",
+      "lengthByOffenses": "By past offenses"
     },
     "minecraftAccount": {
       "title": "Minecraft account",
       "description": "Link it to sign in from the game with /modl panel.",
       "link": "Link account",
-      "runCommand": "Run this command in game while signed in with your Minecraft account:",
+      "runCommand": "Run this command in game while signed in with your Minecraft account.",
       "copyCommand": "Copy command",
       "copyFailed": "Could not copy the command.",
       "waiting": "Waiting for the command, expires in {{time}}",
@@ -815,7 +798,6 @@
         "notListed": "The provider no longer lists the selected model."
       },
       "limits": {
-        "title": "Usage limits",
         "callsPerHour": "Requests per hour",
         "callsPerDay": "Requests per day",
         "perReporter": "Analyses per reporter per hour",
@@ -859,7 +841,10 @@
       },
       "apiKeyClearTitle": "Remove the saved key?",
       "apiKeyClearDesc": "The saved {{provider}} key is deleted when you save.",
-      "acknowledge": "I understand"
+      "acknowledge": "I understand",
+      "tabs": {
+        "reports": "Reports"
+      }
     },
     "mail": {
       "statusConfig": "The mail server is set by the server configuration (MODL_SMTP_* or embedded.smtp in connection.yml). Change it there.",
@@ -926,7 +911,6 @@
       "sameMachineHint": "If the server runs on the same machine as the panel, you can use {{url}} as remote.url.",
       "loopbackWarning": "This address only works on the machine that runs the panel. Set a public URL to connect other machines.",
       "plainHttpWarning": "This address uses plain HTTP, so the key can be read on the way. Use HTTPS.",
-      "keyLastSeen": "Last used: {{time}}",
       "revoke": "Revoke",
       "revokeConfirm": "Revoking the key of {{name}} disconnects that server right away.",
       "revokeFailed": "Could not revoke the server key.",
@@ -939,50 +923,35 @@
       "listTitle": "Servers",
       "notConnected": "Not connected",
       "playersOnline": "{{number}} online",
-      "pluginVersionValue": "modl {{version}}",
       "proxyServersNeedKeys": "Your proxy found these servers. Create a key for each one, then install it on that server.",
       "voicePlugin": {
         "simpleVoiceChat": "Simple Voice Chat",
         "plasmoVoice": "Plasmo Voice"
       },
-      "voicePluginVersion": "{{name}} {{version}}"
+      "voicePluginVersion": "{{name}} {{version}}",
+      "type": "Type",
+      "address": "Address",
+      "status": "Status",
+      "lastUsed": "Last used",
+      "modlVersion": "modl version"
     },
-    "displayNamePlaceholder": "Enter display name",
     "emailCodePlaceholder": "Enter code",
     "verifyEmailCode": "Verify",
     "punishmentTypeDialog": {
       "firstOffense": "First offense",
       "mediumOffense": "Medium offense",
       "habitualOffense": "Habitual offense",
-      "unitSeconds": "S",
-      "unitMinutes": "Min",
-      "unitHours": "H",
-      "unitDays": "D",
-      "unitWeeks": "W",
-      "unitMonths": "M",
       "kindMute": "Mute",
       "kindBan": "Ban",
       "kindPermanentMute": "Permanent mute",
       "kindPermanentBan": "Permanent ban",
       "pointsPlaceholder": "Points",
       "durationUnitLabel": "{{level}} unit",
-      "durationKindLabel": "{{level}} type"
-    },
-    "appealFormEditor": {
-      "hiddenByDefault": "Hidden by default",
-      "addFieldTitle": "Add appeal form field",
-      "editFieldTitle": "Edit appeal form field",
-      "fieldDialogDesc": "Configure a custom field for the appeal form of this punishment type.",
-      "fieldLabelPlaceholder": "e.g. Reason for appeal",
-      "fieldDescriptionPlaceholder": "Help text for this field",
-      "section": "Section",
-      "selectSection": "Select section",
-      "optionNavigationDesc": "Configure which section to show when each option is selected.",
-      "noNavigation": "No navigation",
-      "updateField": "Update field",
-      "sectionTitlePlaceholder": "Enter section title",
-      "sectionDescriptionPlaceholder": "Enter section description",
-      "hideByDefault": "Hide by default"
+      "durationKindLabel": "{{level}} type",
+      "kindKick": "Kick",
+      "lengthBan": "{{length}} ban",
+      "lengthMute": "{{length}} mute",
+      "lengthNotSet": "Not set"
     },
     "password": {
       "title": "Password",
@@ -1111,26 +1080,23 @@
       }
     },
     "playerAddresses": {
-      "providerLabel": "Provider",
       "keyPlaceholder": "Paste a new key",
       "removeKey": "Remove key",
       "getKey": "Get a free key",
       "keyInvalid": "The key must be 1 to 256 printable characters without spaces.",
       "sharedLimitLabel": "Shared address limit",
-      "sharedLimitInvalid": "Enter a whole number between {{min}} and {{max}}.",
       "accounts": "accounts",
       "saveFailed": "Could not save the player address settings",
       "loadFailed": "Could not load the player address settings",
       "forwardingTitle": "Real player IPs are not being forwarded",
       "forwardingNonPublic": "Players are connecting from private or local addresses (first seen on {{server}}), so modl does not link accounts by those addresses.",
       "forwardingNonPublicUnknown": "Players are connecting from private or local addresses, so modl does not link accounts by those addresses.",
-      "forwardingShared": "One address is used by more accounts than the shared address limit, so linking by it is paused. This usually means a proxy, tunnel, or DDoS protection hides the real player IPs.",
+      "forwardingShared": "Nearly all recent players come from a few shared addresses, so modl does not link accounts by them. This usually means a proxy, tunnel, or DDoS protection hides the real player IPs.",
       "forwardingFix": "Turn on real-IP forwarding (PROXY protocol or IP forwarding) in your proxy, tunnel, or DDoS protection.",
       "openSettings": "Open player addresses settings",
-      "choiceTitle": "How should modl check player addresses for VPNs?",
-      "choiceOff": "No lookups",
+      "choiceTitle": "VPN lookups",
+      "choiceOff": "Off",
       "choiceKeyless": "proxycheck.io without a key",
-      "choiceKeyed": "A provider with a free key",
       "providerPlaceholder": "Choose a provider",
       "test": "Test",
       "testKeyNotChecked": "proxycheck.io also answers requests with an unknown key, so this test cannot confirm the key itself.",
@@ -1154,11 +1120,6 @@
       "copyReport": "Copy support report",
       "copyFailed": "The report could not be copied.",
       "loadFailed": "The status could not be loaded.",
-      "level": {
-        "ok": "OK",
-        "warning": "Warning",
-        "problem": "Problem"
-      },
       "section": {
         "instance": "Instance",
         "network": "Network",
@@ -1224,9 +1185,18 @@
         "ai": {
           "punishmentTypes": "Punishment types AI can suggest"
         }
+      },
+      "level": {
+        "warning": "Warning",
+        "problem": "Problem"
       }
     },
     "storage": {
+      "tabs": {
+        "uploads": "Uploads",
+        "database": "Database",
+        "retention": "Retention"
+      },
       "whereTitle": "Where uploads are stored",
       "usedOf": "{{used}} of {{total}} used",
       "usedOnly": "{{used}} used",
@@ -1308,32 +1278,37 @@
         "S3_NOT_OWNED": "The bucket already holds files that do not belong to this installation.",
         "S3_FAILED": "The S3 service refused the test."
       },
-      "limitsTitle": "Limits and backups",
+      "limitsTitle": "Limits",
       "limits": {
         "maxUploadMb": {
-          "label": "Largest upload (MB)"
+          "label": "Largest upload"
         },
         "maxStorageGb": {
-          "label": "Total upload storage (GB)"
+          "label": "Total upload storage"
         },
         "backupKeep": {
           "label": "Nightly backups kept"
         },
         "backupHour": {
           "label": "Nightly backup hour"
+        },
+        "maxVisitorGb": {
+          "label": "Files from visitors"
         }
       },
-      "invalidNumber": "Enter a whole number from {{min}} to {{max}}.",
       "saveFailed": "Could not save the change.",
       "loadFailed": "The storage settings could not be loaded.",
       "blocked": {
         "updateInstalling": "modl is installing an update. Change the storage once it has restarted.",
         "databaseMoving": "modl is moving to another database. Change the storage once the move finishes.",
         "importRunning": "An import is running. Change the storage once it finishes."
-      }
+      },
+      "move": "Move",
+      "gigabytes": "GB",
+      "zeroIsUnlimited": "0 means no limit."
     },
     "database": {
-      "currentTitle": "Database",
+      "currentTitle": "Current database",
       "moveSectionTitle": "Move to another database",
       "managed": "The database is set by MODL_DATABASE_URL or embedded.database in connection.yml, so it cannot be changed here.",
       "loadFailed": "The database settings could not be loaded.",
@@ -1424,7 +1399,6 @@
       "roles": "Roles",
       "signIn": "Sign-in",
       "punishmentTypes": "Punishment types",
-      "escalation": "Escalation",
       "playerAddresses": "Player addresses",
       "forms": "Forms",
       "labels": "Labels",
@@ -1433,7 +1407,6 @@
       "homepage": "Homepage",
       "knowledgebase": "Knowledgebase",
       "storage": "Storage",
-      "database": "Database",
       "dataRetention": "Data retention",
       "updates": "Updates",
       "status": "Status",
@@ -1442,7 +1415,8 @@
       "replays": "Replays",
       "transcription": "Transcription",
       "voiceChat": "Voice chat",
-      "liveModeration": "Live moderation"
+      "liveModeration": "Live moderation",
+      "appeals": "Appeals"
     },
     "saveBar": {
       "unsaved": "Unsaved changes",
@@ -1452,6 +1426,8 @@
       "conflict": "These settings were changed elsewhere. Reset to load the latest version."
     },
     "theme": {
+      "colors": "Colors",
+      "style": "Style",
       "primaryColor": "Brand color",
       "accentColor": "Accent color",
       "backgroundColor": "Background color",
@@ -1492,7 +1468,19 @@
       "invalidCharacter": "Custom CSS cannot contain NUL characters.",
       "import": "@import is not allowed.",
       "markup": "</style is not allowed.",
-      "script": "javascript: and vbscript: URLs, expression(), behavior, and -moz-binding are not allowed."
+      "script": "javascript: and vbscript: URLs, expression(), behavior, and -moz-binding are not allowed.",
+      "enabled": "Use custom CSS",
+      "examples": "Examples",
+      "replaceTitle": "Replace the CSS?",
+      "replaceDescription": "{{preset}} replaces everything in the text box.",
+      "replace": "Replace",
+      "presetLoadFailed": "Could not load the example.",
+      "presets": {
+        "split": "Split",
+        "tiles": "Tiles",
+        "list": "Plain list",
+        "minecraft": "Minecraft"
+      }
     },
     "replays": {
       "enabled": "Record replays",
@@ -1515,7 +1503,6 @@
       "stateOn": "on",
       "stateOff": "off",
       "loadFailed": "Could not load the replay settings.",
-      "retention": "Retention",
       "recording": "Recording"
     },
     "transcription": {
@@ -1549,9 +1536,6 @@
         "acknowledgementRequired": "Confirm the warning first."
       },
       "limits": {
-        "reportTitle": "Report limits",
-        "liveTitle": "Live limits",
-        "priceTitle": "Price",
         "minutesPerHour": "Audio minutes per hour",
         "minutesPerDay": "Audio minutes per day",
         "concurrentJobs": "Transcriptions at the same time",
@@ -1560,7 +1544,9 @@
         "manualPerStaffPerHour": "Manual transcriptions per staff member per hour",
         "pricePerAudioMinute": "Price per audio minute",
         "priceRange": "Enter a number from 0 to {{max}}, or leave it empty.",
-        "saveFailed": "Could not save the transcription limits."
+        "saveFailed": "Could not save the transcription limits.",
+        "reports": "Reports",
+        "live": "Live"
       },
       "hints": {
         "title": "Vocabulary",
@@ -1576,10 +1562,11 @@
       "removeTitle": "Remove the screening connection?",
       "removeConfirm": "The saved keys, address, and model will be deleted.",
       "kind": {
-        "label": "Screening",
+        "label": "Provider",
         "none": "Off",
         "moderationApi": "OpenAI moderation",
-        "guardModel": "Guard model"
+        "guardModel": "Guard model",
+        "aiModel": "AI moderation model"
       },
       "error": {
         "notReady": "Add the required key, address, and model first.",
@@ -1594,10 +1581,7 @@
     },
     "live": {
       "loadFailed": "Could not load the live moderation settings.",
-      "outOfRange": "Enter a whole number from {{min}} to {{max}}.",
       "seconds": "seconds",
-      "minutes": "minutes",
-      "hours": "hours",
       "percent": "%",
       "errors": {
         "notReady": "This outcome has not reached the agreement needed to act.",
@@ -1623,8 +1607,8 @@
         "screened": "{{share}} of lines screened in the last hour.",
         "dropped_one": "{{count}} line dropped in the last hour.",
         "dropped_other": "{{count}} lines dropped in the last hour.",
-        "tickets_one": "{{count}} automod ticket today.",
-        "tickets_other": "{{count}} automod tickets today.",
+        "tickets_one": "{{count}} AutoMod ticket today.",
+        "tickets_other": "{{count}} AutoMod tickets today.",
         "projection": "About {{escalations}} escalations and {{lines}} screened lines a day.",
         "tokens": "About {{screening}} screening tokens and {{escalation}} escalation tokens a day.",
         "cost": "About {{cost}} a day at the entered prices.",
@@ -1639,8 +1623,8 @@
         "minutes_other": "About {{count}} transcribed minutes a day."
       },
       "rules": {
-        "termLists": "Term lists",
-        "addList": "Add list",
+        "termLists": "Word lists",
+        "addList": "Add word list",
         "match": "Match",
         "matchWholeWord": "Whole word",
         "matchAnywhere": "Anywhere",
@@ -1653,13 +1637,12 @@
         "actionBlock": "Block",
         "outcome": "Outcome",
         "noOutcome": "None",
-        "terms": "Terms, one per line",
-        "allowTerms": "Allowed terms, one per line",
+        "terms": "Words, one per line",
+        "allowTerms": "Allowed words, one per line",
         "regexRules": "Patterns",
         "addRegex": "Add pattern",
         "pattern": "Pattern",
-        "patternRequired": "Enter a pattern.",
-        "heuristics": "Heuristics",
+        "heuristics": "Spam checks",
         "heuristicMessageRate": "Message rate",
         "heuristicRepetition": "Repeated messages",
         "heuristicSimilarity": "Similar messages",
@@ -1667,11 +1650,7 @@
         "heuristicLinks": "Links",
         "heuristicIpAddresses": "IP addresses",
         "heuristicNewAccounts": "New accounts",
-        "threshold": "Threshold",
-        "thresholdMessages": "Messages",
-        "thresholdRepeats": "Repeats",
-        "thresholdCaps": "Capitals",
-        "thresholdAccountAge": "Account age under",
+        "threshold": "Limit",
         "window": "Window",
         "linkAllowlist": "Allowed link hosts, one per line",
         "tooManyEntries": "At most {{max}} entries.",
@@ -1680,7 +1659,18 @@
         "testLine": "Line",
         "test": "Test",
         "testFailed": "Could not test the rules.",
-        "hit": "{{rule}}: {{action}}"
+        "hit": "{{rule}}: {{action}}",
+        "noTerms": "No words",
+        "editList": "Edit word list",
+        "deleteList": "Delete word list",
+        "deleteListConfirm": "Are you sure you want to delete this word list?",
+        "exceptions": "Exceptions",
+        "allowedTerms": "Allowed words",
+        "allowedHosts": "Allowed link hosts",
+        "editRegex": "Edit pattern",
+        "deleteRegex": "Delete pattern",
+        "deleteRegexConfirm": "Are you sure you want to delete the pattern \"{{pattern}}\"?",
+        "noHit": "No rule matches"
       },
       "screen": {
         "title": "Screening",
@@ -1726,10 +1716,11 @@
         "notTicketed_other": "{{count}} flags not ticketed in the last 24 hours",
         "alertSelfHarm": "Alert on self-harm",
         "alertThreats": "Alert on threats",
-        "ticketsPerDay": "Automod tickets per day",
+        "ticketsPerDay": "AutoMod tickets per day",
         "ticketWithoutEscalation": "Open tickets without escalation",
         "ticketScore": "Screening score",
-        "webhook": "Send automod tickets to webhooks"
+        "webhook": "Send AutoMod tickets to webhooks",
+        "staffAgreed": "Agreement"
       },
       "raid": {
         "title": "Raid detection",
@@ -1758,7 +1749,50 @@
         "until": "Until {{time}}",
         "stop": "Stop",
         "stopFailed": "Could not stop watching the player."
+      },
+      "tabs": {
+        "rules": "Rules",
+        "ai": "AI",
+        "actions": "Actions"
       }
+    },
+    "needs": {
+      "transcription": "Set up transcription first.",
+      "aiProvider": "Connect an AI provider first.",
+      "liveModel": "Choose a live model first.",
+      "chatLogging": "No connected server logs chat.",
+      "voiceActions": "Your transcription provider does not support this.",
+      "owner": "Only the owner can change this.",
+      "roleMembers": "Move its members to another role first.",
+      "savedOrder": "Save the new order first.",
+      "ownPermission": "You can only change permissions you have yourself.",
+      "s3": "Set up S3 first.",
+      "savedS3": "Save the S3 settings first.",
+      "oldCopies": "Remove the old copies first.",
+      "selfUpdate": "This install can't update itself.",
+      "lastingType": "This type already lasts until the name or skin changes.",
+      "webhookSaved": "Save your changes to test it.",
+      "webhookOn": "Turn it on to test it.",
+      "webhookUrl": "Add a webhook URL to test it.",
+      "limit": "The limit of {{max}} is reached.",
+      "moreTypes": "No other punishment types can be added.",
+      "connectionTest": "Test the connection first.",
+      "viewOnly": "You can only view this page.",
+      "includedIn": "Included in {{name}}.",
+      "s3ByOwner": "The owner has to set up S3 first.",
+      "oldCopiesByOwner": "The owner has to remove the old copies first.",
+      "defaultTheme": "This is already the default theme.",
+      "fields": "Fill in the fields first.",
+      "turnOn": "Turn on “{{name}}” first.",
+      "newOption": "Type a new option first.",
+      "noComma": "Options for checkboxes can't contain a comma.",
+      "duplicateOption": "This option is already in the list."
+    },
+    "appeals": {
+      "codeRequired": "Appeal code from the game",
+      "codeRequiredHint": "Players join the server to get a code before they can appeal.",
+      "unlimited": "Unlimited appeals",
+      "perPunishment": "Appeals per punishment"
     }
   },
   "dashboard": {
@@ -1841,15 +1875,10 @@
       "voice": "Voice clip"
     },
     "source": "Source",
-    "automod": "Automod"
+    "automod": "AutoMod"
   },
   "ticket": {
     "backToTickets": "Back to tickets",
-    "shareLink": "Share link",
-    "shareLinkDesc": "Anyone with this link can read and reply. Send it only to the player who opened the ticket.",
-    "publicLinkLabel": "Player link",
-    "copyLink": "Copy link",
-    "copyLinkFailed": "Could not copy the link.",
     "aiApplied": "The AI-suggested punishment has been applied.",
     "aiApplyFailed": "Could not apply the AI suggestion.",
     "aiConfirmFailed": "Could not confirm the automated punishment.",
@@ -1868,9 +1897,6 @@
     "replyFailed": "Could not send the reply.",
     "uploadFailedDesc": "The attachments could not be uploaded, so the reply was not sent.",
     "uploadingFile": "Uploading {{name}} ({{size}} MB)...",
-    "actions": {
-      "comment": "Comment"
-    },
     "ai": {
       "analyzedOn": "Analyzed on {{date}}",
       "apply": "Apply",
@@ -1914,12 +1940,9 @@
       "reductionNotShorter": "A reduction must make the punishment end earlier."
     },
     "assignment": {
-      "assigned": "Assigned",
-      "assignMe": "Assign to me",
       "label": "Assigned",
-      "unassigned": "Unassigned",
-      "unassignMe": "Unassign me",
-      "failed": "Could not update the assignment."
+      "failed": "Could not update the assignment.",
+      "search": "Search staff"
     },
     "avatarAlt": "{{name}} avatar",
     "badge": {
@@ -1950,12 +1973,10 @@
     "notFoundDesc": "The ticket with ID \"{{id}}\" could not be found.",
     "pendingFile": "(Pending)",
     "punishment": {
-      "attachmentsNeedReply": "Add a reply text to send the attachments.",
       "attachmentsNotUploaded": "The attachments could not be uploaded, so nothing was issued.",
-      "description": "Apply punishment as part of this response",
-      "noPlayerUuid": "No player UUID found for this ticket. Only the username is available: {{player}}",
       "reportedPlayer": "reported player",
-      "title": "Punish {{player}}"
+      "title": "Punish {{player}}",
+      "andClose": "{{punishment}} and close ticket"
     },
     "reduce": {
       "invalidDuration": "Enter a duration greater than zero."
@@ -1997,7 +2018,6 @@
       "application": "Application"
     },
     "playerLabel": "Player",
-    "replyAction": "Reply as",
     "replyLabel": "Reply",
     "voice": {
       "title": "Voice evidence",
@@ -2006,8 +2026,7 @@
       "tracks_other": "{{count}} tracks"
     },
     "automod": {
-      "title_one": "{{count}} automod episode",
-      "title_other": "{{count}} automod episodes",
+      "title": "AutoMod Suggestion",
       "agreed": "Agreed",
       "disagreed": "Disagreed",
       "unreviewed": "Not reviewed",
@@ -2021,6 +2040,27 @@
       "selfHarm": "Self-harm",
       "threats": "Threats",
       "voiceSegment": "Voice segment"
+    },
+    "quickReply": "Quick reply",
+    "noQuickReply": "No quick reply",
+    "sendAndClose": "Send and close",
+    "close": "Close ticket",
+    "message": {
+      "menu": "Message options",
+      "quote": "Reply with quote",
+      "copyText": "Copy text",
+      "copyLink": "Copy link",
+      "copyFailed": "Could not copy the message."
+    },
+    "noMessages": "No messages yet",
+    "newMessages": "New messages",
+    "record": {
+      "label": "Punishments",
+      "none": "None",
+      "active_one": "{{count}} active",
+      "active_other": "{{count}} active",
+      "past_one": "{{count}} past",
+      "past_other": "{{count}} past"
     }
   },
   "audit": {
@@ -2172,7 +2212,6 @@
     "rateLimitWait": "Try again in {{time}}."
   },
   "refusals": {
-    "changedElsewhere": "This was changed elsewhere. Close it and open it again to load the latest version.",
     "verificationCooldown": "You cannot request another code yet. Try again in {{time}}.",
     "verificationLocked": "Too many wrong codes. Try again in {{time}}.",
     "uploadNotAllowed": "This file cannot be uploaded here.",
@@ -2180,15 +2219,21 @@
     "uploadMissing": "The file did not arrive or its upload link expired. Upload it again.",
     "temporaryUploadLimit": "Too many files were uploaded recently. Try again in a few hours.",
     "recordUploadLimit": "This ticket or appeal cannot take more files.",
+    "staffUploadLimit": "You have too many unfinished uploads. Try again in an hour.",
     "storageFull": "The server has no space left for uploads.",
     "evidenceLimit": "This upload link has reached its limit. Ask for a new link.",
     "alreadySubmitted": "This ticket was already submitted.",
     "assigneeNotStaff": "One of the chosen people is no longer a staff member. Choose again.",
+    "replyAlreadySent": "Your earlier version was already sent. Check the conversation before you send again.",
     "databaseMoving": "modl is moving to another database. Changes are paused until it restarts.",
     "inviteOwner": "This address belongs to the owner.",
     "inviteAlreadyStaff": "This address already belongs to a staff member.",
     "invitePending": "An invitation for this address is already pending.",
-    "inviteNoneSent": "No invitation was sent."
+    "inviteNoneSent": "No invitation was sent.",
+    "formChanged": "This form has changed. Check \"{{label}}\" and send it again.",
+    "visitorStorageFull": "Files can't be attached right now because the space for them is full. You can still send your message without files.",
+    "staffTextFull": "This ticket has no room for more staff replies or notes.",
+    "staffNoteLimit": "You wrote too many notes and warnings in one minute. Wait a moment, then try again."
   },
   "search": {
     "searchPlayers": "Search players...",
@@ -2449,7 +2494,7 @@
           "title": "Review the import",
           "source": "From modl.gg server {{name}}",
           "exportedAt": "Exported {{date}}",
-          "replaces": "Punishment types, roles, ticket forms, quick responses, labels, and knowledgebase are replaced by the imported ones.",
+          "replaces": "Punishment types, roles, ticket forms, quick replies, labels, and knowledgebase are replaced by the imported ones.",
           "disk": "Free disk space: {{size}}",
           "diskShort": "There is not enough free disk space for the option you chose.",
           "confirm": "This archive is my own modl.gg export.",
@@ -2746,16 +2791,13 @@
     "lastServer": "Last server",
     "tabs": {
       "history": "History",
-      "linked": "Linked",
       "notes": "Notes",
       "tickets": "Tickets",
       "replays": "Replays",
-      "names": "Names",
       "punish": "Punish",
-      "addresses": "Addresses",
       "label": "Section",
       "voice": "Voice",
-      "voiceLogs": "Voice log"
+      "accounts": "Accounts"
     },
     "unstarted": "Not started",
     "noEvidence": "No evidence added",
@@ -2852,9 +2894,13 @@
       "vpn": "VPN: {{status}}",
       "vpnYes": "Yes",
       "vpnNo": "No",
-      "vpnUnknown": "Unknown",
       "hosting": "Hosting",
-      "seen": "First seen {{first}} · last seen {{last}} · logins: {{logins}}"
+      "crowded": "Shared by many, not linked",
+      "seen": "First seen {{first}} · last seen {{last}} · logins: {{logins}}",
+      "title": "Addresses",
+      "firstSeen": "First seen",
+      "lastSeen": "Last seen",
+      "logins": "Logins"
     },
     "location": "Location",
     "offenderLevel": "{{category}}: {{level}}",
@@ -2862,7 +2908,7 @@
     "loadFailed": "Could not load the player.",
     "linkedSearchFailed": "Could not search for linked accounts.",
     "watch": {
-      "action": "Watch",
+      "action": "Watch voice chat",
       "hours": "Hours",
       "hoursRange": "Enter a whole number from {{min}} to {{max}}.",
       "confirm": "Watch",
@@ -2876,8 +2922,14 @@
       "none": "No voice log entries.",
       "loadFailed": "The voice log could not be loaded.",
       "openMicrophone_one": "Open microphone for {{count}} minute",
-      "openMicrophone_other": "Open microphone for {{count}} minutes"
-    }
+      "openMicrophone_other": "Open microphone for {{count}} minutes",
+      "title": "Voice log"
+    },
+    "linkedAccounts": "Linked accounts",
+    "previousNames": "Previous names",
+    "noRecentHistory": "No recent history",
+    "showAllHistory": "Show all",
+    "noRecentTickets": "No recent tickets"
   },
   "punishment": {
     "applied": "Punishment applied",
@@ -2909,7 +2961,6 @@
     "evidence": "Evidence",
     "staffNotes": "Staff notes",
     "applying": "Applying...",
-    "selectOptions": "Select punishment options",
     "missingInfo": "Missing information",
     "selectCategory": "Select a punishment category.",
     "selectSeverityLevel": "Select a severity level.",
@@ -2927,12 +2978,8 @@
     "linkedBanSearchPlaceholder": "Enter punishment ID or player name...",
     "selectedLinkedBan": "Selected: {{id}}",
     "evidencePlaceholder": "Evidence URL or description...",
-    "applyWithPreview": "Apply: {{preview}}",
     "offlineTimerNotice": "The player is offline, so the timer starts at their next login.",
     "preview": {
-      "banUntilNameChange": "{{base}} - ban until the username changes",
-      "banUntilSkinChange": "{{base}} - ban until the skin changes",
-      "banUntilNameOrSkinChange": "{{base}} - ban until the username or skin changes",
       "seconds_one": "{{count}} second",
       "seconds_other": "{{count}} seconds",
       "minutes_one": "{{count}} minute",
@@ -2944,20 +2991,7 @@
       "weeks_one": "{{count}} week",
       "weeks_other": "{{count}} weeks",
       "months_one": "{{count}} month",
-      "months_other": "{{count}} months",
-      "durationWithUnit": "{{value}} {{unit}}",
-      "actionKick": "kick",
-      "actionMute": "mute",
-      "actionBan": "ban",
-      "actionBlacklist": "blacklist",
-      "qualified": "{{name}} ({{qualifier}})",
-      "permanent": "{{base}} - Permanent {{action}}",
-      "timed": "{{base}} - {{duration}} {{action}}",
-      "untimed": "{{base}} - {{action}}",
-      "permanentKick": "{{base}} - Permanent kick",
-      "permanentMute": "{{base}} - Permanent mute",
-      "permanentBan": "{{base}} - Permanent ban",
-      "permanentBlacklist": "{{base}} - Permanent blacklist"
+      "months_other": "{{count}} months"
     },
     "modificationRecord": {
       "manualPardon": "Pardoned",
@@ -2977,6 +3011,21 @@
       "gameplay": "Gameplay",
       "social": "Social",
       "administrative": "Administrative"
+    },
+    "type": "Type",
+    "moreOptions": "More options",
+    "action": {
+      "kick": "Kick",
+      "mute": "Mute",
+      "muteFor": "Mute for {{duration}}",
+      "mutePermanently": "Mute permanently",
+      "ban": "Ban",
+      "banFor": "Ban for {{duration}}",
+      "banPermanently": "Ban permanently",
+      "blacklist": "Blacklist",
+      "banUntilNameChange": "Ban until the username changes",
+      "banUntilSkinChange": "Ban until the skin changes",
+      "banUntilNameOrSkinChange": "Ban until the username or skin changes"
     }
   },
   "evidence": {
@@ -3014,12 +3063,11 @@
     "uploadFiles": "Upload files",
     "attachmentRemoved": "Attachment removed",
     "attachmentRemovedDesc": "{{name}} has been removed from this session.",
-    "attachments": "Attachments",
     "removeAttachment": "Remove attachment",
     "maxFilesReached": "Maximum files reached",
     "maxFilesReachedDesc_one": "You can upload at most {{count}} file. Some files were not added.",
     "maxFilesReachedDesc_other": "You can upload at most {{count}} files. Some files were not added.",
-    "unsupportedType": "File type {{type}} is not supported. Allowed types: {{allowed}}",
+    "unsupportedType": "Unsupported file type",
     "fileTooLarge": "File size exceeds limit of {{limit}}",
     "namedError": "{{name}}: {{error}}",
     "removeNamed": "Remove {{name}}",
@@ -3031,7 +3079,6 @@
     "loading": "Loading article...",
     "error": "Error: {{message}}",
     "notFound": "Article not found.",
-    "backToHome": "Back to home",
     "lastUpdated": "Last updated: {{date}}",
     "loadFailed": "Could not load the article."
   },
@@ -3064,7 +3111,7 @@
     "completeChatReport": "Complete your chat report",
     "completeSupportRequest": "Complete your support request",
     "completeTicket": "Complete your {{type}} ticket",
-    "reportedBy": "Reported by {{name}}",
+    "openedBy": "Opened by {{name}}",
     "linkMinecraftAccount": "Link your Minecraft account",
     "staffBadge": "Staff",
     "systemBadge": "System",
@@ -3074,8 +3121,7 @@
     "linkRequiredDesc": "This ticket is private. Open it with the link you got when you created it. Staff can send you the link again if you lost it.",
     "submitting": "Submitting...",
     "noSubject": "No subject",
-    "defaultCategory": "Support",
-    "downloadFile": "Download {{name}}"
+    "defaultCategory": "Support"
   },
   "appeals": {
     "validation": {
@@ -3138,6 +3184,16 @@
       "approved": "Approved",
       "rejected": "Rejected",
       "closed": "Closed"
+    },
+    "alreadyAppealed": "This punishment has already been appealed.",
+    "code": {
+      "onBanScreen": "Join the server to get your code. It's shown on the ban screen.",
+      "inChat": "Join the server to see your code. Already online? Check your chat.",
+      "afterRejoin": "Rejoin the server to see your code in chat.",
+      "label": "Code",
+      "wrong": "This code is wrong.",
+      "expired": "The code has expired.",
+      "renew": "Get a new code"
     }
   },
   "submitTicket": {
@@ -3179,7 +3235,8 @@
     "staffApplicationSubject": "{{name}}'s staff application",
     "defaultApplicantName": "User",
     "emailOptionalDesc": "Optionally provide your email to receive notifications.",
-    "selectField": "Select {{label}}"
+    "selectField": "Select {{label}}",
+    "nameInvalid": "Use 1 to 16 letters (A-Z), numbers, or underscores."
   },
   "pageTitles": {
     "dashboard": "Dashboard",
@@ -3232,24 +3289,20 @@
   },
   "ticketClaim": {
     "runCommand": "Run this command in game to link it to your Minecraft account:",
-    "staffTitle": "Unlinked account",
     "copyCommand": "Copy command",
     "copyFailed": "Could not copy the command.",
-    "openFromLink": "Open this ticket from its link to see the command that links it to your Minecraft account.",
-    "staffCommandIntro": "The player can link it by running this command in game:"
+    "openFromLink": "Open this ticket from its link to see the command that links it to your Minecraft account."
   },
   "ui": {
     "dismiss": "Dismiss"
   },
   "markdown": {
-    "unknownTime": "Unknown time",
-    "media": "Media",
-    "viewFullSize": "View full size",
-    "openInNewTab": "Open in new tab",
     "enterContent": "Enter content...",
     "editorLabel": "Markdown content editor",
     "helpExample": "**Bold text** and *italic text*\n\n`inline code` and code blocks:\n```\nconsole.log(\"Hello World\");\n```\n\n> This is a blockquote\n> It can span multiple lines\n\n- Bulleted lists\n- Are supported\n- With multiple items\n\n1. Numbered lists\n2. Are also supported\n3. And automatically numbered\n\n[Links](https://example.com) work too.\n\n---\n\nHorizontal lines separate content.",
-    "formattingHelp": "Formatting help"
+    "formattingHelp": "Formatting help",
+    "openLink": "Open this link?",
+    "openInNewTab": "Open in new tab"
   },
   "publicReply": {
     "threadFull": "This conversation is full. Staff will continue it with you.",
@@ -3323,6 +3376,7 @@
   },
   "replayViewer": {
     "title": "Replay",
+    "download": "Download replay",
     "players": "Players",
     "follow": "Follow {{name}}",
     "inventoryOf": "Inventory of {{name}}",
@@ -3443,11 +3497,6 @@
         "targetOnly": "The captured player only",
         "targetAndConversation": "The captured player and the players they talk to"
       }
-    },
-    "privacy": {
-      "title": "Privacy",
-      "contact": "Privacy contact",
-      "contactTooLong": "Use at most {{max}} characters."
     }
   },
   "media": {
@@ -3554,7 +3603,8 @@
       "unexempt": "End exemption",
       "purged": "Deleted: {{deleted}}. Rewritten: {{rewritten}}. Kept: {{preserved}}.",
       "purgedPartly": "Deleted: {{deleted}}. Rewritten: {{rewritten}}. Kept: {{preserved}}. Failed: {{failed}}.",
-      "dialogTitle": "{{action}}: {{player}}"
+      "dialogTitle": "{{action}}: {{player}}",
+      "title": "Voice data"
     },
     "transcript": {
       "title": "Transcript",
@@ -3623,9 +3673,26 @@
       "reportAnalysis": "The text of reported voice chat is sent to {{provider}} for analysis.",
       "liveScreening": "The text of live voice chat is sent to {{provider}} to find speech that breaks the rules.",
       "liveEscalation": "The text of flagged moments is sent to {{provider}} for analysis."
-    },
-    "contact": {
-      "title": "Privacy contact"
     }
+  },
+  "attachment": {
+    "download": "Download",
+    "downloadTitle": "Download {{name}}?",
+    "downloadWarning": "This file could be unsafe.",
+    "previousFile": "Previous file",
+    "nextFile": "Next file",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit to window",
+    "actualSize": "Actual size",
+    "pageNumber": "Page {{number}}",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "unreadable": "This file could not be opened.",
+    "tooLarge": "This file is too large to preview.",
+    "pageUnreadable": "This page could not be shown.",
+    "truncated": "Only the first {{size}} is shown.",
+    "missing": "This file no longer exists."
   }
 }

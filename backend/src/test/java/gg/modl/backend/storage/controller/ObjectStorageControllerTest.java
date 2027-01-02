@@ -1,6 +1,7 @@
 package gg.modl.backend.storage.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -21,14 +22,19 @@ import gg.modl.backend.storage.backend.SwitchableObjectStorage;
 import gg.modl.backend.storage.backend.SwitchableStorageFixtures;
 import gg.modl.backend.storage.local.LocalObjectStorage;
 import gg.modl.backend.storage.local.UploadSigner;
+import gg.modl.backend.storage.repository.StorageFile;
+import gg.modl.backend.storage.repository.StorageFileRepository;
 import gg.modl.backend.storage.repository.StorageReservationRepository;
 import gg.modl.backend.storage.service.SignedUploadReceiver;
+import gg.modl.backend.storage.service.StoredObjectDelivery;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -47,12 +53,14 @@ class ObjectStorageControllerTest {
 
     private LocalObjectStorage storage;
     private StorageReservationRepository reservationRepository;
+    private StorageFileRepository files;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         storage = new LocalObjectStorage(root, new UploadSigner(() -> "signing-key"), Clock.systemUTC());
         reservationRepository = mock(StorageReservationRepository.class);
+        files = mock(StorageFileRepository.class);
         mockMvc = mockMvc(SwitchableStorageFixtures.stable(StorageType.LOCAL, storage));
     }
 
@@ -71,6 +79,7 @@ class ObjectStorageControllerTest {
         storage.write(IMAGE_KEY, new ByteArrayInputStream("png".getBytes(StandardCharsets.UTF_8)), 3, "image/png");
         ObjectStorage bucket = mock(ObjectStorage.class);
         when(bucket.serve(IMAGE_KEY)).thenReturn(new ServedObject.Redirect("https://cdn.example.com/modl/" + IMAGE_KEY));
+        record(IMAGE_KEY);
 
         mockMvc(SwitchableStorageFixtures.movedTo(StorageType.S3, bucket, storage))
             .perform(get(StoredObjectRoute.of(IMAGE_KEY)))
@@ -93,6 +102,16 @@ class ObjectStorageControllerTest {
     }
 
     @Test
+    void anImageIsShownUnlessItIsDownloaded() throws Exception {
+        storage.write(IMAGE_KEY, new ByteArrayInputStream("png".getBytes(StandardCharsets.UTF_8)), 3, "image/png");
+
+        mockMvc.perform(get(StoredObjectRoute.of(IMAGE_KEY)))
+            .andExpect(header().string("Content-Disposition", startsWith("inline")));
+        mockMvc.perform(get(StoredObjectRoute.of(IMAGE_KEY)).param("download", "true"))
+            .andExpect(header().string("Content-Disposition", startsWith("attachment")));
+    }
+
+    @Test
     void aReplayIsNeverServed() throws Exception {
         String replay = "modl_instance/replays/r1.modlreplay";
         storage.write(replay, new ByteArrayInputStream(new byte[] {1}), 1, "application/octet-stream");
@@ -102,7 +121,7 @@ class ObjectStorageControllerTest {
 
     private MockMvc mockMvc(SwitchableObjectStorage routed) {
         SignedUploadReceiver receiver = new SignedUploadReceiver(storage, reservationRepository);
-        return MockMvcBuilders.standaloneSetup(new ObjectStorageController(routed, receiver)).build();
+        return MockMvcBuilders.standaloneSetup(new ObjectStorageController(new StoredObjectDelivery(routed, files), receiver)).build();
     }
 
     @Test
@@ -128,6 +147,38 @@ class ObjectStorageControllerTest {
         mockMvc.perform(get(storage.publicUrl(TEXT_KEY)))
             .andExpect(status().isOk())
             .andExpect(result -> assertThat(result.getResponse().getHeader("Content-Disposition")).startsWith("attachment"));
+    }
+
+    @Test
+    void aDownloadIsAnAttachmentWithTheOriginalFileName() throws Exception {
+        String key = "modl_instance/evidence/PUN-1/0b7f7a44-52c3-4a9e-9d0c-2f1f0f2f9f11-shot.png";
+        storage.write(key, new ByteArrayInputStream("png".getBytes(StandardCharsets.UTF_8)), 3, "image/png");
+
+        mockMvc.perform(get(StoredObjectRoute.of(key)).param("download", "true"))
+            .andExpect(status().isOk())
+            .andExpect(result -> assertThat(result.getResponse().getHeader("Content-Disposition"))
+                .startsWith("attachment").contains("shot.png").doesNotContain("0b7f7a44"));
+    }
+
+    @Test
+    void aDownloadFromABucketIsRedirectedWithTheOriginalFileName() throws Exception {
+        String key = "modl_instance/evidence/PUN-1/0b7f7a44-52c3-4a9e-9d0c-2f1f0f2f9f11-shot.png";
+        ObjectStorage bucket = mock(ObjectStorage.class);
+        when(bucket.serveDownload(key, "shot.png")).thenReturn(new ServedObject.Redirect("https://bucket.example.com/signed"));
+        record(key);
+
+        mockMvc(SwitchableStorageFixtures.stable(StorageType.S3, bucket))
+            .perform(get(StoredObjectRoute.of(key)).param("download", "true"))
+            .andExpect(status().isFound())
+            .andExpect(header().string("Location", "https://bucket.example.com/signed"));
+    }
+
+    @Test
+    void aReplayIsNeverDownloaded() throws Exception {
+        String replay = "modl_instance/replays/r1.modlreplay";
+        storage.write(replay, new ByteArrayInputStream(new byte[] {1}), 1, "application/octet-stream");
+
+        mockMvc.perform(get(StoredObjectRoute.of(replay)).param("download", "true")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -189,5 +240,9 @@ class ObjectStorageControllerTest {
     void missingObjectsAreNotFound() throws Exception {
         mockMvc.perform(get("/v1/storage/objects/modl_instance/evidence/missing.png")).andExpect(status().isNotFound());
         mockMvc.perform(get("/v1/storage/objects/../etc/passwd")).andExpect(status().isNotFound());
+    }
+
+    private void record(String key) {
+        when(files.findByKey(key)).thenReturn(Optional.of(new StorageFile(key, "shot.png", 3, "image/png", "evidence", Instant.EPOCH)));
     }
 }

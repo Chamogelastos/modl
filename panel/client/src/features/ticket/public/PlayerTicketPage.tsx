@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { HomeLink } from '@/app/HomeLink';
 import { useParams } from 'wouter';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -17,6 +18,7 @@ import {
   type PublicTicketReplyAttachment,
 } from '@/features/ticket/tickets';
 import TicketAttachments from '@/features/ticket/messages/TicketAttachments';
+import { TicketAttachmentList } from '@/features/ticket/messages/TicketAttachmentList';
 import { ticketAttachmentInput, type UploadedTicketAttachment } from '@/features/ticket/messages/ticket-attachments';
 import { EmailCodeInput } from '@/features/auth/EmailCodeInput';
 import { TicketStatusBadge } from '@/features/ticket/TicketStatusBadge';
@@ -24,7 +26,6 @@ import { TicketFormBody, TicketSubjectInput } from '@/features/ticket/public/Tic
 import { closingActionOf, senderTypeOfReplyType, type TicketSenderType } from '@/features/ticket/messages/ticket-reply-kind';
 import { ActionBadge } from '@/features/ticket/messages/ActionBadge';
 import { MessageHeader } from '@/features/ticket/messages/MessageHeader';
-import { safeExternalHref } from '@/lib/utils';
 import { isCompleteVerificationCode } from '@/features/auth/verification-code';
 import { toast } from '@/components/ui/use-toast';
 import MarkdownRenderer from '@/features/markdown/MarkdownRenderer';
@@ -35,7 +36,7 @@ import { resolveTicketEmailPolicy } from '@/features/ticket/public/ticket-email-
 import { useEmailDelivery, usePublicSettings } from '@/app/use-public-settings';
 import { usePublicRecordAccessKey } from '@/features/ticket/public/use-public-record-access';
 import { PrivateRecordNotice } from '@/features/ticket/public/PrivateRecordNotice';
-import { ClaimTicketNotice } from '@/features/ticket/ClaimTicketNotice';
+import { ClaimTicketNotice } from '@/features/ticket/public/ClaimTicketNotice';
 import { useTicketFormUploads } from '@/features/ticket/public/use-ticket-form-uploads';
 import { readPublicRecordAccessKey, readPublicRecordToken } from '@/features/ticket/public/public-record-access';
 import { normalizeTicketStatus, type NormalizedTicketStatus } from '@/features/ticket/ticket-enums';
@@ -45,11 +46,12 @@ import { refusalText } from '@/api/refusal-messages';
 import { PublicReplyInput } from '@/features/ticket/public/PublicReplyInput';
 import type { PublicMessageSender } from '@/features/public-theme/public-style-hooks';
 import { optionalField } from '@/lib/defined-fields';
+import { hasVisibleText } from '@/lib/visible-text';
 import {
   fieldsWithEmail,
   prepareTicketSubmission,
   ticketEmailField,
-  ticketFormFor,
+  offeredTicketForm,
   validateTicketForm,
 } from '@/features/ticket/public/ticket-form';
 import { useTicketFormDraft, useTicketFormNotices } from '@/features/ticket/public/use-ticket-form-draft';
@@ -63,12 +65,6 @@ const SENDER_HOOKS: Readonly<Record<TicketSenderType, PublicMessageSender>> = {
   system: 'system',
 };
 
-interface MessageAttachment {
-  key: string;
-  url: string;
-  fileName: string;
-}
-
 interface TicketMessage {
   id: string;
   sender: string;
@@ -76,7 +72,7 @@ interface TicketMessage {
   content: string;
   timestamp: string;
   staff: boolean;
-  attachments: MessageAttachment[];
+  attachments: readonly PublicTicketReplyAttachment[];
   closedAs: string | undefined;
   avatar: string;
 }
@@ -112,20 +108,12 @@ function toTicketDetails(ticket: PublicTicket): TicketDetails {
         content: reply.content,
         timestamp: reply.created ?? new Date().toISOString(),
         staff: reply.staff,
-        attachments: toMessageAttachments(reply.attachments, id),
+        attachments: reply.attachments,
         closedAs: closingActionOf(reply.action),
         avatar: reply.avatar,
       };
     }),
   };
-}
-
-function toMessageAttachments(attachments: readonly PublicTicketReplyAttachment[], messageId: string): MessageAttachment[] {
-  return attachments.map((attachment, index) => ({
-    key: `${messageId}:${index}`,
-    url: attachment.url,
-    fileName: attachment.fileName || attachment.url.split('/').pop() || `attachment-${index + 1}`,
-  }));
 }
 
 const PlayerTicket = () => {
@@ -135,8 +123,8 @@ const PlayerTicket = () => {
   const [newReply, setNewReply] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formSubject, setFormSubject] = useState('');
-  const { formData, pendingFiles, setField, selectFile } = useTicketFormDraft();
-  const { reportValidationProblem, reportHiddenFiles } = useTicketFormNotices();
+  const { formData, currentFormData, pendingFiles, setField, selectFile, removeFile } = useTicketFormDraft();
+  const { reportValidationProblem, reportRefusedAnswers, reportHiddenFiles } = useTicketFormNotices();
   const [replyAttachments, setReplyAttachments] = useState<UploadedTicketAttachment[]>([]);
   const [isUploadingReplyFile, setIsUploadingReplyFile] = useState(false);
   const formUploads = useTicketFormUploads();
@@ -161,10 +149,11 @@ const PlayerTicket = () => {
   const loadedTicketDetails = useMemo(() => (loadedTicket ? toTicketDetails(loadedTicket) : null), [loadedTicket]);
 
   const ticketForms = publicSettings?.ticketForms;
+  const visitorStorageFull = publicSettings?.visitorStorageFull === true;
   const ticketType = loadedTicketDetails?.type;
   const formConfig = useMemo(
-    () => (ticketType === undefined ? null : ticketFormFor(ticketForms, ticketType)),
-    [ticketForms, ticketType],
+    () => (ticketType === undefined ? null : offeredTicketForm(ticketForms, ticketType, visitorStorageFull)),
+    [ticketForms, ticketType, visitorStorageFull],
   );
 
   if (ticketQuery.isPending || !accessKeyAdopted) {
@@ -190,9 +179,9 @@ const PlayerTicket = () => {
   if (!ticketData) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen p-4">
-        <div className="bg-destructive/10 text-destructive-text rounded-lg p-6 max-w-md">
-          <h2 className="text-xl font-semibold mb-2">{t('playerTicket.notFound')}</h2>
-          <p className="mb-4">{t('playerTicket.notFoundDesc')}</p>
+        <div className="max-w-md">
+          <HomeLink />
+          <Notice variant="error" title={t('playerTicket.notFound')}>{t('playerTicket.notFoundDesc')}</Notice>
         </div>
       </div>
     );
@@ -240,53 +229,56 @@ const PlayerTicket = () => {
 
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
-        <Card data-modl="ticket-verification" className="w-full max-w-md shadow-card">
-          <CardHeader>
-            <CardTitle>{t('playerTicket.verificationRequired')}</CardTitle>
-            {ticketData.emailHint && (
-              <CardDescription>
-                {t('playerTicket.verificationRequiredDesc')}
-              </CardDescription>
-            )}
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!ticketData.emailHint ? (
-              <PrivateRecordNotice />
-            ) : !codeSent ? (
-              <Button onClick={handleRequestCode} disabled={requestVerificationMutation.isPending} className="w-full">
-                {requestVerificationMutation.isPending ? (
-                  <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> {t('playerTicket.sending')}</>
-                ) : (
-                  t('playerTicket.sendVerificationCode')
-                )}
-              </Button>
-            ) : (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="verificationCode">{t('playerTicket.enterCode', { email: verificationEmailHint || ticketData.emailHint })}</Label>
-                  <EmailCodeInput
-                    id="verificationCode"
-                    placeholder={t('playerTicket.codePlaceholder')}
-                    value={verificationCode}
-                    onChange={setVerificationCode}
-                    codeLength={codeLength}
-                    className="text-center text-lg"
-                  />
-                </div>
-                <Button onClick={handleVerifyCode} disabled={verifyCodeMutation.isPending || !isCompleteVerificationCode(verificationCode, codeLength)} className="w-full">
-                  {verifyCodeMutation.isPending ? (
-                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> {t('playerTicket.verifying')}</>
+        <div className="w-full max-w-md">
+          <HomeLink />
+          <Card data-modl="ticket-verification" className="shadow-card">
+            <CardHeader>
+              <CardTitle>{t('playerTicket.verificationRequired')}</CardTitle>
+              {ticketData.emailHint && (
+                <CardDescription>
+                  {t('playerTicket.verificationRequiredDesc')}
+                </CardDescription>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!ticketData.emailHint ? (
+                <PrivateRecordNotice />
+              ) : !codeSent ? (
+                <Button data-modl="submit-button" onClick={handleRequestCode} disabled={requestVerificationMutation.isPending} className="w-full">
+                  {requestVerificationMutation.isPending ? (
+                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> {t('playerTicket.sending')}</>
                   ) : (
-                    t('playerTicket.verifyCode')
+                    t('playerTicket.sendVerificationCode')
                   )}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={handleRequestCode} disabled={requestVerificationMutation.isPending} className="w-full">
-                  {t('playerTicket.resendCode')}
-                </Button>
-              </>
-            )}
-          </CardContent>
-        </Card>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="verificationCode">{t('playerTicket.enterCode', { email: verificationEmailHint || ticketData.emailHint })}</Label>
+                    <EmailCodeInput
+                      id="verificationCode"
+                      placeholder={t('playerTicket.codePlaceholder')}
+                      value={verificationCode}
+                      onChange={setVerificationCode}
+                      codeLength={codeLength}
+                      className="text-center text-lg"
+                    />
+                  </div>
+                  <Button data-modl="submit-button" onClick={handleVerifyCode} disabled={verifyCodeMutation.isPending || !isCompleteVerificationCode(verificationCode, codeLength)} className="w-full">
+                    {verifyCodeMutation.isPending ? (
+                      <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> {t('playerTicket.verifying')}</>
+                    ) : (
+                      t('playerTicket.verifyCode')
+                    )}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={handleRequestCode} disabled={requestVerificationMutation.isPending} className="w-full">
+                    {t('playerTicket.resendCode')}
+                  </Button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     );
   }
@@ -295,7 +287,7 @@ const PlayerTicket = () => {
   const ticketCategory = ticketCategoryOfName(ticketDetails.type);
   const isApplication = ticketCategory === 'application';
 
-  const canSendReply = newReply.trim() !== '' && !isUploadingReplyFile && !addReplyMutation.isPending;
+  const canSendReply = (hasVisibleText(newReply) || replyAttachments.length > 0) && !isUploadingReplyFile && !addReplyMutation.isPending;
 
   const handleSendReply = () => {
     if (!canSendReply) return;
@@ -334,7 +326,6 @@ const PlayerTicket = () => {
         ...optionalField('creatorEmail', email ?? undefined),
         emailAuthEnabled: emailAuthSelected,
         formData: prepared.formData,
-        fieldLabels: prepared.fieldLabels,
         attachments: prepared.attachments,
       }
     });
@@ -349,7 +340,7 @@ const PlayerTicket = () => {
       ? t('submitTicket.staffApplicationSubject', { name: ticketDetails.creatorName || t('submitTicket.defaultApplicantName') })
       : formSubject.trim();
 
-    if (!isApplication && !finalSubject) {
+    if (!isApplication && !hasVisibleText(finalSubject)) {
       toast({
         title: t('submitTicket.subjectRequired'),
         description: t('submitTicket.subjectRequiredDesc'),
@@ -371,6 +362,7 @@ const PlayerTicket = () => {
     try {
       await completeTicket(config, finalSubject, validation.visibleSections, validation.email, validation.emailAuthSelected);
     } catch (error) {
+      if (await reportRefusedAnswers(error, ticketDetails.type, currentFormData)) return;
       toastFailure(error, {
         title: t('playerTicket.submissionFailed'),
         description: refusalText(error, t, t('playerTicket.submissionFailedDesc')),
@@ -420,6 +412,7 @@ const PlayerTicket = () => {
         onFieldChange={setField}
         pendingFiles={pendingFiles}
         onFileSelected={selectFile}
+        onFileRemoved={removeFile}
         uploadMetadata={{ ticketId: ticketDetails.id, ticketType: ticketDetails.type }}
         isApplication={isApplication}
         emailAuthOptional={renderEmailPolicy.emailAuthOptional}
@@ -433,6 +426,7 @@ const PlayerTicket = () => {
   return (
       <div className="min-h-screen p-6">
         <div className="max-w-5xl mx-auto">
+        <HomeLink />
         {!ticketData.emailAuthEnabled && (
           <Notice variant="warning" className="mb-6">
             {t('submitTicket.securityNoticeDesc')}
@@ -450,7 +444,7 @@ const PlayerTicket = () => {
           </Card>
         ) : (
           <>
-            <div data-modl="ticket" className="bg-card rounded-lg shadow-xs border border-border overflow-hidden mb-6">
+            <div data-modl="ticket" className="bg-card rounded-lg shadow-card overflow-hidden mb-6">
               <div data-modl="ticket-header" className="space-y-3 border-b p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h1 data-modl="page-title" className="text-xl font-semibold">{ticketDetails.subject || t('playerTicket.noSubject')}</h1>
@@ -462,13 +456,11 @@ const PlayerTicket = () => {
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  {t('playerTicket.reportedBy', { name: ticketDetails.creatorName || t('common.unknown') })} · {formatDate(ticketDetails.date)}
+                  {t('playerTicket.openedBy', { name: ticketDetails.creatorName || t('common.unknown') })} · {formatDate(ticketDetails.date)}
                 </p>
 
                 {!ticketData.creatorLinked && (
                   <ClaimTicketNotice
-                    title={t('playerTicket.linkMinecraftAccount')}
-                    commandIntro={t('ticketClaim.runCommand')}
                     ticketId={ticketDetails.id}
                     accessKey={ticketData.emailAuthEnabled
                       ? readPublicRecordToken(ticketDetails.id)
@@ -484,13 +476,13 @@ const PlayerTicket = () => {
                         sender={message.sender}
                         senderType={message.senderType}
                         staff={message.staff}
-                        userAvatarUrl=""
+                        userAvatarUrl={message.avatar}
                         staffAvatarUrl={message.avatar}
                       />
                       <div className="flex-1 min-w-0">
                         <MessageHeader sender={message.sender || t('common.unknown')} date={formatDate(message.timestamp)}>
                           {message.senderType === 'staff' && (
-                            <Badge variant="secondary">
+                            <Badge>
                               {t('playerTicket.staffBadge')}
                             </Badge>
                           )}
@@ -504,26 +496,7 @@ const PlayerTicket = () => {
                         <div className="text-sm">
                           <MarkdownRenderer content={message.content} />
                         </div>
-                        {message.attachments.length > 0 && (
-                          <div className="mt-2 space-y-1">
-                            {message.attachments.map((attachment) => {
-                              const { fileName } = attachment;
-                              return (
-                                <div key={attachment.key} className="text-sm">
-                                  <a
-                                    href={safeExternalHref(attachment.url)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-primary hover:text-primary/80 underline underline-offset-2"
-                                    title={t('playerTicket.downloadFile', { name: fileName })}
-                                  >
-                                    {fileName}
-                                  </a>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                        <TicketAttachmentList attachments={message.attachments} />
                       </div>
                     </div>
                   </div>

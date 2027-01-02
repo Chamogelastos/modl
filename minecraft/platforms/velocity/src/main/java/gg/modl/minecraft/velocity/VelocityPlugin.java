@@ -97,10 +97,11 @@ public final class VelocityPlugin {
         CoreConfigBootstrap.updateRuntimeConfigs(folder, pluginLogger);
         Map<String, Object> configuration = RuntimeConfigSource.readOrEmpty(folder).root();
         boolean packetInterception = decidePacketInterception(configuration);
+        RateLimitedCommands.warnIfUnseen(server.getConfiguration(), pluginLogger);
         initSignedVelocity(packetInterception);
         if (packetInterception) menus = new CirrusVelocity(this, server).init();
 
-        VelocityPlatform platform = new VelocityPlatform(this, this.server, logger, folder.toFile(),
+        VelocityPlatform platform = new VelocityPlatform(this, this.server, logger,
                 PluginConfiguration.configuredServerName(folder, pluginLogger),
                 pluginLogger, packetInterception, consoleInput);
         PluginLoader pluginLoader = PluginLoader.create(platform, folder, new ChatMessageCache(), availability,

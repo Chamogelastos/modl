@@ -41,9 +41,9 @@ export default function TicketFormsEditor({ ticketForms, onTicketFormsChange }: 
       }}
       className="w-full"
     >
-      <TabsList className="grid w-full grid-cols-3">
+      <TabsList>
         {TICKET_FORM_TYPES.map((type) => (
-          <TabsTrigger key={type} value={type} className="min-w-0 truncate">{t(TICKET_FORM_LABEL_KEYS[type])}</TabsTrigger>
+          <TabsTrigger key={type} value={type}>{t(TICKET_FORM_LABEL_KEYS[type])}</TabsTrigger>
         ))}
       </TabsList>
 
@@ -65,6 +65,7 @@ export default function TicketFormsEditor({ ticketForms, onTicketFormsChange }: 
           <SwitchRow
             id="ticket-form-require-email-auth"
             label={t('settings.tickets.requireEmailAuthToAccess')}
+            hint={canModify && form.requireEmail !== true ? t('settings.needs.turnOn', { name: t('settings.tickets.requireEmailForCreation') }) : undefined}
             checked={form.requireEmailAuth ?? false}
             disabled={!canModify || form.requireEmail !== true}
             onChange={(checked) => {
@@ -84,14 +85,11 @@ export default function TicketFormsEditor({ ticketForms, onTicketFormsChange }: 
 
         <FormStructureEditor
           key={formType}
-          kind="ticket"
+          unsectionedFirst
           form={form}
           fieldTypes={TICKET_FORM_FIELD_TYPES}
           defaultType="text"
           dragTypes={TICKET_DRAG_TYPES}
-          headingLevel={4}
-          heading={t('settings.tickets.formSections')}
-          addSectionLabel={t('settings.tickets.addSection')}
           emptyText={t('settings.tickets.noSectionsYet')}
           onChange={updateForm}
         />

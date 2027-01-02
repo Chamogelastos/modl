@@ -3,16 +3,16 @@ import { Endpoints } from "../../lib/contract/contract";
 import { EXAMPLE_PLAYER } from "../../seed/dataset";
 import { sleep } from "../../lib/util";
 import { createRole, expectOk, expectTicketClosed } from "./flow-api";
-import { attachFile, eventually, expect, INSULT_REPORT, occurrences, responseDuring, rewriteAnswers, SETTLE_MS, visible, type Flow } from "./flow-context";
+import { attachFile, choosePunishmentType, eventually, expect, INSULT_REPORT, occurrences, openHistoryEntry, responseDuring, rewriteAnswers, SETTLE_MS, visible, type Flow } from "./flow-context";
 
 const LOST_ITEMS = "Lost my items";
 const PROGRESS_LABEL = "in progress";
 const ACCEPT_REPLY = "we have accepted this and the reported player will be receiving a punishment";
 const GENERIC_ACCEPTANCE = "Report accepted - punishment has been issued.";
 
-async function shownInScrollContainer(page: Page, text: string): Promise<boolean> {
+async function shownInMessageList(page: Page, text: string): Promise<boolean> {
   const item = page.getByText(text).first();
-  const container = page.locator("div.overflow-y-auto", { has: item }).last();
+  const container = page.locator("[data-ticket-messages]", { has: item });
   const [itemBox, containerBox] = await Promise.all([item.boundingBox(), container.boundingBox()]);
   if (itemBox === null || containerBox === null) return false;
   return itemBox.y >= containerBox.y - 1 && itemBox.y + itemBox.height <= containerBox.y + containerBox.height + 1;
@@ -27,18 +27,17 @@ export const TICKET_REPLY: Flow = {
     const page = await context.page(true);
     await context.openTicket(page, id);
     const send = page.getByRole("button", { name: context.t("ticket.send") });
+    expect(await send.isDisabled(), "Send is enabled with neither text nor a file");
     await attachFile(page.getByRole("button", { name: context.t("upload.attachFiles") }), { name: attachment, mimeType: "text/plain", buffer: Buffer.from("restored items\n") });
     await visible(page.getByText(context.t("ticket.pendingFile")));
-    expect(await send.isDisabled(), "Send is enabled with an attachment and no text");
-    await page.getByRole("textbox", { name: context.t("ticket.replyLabel") }).fill(reply);
-    await eventually(async () => send.isEnabled(), "Send stays disabled after typing the reply");
+    await eventually(async () => send.isEnabled(), "Send stays disabled with a file and no text");
     await send.click();
-    await eventually(async () => {
-      const text = (await context.api(Endpoints.ticket(id))).text;
-      return text.includes(reply) && text.includes(attachment);
-    }, "the reply with its attachment is not on the ticket");
+    await eventually(async () => (await context.api(Endpoints.ticket(id))).text.includes(attachment), "the file sent without text is not on the ticket");
+    await page.getByRole("textbox", { name: context.t("ticket.replyLabel") }).fill(reply);
+    await send.click();
+    await eventually(async () => (await context.api(Endpoints.ticket(id))).text.includes(reply), "the reply is not on the ticket");
     await visible(page.getByText(reply));
-    await eventually(async () => shownInScrollContainer(page, reply), "the new reply is scrolled out of the ticket's message list");
+    await eventually(async () => shownInMessageList(page, reply), "the new reply is scrolled out of the ticket's message list");
   },
 };
 
@@ -60,7 +59,7 @@ export const REPLY_SURVIVES_THE_FIRST_STAFF_RECORD: Flow = {
 };
 
 export const TICKET_ACCESSIBLE_NAMES: Flow = {
-  name: "ticket list controls and form fields have names and ticket tabs control their panels",
+  name: "ticket list controls and form fields have names and the ticket parts have headings",
   async run(context) {
     const page = await context.page(true);
     await context.open(page, "/panel/tickets");
@@ -71,9 +70,8 @@ export const TICKET_ACCESSIBLE_NAMES: Flow = {
     await visible(page.getByRole("button", { name: context.t("tickets.previousPage"), exact: true }));
     await visible(page.getByRole("button", { name: context.t("tickets.nextPage"), exact: true }));
     await context.openTicket(page, await context.ticketIdWithSubject(LOST_ITEMS));
-    await visible(page.getByRole("tabpanel", { name: context.t("ticket.tabs.conversation") }));
-    await page.getByRole("tab", { name: context.t("ticket.tabs.notes") }).click();
-    await visible(page.getByRole("tabpanel", { name: context.t("ticket.tabs.notes") }));
+    await visible(page.getByRole("region", { name: context.t("ticket.tabs.conversation") }));
+    await visible(page.getByRole("region", { name: context.t("ticket.tabs.notes") }).getByRole("button", { name: context.t("ticket.notes.addStaffNote") }));
     const visitor = await context.page(false);
     await context.open(visitor, "/submit-ticket/application");
     await visible(visitor.getByRole("combobox", { name: "Position", exact: true }));
@@ -110,9 +108,7 @@ export const LINKED_TICKETS: Flow = {
   async run(context) {
     const id = await context.ticketIdWithSubject(INSULT_REPORT);
     const window = await context.openPlayerWindow(await context.page(true), EXAMPLE_PLAYER);
-    await window.getByRole("tab", { name: context.t("player.tabs.history") }).click();
-    const entry = window.locator("div.rounded-lg.border", { hasText: "Toxic behaviour toward other players" }).first();
-    await entry.getByRole("button", { name: context.t("common.showMore") }).click();
+    const entry = await openHistoryEntry(context, window, "Toxic behaviour toward other players");
     await entry.getByRole("button", { name: context.t("player.tabs.tickets"), exact: true }).click();
     await entry.getByRole("button", { name: context.t("player.addTicketNamed", { ticket: id }), exact: true }).click();
     await visible(entry.getByText(id));
@@ -127,11 +123,11 @@ export const ACCEPT_REPORT: Flow = {
     const before = await context.playerText(EXAMPLE_PLAYER.uuid);
     const page = await context.page(true);
     await context.openTicket(page, id);
-    await page.getByRole("combobox", { name: context.t("ticket.replyAction") }).click();
+    await page.getByRole("combobox", { name: context.t("ticket.quickReply") }).click();
     await page.getByRole("option", { name: "Accept", exact: true }).click();
-    await page.getByRole("button", { name: "Chat Abuse", exact: true }).click();
+    await choosePunishmentType(context, page.getByRole("region", { name: /^Punish / }), "Chat Abuse");
     await page.getByRole("radiogroup", { name: context.t("punishment.severity") }).getByRole("radio", { name: context.t("punishment.severityRegular") }).click();
-    await page.getByRole("button", { name: /^Apply/ }).click();
+    await page.getByRole("button", { name: /and close ticket$/ }).click();
     await eventually(async () => (await context.playerText(EXAMPLE_PLAYER.uuid)).length > before.length, "no punishment was added to the reported player");
     const report = await expectTicketClosed(context, id, "the report was not closed by the punishment");
     await visible(page.getByText(context.t("ticket.reopen.locked")));

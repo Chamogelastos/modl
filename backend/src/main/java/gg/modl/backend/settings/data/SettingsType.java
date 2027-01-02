@@ -1,12 +1,10 @@
 package gg.modl.backend.settings.data;
 
-import java.util.Arrays;
-import java.util.Optional;
-
 public enum SettingsType {
     GENERAL("general"),
     PUNISHMENT_TYPES("punishmentTypes"),
     DELETED_PUNISHMENT_TYPES("deletedPunishmentTypes"),
+    PUNISHMENT_DEFAULTS("punishmentDefaults"),
     STATUS_THRESHOLDS("statusThresholds"),
     TICKET_FORMS("ticketForms"),
     QUICK_RESPONSES("quickResponses"),
@@ -35,7 +33,9 @@ public enum SettingsType {
     TRANSCRIPTION_USAGE("transcriptionUsage"),
     SCREENING_PROVIDER("screeningProvider"),
     LIVE_MODERATION("liveModeration"),
-    LIVE_USAGE("liveUsage");
+    LIVE_USAGE("liveUsage"),
+    APPEALS("appeals"),
+    STAFF_NOTES("staffNotes");
 
     private final String id;
 
@@ -45,9 +45,5 @@ public enum SettingsType {
 
     public String id() {
         return id;
-    }
-
-    public static Optional<SettingsType> ofId(String id) {
-        return Arrays.stream(values()).filter(type -> type.id.equals(id)).findFirst();
     }
 }

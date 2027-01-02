@@ -1,23 +1,23 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Plus } from 'lucide-react';
 import { IconAction } from '@/components/ui/IconAction';
+import { ListGroup, ListRows } from '@/components/ui/List';
 import { useConfirmation } from '@/components/ui/use-confirmation';
 import { useFlipList } from '@/lib/browser/use-flip';
 import type { FormFieldType } from '@/features/form/form-field-editing';
-import { cn } from '@/lib/utils';
 import type { FormFieldShape, FormSection } from '@/features/form/forms';
-import FormFieldDialog, { formFieldTypeLabelKey, type FormFieldDialogKind } from './FormFieldDialog';
+import FormFieldDialog, { formFieldTypeLabelKey } from './FormFieldDialog';
 import {
-  FormFieldCard,
-  FormSectionCard,
+  FormFieldRow,
+  FormSectionGroup,
   formDeletionRequest,
   type FieldCardActions,
   type FormDeletion,
   type FormDragTypes,
-} from './FormLayoutCards';
+} from './FormLayoutList';
 import FormSectionDialog from './FormSectionDialog';
-import { useSettingsPageCanModify } from '../../layout/SettingsPageFrame';
+import { SettingsPageAction, SettingsPageActionButton, useSettingsPageCanModify } from '../../layout/SettingsPageFrame';
 import { SettingsDndProvider } from '../../save/SettingsDndProvider';
 import {
   UNSECTIONED,
@@ -43,30 +43,22 @@ interface SectionEditorState {
 }
 
 interface FormStructureEditorProps<Type extends FormFieldType, Form extends FormLayout<FormFieldShape<Type>, FormSection>> {
-  kind: FormFieldDialogKind;
+  unsectionedFirst?: boolean;
   form: Form;
   fieldTypes: readonly Type[];
   defaultType: Type;
   dragTypes: FormDragTypes;
-  headingLevel: 3 | 4;
-  addSectionLabel: string;
-  heading?: string;
   emptyText: string;
-  inert?: boolean;
   onChange: (update: (form: Form) => Form) => void;
 }
 
 export default function FormStructureEditor<Type extends FormFieldType, Form extends FormLayout<FormFieldShape<Type>, FormSection>>({
-  kind,
+  unsectionedFirst = false,
   form,
   fieldTypes,
   defaultType,
   dragTypes,
-  headingLevel,
-  addSectionLabel,
-  heading,
   emptyText,
-  inert = false,
   onChange,
 }: FormStructureEditorProps<Type, Form>) {
   const { t } = useTranslation();
@@ -76,7 +68,8 @@ export default function FormStructureEditor<Type extends FormFieldType, Form ext
   const confirmation = useConfirmation();
   const sections = sortedSections(form);
   const unsectionedFields = sectionFields(form, UNSECTIONED);
-  const list = useFlipList<HTMLDivElement>([...sections.map((section) => section.id), ...unsectionedFields.map((field) => field.id)]);
+  const sectionList = useFlipList<HTMLDivElement>(sections.map((section) => section.id));
+  const unsectionedList = useFlipList<HTMLDivElement>(unsectionedFields.map((field) => field.id));
 
   const confirmDeletion = async (deletion: FormDeletion) => {
     if (!(await confirmation.confirm(formDeletionRequest(t, deletion)))) return;
@@ -100,66 +93,72 @@ export default function FormStructureEditor<Type extends FormFieldType, Form ext
     },
   };
 
-  const unsectionedCards = unsectionedFields.map((field, index) => (
-    <FormFieldCard
-      key={field.id}
-      field={field}
-      index={index}
+  const unsectioned = unsectionedFields.length > 0 && (
+    <ListGroup
+      title={t('settings.tickets.noNavigation')}
       count={unsectionedFields.length}
-      sectionId={UNSECTIONED}
-      isSettling={list.isSettling}
-      {...fieldActions}
-    />
-  ));
+      column={t('table.type')}
+      actions={canModify && (
+        <IconAction
+          variant="secondary"
+          icon={Plus}
+          label={t('settings.tickets.addField')}
+          onClick={() => { setFieldEditor({ field: null, sectionId: UNSECTIONED }); }}
+        />
+      )}
+    >
+      <ListRows ref={unsectionedList.ref}>
+        {unsectionedFields.map((field, index) => (
+          <FormFieldRow
+            key={field.id}
+            field={field}
+            index={index}
+            count={unsectionedFields.length}
+            sectionId={UNSECTIONED}
+            isSettling={unsectionedList.isSettling}
+            {...fieldActions}
+          />
+        ))}
+      </ListRows>
+    </ListGroup>
+  );
 
   return (
-    <section className="space-y-3">
-      {(heading !== undefined || canModify) && (
-        <div className="flex min-h-9 items-center justify-between gap-2">
-          {heading !== undefined && <h3 className="text-sm font-semibold">{heading}</h3>}
-          {canModify && (
-            <span className="ml-auto">
-              <IconAction
-                icon={Plus}
-                label={addSectionLabel}
-                variant="outline"
-                disabled={inert}
-                onClick={() => { setSectionEditor({ section: null }); }}
+    <div className="space-y-8">
+      <SettingsDndProvider>
+        {unsectionedFirst && unsectioned}
+        {sections.length > 0 && (
+          <div ref={sectionList.ref} className="space-y-8">
+            {sections.map((section, index) => (
+              <FormSectionGroup
+                key={section.id}
+                section={section}
+                index={index}
+                count={sections.length}
+                isSettling={sectionList.isSettling}
+                fields={sectionFields(form, section.id)}
+                moveSection={(dragIndex, hoverIndex) => { onChange((current) => moveSection(current, dragIndex, hoverIndex)); }}
+                onEditSection={(edited) => { setSectionEditor({ section: edited }); }}
+                onDeleteSection={(deleted) => { void confirmDeletion({ kind: 'section', id: deleted.id, name: deleted.title }); }}
+                onAddField={(sectionId) => { setFieldEditor({ field: null, sectionId }); }}
+                {...fieldActions}
               />
-            </span>
-          )}
-        </div>
-      )}
-
-      <div ref={list.ref} inert={inert} className={cn('space-y-3', inert && 'opacity-50')}>
-        <SettingsDndProvider>
-          {kind === 'ticket' && unsectionedCards}
-          {sections.map((section, index) => (
-            <FormSectionCard
-              key={section.id}
-              section={section}
-              index={index}
-              count={sections.length}
-              headingLevel={headingLevel}
-              isSettling={list.isSettling}
-              fields={sectionFields(form, section.id)}
-              moveSection={(dragIndex, hoverIndex) => { onChange((current) => moveSection(current, dragIndex, hoverIndex)); }}
-              onEditSection={(edited) => { setSectionEditor({ section: edited }); }}
-              onDeleteSection={(deleted) => { void confirmDeletion({ kind: 'section', id: deleted.id, name: deleted.title }); }}
-              onAddField={(sectionId) => { setFieldEditor({ field: null, sectionId }); }}
-              {...fieldActions}
-            />
-          ))}
-          {kind === 'appeal' && unsectionedCards}
-          {sections.length === 0 && form.fields.length === 0 && (
-            <p className="py-8 text-center text-sm text-muted-foreground">{emptyText}</p>
-          )}
-        </SettingsDndProvider>
-      </div>
+            ))}
+          </div>
+        )}
+        {!unsectionedFirst && unsectioned}
+      </SettingsDndProvider>
+      {sections.length === 0 && form.fields.length === 0 && <p className="text-sm text-muted-foreground">{emptyText}</p>}
+      <SettingsPageAction>
+        <SettingsPageActionButton
+          icon={Plus}
+          label={t('settings.tickets.addSection')}
+          onClick={() => { setSectionEditor({ section: null }); }}
+        />
+      </SettingsPageAction>
 
       {fieldEditor !== null && (
         <FormFieldDialog
-          kind={kind}
           fieldTypes={fieldTypes}
           defaultType={defaultType}
           field={fieldEditor.field}
@@ -185,6 +184,6 @@ export default function FormStructureEditor<Type extends FormFieldType, Form ext
       )}
 
       {confirmation.dialog}
-    </section>
+    </div>
   );
 }

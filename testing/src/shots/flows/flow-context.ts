@@ -108,6 +108,13 @@ export class FlowContext {
     return result.json;
   }
 
+  async minecraftProtobuf(path: string, protobuf: Uint8Array): Promise<Uint8Array> {
+    const instance = this.backend.instance();
+    const result = await this.backend.request(async () => instance.apiWithCredentials(path, { method: "POST", protobuf, auth: "api-key" }));
+    if (result.status !== HttpStatus.ok) throw new Error(`${path} answered ${String(result.status)}: ${result.text.slice(0, 200)}`);
+    return result.bytes;
+  }
+
   async ticketIdWithSubject(subject: string): Promise<string> {
     const list = await this.api("/v1/panel/tickets?limit=50");
     const ticket = findInJson(list.json, (candidate) => jsonString(candidate, "subject") === subject);
@@ -139,6 +146,18 @@ export async function visible(locator: Locator): Promise<void> {
 export async function staysVisible(locator: Locator, message: string): Promise<void> {
   const left = await locator.first().waitFor({ state: "hidden", timeout: SETTLE_MS }).then(() => true, () => false);
   expect(!left, message);
+}
+
+export async function choosePunishmentType(context: FlowContext, form: Locator, name: string): Promise<void> {
+  await form.getByRole("combobox", { name: context.t("punishment.type"), exact: true }).click();
+  await form.page().getByRole("option", { name, exact: true }).click();
+}
+
+export async function openHistoryEntry(context: FlowContext, window: Locator, text: string): Promise<Locator> {
+  await window.getByRole("tab", { name: context.t("player.tabs.history") }).click();
+  const entry = window.getByTestId("punishment-entry").filter({ hasText: text }).first();
+  await entry.getByRole("button", { name: context.t("common.showMore") }).click();
+  return entry;
 }
 
 export async function eventually(check: () => Promise<boolean>, message: string): Promise<void> {

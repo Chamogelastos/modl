@@ -5,6 +5,7 @@ import gg.modl.minecraft.api.http.PanelUnavailableException;
 import gg.modl.minecraft.api.http.request.SyncRequest;
 import gg.modl.minecraft.api.http.response.PunishmentTypesResponse;
 import gg.modl.minecraft.api.http.response.SyncResponse;
+import gg.modl.minecraft.api.http.response.WaitingAppealCode;
 import gg.modl.minecraft.core.HttpClientHolder;
 import gg.modl.minecraft.core.Platform;
 import gg.modl.minecraft.core.connection.BackendReachability;
@@ -18,6 +19,7 @@ import static gg.modl.minecraft.core.util.Java8Collections.orTimeout;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +58,7 @@ public class SyncService {
 
     private final PunishmentExecutor punishmentExecutor;
     private final NotificationService notificationService;
+    private final AppealCodeMessages appealCodeMessages;
     private final LogUploadService logUploadService;
     private final StaffSyncProcessor staffSyncProcessor;
     private final Staff2faSyncProcessor staff2faSyncProcessor;
@@ -86,6 +89,8 @@ public class SyncService {
         this.notificationService = new NotificationService(platform, httpClientHolder, cache, logger,
                 context.getLocaleManager(), context.getPanelUrl(), context.getStaffAudiences(), context.getTargetCommand(),
                 debugMode);
+        this.appealCodeMessages = new AppealCodeMessages(platform, context.getPunishmentMessageService(),
+                context.getReplays(), logger);
         this.logUploadService = new LogUploadService(httpClientHolder, context.getChatCommandLogService(), logger, debugMode);
         this.staffSyncProcessor = new StaffSyncProcessor(platform, cache, logger, context.getLocaleManager(),
                 context.getStaff2faService());
@@ -303,7 +308,7 @@ public class SyncService {
 
         staffSyncProcessor.processActiveStaff(data.getActiveStaffMembers(), reportedIps);
 
-        for (SyncResponse.PlayerNotification notification : data.getPlayerNotifications()) notificationService.processPlayerNotification(notification);
+        notificationService.processPlayerNotifications(data.getPlayerNotifications());
 
         if (data.getStaffNotifications() != null) {
             for (SyncResponse.StaffNotification staffNotif : data.getStaffNotifications()) notificationService.processStaffNotification(staffNotif);
@@ -351,7 +356,16 @@ public class SyncService {
     }
 
     public void applyPlayerNotification(SyncResponse.PlayerNotification notification) {
-        notificationService.processPlayerNotification(notification);
+        notificationService.processPlayerNotifications(Collections.singletonList(notification));
+    }
+
+    public void applyAppealCode(UUID player, WaitingAppealCode code) {
+        appealCodeMessages.tell(player, listOf(code));
+    }
+
+    public void tellAppealCodesAfterJoin(UUID player, List<WaitingAppealCode> codes) {
+        ScheduledExecutorService executor = syncExecutor;
+        if (executor != null) appealCodeMessages.tellAfterJoin(executor, player, codes);
     }
 
     public void applyStaffNotification(SyncResponse.StaffNotification notification) {

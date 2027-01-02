@@ -2,9 +2,12 @@ import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Redirect, useParams } from 'wouter';
 import { ChevronLeft } from 'lucide-react';
+import { FadingScroll } from '@/components/ui/FadingScroll';
 import PageContainer from '@/components/ui/PageContainer';
-import { SETTINGS_PAGE_VIEWS } from '@/features/settings/settings-pages';
+import { SETTINGS_ITEM_VIEWS, SETTINGS_PAGE_VIEWS } from '@/features/settings/settings-pages';
 import { SettingsLoading } from '@/features/settings/layout/SettingsSections';
+import { PageSlide } from '@/app/shell/PageSlide';
+import { LargeText } from '@/components/ui/text-size';
 import { LoadFailure } from '@/components/ui/LoadFailure';
 import { SettingsPageFrame } from '@/features/settings/layout/SettingsPageFrame';
 import { SettingsSaveScope } from '@/features/settings/save/SettingsSaveScope';
@@ -20,10 +23,15 @@ import {
   type SettingsGroupId,
   type SettingsPageId,
 } from '@/features/settings/settings-access';
+import { movesUnder, type PageMoveRule } from '@/lib/navigation/page-moves';
 import { cn } from '@/lib/utils';
 import { SETTINGS_PAGE_HELP } from '@/features/settings/wiki-help';
 
 const SIDE_MENU_MIN_VIEWPORT_WIDTH = 1024;
+
+const PAGE_VIEW_CLASSES = 'flex min-h-[calc(100dvh-8rem)] min-w-0 flex-1 flex-col';
+const PAGE_SLIDE_CLASSES = 'flex min-w-0 flex-1 flex-col';
+const menuMoves = movesUnder(SETTINGS_ROOT_PATH);
 
 const GROUP_TITLE_KEYS: Record<SettingsGroupId, string> = {
   account: 'settings.groups.account',
@@ -46,23 +54,20 @@ const PAGE_TITLE_KEYS: Record<SettingsPageId, string> = {
   roles: 'settings.pages.roles',
   'sign-in': 'settings.pages.signIn',
   'punishment-types': 'settings.pages.punishmentTypes',
-  escalation: 'settings.pages.escalation',
   'player-addresses': 'settings.pages.playerAddresses',
   replays: 'settings.pages.replays',
   transcription: 'settings.pages.transcription',
   'voice-chat': 'settings.pages.voiceChat',
   'live-moderation': 'settings.pages.liveModeration',
   forms: 'settings.pages.forms',
+  appeals: 'settings.pages.appeals',
   labels: 'settings.pages.labels',
   'quick-replies': 'settings.pages.quickReplies',
   'ai-moderation': 'settings.pages.aiModeration',
   homepage: 'settings.pages.homepage',
   knowledgebase: 'settings.pages.knowledgebase',
   theme: 'settings.pages.theme',
-  'custom-css': 'settings.pages.customCss',
   storage: 'settings.pages.storage',
-  database: 'settings.pages.database',
-  'data-retention': 'settings.pages.dataRetention',
   updates: 'settings.pages.updates',
   status: 'settings.pages.status',
 };
@@ -107,20 +112,43 @@ function SettingsNav({ groups, activePage, touch }: SettingsNavProps) {
   );
 }
 
-function SettingsPageView({ pageId, canModify }: { pageId: SettingsPageId; canModify: boolean }) {
+interface SettingsPageViewProps {
+  pageId: SettingsPageId;
+  item: string | undefined;
+  moves: PageMoveRule;
+  canModify: boolean;
+}
+
+function SettingsPageView({ pageId, item, moves, canModify }: SettingsPageViewProps) {
   const { t } = useTranslation();
   const PageContent = SETTINGS_PAGE_VIEWS[pageId];
 
+  if (item !== undefined) {
+    const ItemContent = SETTINGS_ITEM_VIEWS[pageId];
+    if (ItemContent === undefined) return <Redirect to={settingsPagePath(pageId)} replace />;
+    return (
+      <LargeText className={PAGE_VIEW_CLASSES}>
+        <Suspense fallback={<SettingsLoading />}>
+          <PageSlide rule={moves} className={PAGE_SLIDE_CLASSES}>
+            <ItemContent key={item} item={item} canModify={canModify} />
+          </PageSlide>
+        </Suspense>
+      </LargeText>
+    );
+  }
+
   return (
-    <div className="flex min-h-[calc(100dvh-8rem)] min-w-0 flex-1 flex-col">
-      <SettingsPageFrame key={pageId} title={t(PAGE_TITLE_KEYS[pageId])} help={SETTINGS_PAGE_HELP[pageId]} canModify={canModify}>
-        <SettingsSaveScope>
-          <Suspense fallback={<SettingsLoading />}>
-            <PageContent />
-          </Suspense>
-        </SettingsSaveScope>
-      </SettingsPageFrame>
-    </div>
+    <LargeText className={PAGE_VIEW_CLASSES}>
+      <PageSlide rule={moves} className={PAGE_SLIDE_CLASSES}>
+        <SettingsPageFrame key={pageId} title={t(PAGE_TITLE_KEYS[pageId])} help={SETTINGS_PAGE_HELP[pageId]} canModify={canModify}>
+          <SettingsSaveScope>
+            <Suspense fallback={<SettingsLoading />}>
+              <PageContent />
+            </Suspense>
+          </SettingsSaveScope>
+        </SettingsPageFrame>
+      </PageSlide>
+    </LargeText>
   );
 }
 
@@ -136,7 +164,7 @@ function BackToSettings() {
 
 const Settings = () => {
   const { t } = useTranslation();
-  const { page } = useParams<{ page?: string }>();
+  const { page, item } = useParams<{ page?: string; item?: string }>();
   const stacked = useViewportNarrowerThan(SIDE_MENU_MIN_VIEWPORT_WIDTH);
   const { settingsAccess, isPermissionsLoading, isPermissionsError, retryPermissions } = usePermissions();
 
@@ -153,20 +181,29 @@ const Settings = () => {
     <PageContainer>
       <div className={stacked ? 'flex items-start' : 'grid grid-cols-[13rem_minmax(0,1fr)] items-start gap-8 xl:grid-cols-[minmax(13rem,1fr)_minmax(0,58rem)_minmax(0,1fr)] xl:gap-10 xl:pr-24'}>
         {!stacked && (
-          <aside className="sticky top-14 max-h-[calc(100dvh-5rem)] w-52 shrink-0 justify-self-end overflow-y-auto">
-            <SettingsNav groups={groups} activePage={activePage} touch={false} />
+          <aside className="sticky top-14 -mb-14 w-52 shrink-0 justify-self-end">
+            <FadingScroll className="-mx-1 max-h-[calc(100dvh-3.5rem)] px-1">
+              <div className="pb-6">
+                <SettingsNav groups={groups} activePage={activePage} touch={false} />
+              </div>
+            </FadingScroll>
           </aside>
         )}
         {activePage === null && (
-          <div className="min-w-0 flex-1">
+          <PageSlide rule={menuMoves} className="min-w-0 flex-1">
             <h2 className="mb-6 text-xl font-semibold">{t('settings.page.title')}</h2>
             <SettingsNav groups={groups} activePage={null} touch />
-          </div>
+          </PageSlide>
         )}
         {activePage !== null && (
           <div className="flex min-w-0 flex-1 flex-col">
             {stacked && <BackToSettings />}
-            <SettingsPageView pageId={activePage} canModify={canModifySettingsPage(activePage, settingsAccess)} />
+            <SettingsPageView
+              pageId={activePage}
+              item={item}
+              moves={stacked ? menuMoves : movesUnder(settingsPagePath(activePage))}
+              canModify={canModifySettingsPage(activePage, settingsAccess)}
+            />
           </div>
         )}
       </div>

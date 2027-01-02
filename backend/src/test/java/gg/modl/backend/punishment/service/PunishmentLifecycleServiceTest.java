@@ -59,6 +59,7 @@ import gg.modl.backend.role.service.MinecraftIssuer;
 import gg.modl.backend.role.service.PermissionService;
 import gg.modl.backend.server.data.Server;
 import gg.modl.backend.support.TestServers;
+import gg.modl.backend.ticket.data.TicketAuthor;
 import gg.modl.backend.ticket.dto.request.AddReplyRequest;
 import gg.modl.backend.ticket.service.TicketChange;
 import gg.modl.backend.webhook.WebhookEvent;
@@ -80,7 +81,7 @@ class PunishmentLifecycleServiceTest {
     private static final long HOUR = 3_600_000L;
     private static final long OVER_LIMIT = RequestValidationLimits.PUNISHMENT_DURATION_MAX_MS + 1;
     private static final PunishmentIssuer SESSION_ISSUER = PunishmentIssuer.staff("SessionStaff", "staff-session");
-    private static final AddReplyRequest APPEAL_REPLY = new AddReplyRequest("Mod", "We reviewed your appeal.", null, null);
+    private static final AddReplyRequest APPEAL_REPLY = new AddReplyRequest(new TicketAuthor("Mod", null), "We reviewed your appeal.", null, null, null);
 
     private final LifecycleHarness harness = new LifecycleHarness();
     private final Server server = TestServers.server("server", "admin@example.com");
@@ -237,8 +238,52 @@ class PunishmentLifecycleServiceTest {
             request(BAN, null, Map.of(PunishmentData.SILENT, "yes", PunishmentData.WIPE_AFTER_EXPIRY, true), null));
 
         assertThat(harness.inserted().data().asMap())
-            .doesNotContainKey(PunishmentData.SILENT)
+            .containsEntry(PunishmentData.SILENT, false)
             .containsEntry(PunishmentData.WIPE_AFTER_EXPIRY, true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aPunishmentThatSaysNothingAboutSilenceIsStoredWithTheSettingWhoeverIssuesIt(boolean silentByDefault) {
+        harness.types.silentByDefault(silentByDefault);
+        List<Runnable> issuers = List.of(
+            () -> harness.issueFromPanel(server, MOD, request(BAN, null, null, null)),
+            () -> harness.lifecycle.createMinecraftPunishment(server, fromGame(null)),
+            () -> harness.lifecycle.createSuggestedPunishment(server, PLAYER_UUID, ACTING_EMAIL, request(BAN, null, null, null)),
+            () -> harness.lifecycle.createAutomatedPunishment(server, PLAYER_UUID, request(BAN, null, null, null),
+                PunishmentDurationCap.NONE));
+
+        for (Runnable issue : issuers) {
+            issue.run();
+            assertThat(harness.inserted().data().asMap()).containsEntry(PunishmentData.SILENT, silentByDefault);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+        "false, NULL, false", "false, false, false", "false, true, true",
+        "true, NULL, true", "true, false, true", "true, true, true"
+    }, nullValues = "NULL")
+    void aPunishmentStartsSilentWhenTheNetworkOrItsTypeIsSilentByDefault(boolean network, Boolean type, boolean expected) {
+        harness.types.silentByDefault(network);
+        harness.types.silentByDefault(BAN, type);
+
+        harness.issueFromPanel(server, MOD, request(BAN, null, null, null));
+
+        assertThat(harness.inserted().data().asMap()).containsEntry(PunishmentData.SILENT, expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    void aChosenSilenceWinsOverTheSetting(boolean silentByDefault, boolean chosen) {
+        harness.types.silentByDefault(silentByDefault);
+        harness.types.silentByDefault(BAN, silentByDefault);
+
+        harness.issueFromPanel(server, MOD, request(BAN, null, Map.of(PunishmentData.SILENT, chosen), null));
+        assertThat(harness.inserted().data().silent()).isEqualTo(chosen);
+
+        harness.lifecycle.createMinecraftPunishment(server, fromGame(Map.of(PunishmentData.SILENT, chosen)));
+        assertThat(harness.inserted().data().silent()).isEqualTo(chosen);
     }
 
     @Test
@@ -574,7 +619,7 @@ class PunishmentLifecycleServiceTest {
         doAnswer(call -> {
             assertThat(harness.unitOfWork.insideWrite()).isTrue();
             return null;
-        }).when(harness.tickets).closeTicketForPunishment(any(), anyString(), anyString(), anyString());
+        }).when(harness.tickets).closeTicketForPunishment(any(), anyString(), anyString(), any());
         doAnswer(call -> {
             assertThat(harness.unitOfWork.insideWrite()).isFalse();
             return null;
@@ -584,8 +629,8 @@ class PunishmentLifecycleServiceTest {
             "Mod", null, PunishmentIssuerKind.STAFF, BAN, null, null, List.of("T-2", "T-1"), null, null, null, "Cheating", null));
 
         assertThat(harness.unitOfWork.writes()).isEqualTo(1);
-        verify(harness.tickets).closeTicketForPunishment(server, "T-1", PLAYER_UUID.toString(), "Mod");
-        verify(harness.tickets).closeTicketForPunishment(server, "T-2", PLAYER_UUID.toString(), "Mod");
+        verify(harness.tickets).closeTicketForPunishment(server, "T-1", PLAYER_UUID.toString(), new TicketAuthor("Mod", null));
+        verify(harness.tickets).closeTicketForPunishment(server, "T-2", PLAYER_UUID.toString(), new TicketAuthor("Mod", null));
         verify(harness.realtime).punishmentIssued(eq(server), any());
         verify(harness.webhooks).publish(eq(WebhookEvent.NEW_PUNISHMENTS), any());
     }
@@ -593,7 +638,7 @@ class PunishmentLifecycleServiceTest {
     @Test
     void aFailedTicketCloseFailsTheCreationAndPublishesNothing() {
         doThrow(new IllegalStateException("write failed"))
-            .when(harness.tickets).closeTicketForPunishment(any(), anyString(), anyString(), anyString());
+            .when(harness.tickets).closeTicketForPunishment(any(), anyString(), anyString(), any());
 
         assertThatThrownBy(() -> harness.issueFromPanel(server, MOD, new CreatePunishmentRequest(
             "Mod", null, PunishmentIssuerKind.STAFF, BAN, null, null, List.of("T-1"), null, null, null, "Cheating", null)))
@@ -609,15 +654,15 @@ class PunishmentLifecycleServiceTest {
             assertThat(harness.unitOfWork.insideWrite()).isTrue();
             return null;
         }).when(harness.tickets).closeReportWithReply(any(), anyString(), anyString(), any());
-        AddReplyRequest accepted = new AddReplyRequest("SessionStaff", "We accepted your report.", null, "Accept");
+        AddReplyRequest accepted = new AddReplyRequest(new TicketAuthor("SessionStaff", null), "We accepted your report.", null, "Accept", null);
 
         harness.lifecycle.createPanelPunishment(server, PLAYER_UUID, ACTING_EMAIL, SESSION_ISSUER, attaching(List.of("T-2", "T-1")),
             new ReportReplyRequest("T-2", accepted));
 
         assertThat(harness.unitOfWork.writes()).isEqualTo(1);
         verify(harness.tickets).closeReportWithReply(server, "T-2", PLAYER_UUID.toString(), accepted);
-        verify(harness.tickets).closeTicketForPunishment(eq(server), eq("T-1"), eq(PLAYER_UUID.toString()), anyString());
-        verify(harness.tickets, never()).closeTicketForPunishment(any(), eq("T-2"), anyString(), anyString());
+        verify(harness.tickets).closeTicketForPunishment(eq(server), eq("T-1"), eq(PLAYER_UUID.toString()), any());
+        verify(harness.tickets, never()).closeTicketForPunishment(any(), eq("T-2"), anyString(), any());
     }
 
     @Test
@@ -715,7 +760,7 @@ class PunishmentLifecycleServiceTest {
         verify(harness.punishments, never()).findLinkedBans(anyString());
         if (type == PunishmentModificationType.APPEAL_ACCEPT) {
             verify(harness.realtime).punishmentDetailsChanged(server, stored);
-            verify(harness.appeals).applyOutcomeForPunishment(eq(server), eq("APPEAL-1"), eq("PUNISH01"), any(), eq("Mod"), isNull());
+            verify(harness.appeals).applyOutcomeForPunishment(eq(server), eq("APPEAL-1"), eq("PUNISH01"), any(), eq(new TicketAuthor("Mod", null)), isNull());
         }
         verifyNoMoreInteractions(harness.realtime);
     }
@@ -730,7 +775,7 @@ class PunishmentLifecycleServiceTest {
             PunishmentModificationType.APPEAL_ACCEPT, "Mod", null, null, "", "APPEAL-1", APPEAL_REPLY), Shortenings.PERMITTED);
 
         verify(harness.punishments, never()).appendModification(anyString(), anyInt(), any(), any(), any());
-        verify(harness.appeals).applyOutcomeForPunishment(eq(server), eq("APPEAL-1"), eq("PUNISH01"), any(), eq("Mod"),
+        verify(harness.appeals).applyOutcomeForPunishment(eq(server), eq("APPEAL-1"), eq("PUNISH01"), any(), eq(new TicketAuthor("Mod", null)),
             eq(APPEAL_REPLY));
     }
 
@@ -744,7 +789,7 @@ class PunishmentLifecycleServiceTest {
         verify(harness.punishments).appendModification(eq("PUNISH01"), anyInt(),
             argThat(modification -> modification.type().equals("APPEAL_REJECT")), any(), any());
         verify(harness.appeals, times(1)).applyOutcomeForPunishment(eq(server), eq("APPEAL-1"), eq("PUNISH01"), any(),
-            eq("Mod"), eq(APPEAL_REPLY));
+            eq(new TicketAuthor("Mod", null)), eq(APPEAL_REPLY));
     }
 
     @ParameterizedTest
@@ -890,9 +935,9 @@ class PunishmentLifecycleServiceTest {
 
         verify(harness.punishments).patch("PUNISH01", 4, PunishmentPatch.NONE);
         verify(harness.punishments).replaceTickets("PUNISH01", List.of("T-2", "T-3"));
-        verify(harness.tickets).closeTicketForPunishment(server, "T-3", PLAYER_UUID.toString(), "Mod");
-        verify(harness.tickets).reopenTicketForPunishment(server, "T-1", PLAYER_UUID.toString(), "Mod");
-        verify(harness.tickets, never()).closeTicketForPunishment(server, "T-2", PLAYER_UUID.toString(), "Mod");
+        verify(harness.tickets).closeTicketForPunishment(server, "T-3", PLAYER_UUID.toString(), new TicketAuthor("Mod", null));
+        verify(harness.tickets).reopenTicketForPunishment(server, "T-1", PLAYER_UUID.toString(), new TicketAuthor("Mod", null));
+        verify(harness.tickets, never()).closeTicketForPunishment(server, "T-2", PLAYER_UUID.toString(), new TicketAuthor("Mod", null));
     }
 
     @Test
@@ -1010,6 +1055,11 @@ class PunishmentLifecycleServiceTest {
 
     private static CreatePunishmentRequest request(int ordinal, String severity, Map<String, Object> data, Long duration) {
         return new CreatePunishmentRequest("Mod", null, PunishmentIssuerKind.STAFF, ordinal, null, null, null, severity, null, data, "Rule broken", duration);
+    }
+
+    private static MinecraftCreatePunishmentRequest fromGame(Map<String, Object> data) {
+        return new MinecraftCreatePunishmentRequest(
+            PLAYER_UUID.toString(), "Mod", null, BAN, "Cheating", null, data, null, null, null, null, true);
     }
 
     private static CreatePunishmentRequest attaching(List<String> ticketIds) {

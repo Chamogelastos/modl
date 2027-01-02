@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { HomeLink } from '@/app/HomeLink';
 import { useLocation, useParams } from 'wouter';
 import { Loader2, ArrowLeft } from 'lucide-react';
 import { toInAppPath } from '@/lib/utils';
+import { hasVisibleText } from '@/lib/visible-text';
+import { StepSlide } from '@/components/ui/Slide';
 import { Button } from "@/components/ui/Button";
 import {
   Card,
@@ -27,12 +30,12 @@ import {
   fieldsWithEmail,
   prepareTicketSubmission,
   ticketEmailField,
-  ticketFormFor,
+  offeredTicketForm,
   validateTicketForm,
 } from '@/features/ticket/public/ticket-form';
 import { useTicketFormDraft, useTicketFormNotices } from '@/features/ticket/public/use-ticket-form-draft';
 import type { TicketFormSettings } from '@/features/form/forms';
-import { CREATOR_NAME_MAX_LENGTH } from '@/features/ticket/ticket-limits';
+import { CREATOR_NAME_MAX_LENGTH, isValidCreatorName } from '@/features/ticket/ticket-limits';
 import { ticketCategoryOfName, type TicketCategory } from '@/features/ticket/ticket-categories';
 
 const SELECTABLE_TYPES = ['support', 'bug', 'application'] as const satisfies readonly TicketCategory[];
@@ -62,9 +65,10 @@ const SubmitTicketPage = () => {
   const [selectedType, setSelectedType] = useState<SelectableTicketType | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formSubject, setFormSubject] = useState('');
-  const { formData, pendingFiles, setField, selectFile } = useTicketFormDraft();
-  const { reportValidationProblem, reportHiddenFiles } = useTicketFormNotices();
+  const { formData, currentFormData, pendingFiles, setField, selectFile, removeFile } = useTicketFormDraft();
+  const { reportValidationProblem, reportRefusedAnswers, reportHiddenFiles } = useTicketFormNotices();
   const [displayName, setDisplayName] = useState('');
+  const nameRefused = displayName.trim() !== '' && !isValidCreatorName(displayName.trim());
   const formUploads = useTicketFormUploads();
   const emailDelivery = useEmailDelivery();
   const createTicketMutation = useCreatePublicTicket();
@@ -75,9 +79,10 @@ const SubmitTicketPage = () => {
   const effectiveType = selectedType ?? selectableType(urlType === undefined ? undefined : ticketCategoryOfName(urlType));
   const isApplication = effectiveType === 'application';
   const ticketForms = publicSettings?.ticketForms;
+  const visitorStorageFull = publicSettings?.visitorStorageFull === true;
   const formConfig = useMemo(
-    () => (effectiveType === undefined ? null : ticketFormFor(ticketForms, effectiveType)),
-    [ticketForms, effectiveType],
+    () => (effectiveType === undefined ? null : offeredTicketForm(ticketForms, effectiveType, visitorStorageFull)),
+    [ticketForms, effectiveType, visitorStorageFull],
   );
 
   const createTicket = async (
@@ -99,7 +104,6 @@ const SubmitTicketPage = () => {
       creatorName,
       creatorEmail: email,
       formData: prepared.formData,
-      fieldLabels: prepared.fieldLabels,
       attachments: prepared.attachments,
       emailAuthEnabled: emailAuthSelected,
     });
@@ -119,10 +123,10 @@ const SubmitTicketPage = () => {
 
     const creatorName = displayName.trim();
     const finalSubject = isApplication
-      ? t('submitTicket.staffApplicationSubject', { name: creatorName || t('submitTicket.defaultApplicantName') })
+      ? t('submitTicket.staffApplicationSubject', { name: creatorName })
       : formSubject.trim();
 
-    if (!isApplication && !finalSubject) {
+    if (!isApplication && !hasVisibleText(finalSubject)) {
       toast({
         title: t('submitTicket.subjectRequired'),
         description: t('submitTicket.subjectRequiredDesc'),
@@ -140,10 +144,10 @@ const SubmitTicketPage = () => {
       return;
     }
 
-    if (!creatorName) {
+    if (!isValidCreatorName(creatorName)) {
       toast({
         title: t('submitTicket.nameRequired'),
-        description: t('submitTicket.nameRequiredDesc'),
+        description: creatorName === '' ? t('submitTicket.nameRequiredDesc') : t('submitTicket.nameInvalid'),
         variant: "destructive"
       });
       return;
@@ -162,6 +166,7 @@ const SubmitTicketPage = () => {
     try {
       await createTicket(formConfig, effectiveType, finalSubject, creatorName, validation.visibleSections, validation.email, validation.emailAuthSelected);
     } catch (error) {
+      if (await reportRefusedAnswers(error, effectiveType, currentFormData)) return;
       toastFailure(error, {
         title: t('toast.error'),
         description: refusalText(error, t, t('submitTicket.createFailed')),
@@ -215,6 +220,7 @@ const SubmitTicketPage = () => {
         onFieldChange={setField}
         pendingFiles={pendingFiles}
         onFileSelected={selectFile}
+        onFileRemoved={removeFile}
         uploadMetadata={{ ticketId: 'new', ticketType: effectiveType }}
         isApplication={isApplication}
         emailAuthOptional={renderEmailPolicy.emailAuthOptional}
@@ -230,12 +236,17 @@ const SubmitTicketPage = () => {
               <Input
                 id="displayName"
                 type="text"
-                autoComplete="name"
+                autoComplete="username"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 maxLength={CREATOR_NAME_MAX_LENGTH}
                 required
+                aria-invalid={nameRefused}
+                aria-describedby={nameRefused ? 'displayName-problem' : undefined}
               />
+              {nameRefused && (
+                <p id="displayName-problem" role="alert" className="mt-1 text-xs text-destructive-text">{t('submitTicket.nameInvalid')}</p>
+              )}
             </div>
 
             {!isApplication && <TicketSubjectInput value={formSubject} onChange={setFormSubject} />}
@@ -259,8 +270,9 @@ const SubmitTicketPage = () => {
   if (effectiveType !== undefined) {
 
     return (
-      <div className="min-h-screen p-6">
+      <StepSlide step={1} className="min-h-screen p-6">
         <div className="max-w-5xl mx-auto">
+          <HomeLink />
           <Card data-modl="form-card" className="mb-6 shadow-card">
             <CardHeader>
               {selectedType !== null && (
@@ -281,31 +293,34 @@ const SubmitTicketPage = () => {
             </CardContent>
           </Card>
         </div>
-      </div>
+      </StepSlide>
     );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <Card data-modl="ticket-types" className="w-full max-w-lg shadow-card">
-        <CardHeader>
-          <CardTitle>{t('submitTicket.submitATicket')}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {ticketTypes.map((type) => (
-            <Button
-              data-modl="ticket-type"
-              key={type.id}
-              variant="outline"
-              onClick={() => setSelectedType(type.id)}
-              className="w-full justify-start"
-            >
-              {type.label}
-            </Button>
-          ))}
-        </CardContent>
-      </Card>
-    </div>
+    <StepSlide step={0} className="min-h-screen flex items-center justify-center p-4">
+      <div className="w-full max-w-lg">
+        <HomeLink />
+        <Card data-modl="ticket-types" className="shadow-card">
+          <CardHeader>
+            <CardTitle>{t('submitTicket.submitATicket')}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {ticketTypes.map((type) => (
+              <Button
+                data-modl="ticket-type"
+                key={type.id}
+                variant="secondary"
+                onClick={() => setSelectedType(type.id)}
+                className="w-full justify-start"
+              >
+                {type.label}
+              </Button>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </StepSlide>
   );
 };
 

@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -32,17 +33,22 @@ final class TappedRecording {
     private final TranslationContext context;
     private final Recording recording;
     private final PacketHandlers handlers = new PacketHandlers();
+    private final ChatPackets chat = new ChatPackets();
     private final PacketTap tap;
     private final User user;
     private final List<String> failures = new ArrayList<>();
     private int recordsSeen;
 
     TappedRecording(ServerVersion version) {
+        this(version, Runnable::run);
+    }
+
+    TappedRecording(ServerVersion version, Executor pool) {
         TestPacketEvents.install(version);
         this.version = version;
         this.context = new TranslationContext(version, new NameTable());
         EvidenceShare budget = TestBudgets.share(64L * 1024 * 1024);
-        this.recording = new Recording(TARGET, "Target", RecordingCause.AUTO_RECORD, context.getPlayerType(), budget, Runnable::run,
+        this.recording = new Recording(TARGET, "Target", RecordingCause.AUTO_RECORD, context.getPlayerType(), budget, pool,
                 () -> RadiusChunks.of(64), e -> {
             throw e;
         });
@@ -55,7 +61,7 @@ final class TappedRecording {
         new WorldPackets(context, chunks).register(handlers);
         new TargetPackets(context).register(handlers);
         new PlayerInfoPackets().register(handlers);
-        new ChatPackets().register(handlers);
+        chat.register(handlers);
         this.tap = new PacketTap(Collections.singletonMap(TARGET, recording), handlers, decodeFailures, (uuid, channel) -> { },
                 joining -> recording);
         this.user = new User(new EmbeddedChannel(new ChannelInboundHandlerAdapter()), ConnectionState.PLAY, version.toClientVersion(),
@@ -69,6 +75,10 @@ final class TappedRecording {
 
     Recording recording() {
         return recording;
+    }
+
+    ChatPackets chat() {
+        return chat;
     }
 
     PacketHandlers handlers() {

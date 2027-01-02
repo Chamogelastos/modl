@@ -3,7 +3,8 @@ import { z } from "zod";
 import { Endpoints } from "../../lib/contract/contract";
 import { jsonArray, jsonField, jsonObject, jsonString } from "../../lib/panel/http";
 import { MOBILE } from "../capture";
-import { banToAppeal, editHomepageSettings, expectOk, expectTicketClosed, MANUAL_BAN_ORDINAL, punishmentType } from "./flow-api";
+import { appealCodeInGame, banToAppeal, editHomepageSettings, expectOk, expectTicketClosed, MANUAL_BAN_ORDINAL, punishmentType } from "./flow-api";
+import type { SeedPlayer } from "../../seed/dataset";
 import {
   attachFile, delayRequests, eventually, expect, failRequests, failRequestsLater, occurrences, ONE_PIXEL_PNG, requestDuring, responseDuring, saveSettings, seedPlayer, visible, type Flow, type FlowContext,
 } from "./flow-context";
@@ -13,6 +14,7 @@ const APPEALING_PLAYER = seedPlayer("TNTnoob");
 const PARDONED_PLAYER = seedPlayer("OakLeaf");
 const DROPDOWN_PLAYER = seedPlayer("MossyCobble");
 const INTERRUPTED_PLAYER = seedPlayer("EmeraldEli");
+const CODE_PLAYER = seedPlayer("CopperCraft");
 const PHONE_PLAYER = seedPlayer("RedstoneRex");
 const APPEAL_TEXT = "Flow: I was banned by mistake.";
 const LONGEST_FOOTER_LABEL = "D".repeat(48);
@@ -35,11 +37,20 @@ async function lookUpPunishment(context: FlowContext, visitor: Page, punishmentI
   await visitor.getByRole("button", { name: context.t("appeals.checkStatus") }).click();
 }
 
-async function appealPublicly(context: FlowContext, visitor: Page, punishmentId: string): Promise<string> {
+function codeField(context: FlowContext, visitor: Page): Locator {
+  return visitor.getByRole("textbox", { name: context.t("appeals.code.label"), exact: true });
+}
+
+async function appealPublicly(context: FlowContext, visitor: Page, punishmentId: string, player: SeedPlayer): Promise<string> {
   await context.open(visitor, "/appeal");
   await lookUpPunishment(context, visitor, punishmentId);
   await visitor.locator("textarea").first().fill(APPEAL_TEXT);
-  await visitor.getByRole("button", { name: context.t("appeals.submitAppeal") }).click();
+  const submit = visitor.getByRole("button", { name: context.t("appeals.submitAppeal") });
+  await submit.click();
+  const code = codeField(context, visitor);
+  await visible(code);
+  await code.fill(await appealCodeInGame(context, player, punishmentId));
+  await submit.click();
   await visitor.waitForURL((url) => url.pathname.startsWith("/ticket/"));
   const appealPath = new URL(visitor.url()).pathname;
   return decodeURIComponent(appealPath.slice("/ticket/".length));
@@ -82,7 +93,7 @@ export const APPEAL: Flow = {
   async run(context) {
     const punishmentId = await banToAppeal(context, APPEALING_PLAYER.uuid, "Flow: ban to appeal");
     const visitor = await context.page(false);
-    const appealId = await appealPublicly(context, visitor, punishmentId);
+    const appealId = await appealPublicly(context, visitor, punishmentId, APPEALING_PLAYER);
     await replyWithFileOnAppealTicket(context, visitor, appealId);
     const staff = await context.page(true);
     await context.openTicket(staff, appealId);
@@ -102,10 +113,10 @@ export const PARDON_APPEAL: Flow = {
     const pardonMessage = "we have decided to remove the punishment completely";
     const punishmentId = await banToAppeal(context, PARDONED_PLAYER.uuid, "Flow: ban to pardon on appeal");
     const visitor = await context.page(false);
-    const appealId = await appealPublicly(context, visitor, punishmentId);
+    const appealId = await appealPublicly(context, visitor, punishmentId, PARDONED_PLAYER);
     const staff = await context.page(true);
     await context.openTicket(staff, appealId);
-    await staff.getByRole("combobox", { name: context.t("ticket.replyAction") }).click();
+    await staff.getByRole("combobox", { name: context.t("ticket.quickReply") }).click();
     await staff.getByRole("option", { name: "Pardon", exact: true }).click();
     await staff.getByRole("button", { name: context.t("ticket.send") }).click();
     const appeal = await expectTicketClosed(context, appealId, "the appeal was not closed by the pardon");
@@ -146,12 +157,55 @@ export const APPEAL_FORM_STARTS_OVER: Flow = {
   },
 };
 
+export const APPEAL_CODE_STEP: Flow = {
+  name: "a wrong appeal code and going back keep the filled form, on a phone too",
+  async run(context) {
+    const punishmentId = await banToAppeal(context, CODE_PLAYER.uuid, "Flow: ban with a code");
+    const visitor = await context.page(false);
+    await visitor.setViewportSize(MOBILE);
+    await context.open(visitor, "/appeal");
+    await lookUpPunishment(context, visitor, punishmentId);
+    const reason = visitor.locator("textarea").first();
+    await reason.fill(APPEAL_TEXT);
+    const submit = visitor.getByRole("button", { name: context.t("appeals.submitAppeal") });
+    await submit.click();
+    await visible(visitor.getByText(context.t("appeals.code.onBanScreen"), { exact: true }));
+    await expectFitsPhone(visitor, "the appeal code step");
+    const code = codeField(context, visitor);
+    await code.fill("O0O0O0");
+    await submit.click();
+    await visible(visitor.getByText(context.t("appeals.code.wrong"), { exact: true }));
+    await visitor.getByRole("button", { name: context.t("common.back"), exact: true }).click();
+    await visible(reason);
+    expect((await reason.inputValue()) === APPEAL_TEXT, `the form reads "${await reason.inputValue()}" after going back`);
+    await submit.click();
+    await code.fill((await appealCodeInGame(context, CODE_PLAYER, punishmentId)).toLowerCase());
+    await submit.click();
+    await visitor.waitForURL((url) => url.pathname.startsWith("/ticket/"));
+    await visible(visitor.locator('[data-modl="message"]', { hasText: APPEAL_TEXT }));
+  },
+};
+
+export const WEB_TICKET_NAME: Flow = {
+  name: "a web ticket takes only a name written like a Minecraft name",
+  async run(context) {
+    const visitor = await context.page(false);
+    await context.open(visitor, "/submit-ticket/support");
+    const name = visitor.locator("#displayName");
+    const refusal = visitor.getByText(context.t("submitTicket.nameInvalid"), { exact: true });
+    await name.fill("Admin on latest");
+    await visible(refusal);
+    await name.fill("PixelPanda_2");
+    await refusal.waitFor({ state: "detached" });
+  },
+};
+
 export const PUBLIC_TICKET_RECOVERS: Flow = {
   name: "a public ticket keeps the typed reply through failed requests",
   async run(context) {
     const punishmentId = await banToAppeal(context, INTERRUPTED_PLAYER.uuid, "Flow: ban on a bad connection");
     const visitor = await context.page(false);
-    const appealId = await appealPublicly(context, visitor, punishmentId);
+    const appealId = await appealPublicly(context, visitor, punishmentId, INTERRUPTED_PLAYER);
     const ticket = `/v1/public/tickets/${encodeURIComponent(appealId)}`;
     const replies = `${ticket}/replies`;
     const restoreTicket = await failRequests(visitor, ticket, 503);
@@ -203,7 +257,7 @@ export const PUBLIC_PAGES_ON_A_PHONE: Flow = {
     await addLongestFooterLink(context);
     const punishmentId = await banToAppeal(context, PHONE_PLAYER.uuid, "Flow: ban to reject on appeal");
     const visitor = await context.page(false);
-    const appealId = await appealPublicly(context, visitor, punishmentId);
+    const appealId = await appealPublicly(context, visitor, punishmentId, PHONE_PLAYER);
     await expectOk(context, "POST", `${Endpoints.panelPlayer(PHONE_PLAYER.uuid)}/punishments/${encodeURIComponent(punishmentId)}/modifications`, { type: "APPEAL_REJECT", appealTicketId: appealId });
     await visitor.setViewportSize(MOBILE);
     await visitor.reload();
@@ -223,15 +277,16 @@ export const ARTICLE_IMAGE: Flow = {
     const page = await context.page(true);
     await context.open(page, "/panel/settings/knowledgebase");
     await page.getByRole("button", { name: context.t("settings.knowledgebase.addArticle"), exact: true }).first().click();
-    const dialog = page.getByRole("dialog", { name: context.t("settings.knowledgebase.addArticle") });
-    await dialog.getByRole("textbox", { name: context.t("settings.knowledgebase.articleTitle"), exact: true }).fill(title);
-    const content = dialog.getByRole("textbox", { name: context.t("markdown.editorLabel"), exact: true });
+    await page.getByRole("textbox", { name: context.t("settings.knowledgebase.articleTitle"), exact: true }).fill(title);
+    const content = page.getByRole("textbox", { name: context.t("markdown.editorLabel"), exact: true });
     await content.fill("The spawn map:");
-    await visible(dialog.getByRole("button", { name: context.t("markdown.formattingHelp"), exact: true }));
-    await attachFile(dialog.getByRole("button", { name: context.t("upload.attachFiles"), exact: true }), { name: image, mimeType: "image/png", buffer: ONE_PIXEL_PNG });
+    await visible(page.getByRole("button", { name: context.t("markdown.formattingHelp"), exact: true }));
+    await attachFile(page.getByRole("button", { name: context.t("upload.attachFiles"), exact: true }), { name: image, mimeType: "image/png", buffer: ONE_PIXEL_PNG });
     await eventually(async () => (await content.inputValue()).startsWith(`The spawn map:\n\n![${image}](`), "the uploaded image was not added to the article text");
-    await dialog.getByRole("button", { name: context.t("common.save"), exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
+    const newArticle = new URL(page.url()).pathname;
+    await saveSettings(page, context);
+    await page.waitForURL((url) => url.pathname !== newArticle);
+    await visible(page.getByRole("heading", { name: title, exact: true }));
     const article = findInJson((await context.api("/v1/panel/knowledgebase/categories")).json, (candidate) => jsonString(candidate, "title") === title);
     const slug = jsonString(article, "slug");
     if (slug === null) throw new Error("the new article is not in the knowledgebase");

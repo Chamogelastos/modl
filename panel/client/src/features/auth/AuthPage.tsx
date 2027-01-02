@@ -22,6 +22,7 @@ import { apiErrorCode } from '@/api/http-error';
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { StepSlide } from "@/components/ui/Slide";
 import {
   Form,
   FormControl,
@@ -42,7 +43,8 @@ interface LoginFormValues {
   code: string;
 }
 
-type LoginStep = 'email' | 'verification';
+const LOGIN_STEPS = ['email', 'verification'] as const;
+type LoginStep = (typeof LOGIN_STEPS)[number];
 
 const AuthPage = () => {
   const [, setLocation] = useLocation();
@@ -55,6 +57,7 @@ const AuthPage = () => {
   const passkeysAvailable = usePasskeysAvailable();
   const emailDelivery = publicSettings?.emailDelivery === true;
   const [loginStep, setLoginStep] = useState<LoginStep>('email');
+  const [focusedField, setFocusedField] = useState<keyof LoginFormValues | null>(null);
 
   const loginSchema = useMemo(() => z.object({
     email: signInEmail(t('auth.invalidEmail')),
@@ -93,13 +96,13 @@ const AuthPage = () => {
     }
   };
 
-  const focusField = (field: keyof LoginFormValues) => {
-    requestAnimationFrame(() => { loginForm.setFocus(field); });
-  };
+  useEffect(() => {
+    if (focusedField !== null && !isSubmitting) loginForm.setFocus(focusedField);
+  }, [focusedField, isSubmitting, loginForm]);
 
   const showStep = (step: LoginStep) => {
     setLoginStep(step);
-    focusField(step === 'verification' ? 'code' : 'email');
+    setFocusedField(step === 'verification' ? 'code' : 'email');
   };
 
   const sendFirstCode = async (email: string) => {
@@ -129,7 +132,6 @@ const AuthPage = () => {
       }
       loginForm.setValue('code', '');
       loginForm.setError('code', { message: t('auth.invalidCode') });
-      focusField('code');
     }
   };
 
@@ -162,7 +164,7 @@ const AuthPage = () => {
 
       <Button
         type="button"
-        variant="outline"
+        variant="secondary"
         className="w-full"
         onClick={() => { void handleDiscoverablePasskey(); }}
         disabled={isSubmitting || discoverableLoading}
@@ -295,6 +297,7 @@ const AuthPage = () => {
   );
 
   const openPanel = () => setLocation(landingPath);
+  const signInStep = challenge ? 2 : LOGIN_STEPS.indexOf(loginStep);
   const signInContent = challenge ? (
     <SecondFactorChallenge key={challenge.challenge} challenge={challenge} onSignedIn={openPanel} />
   ) : publicSettings?.signInMethod === 'password' ? (
@@ -315,7 +318,9 @@ const AuthPage = () => {
                   {t('auth.notSetUpDesc')}
                 </Notice>
               ) : (
-                signInContent
+                <div className="-mx-6 overflow-x-clip px-6">
+                  <StepSlide step={signInStep}>{signInContent}</StepSlide>
+                </div>
               )}
               {setupPhase === 'owner-sign-in' && (
                 <Notice variant="info" title={t('auth.ownerSignInTitle')}>
@@ -323,7 +328,7 @@ const AuthPage = () => {
                 </Notice>
               )}
               {(setupPhase === 'unclaimed' || setupPhase === 'owner-sign-in') && (
-                <Button asChild variant={setupPhase === 'unclaimed' ? 'default' : 'outline'} className="w-full">
+                <Button asChild variant={setupPhase === 'unclaimed' ? 'default' : 'secondary'} className="w-full">
                   <Link href={setupPath()}>
                     {t('auth.openSetup')}
                   </Link>

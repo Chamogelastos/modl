@@ -4,14 +4,15 @@ import {
   CHECKBOX_VALUE_SEPARATOR,
   CHECKED_VALUE,
   NO_NAVIGATION,
-  canAddOption,
   checkedNavigationTarget,
   chosenValues,
   isFieldDraftComplete,
   mappedSections,
   navigableOptions,
+  newOptionProblem,
   normalizedOptions,
   optionNavigationOf,
+  optionProblem,
   optionsAcceptable,
   submittedFormField,
   type FormFieldDraft,
@@ -47,11 +48,11 @@ await test('choice options need at least one entry and checkboxes options cannot
 });
 
 await test('an option can be added only when it is new, not blank, and fits the field type', () => {
-  assert.equal(canAddOption('dropdown', ['Yes'], '  '), false);
-  assert.equal(canAddOption('dropdown', ['Yes'], ' Yes '), false);
-  assert.equal(canAddOption('dropdown', ['Yes'], 'No'), true);
-  assert.equal(canAddOption('checkboxes', ['Yes'], 'Maybe, later'), false);
-  assert.equal(canAddOption('dropdown', ['Yes'], 'Maybe, later'), true);
+  assert.equal(newOptionProblem('dropdown', ['Yes'], '  '), 'newOption');
+  assert.equal(newOptionProblem('dropdown', ['Yes'], ' Yes '), 'newOption');
+  assert.equal(newOptionProblem('dropdown', ['Yes'], 'No'), null);
+  assert.equal(newOptionProblem('checkboxes', ['Yes'], 'Maybe, later'), 'noComma');
+  assert.equal(newOptionProblem('dropdown', ['Yes'], 'Maybe, later'), null);
 });
 
 await test('a choice field is complete only with a label and acceptable options', () => {
@@ -60,6 +61,21 @@ await test('a choice field is complete only with a label and acceptable options'
   assert.equal(isFieldDraftComplete(draft('checkboxes', { options: ['a,b'] })), false);
   assert.equal(isFieldDraftComplete(draft('text', { label: '  ' })), false);
   assert.equal(isFieldDraftComplete(draft('text')), true);
+});
+
+await test('a repeated option or a comma in a checkboxes option names its problem and blocks saving', () => {
+  assert.equal(optionProblem('dropdown', ['Yes', ' Yes '], 0), null);
+  assert.equal(optionProblem('dropdown', ['Yes', ' Yes '], 1), 'duplicateOption');
+  assert.equal(optionProblem('dropdown', ['Yes', '', ' '], 2), null);
+  assert.equal(optionProblem('checkboxes', ['Yes, often'], 0), 'noComma');
+  assert.equal(isFieldDraftComplete(draft('dropdown', { options: ['Yes', 'Yes'] })), false);
+  assert.equal(isFieldDraftComplete(draft('dropdown', { options: ['Yes', ''] })), true);
+});
+
+await test('an option cannot show the section its own field is in', () => {
+  const optionNavigation = { Yes: 'main', No: 'details' };
+  assert.deepEqual(submittedFormField(draft('dropdown', { options: ['Yes', 'No'], optionNavigation })).optionSectionMapping, { No: 'details' });
+  assert.equal(submittedFormField(draft('checkbox', { optionNavigation: { [CHECKED_VALUE]: 'main' } })).optionSectionMapping, undefined);
 });
 
 await test('a checkboxes field keeps its options', () => {

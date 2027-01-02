@@ -45,7 +45,7 @@ The token stays in the configuration: it is never shown in the panel, in `/modl 
 
 If the host gives no extra ports, use the [built-in Cloudflare Tunnel](#built-in-cloudflare-tunnel), another tunnel (below), or run the panel separately ([Separate Panel](Separate-Panel)).
 
-`The built-in panel is listening on port ...` only means the panel runs; on a game host modl adds a line naming the allocation to add. After setup, modl opens its own Panel URL once at start (with the built-in tunnel, once it connects, or at start when modl has no cloudflared build for the host) and prints `This server could not open the panel at ...` when that fails. Networks that cannot reach their own public address show this even when the page works.
+`The built-in panel is listening on port ...` only means the panel runs. modl opens its own Panel URL once at start (with the built-in tunnel, once it connects, or at start when modl has no cloudflared build for the host) and prints `This server could not open the panel at ...` when that fails. On a game host it then also names the allocation to add. It does the same when something else answers at that address, and while it doesn't know its Panel URL yet, like on the first start. Networks that cannot reach their own public address show this even when the page works.
 
 ## Other tunnels
 
@@ -60,7 +60,7 @@ Settings for every tunnel:
 | Trust only the local agent | `embedded.trusted-proxy: "loopback"` | `MODL_TRUSTED_PROXY=loopback` |
 | Keep the port private | `embedded.bind-address: "127.0.0.1"` | jar: `MODL_BIND_ADDRESS=127.0.0.1`; Docker: port mapping `"127.0.0.1:${MODL_PORT:-8080}:8080"` in `docker-compose.yml` |
 
-Use `loopback` only when the agent runs on the same machine as the plugin or jar. With Docker, or the agent in another container, keep `private`. Without trusted proxy headers every visitor shares the agent's address, so rate limits count for all of them together, and the limits per address for setup codes and sign-in do not apply.
+Use `loopback` only when the agent runs on the same machine as the plugin or jar. With Docker, or the agent in another container, keep `private`. Without trusted proxy headers every visitor shares the agent's address, so rate limits count for all of them together, and the limits per address for setup codes, sign-in, and ticket and appeal codes do not apply.
 
 | Tunnel | Command (panel on port 8080) | Real client IP |
 |---|---|---|

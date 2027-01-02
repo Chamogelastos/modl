@@ -1,6 +1,7 @@
 package gg.modl.replay.recording;
 
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
+import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.protocol.world.dimension.DimensionType;
 import com.github.retrooper.packetevents.util.mappings.IRegistryHolder;
 import gg.modl.evidence.budget.EvidenceShare;
@@ -38,6 +39,7 @@ final class Recording {
     private final long startOrder = STARTS.incrementAndGet();
     private final Journal journal;
     private final ChunkStore chunks;
+    private final ExpectedRefreshes refreshes = new ExpectedRefreshes();
     private final SerialExecutor serial;
     private final Map<Integer, WorldSegment> segments = new ConcurrentHashMap<>();
     private final Map<Integer, EntityType> entityTypes = new ConcurrentHashMap<>();
@@ -50,6 +52,7 @@ final class Recording {
     private int nextSegment;
     private volatile int targetEntityId;
     private volatile boolean hardcore;
+    private volatile boolean serverSwings;
     private volatile int targetChunkX;
     private volatile int targetChunkZ;
     private volatile boolean closed;
@@ -245,6 +248,22 @@ final class Recording {
         append(RecordEncoder.targetInventory(time, replaceAll, slots), time);
     }
 
+    void serverSwings(boolean readable) {
+        serverSwings = readable;
+    }
+
+    void serverSwing(InteractionHand hand) {
+        swing(targetEntityId, hand, now());
+    }
+
+    void packetSwing(int entityId, InteractionHand hand, long time) {
+        if (!serverSwings || entityId != targetEntityId) swing(entityId, hand, time);
+    }
+
+    private void swing(int entityId, InteractionHand hand, long time) {
+        append(RecordEncoder.entityAnimation(time, entityId, EntityPackets.swingOf(hand)), time);
+    }
+
     boolean enterWorld(String key, String worldName, int minY, int height, boolean skyLight,
                        @Nullable DimensionType dimensionType, int entityId) {
         long time = now();
@@ -273,6 +292,15 @@ final class Recording {
 
     @Nullable WorldSegment segment(int id) {
         return segments.get(id);
+    }
+
+    void expectRefresh(int chunkX, int chunkZ) {
+        int segment = currentSegment;
+        if (segment >= 0) refreshes.expect(BlockPositions.chunkKey(segment, chunkX, chunkZ), now());
+    }
+
+    boolean takeRefresh(int chunkX, int chunkZ, int segment, long time) {
+        return refreshes.take(BlockPositions.chunkKey(segment, chunkX, chunkZ), time);
     }
 
     void storeChunk(int chunkX, int chunkZ, RawPacket packet, int bulkIndex, int segment, long time) {

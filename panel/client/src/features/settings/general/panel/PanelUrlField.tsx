@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Field } from '@/components/ui/Field';
+import { Field, type FieldLayout } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import type { PanelUrlSaveOutcome } from '@/features/settings/general/panel/general-settings';
 import { useBeforeContinue, useContinueReady } from '@/features/setup/use-before-continue';
@@ -16,14 +16,16 @@ interface PanelUrlInputProps {
   managedByConfig: boolean;
   invalid: boolean;
   disabled?: boolean;
+  layout?: FieldLayout;
   action?: ReactNode;
 }
 
-export function PanelUrlInput({ value, onChange, managedByConfig, invalid, disabled = false, action }: PanelUrlInputProps) {
+export function PanelUrlInput({ value, onChange, managedByConfig, invalid, disabled = false, layout = 'stacked', action }: PanelUrlInputProps) {
   const { t } = useTranslation();
 
   return (
     <Field
+      layout={layout}
       label={t('settings.general.panelUrl')}
       error={invalid ? t('settings.general.panelUrlInvalid') : null}
       managed={managedByConfig ? t('settings.general.panelUrlManagedDesc') : null}
@@ -127,7 +129,7 @@ export function PanelUrlField({ publicUrl, managedByConfig, onSave, status }: Pa
             <>
               {!changed && status}
               {!managedByConfig && (
-                <Button type="submit" variant="outline" disabled={saving || !changed}>
+                <Button type="submit" variant="secondary" disabled={saving || !changed}>
                   {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />}
                   {t('settings.general.panelUrlSave')}
                 </Button>

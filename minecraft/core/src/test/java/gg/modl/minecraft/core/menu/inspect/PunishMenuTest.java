@@ -54,7 +54,7 @@ class PunishMenuTest {
 
     @BeforeEach
     void install() {
-        services = new PluginServices(cache, locale, null, TestPluginServices.runningGate(cache, locale), null, null, null, null,
+        services = new PluginServices(cache, locale, null, TestPluginServices.runningGate(cache, locale), null, null, null,
                 new PunishmentTypeCacheManager(), PanelUrl.of("https://panel.example.com"), new PackagedGuiConfigs(),
                 new ConfigurationReload(Runnable::run, locale, () -> { }, () -> { }), TestPluginServices.EVIDENCE,
                 new VoiceCaptureLimiter(System::currentTimeMillis));
@@ -124,7 +124,7 @@ class PunishMenuTest {
 
     private static PunishmentTypeData type(int ordinal, String category) {
         return new PunishmentTypeData("Type " + ordinal, category, "", "", null, null, null, null, null, null, null, null,
-                ordinal, ordinal, true, null);
+                ordinal, ordinal, true, null, false);
     }
 
     private static final class StandingClient extends FakeModlHttpClient {
